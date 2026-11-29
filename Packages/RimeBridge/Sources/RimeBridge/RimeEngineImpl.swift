@@ -128,7 +128,8 @@ public final class RimeEngineImpl: RimeEngine {
         let fallbackSchema = RimeStartupSchemaSelector.fallbackSchemaID(
             baseSchemaID: requested.baseSchemaID,
             schemeBinding26: requested.schemeBinding26,
-            effectiveSchemaID: requestedSchema
+            effectiveSchemaID: requestedSchema,
+            hostProvenance: resolvedShuangpinHostProvenance(for: requested)
         )
 
         let selected = selectSchemaForStartup(requestedSchema, fallback: fallbackSchema)

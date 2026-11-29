@@ -3,25 +3,26 @@ import KeyboardCore
 struct RimeStartupSchemaSelectionResult: Equatable {
     let selectedSchemaID: String?
     let usedSchemaEnumeration: Bool
+    let schemaEnumerationAvailable: Bool
 }
 
 enum RimeStartupSchemaSelector {
-    /// Startup fallback candidate for the quick select path.
-    /// Shuangpin letter bindings degrade to the host base schema
-    /// (`luna_pinyin` / `rime_ice`) so a failed select never re-attempts the
-    /// binding itself (PB-017 ROOT CAUSE B). Fog T9, unbound, and non-shuangpin
-    /// bindings keep their previous candidate.
+    /// Startup fallback candidate for the quick select path. Shuangpin letter
+    /// bindings use durable host provenance so a failed select never re-attempts
+    /// the binding itself. Fog T9, unbound, and non-shuangpin bindings keep
+    /// their previous candidate.
     static func fallbackSchemaID(
         baseSchemaID: String,
         schemeBinding26: String?,
-        effectiveSchemaID: String
+        effectiveSchemaID: String,
+        hostProvenance: RimeShuangpinHostProvenance?
     ) -> String {
         let normalizedBase = baseSchemaID == "t9" ? "rime_ice" : baseSchemaID
         guard RimeShuangpinVariant.isDoublePinyinSchemaID(effectiveSchemaID) else {
             let candidate = schemeBinding26 ?? normalizedBase
             return candidate == "t9" ? "rime_ice" : candidate
         }
-        return normalizedBase
+        return (hostProvenance ?? .lunaPinyin).fallbackSchemaID
     }
 
     static func select(
@@ -33,44 +34,70 @@ enum RimeStartupSchemaSelector {
         if attempt(requested) {
             return RimeStartupSchemaSelectionResult(
                 selectedSchemaID: requested,
-                usedSchemaEnumeration: false
+                usedSchemaEnumeration: false,
+                schemaEnumerationAvailable: true
             )
         }
 
         if fallback != requested, attempt(fallback) {
             return RimeStartupSchemaSelectionResult(
                 selectedSchemaID: fallback,
-                usedSchemaEnumeration: false
+                usedSchemaEnumeration: false,
+                schemaEnumerationAvailable: true
             )
         }
 
-        for candidateID in availableSchemaIDs() where candidateID != requested && candidateID != fallback {
+        let schemaIDs = parsedSchemaIDs(from: availableSchemaIDs().joined(separator: ", "))
+        guard !schemaIDs.isEmpty else {
+            return RimeStartupSchemaSelectionResult(
+                selectedSchemaID: nil,
+                usedSchemaEnumeration: false,
+                schemaEnumerationAvailable: false
+            )
+        }
+
+        for candidateID in schemaIDs where candidateID != requested && candidateID != fallback {
             guard attempt(candidateID) else { continue }
             return RimeStartupSchemaSelectionResult(
                 selectedSchemaID: candidateID,
-                usedSchemaEnumeration: true
+                usedSchemaEnumeration: true,
+                schemaEnumerationAvailable: true
             )
         }
 
         return RimeStartupSchemaSelectionResult(
             selectedSchemaID: nil,
-            usedSchemaEnumeration: true
+            usedSchemaEnumeration: true,
+            schemaEnumerationAvailable: true
         )
+    }
+
+    /// Bridge placeholders are availability sentinels, not schema IDs. An empty
+    /// parsed list likewise marks enumeration unavailable and must not attempt
+    /// any candidate.
+    static func parsedSchemaIDs(from availableSchemas: String) -> [String] {
+        let placeholders: Set<String> = ["(未初始化)", "(获取失败)", "(空)"]
+        return
+            availableSchemas
+            .components(separatedBy: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .compactMap { rawID in
+                let schemaID = rawID.components(separatedBy: " — ").first ?? rawID
+                return schemaID.isEmpty || placeholders.contains(schemaID) ? nil : schemaID
+            }
     }
 }
 
 extension RimeEngineImpl {
-    /// 冷启动快速路径：只验证 schema 选择结果，不输入测试文本。
-    /// 完整候选功能检查由主 App 部署诊断和运行时恢复路径承担。
+    /// Cold startup uses the quick path only; full candidate validation remains
+    /// in deployment diagnostics and recovery.
     func selectSchemaForStartup(_ schemaID: String, fallback: String) -> String? {
         let result = RimeStartupSchemaSelector.select(
             requested: schemaID,
             fallback: fallback,
             attempt: selectSchemaIfAvailable,
             availableSchemaIDs: { [bridge] in
-                bridge.availableSchemas().components(separatedBy: ", ").compactMap {
-                    $0.components(separatedBy: " — ").first
-                }
+                RimeStartupSchemaSelector.parsedSchemaIDs(from: bridge.availableSchemas())
             }
         )
 
@@ -93,7 +120,8 @@ extension RimeEngineImpl {
         bridge.selectSchema(schemaID) && bridge.currentSchemaID() == schemaID
     }
 
-    /// Tests a loaded schema with "ni"; a loaded schema with no candidates is unusable for typing.
+    /// Tests a loaded schema with "ni"; a loaded schema with no candidates is
+    /// unusable for typing.
     func functionalTestCandidates() -> Int {
         _ = bridge.processKey(0x006E, modifiers: 0)
         let output = parseOutput(bridge.processKey(0x0069, modifiers: 0))
@@ -143,9 +171,7 @@ extension RimeEngineImpl {
             }
         }
 
-        let schemaIDs = bridge.availableSchemas().components(separatedBy: ", ").compactMap {
-            $0.components(separatedBy: " — ").first
-        }
+        let schemaIDs = RimeStartupSchemaSelector.parsedSchemaIDs(from: bridge.availableSchemas())
         for candidateID in schemaIDs where candidateID != schemaID && candidateID != fallback {
             guard bridge.selectSchema(candidateID), functionalTestCandidates() > 0 else { continue }
             Logger.shared.info("Fallback to '\(candidateID)' functional", category: .engine)

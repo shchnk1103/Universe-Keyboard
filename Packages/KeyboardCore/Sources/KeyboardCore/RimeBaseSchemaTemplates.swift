@@ -253,6 +253,37 @@ public enum RimeShuangpinVariant: String, Sendable, CaseIterable {
     }
 }
 
+/// Durable host provenance for one built-in Shuangpin variant.
+///
+/// The binding and legacy active-schema alias cannot identify the dictionary
+/// host safely across process lifetime and failure rollback. This additive key
+/// is therefore the runtime fallback authority. Missing or invalid values fail
+/// closed to Luna; binding inference is deliberately not attempted.
+public enum RimeShuangpinHostProvenance: String, Sendable {
+    case lunaPinyin = "luna_pinyin"
+    case rimeIce = "rime_ice"
+
+    static let keyPrefix = "rime_shuangpin_host_provenance_"
+
+    public static func key(for variant: RimeShuangpinVariant) -> String {
+        switch variant {
+        case .flypy: return keyPrefix + "flypy"
+        case .zrm: return keyPrefix + "zrm"
+        }
+    }
+
+    public var fallbackSchemaID: String { rawValue }
+
+    /// `resolvedHost` performs legacy migration at the read boundary so every
+    /// caller shares the same invalid/absent mapping.
+    public static func resolvedHost(
+        for variant: RimeShuangpinVariant,
+        defaults: [String: String]
+    ) -> RimeShuangpinHostProvenance {
+        RimeShuangpinHostProvenance(rawValue: defaults[key(for: variant), default: ""]) ?? .lunaPinyin
+    }
+}
+
 public extension RimeConfigTemplates {
     /// 双拼模板可复用词库的宿主 base schema 集合（跟随当前激活宿主，不新增词库文件）。
     static let shuangpinHostBaseSchemaIDs: [String] = ["luna_pinyin", "rime_ice"]

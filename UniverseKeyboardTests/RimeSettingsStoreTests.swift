@@ -1226,9 +1226,11 @@ final class RimeSettingsStoreTests: XCTestCase {
     }
 
     func testSetSchemeBinding26PublishesTheNewStoreValue() async {
+        let root = try! makeNineKeySharedRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
         let settings = StoreSharedSettingsStore()
         let deployment = StoreDeploymentService(succeeded: true)
-        let store = makeNineKeyStore(settings: settings, deployment: deployment, sharedRoot: nil)
+        let store = makeNineKeyStore(settings: settings, deployment: deployment, sharedRoot: root)
 
         await store.setSchemeBinding26("rime_ice")
 

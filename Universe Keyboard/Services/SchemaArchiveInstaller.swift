@@ -64,6 +64,30 @@ extension SchemaArchiveInstalling {
     func deploymentDirectories() throws -> SchemaDeploymentDirectories {
         try deploymentDirectories(pendingSchemaID: nil)
     }
+
+    /// Exact source-owned dependencies needed by the Ice-host Shuangpin
+    /// template. Unrelated plan entries are intentionally omitted; the caller
+    /// treats every path as required because dictionary includes can span the
+    /// main dictionary and preset.
+    func rimeIceShuangpinInventoryIsComplete() -> Bool {
+        guard let sharedDataDirectory = sharedDataDirectoryURL() else { return false }
+        let inventory = [
+            "rime_ice.schema.yaml", "rime_ice.dict.yaml", "melt_eng.schema.yaml",
+            "melt_eng.dict.yaml", "custom_phrase.txt", "rime_ice_preset.yaml",
+        ]
+        let directories = ["cn_dicts", "en_dicts"]
+        let fileManager = FileManager.default
+        return inventory.allSatisfy {
+            fileManager.fileExists(atPath: sharedDataDirectory.appendingPathComponent($0).path)
+        }
+            && directories.allSatisfy {
+                var isDirectory: ObjCBool = false
+                return fileManager.fileExists(
+                    atPath: sharedDataDirectory.appendingPathComponent($0).path,
+                    isDirectory: &isDirectory
+                ) && isDirectory.boolValue
+            }
+    }
 }
 
 @MainActor

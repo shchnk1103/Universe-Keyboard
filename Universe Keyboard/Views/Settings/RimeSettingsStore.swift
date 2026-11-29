@@ -682,8 +682,47 @@ final class RimeSettingsStore {
 
     func setSchemeBinding26(_ schemaID: String) async {
         guard RimeRuntimeSelection.isTwentySixKeyCapable(schemaID) else { return }
-        materializeShuangpinSchemaIfNeeded(for: schemaID)
-        schemaManager.setSchemeBinding26(schemaID)
+        guard let variant = RimeShuangpinVariant.allCases.first(where: { $0.schemaID == schemaID })
+        else {
+            schemaManager.setSchemeBinding26(schemaID)
+            await triggerDeployment()
+            return
+        }
+
+        let priorBinding = schemaManager.settings.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26)
+        let priorActiveSchema = schemaManager.settings.string(forKey: "rime_active_schema")
+        let provenanceKey = RimeShuangpinHostProvenance.key(for: variant)
+
+        guard let host = shuangpinHost(for: variant),
+            let sharedDataURL = schemaManager.archiveInstaller.sharedDataDirectoryURL()
+        else {
+            schemaManager.settings.removeObject(forKey: provenanceKey)
+            schemaManager.settings.synchronize()
+            appendDeploymentLog("⚠️ 双拼方案写入失败：共享目录或宿主资源不可用。")
+            return
+        }
+
+        do {
+            _ = try RimeConfigTemplates.materializeShuangpinSchema(
+                variant: variant,
+                baseSchemaID: host.rawValue,
+                into: sharedDataURL
+            )
+            schemaManager.settings.set(host.rawValue, forKey: provenanceKey)
+            schemaManager.settings.set(schemaID, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
+            schemaManager.settings.set(schemaID, forKey: "rime_active_schema")
+            schemaManager.settings.synchronize()
+        } catch {
+            // Preferences have no transaction. Restore any partial prefix, keep
+            // the prior route active, and never deploy an unusable template.
+            schemaManager.settings.set(priorBinding, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
+            schemaManager.settings.set(priorActiveSchema, forKey: "rime_active_schema")
+            schemaManager.settings.removeObject(forKey: provenanceKey)
+            schemaManager.settings.synchronize()
+            appendDeploymentLog("⚠️ 双拼方案模板写入失败：\(error.localizedDescription)")
+            return
+        }
+
         await triggerDeployment()
     }
 
@@ -692,21 +731,6 @@ final class RimeSettingsStore {
     /// 宿主词库跟随当前激活宿主（`luna_pinyin` / `rime_ice`），其它激活态兜底
     /// `luna_pinyin`（预研拍板 4）。物化失败不阻断绑定切换：扩展部署时既有管线
     /// 会给出可观察的失败路径（ADR 0001，扩展侧不部署）。
-    private func materializeShuangpinSchemaIfNeeded(for schemaID: String) {
-        guard let variant = RimeShuangpinVariant.allCases.first(where: { $0.schemaID == schemaID })
-        else { return }
-        guard let sharedDataURL = schemaManager.archiveInstaller.sharedDataDirectoryURL() else { return }
-        do {
-            _ = try RimeConfigTemplates.materializeShuangpinSchema(
-                variant: variant,
-                baseSchemaID: Self.shuangpinHostBaseSchemaID(forActiveSchemaID: activeSchemaID),
-                into: sharedDataURL
-            )
-        } catch {
-            appendDeploymentLog("⚠️ 双拼方案模板写入失败：\(error.localizedDescription)")
-        }
-    }
-
     /// 拍板 4：激活宿主 ∈ {`luna_pinyin`, `rime_ice`} 时跟随，否则兜底 `luna_pinyin`。
     static func shuangpinHostBaseSchemaID(forActiveSchemaID activeSchemaID: String?) -> String {
         let normalized = RimeSchemeCapabilityMatrix.normalizeSchemaID(activeSchemaID ?? "")
@@ -715,6 +739,20 @@ final class RimeSettingsStore {
             return normalized
         default:
             return "luna_pinyin"
+        }
+    }
+
+    private func shuangpinHost(for variant: RimeShuangpinVariant) -> RimeShuangpinHostProvenance? {
+        switch activeSchemaID {
+        case "luna_pinyin":
+            return .lunaPinyin
+        case "rime_ice" where schemaManager.archiveInstaller.rimeIceShuangpinInventoryIsComplete():
+            return .rimeIce
+        case "rime_ice":
+            appendDeploymentLog("⚠️ 雾凇辅助资源不完整，双拼模板回退朙月。")
+            return .lunaPinyin
+        default:
+            return .lunaPinyin
         }
     }
 

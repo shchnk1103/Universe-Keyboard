@@ -31,7 +31,9 @@ extension RimeEngineImpl {
 
         let requested = resolveRuntimeSelection()
         let schema = requested.effectiveSchemaID
-        let fallback = requested.baseSchemaID == "rime_ice" ? "rime_ice" : "luna_pinyin"
+        let fallback =
+            resolvedShuangpinHostProvenance(for: requested)?.fallbackSchemaID
+            ?? (requested.baseSchemaID == "rime_ice" ? "rime_ice" : "luna_pinyin")
         let actual = selectAndVerifySchema(schema, fallback: fallback)
         // actual may be nil or a non-T9 fallback; applyRealizedSelection always publishes + notifies.
         applyRealizedSelection(requested: requested, actualSchemaID: actual)

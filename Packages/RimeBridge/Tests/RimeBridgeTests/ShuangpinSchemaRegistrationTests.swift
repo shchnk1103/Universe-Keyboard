@@ -105,7 +105,8 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
             RimeStartupSchemaSelector.fallbackSchemaID(
                 baseSchemaID: "luna_pinyin",
                 schemeBinding26: "double_pinyin_flypy",
-                effectiveSchemaID: "double_pinyin_flypy"
+                effectiveSchemaID: "double_pinyin_flypy",
+                hostProvenance: .lunaPinyin
             ),
             "luna_pinyin"
         )
@@ -113,9 +114,72 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
             RimeStartupSchemaSelector.fallbackSchemaID(
                 baseSchemaID: "rime_ice",
                 schemeBinding26: "double_pinyin",
-                effectiveSchemaID: "double_pinyin"
+                effectiveSchemaID: "double_pinyin",
+                hostProvenance: .rimeIce
             ),
             "rime_ice"
+        )
+    }
+
+    func testProvenanceOverridesBindingDerivedBaseForShuangpinCollision() {
+        XCTAssertEqual(
+            RimeStartupSchemaSelector.fallbackSchemaID(
+                baseSchemaID: "rime_ice",
+                schemeBinding26: "double_pinyin_flypy",
+                effectiveSchemaID: "double_pinyin_flypy",
+                hostProvenance: .lunaPinyin
+            ),
+            "luna_pinyin"
+        )
+        XCTAssertEqual(
+            RimeStartupSchemaSelector.fallbackSchemaID(
+                baseSchemaID: "luna_pinyin",
+                schemeBinding26: "double_pinyin",
+                effectiveSchemaID: "double_pinyin",
+                hostProvenance: .rimeIce
+            ),
+            "rime_ice"
+        )
+    }
+
+    func testMissingAndInvalidProvenanceFailClosedToLuna() {
+        XCTAssertEqual(
+            RimeStartupSchemaSelector.fallbackSchemaID(
+                baseSchemaID: "rime_ice",
+                schemeBinding26: "double_pinyin",
+                effectiveSchemaID: "double_pinyin",
+                hostProvenance: nil
+            ),
+            "luna_pinyin"
+        )
+    }
+
+    func testUnavailableEnumerationIsNotTreatedAsCandidateSource() {
+        var attempted: [String] = []
+        let result = RimeStartupSchemaSelector.select(
+            requested: "double_pinyin",
+            fallback: "luna_pinyin",
+            attempt: { schemaID in
+                attempted.append(schemaID)
+                return false
+            },
+            availableSchemaIDs: { ["(未初始化)", "(获取失败)", "(空)"] }
+        )
+
+        XCTAssertNil(result.selectedSchemaID)
+        XCTAssertFalse(result.usedSchemaEnumeration)
+        XCTAssertEqual(attempted, ["double_pinyin", "luna_pinyin"])
+    }
+
+    func testParsedSchemaListRejectsPlaceholdersAndKeepsValidIDs() {
+        XCTAssertEqual(
+            RimeStartupSchemaSelector.parsedSchemaIDs(
+                from: "luna_pinyin — Luna, (未初始化), (获取失败), (空)"
+            ),
+            ["luna_pinyin"]
+        )
+        XCTAssertTrue(
+            RimeStartupSchemaSelector.parsedSchemaIDs(from: "(未初始化)").isEmpty
         )
     }
 
@@ -125,7 +189,8 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
             RimeStartupSchemaSelector.fallbackSchemaID(
                 baseSchemaID: "rime_ice",
                 schemeBinding26: "t9",
-                effectiveSchemaID: "t9"
+                effectiveSchemaID: "t9",
+                hostProvenance: nil
             ),
             "rime_ice"
         )
@@ -133,7 +198,8 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
             RimeStartupSchemaSelector.fallbackSchemaID(
                 baseSchemaID: "luna_pinyin",
                 schemeBinding26: nil,
-                effectiveSchemaID: "luna_pinyin"
+                effectiveSchemaID: "luna_pinyin",
+                hostProvenance: nil
             ),
             "luna_pinyin"
         )
@@ -141,7 +207,8 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
             RimeStartupSchemaSelector.fallbackSchemaID(
                 baseSchemaID: "luna_pinyin",
                 schemeBinding26: "wanxiang",
-                effectiveSchemaID: "wanxiang"
+                effectiveSchemaID: "wanxiang",
+                hostProvenance: nil
             ),
             "wanxiang"
         )

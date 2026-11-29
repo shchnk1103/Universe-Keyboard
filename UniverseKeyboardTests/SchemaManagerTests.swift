@@ -61,6 +61,26 @@ final class SchemaManagerTests: XCTestCase {
         XCTAssertFalse(settings.bool(forKey: "rime_deployed"))
     }
 
+    func testSwitchToShuangpinSchemaIsANoOp() async {
+        let settings = StubSharedSettingsStore(values: [
+            KeyboardLayoutSettingsKey.schemeBinding26: "rime_ice",
+            "rime_active_schema": "rime_ice",
+            "rime_shuangpin_host_provenance_flypy": "rime_ice",
+        ])
+        let deployment = StubDeploymentService(succeeded: true)
+        let manager = makeManager(settings: settings, deploymentService: deployment)
+
+        manager.switchToSchema("double_pinyin_flypy")
+
+        XCTAssertEqual(settings.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26), "rime_ice")
+        XCTAssertEqual(settings.string(forKey: "rime_active_schema"), "rime_ice")
+        XCTAssertEqual(settings.string(forKey: "rime_shuangpin_host_provenance_flypy"), "rime_ice")
+        XCTAssertEqual(settings.writeLog, [])
+        let deploymentRequests = await deployment.requests
+        XCTAssertEqual(deploymentRequests.count, 0)
+        XCTAssertEqual(manager.activeSchemaID, "rime_ice")
+    }
+
     func testDownloadableSchemesUseTheirOwnLicenseDescriptors() {
         XCTAssertEqual(
             RimeSchemeCatalog.entry(for: "rime_ice")?.license,
@@ -3320,6 +3340,7 @@ nonisolated final class RecordingDeliveryDiagnostics: SchemaDeliveryDiagnosing, 
 @MainActor
 final class StubSharedSettingsStore: SharedSettingsStoring {
     private var values: [String: Any]
+    private(set) var writeLog: [String] = []
 
     init(values: [String: Any] = [:]) {
         self.values = values
@@ -3330,7 +3351,7 @@ final class StubSharedSettingsStore: SharedSettingsStoring {
     func object(forKey key: String) -> Any? { values[key] }
     func set(_ value: Any?, forKey key: String) { values[key] = value }
     func removeObject(forKey key: String) { values.removeValue(forKey: key) }
-    func synchronize() {}
+    func synchronize() { writeLog.append("synchronize") }
 }
 
 nonisolated struct StubSchemaSourceSelector: SchemaSourceSelecting {

@@ -441,11 +441,34 @@ extension SchemaManager {
     @MainActor
     func setSchemeBinding26(_ schemaID: String) {
         guard RimeRuntimeSelection.isTwentySixKeyCapable(schemaID) else { return }
+        let variant = RimeShuangpinVariant.allCases.first { $0.schemaID == schemaID }
+
+        if let variant {
+            let provenance = shuangpinHostProvenance(for: variant)
+            settings.set(provenance.rawValue, forKey: RimeShuangpinHostProvenance.key(for: variant))
+            settings.set(schemaID, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
+            settings.set(schemaID, forKey: "rime_active_schema")
+            activeSchemaID = schemaID
+            settings.synchronize()
+            requestDeploy()
+            refreshSchemaList()
+            return
+        }
+
         settings.set(schemaID, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
         settings.set(schemaID, forKey: "rime_active_schema")
         activeSchemaID = schemaID
+        settings.synchronize()
         requestDeploy()
         refreshSchemaList()
+    }
+
+    private func shuangpinHostProvenance(for variant: RimeShuangpinVariant) -> RimeShuangpinHostProvenance {
+        switch activeSchemaID {
+        case "luna_pinyin": .lunaPinyin
+        case "rime_ice": .rimeIce
+        default: .lunaPinyin
+        }
     }
 
     @MainActor
