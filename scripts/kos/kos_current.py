@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Atomic CURRENT.json (schema 2) state machine for KOS O41 minimal relay loop."""
+"""Atomic CURRENT.json state machine with packet revision and badge binding contracts."""
 import argparse
 import datetime
 import fcntl
 import hashlib
 import json
 import os
+import re
 import sys
 import uuid
 
@@ -46,6 +47,38 @@ def _verify_input_hashes(current):
         if actual != current.get(sha_key):
             return 8, f"STOPPED: {sha_key} mismatch for {p}"
     return 0, ""
+
+
+def _read_packet_expected_rev(path):
+    """Read the CURRENT revision that a frozen packet expects to dispatch.
+
+    A missing or malformed expectation is fail-closed: dispatch must never
+    infer the intended revision when the packet did not freeze it.
+    """
+    pattern = re.compile(r"^\s*\**expected-current-rev\**\s*:\s*([0-9]+)\s*$")
+    found = None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                match = pattern.match(line)
+                if match:
+                    if found is not None:
+                        return 2, "STOPPED: packet contains multiple expected-current-rev entries"
+                    found = int(match.group(1))
+    except (OSError, UnicodeError) as exc:
+        return 2, f"STOPPED: cannot read packet expected revision from {path}: {exc}"
+    if found is None:
+        return 2, "STOPPED: packet is missing expected-current-rev"
+    return 0, found
+
+
+def _resolve_report_hash(report_path, expected_hash):
+    if not os.path.isfile(report_path):
+        return 2, f"STOPPED: missing report_path: {report_path}", None
+    actual_hash = _sha256(report_path)
+    if actual_hash != expected_hash:
+        return 8, f"STOPPED: report_sha256 mismatch for {report_path}", None
+    return 0, "", actual_hash
 
 
 def _ensure_writable_task_dir(task_dir):
@@ -101,21 +134,42 @@ def cmd_dispatch(args):
     pkg_sha = _sha256(args.package_path)
     params_sha = _sha256(args.params_path)
     auth_sha = _sha256(args.authorization_path)
+    badge_name = args.badge_name
+    badge_token = args.badge_token
+    badge_task_id = args.task_id if badge_token else None
+    schema = 3 if badge_token else 2
+
+    if args.packet_expect_rev_path is None:
+        packet_expect_rev = None
+    else:
+        packet_rc, packet_expect_result = _read_packet_expected_rev(args.packet_expect_rev_path)
+        if packet_rc != 0:
+            print(packet_expect_result, file=sys.stderr)
+            return packet_rc
+        packet_expect_rev = packet_expect_result
+        if args.expect_rev != 0 and args.expect_rev != packet_expect_rev:
+            print(
+                f"CONFLICT: --expect-rev={args.expect_rev} != packet expected-current-rev={packet_expect_rev}",
+                file=sys.stderr,
+            )
+            return 3
+
+    expect_rev = packet_expect_rev if packet_expect_rev is not None else args.expect_rev
 
     def _op(current_path, current):
         if current is None:
-            if args.expect_rev != 0:
+            if expect_rev != 0:
                 print(
-                    f"CONFLICT: CURRENT.json absent, expect_rev={args.expect_rev} != 0",
+                    f"CONFLICT: CURRENT.json absent, expect_rev={expect_rev} != 0",
                     file=sys.stderr,
                 )
                 return 3
             prev_entry = None
             prev_claim = None
         else:
-            if current.get("revision") != args.expect_rev:
+            if current.get("revision") != expect_rev:
                 print(
-                    f"CONFLICT: revision={current.get('revision')} != expect_rev={args.expect_rev}",
+                    f"CONFLICT: revision={current.get('revision')} != expect_rev={expect_rev}",
                     file=sys.stderr,
                 )
                 return 3
@@ -138,15 +192,18 @@ def cmd_dispatch(args):
             prev_claim = current.get("prev_claim")
 
         new_data = {
-            "schema": 2,
+            "schema": schema,
             "task_id": args.task_id,
-            "revision": args.expect_rev + 1,
+            "revision": expect_rev + 1,
             "active_step": args.active_step,
             "role": args.role,
             "state": "READY_TO_DISPATCH",
             "claimed_by": None,
             "claim_id": None,
             "claimed_at": None,
+            "badge_claimed_by": badge_name,
+            "badge_token": badge_token,
+            "badge_task_id": badge_task_id,
             "resume_from_report": None,
             "package_path": os.path.realpath(args.package_path),
             "package_sha256": pkg_sha,
@@ -194,6 +251,26 @@ def cmd_claim(args):
                 file=sys.stderr,
             )
             return 3
+        bound_name = current.get("badge_claimed_by")
+        bound_token = current.get("badge_token")
+        bound_task = current.get("badge_task_id")
+        if bound_name or bound_token or bound_task:
+            if (bound_name, bound_token, bound_task) != (
+                args.claimed_by,
+                args.board_token,
+                current.get("task_id"),
+            ):
+                print(
+                    "DENIED: board binding mismatch; badge claim must match task, name and token",
+                    file=sys.stderr,
+                )
+                return 4
+        elif args.board_token:
+            print(
+                "DENIED: stale board binding; this CURRENT entry predates the supplied badge claim",
+                file=sys.stderr,
+            )
+            return 4
         rc_hash, err_hash = _verify_input_hashes(current)
         if rc_hash != 0:
             print(err_hash, file=sys.stderr)
@@ -205,6 +282,11 @@ def cmd_claim(args):
         updated["revision"] = current["revision"] + 1
         updated["state"] = "CLAIMED"
         updated["claimed_by"] = args.claimed_by
+        updated["badge_claimed_by"] = args.claimed_by
+        updated["badge_token"] = args.board_token
+        updated["badge_task_id"] = current["task_id"]
+        if args.board_token:
+            updated["schema"] = 3
         updated["claim_id"] = new_claim_id
         updated["claimed_at"] = now
         updated["updated_by"] = args.claimed_by
@@ -234,10 +316,55 @@ def _finish_claimed(args, target_state):
             print("DENIED: claim_id mismatch or revoked", file=sys.stderr)
             return 4
 
+        report_path = None
+        report_sha256 = None
+        if target_state == "COMPLETED":
+            if getattr(args, "report_path", None):
+                report_path = os.path.realpath(args.report_path)
+                rc_report, err_report, actual_hash = _resolve_report_hash(
+                    report_path, args.report_sha256
+                )
+                if rc_report != 0:
+                    print(err_report, file=sys.stderr)
+                    return rc_report
+                report_sha256 = actual_hash
+            elif current.get("schema", 0) >= 3:
+                print(
+                    "DENIED: terminal completion requires --report-path and --report-sha256",
+                    file=sys.stderr,
+                )
+                return 6
+
+        if current.get("schema", 0) >= 3:
+            if args.updated_by != current.get("claimed_by"):
+                print(
+                    "DENIED: terminal updated_by does not match CURRENT claim owner",
+                    file=sys.stderr,
+                )
+                return 4
+            expected_badge = (
+                current.get("badge_claimed_by"),
+                current.get("badge_task_id"),
+                current.get("badge_token"),
+            )
+            if expected_badge != (
+                args.badge_name,
+                current.get("task_id"),
+                args.badge_token,
+            ):
+                print(
+                    "DENIED: board binding mismatch; release requires the same task, name and token",
+                    file=sys.stderr,
+                )
+                return 4
+
         updated = dict(current)
         updated["revision"] = current["revision"] + 1
         updated["state"] = target_state
         updated["claim_id"] = None
+        if target_state == "COMPLETED":
+            updated["report_path"] = report_path
+            updated["report_sha256"] = report_sha256
         updated["updated_by"] = args.updated_by
         updated["updated_at"] = _now_iso()
         if getattr(args, "reason", None):
@@ -295,6 +422,17 @@ def cmd_recover(args):
         updated["claim_id"] = None
         updated["claimed_at"] = None
         updated["resume_from_report"] = args.resume_from_report
+        if getattr(args, "clear_board_binding", False):
+            badge_claimed_by = None
+            badge_token = None
+            badge_task_id = None
+        else:
+            badge_claimed_by = current.get("badge_claimed_by")
+            badge_token = current.get("badge_token")
+            badge_task_id = current.get("badge_task_id")
+        updated["badge_claimed_by"] = badge_claimed_by
+        updated["badge_token"] = badge_token
+        updated["badge_task_id"] = badge_task_id
         updated["updated_by"] = args.updated_by
         updated["updated_at"] = now
         _atomic_write_json(current_path, updated)
@@ -360,12 +498,16 @@ def main(argv=None):
     p_disp.add_argument("--authorization-path", required=True)
     p_disp.add_argument("--updated-by", required=True)
     p_disp.add_argument("--expect-rev", type=int, default=0)
+    p_disp.add_argument("--packet-expect-rev-path", default=None)
     p_disp.add_argument("--claim-id", default=None)
+    p_disp.add_argument("--badge-name", default=None)
+    p_disp.add_argument("--badge-token", default=None)
 
     p_claim = sub.add_parser("claim")
     p_claim.add_argument("--task-dir", required=True)
     p_claim.add_argument("--role", required=True)
     p_claim.add_argument("--claimed-by", required=True)
+    p_claim.add_argument("--board-token", default=None)
     p_claim.add_argument("--expect-rev", type=int, default=None)
 
     p_comp = sub.add_parser("complete")
@@ -373,6 +515,10 @@ def main(argv=None):
     p_comp.add_argument("--expect-rev", type=int, required=True)
     p_comp.add_argument("--claim-id", required=True)
     p_comp.add_argument("--updated-by", required=True)
+    p_comp.add_argument("--report-path", default=None)
+    p_comp.add_argument("--report-sha256", default=None)
+    p_comp.add_argument("--badge-name", default=None)
+    p_comp.add_argument("--badge-token", default=None)
 
     p_upg = sub.add_parser("upgrade")
     p_upg.add_argument("--task-dir", required=True)
@@ -388,6 +534,7 @@ def main(argv=None):
     p_rec.add_argument("--resume-from-report", required=True)
     p_rec.add_argument("--reason", default="")
     p_rec.add_argument("--recover", action="store_true")
+    p_rec.add_argument("--clear-board-binding", action="store_true")
 
     p_ver = sub.add_parser("verify")
     p_ver.add_argument("--task-dir", required=True)
