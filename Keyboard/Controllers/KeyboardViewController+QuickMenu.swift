@@ -207,14 +207,26 @@ extension KeyboardViewController {
 
     /// Local App Group switches (key click / haptic). Write → snapshot → the
     /// snapshot path refreshes chrome through the single visibility hook.
+    /// REL-105-D3: a write that actually lands (shared container present)
+    /// auto-closes the menu; a missing container is a no-op and the menu stays
+    /// open so the user sees the switch did not take effect.
     private func toggleQuickMenuFeedbackSwitch(
         _ key: String,
         readCurrent: (KeyboardViewController) -> Bool
     ) {
         let next = !readCurrent(self)
-        sharedDefaults?.set(next, forKey: key)
+        let outcome: QuickMenuToggleOutcome
+        if let defaults = sharedDefaults {
+            defaults.set(next, forKey: key)
+            outcome = .applied
+        } else {
+            outcome = .failedOrNoOp
+        }
         refreshCachedSettings(source: "quickMenuFeedbackSwitch")
         redrawQuickMenuPanel()
+        if outcome.shouldAutoDismissMenu {
+            forceDismissQuickMenu()
+        }
     }
 
     private func redrawQuickMenuPanel() {
@@ -251,7 +263,7 @@ extension KeyboardViewController {
             ),
             QuickMenuRowModel(
                 row: .haptic,
-                title: "触感反馈",
+                title: QuickMenuRow.haptic.title,
                 valueText: cachedHapticEnabled ? "开" : "关",
                 isEnabled: true
             ),
@@ -389,6 +401,11 @@ extension KeyboardViewController {
             UIAccessibility.post(notification: .announcement, argument: "切换未生效")
         }
         redrawQuickMenuPanel()
+        // REL-105-D3: a successful T/S switch closes the menu; a rollback keeps
+        // it open so the user sees the error state (row value + announcement).
+        if resolution.shouldAutoDismissMenu {
+            forceDismissQuickMenu()
+        }
     }
 
     /// Gate-on owners replay the live composition inside `setOption` handling

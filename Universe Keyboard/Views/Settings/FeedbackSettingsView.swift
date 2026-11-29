@@ -34,6 +34,36 @@ enum FeedbackResetConfirmationSheet {
     }
 }
 
+/// REL-105-D3 pure logic for the drag-end completion feedback
+/// (REL-105-D3-UX-FIXES-001). Kept out of the view so behavior is verifiable
+/// without touching the real haptic engine.
+enum FeedbackCompletionFeedback {
+    /// Light-tick floor for the rendered impact intensity: the minimum setting
+    /// (0) must never be silent — frozen design forbids 0 → no haptic.
+    static let minimumRenderIntensity = 0.25
+
+    /// Rendered intensity of the one drag-end completion haptic: scales
+    /// linearly from the light-tick floor to 1.0 with the selected strength
+    /// (input re-clamped through the existing clamp; slider value semantics
+    /// unchanged).
+    static func hapticRenderIntensity(for selectedStrength: Double) -> Double {
+        let strength = KeyboardFeedbackIntensity.clamped(selectedStrength)
+        return minimumRenderIntensity + (1.0 - minimumRenderIntensity) * strength
+    }
+
+    /// The keysound preview only plays when the keysound is enabled (mirrors
+    /// the PB-001 audio convention: system input click, no owned audio session).
+    static func shouldPlayKeysoundPreview(keysoundEnabled: Bool) -> Bool {
+        keysoundEnabled
+    }
+}
+
+/// REL-105-D3 user-facing copy constants for the settings screen (copy
+/// snapshot test anchors; internal identifiers stay untouched).
+enum FeedbackSettingsCopy {
+    static let hapticSectionHeader = "按键震动"
+}
+
 /// 键盘反馈设置子页面。
 struct FeedbackSettingsView: View {
     @AppStorage(KeyboardFeedbackSettingsKey.keyClickEnabled, store: feedbackSettingsDefaults)
@@ -115,7 +145,7 @@ struct FeedbackSettingsView: View {
                 .opacity(hapticEnabled ? 1 : 0.48)
                 .accessibilityIdentifier("resetHapticIntensity")
             } header: {
-                Text("触感反馈")
+                Text(FeedbackSettingsCopy.hapticSectionHeader)
             } footer: {
                 Text(
                     hapticEnabled
@@ -236,7 +266,15 @@ struct FeedbackSettingsView: View {
         hapticLevel = KeyboardFeedbackLevel.migratedLevel(from: clamped).rawValue
         feedbackSettingsDefaults?.synchronize()
         guard hapticEnabled else { return }
-        previewCoordinator.previewHaptic(intensity: clamped)
+        // REL-105-D3: fire exactly one drag-end completion haptic, bypassing
+        // the preview throttle/dedupe (it must occur even when the value did
+        // not change; rendered intensity scales linearly, minimum stays a
+        // light tick). Keysound preview only when keysound is enabled (PB-001
+        // system input click convention).
+        previewCoordinator.completionHaptic(selectedStrength: clamped)
+        if FeedbackCompletionFeedback.shouldPlayKeysoundPreview(keysoundEnabled: keyClickEnabled) {
+            UIDevice.current.playInputClick()
+        }
     }
 
     private func migrateLegacyFeedbackSettingsIfNeeded() {

@@ -83,7 +83,8 @@ nonisolated enum QuickMenuRow: CaseIterable, Equatable, Sendable {
         case .layoutToggle: return "切换布局"
         case .simplification: return "简繁切换"
         case .keyClick: return "按键音"
-        case .haptic: return "触感反馈"
+        // REL-105-D3 copy fix: user-facing 触感反馈 → 按键震动 (identifier `.haptic` stays).
+        case .haptic: return "按键震动"
         }
     }
 
@@ -150,6 +151,14 @@ nonisolated enum QuickMenuSimplificationResolution: Equatable, Sendable {
         return false
     }
 
+    /// REL-105-D3: a confirmed switch (either engine value — a real `false`
+    /// is the legitimate simplified result) closes the quick menu; a rollback
+    /// keeps it open so the user sees the error state (row value + announcement).
+    var shouldAutoDismissMenu: Bool {
+        if case .confirmed = self { return true }
+        return false
+    }
+
     static func resolve(
         outcome: RimeOptionResult,
         previousEngineValue: Bool
@@ -160,6 +169,20 @@ nonisolated enum QuickMenuSimplificationResolution: Equatable, Sendable {
         case .sessionInvalid, .bridgeError:
             return .rolledBack(previousEngineValue: previousEngineValue)
         }
+    }
+}
+
+/// REL-105-D3: outcome classification for the local App Group toggle rows
+/// (按键音 / 按键震动). `applied` means the preference write actually landed;
+/// `failedOrNoOp` covers a missing shared container (nil `UserDefaults`) — the
+/// menu stays open so the user sees that the switch did not take effect.
+nonisolated enum QuickMenuToggleOutcome: Equatable, Sendable {
+    case applied
+    case failedOrNoOp
+
+    var shouldAutoDismissMenu: Bool {
+        if case .applied = self { return true }
+        return false
     }
 }
 
