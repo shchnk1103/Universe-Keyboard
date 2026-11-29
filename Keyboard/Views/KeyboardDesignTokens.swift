@@ -8,6 +8,11 @@ enum KeyboardDesignTokens {
         static let actionZoneWidth: CGFloat = 56
         static let actionSymbolSize: CGFloat = 22
         static let minimumTouchSize: CGFloat = 44
+        /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: leading UK quick-menu brand
+        /// badge slot. Idle-only visibility means it never crowds candidates,
+        /// so the slot widens past the 44pt touch minimum for the mark +
+        /// wordmark composition.
+        static let ukQuickMenuEntryWidth: CGFloat = 56
         static let horizontalPadding: CGFloat = 6
         static let trailingContentPadding: CGFloat = 8
         /// Physical-pixel count for the compact-bar action separator. The view

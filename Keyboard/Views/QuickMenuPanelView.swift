@@ -44,16 +44,23 @@ nonisolated enum QuickMenuForceDismissOutcome: Equatable {
 /// Pure entry-visibility recompute (r3 §4.1): reads the quick-menu state plus
 /// the mutually exclusive chrome states. The number-pad shortcut strip's
 /// early-return branch is covered because the single hook runs before it.
+///
+/// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: the entry is visible only while the
+/// candidate bar is fully idle — any active preedit/composition or non-empty
+/// presented candidates suppress it. Idle restore is automatic because the
+/// single hook re-runs on every candidate fill (`refreshPasteToolbar` defer).
 nonisolated enum QuickMenuEntryVisibility {
     static func isVisible(
         quickMenuState: QuickMenuPresentationState,
         isCandidateExpanded: Bool,
         isPinyinPathExpanded: Bool,
         isNumberPadShortcutStripActive: Bool,
-        isRecoveryBlocked: Bool
+        isRecoveryBlocked: Bool,
+        hasActiveComposition: Bool,
+        hasPresentedCandidates: Bool
     ) -> Bool {
         guard !isCandidateExpanded, !isPinyinPathExpanded, !isNumberPadShortcutStripActive,
-            !isRecoveryBlocked
+            !isRecoveryBlocked, !hasActiveComposition, !hasPresentedCandidates
         else { return false }
         // While the menu is open the entry stays visible: tapping it again is
         // dismiss path #1. During closing/layoutSwitching the entry is down.

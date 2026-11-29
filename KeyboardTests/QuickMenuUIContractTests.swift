@@ -169,14 +169,14 @@ final class QuickMenuUIContractTests: XCTestCase {
         )
     }
 
-    // MARK: - Entry button (design r1 §3.1: 44×46pt leading entry + bridge exclusion)
+    // MARK: - Entry button (design r1 §3.1: leading brand badge + bridge exclusion)
 
-    func testEntryButtonGeometryIsLeading44ByFullBarHeight() throws {
+    func testEntryButtonGeometryIsLeadingBadgeByFullBarHeight() throws {
         let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
         XCTAssertTrue(source.contains("ukQuickMenuEntryButton"), "the leading entry button exists")
         XCTAssertTrue(
-            source.contains("KeyboardDesignTokens.CandidateBar.minimumTouchSize"),
-            "entry width is the frozen 44pt minimum touch size"
+            source.contains("KeyboardDesignTokens.CandidateBar.ukQuickMenuEntryWidth"),
+            "entry width is the frozen 56pt brand-badge slot token"
         )
         let visibilityBody = try body(ofFunction: "func setUkQuickMenuVisible", in: source)
         XCTAssertTrue(
@@ -195,6 +195,32 @@ final class QuickMenuUIContractTests: XCTestCase {
             bridgeBody.contains("ukQuickMenuEntryButton"),
             "drags/swipes starting on the entry must not be received by bar gestures"
         )
+    }
+
+    // MARK: - Idle-only entry (PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001)
+
+    /// The entry is visible only while the candidate bar is fully idle: any
+    /// active preedit/composition or non-empty presented candidates must hide
+    /// it. The gate lives in the controller-side pure recompute (single hook);
+    /// the bar keeps its paste-chrome/recovery suppression unchanged.
+    func testEntryVisibilityRecomputeGatesOnIdleCandidateBar() throws {
+        let hookSource = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
+        let hookBody = try body(ofFunction: "func refreshQuickMenuEntryVisibility", in: hookSource)
+        XCTAssertTrue(
+            hookBody.contains("hasActiveComposition"),
+            "the hook must gate entry visibility on active preedit/composition")
+        XCTAssertTrue(
+            hookBody.contains("hasPresentedCandidates"),
+            "the hook must gate entry visibility on non-empty presented candidates")
+
+        let visSource = try sourceFile("Keyboard/Views/QuickMenuPanelView.swift")
+        let visBody = try body(ofFunction: "static func isVisible", in: visSource)
+        XCTAssertTrue(
+            visBody.contains("hasActiveComposition") && visBody.contains("hasPresentedCandidates"),
+            "the pure recompute must take the composition and candidate gates as inputs")
+        XCTAssertTrue(
+            visBody.contains("!hasActiveComposition") && visBody.contains("!hasPresentedCandidates"),
+            "the pure recompute must fail closed while composition or candidates are active")
     }
 
     // MARK: - Gateway wiring (PR1 RimeSessionCommandGateway, zero pipeline changes)
