@@ -111,8 +111,8 @@
 		D31930000000000000000004 /* Keyboard/Views/CandidateBar/CandidateScrollViewStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Views/CandidateBar/CandidateScrollViewStyle.swift; sourceTree = "<group>"; };
 		D31930000000000000000005 /* Keyboard/Views/DebugKeyTouchRangeOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Views/DebugKeyTouchRangeOverlayView.swift; sourceTree = "<group>"; };
 		D31950000000000000000001 /* Keyboard/Controllers/KeyboardViewController+T9InputRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/Controllers/KeyboardViewController+T9InputRecovery.swift"; sourceTree = "<group>"; };
-		D31980000000000000000002 /* Keyboard/Controllers/RimeSessionCommandGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/Controllers/RimeSessionCommandGateway.swift"; sourceTree = "<group>"; };
-		D31980000000000000000004 /* Keyboard/Views/QuickMenuPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/Views/QuickMenuPanelView.swift"; sourceTree = "<group>"; };
+		D31980000000000000000002 /* Keyboard/Controllers/RimeSessionCommandGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Controllers/RimeSessionCommandGateway.swift; sourceTree = "<group>"; };
+		D31980000000000000000004 /* Keyboard/Views/QuickMenuPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Views/QuickMenuPanelView.swift; sourceTree = "<group>"; };
 		D32030000000000000000001 /* Keyboard/Views/KeyboardDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Views/KeyboardDesignTokens.swift; sourceTree = "<group>"; };
 		D32120000000000000000001 /* KeyboardLayoutIntegrationTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = KeyboardLayoutIntegrationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D33030000000000000000001 /* Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift; sourceTree = "<group>"; };
@@ -130,7 +130,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
-				Keyboard.entitlements,
 			);
 			target = D32170000000000000000001 /* KeyboardLayoutIntegrationTests */;
 		};
@@ -297,6 +296,7 @@
 				ADA900000000000000000004 /* KeyboardLayoutIntegrationTests */,
 				7A6400102FD0000000000001 /* Keyboard/Controllers */,
 				793AC84B2FB0BDB000DAE835 /* Products */,
+				79EF948630BBDD7600A8D00D /* Recovered References */,
 			);
 			sourceTree = "<group>";
 		};
@@ -313,6 +313,15 @@
 				D32120000000000000000001 /* KeyboardLayoutIntegrationTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		79EF948630BBDD7600A8D00D /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				D31980000000000000000002 /* Keyboard/Controllers/RimeSessionCommandGateway.swift */,
+				D31980000000000000000004 /* Keyboard/Views/QuickMenuPanelView.swift */,
+			);
+			name = "Recovered References";
 			sourceTree = "<group>";
 		};
 		7A6400102FD0000000000001 /* Keyboard/Controllers */ = {
@@ -511,8 +520,8 @@
 			);
 			fileSystemSynchronizedGroups = (
 				793AC85D2FB0BE0600DAE835 /* Keyboard */,
-				D32140000000000000000001 /* KeyboardTests/ControllerLayout */,
 				ADA900000000000000000004 /* KeyboardLayoutIntegrationTests */,
+				D32140000000000000000001 /* KeyboardTests/ControllerLayout */,
 			);
 			name = KeyboardLayoutIntegrationTests;
 			packageProductDependencies = (
