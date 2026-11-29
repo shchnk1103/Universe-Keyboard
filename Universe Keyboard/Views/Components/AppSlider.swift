@@ -162,11 +162,20 @@ final class AppSliderHost: UIView {
     private let outlineLayer = CAShapeLayer()
     private let gradientLayer = CAGradientLayer()
 
+    /// 单测只读通道（PB-019 chrome 挂载契约），不构成公开 API。
+    var chromeTrackLayer: CAShapeLayer { trackLayer }
+    var chromeOutlineLayer: CAShapeLayer { outlineLayer }
+    var chromeGradientLayer: CAGradientLayer { gradientLayer }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isAccessibilityElement = false
         layer.addSublayer(trackLayer)
+        layer.insertSublayer(gradientLayer, above: trackLayer)
         layer.addSublayer(outlineLayer)
+        // CAShapeLayer.fillColor 默认不透明黑；outline 只承担 0.5pt hairline
+        // 描边，不清空填充会渲染成实心黑条盖住银轨（PB-019 根因 1）。
+        outlineLayer.fillColor = UIColor.clear.cgColor
         addSubview(slider)
         slider.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -183,6 +192,12 @@ final class AppSliderHost: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 固定行高：无 `intrinsicContentSize` 时 SwiftUI 会把 representable 塌缩
+    /// 到 0 高——拇指溢出到说明文字、触摸区消失无法拖动（PB-019 根因 3）。
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: Self.rowHeight)
     }
 
     override func layoutSubviews() {
