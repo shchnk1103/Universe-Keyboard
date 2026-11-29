@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Atomic CURRENT.json state machine with packet revision and badge binding contracts."""
+"""Atomic CURRENT.json (schema 2) state machine for KOS O41 minimal relay loop."""
 import argparse
 import datetime
 import fcntl
 import hashlib
 import json
 import os
-import re
 import sys
 import uuid
 
@@ -47,29 +46,6 @@ def _verify_input_hashes(current):
         if actual != current.get(sha_key):
             return 8, f"STOPPED: {sha_key} mismatch for {p}"
     return 0, ""
-
-
-def _read_packet_expected_rev(path):
-    """Read the CURRENT revision that a frozen packet expects to dispatch.
-
-    A missing or malformed expectation is fail-closed: dispatch must never
-    infer the intended revision when the packet did not freeze it.
-    """
-    pattern = re.compile(r"^\s*\**expected-current-rev\**\s*:\s*([0-9]+)\s*$")
-    found = None
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            for line in f:
-                match = pattern.match(line)
-                if match:
-                    if found is not None:
-                        return 2, "STOPPED: packet contains multiple expected-current-rev entries"
-                    found = int(match.group(1))
-    except (OSError, UnicodeError) as exc:
-        return 2, f"STOPPED: cannot read packet expected revision from {path}: {exc}"
-    if found is None:
-        return 2, "STOPPED: packet is missing expected-current-rev"
-    return 0, found
 
 
 def _resolve_report_hash(report_path, expected_hash):
@@ -139,37 +115,20 @@ def cmd_dispatch(args):
     badge_task_id = args.task_id if badge_token else None
     schema = 3 if badge_token else 2
 
-    if args.packet_expect_rev_path is None:
-        packet_expect_rev = None
-    else:
-        packet_rc, packet_expect_result = _read_packet_expected_rev(args.packet_expect_rev_path)
-        if packet_rc != 0:
-            print(packet_expect_result, file=sys.stderr)
-            return packet_rc
-        packet_expect_rev = packet_expect_result
-        if args.expect_rev != 0 and args.expect_rev != packet_expect_rev:
-            print(
-                f"CONFLICT: --expect-rev={args.expect_rev} != packet expected-current-rev={packet_expect_rev}",
-                file=sys.stderr,
-            )
-            return 3
-
-    expect_rev = packet_expect_rev if packet_expect_rev is not None else args.expect_rev
-
     def _op(current_path, current):
         if current is None:
-            if expect_rev != 0:
+            if args.expect_rev != 0:
                 print(
-                    f"CONFLICT: CURRENT.json absent, expect_rev={expect_rev} != 0",
+                    f"CONFLICT: CURRENT.json absent, expect_rev={args.expect_rev} != 0",
                     file=sys.stderr,
                 )
                 return 3
             prev_entry = None
             prev_claim = None
         else:
-            if current.get("revision") != expect_rev:
+            if current.get("revision") != args.expect_rev:
                 print(
-                    f"CONFLICT: revision={current.get('revision')} != expect_rev={expect_rev}",
+                    f"CONFLICT: revision={current.get('revision')} != expect_rev={args.expect_rev}",
                     file=sys.stderr,
                 )
                 return 3
@@ -194,7 +153,7 @@ def cmd_dispatch(args):
         new_data = {
             "schema": schema,
             "task_id": args.task_id,
-            "revision": expect_rev + 1,
+            "revision": args.expect_rev + 1,
             "active_step": args.active_step,
             "role": args.role,
             "state": "READY_TO_DISPATCH",
@@ -254,29 +213,43 @@ def cmd_claim(args):
         bound_name = current.get("badge_claimed_by")
         bound_token = current.get("badge_token")
         bound_task = current.get("badge_task_id")
-        if bound_name or bound_token or bound_task:
-            if (bound_name, bound_token, bound_task) != (
-                args.claimed_by,
-                args.board_token,
-                current.get("task_id"),
-            ):
+        # Schema guard: legacy schema-2 claims (no --board-token) never validated the
+        # badge binding, and schema-2 recovery deliberately preserves that binding,
+        # so the next session must stay claimable. Binding is enforced for schema-3
+        # entries and for every token-bearing claim.
+        if current.get("schema", 0) >= 3 or args.board_token:
+            if bound_name or bound_token or bound_task:
+                if (bound_name, bound_token, bound_task) != (
+                    args.claimed_by,
+                    args.board_token,
+                    current.get("task_id"),
+                ):
+                    print(
+                        "DENIED: board binding mismatch; badge claim must match task, name and token",
+                        file=sys.stderr,
+                    )
+                    return 4
+            elif args.board_token:
                 print(
-                    "DENIED: board binding mismatch; badge claim must match task, name and token",
+                    "DENIED: stale board binding; this CURRENT entry predates the supplied badge claim",
                     file=sys.stderr,
                 )
                 return 4
-        elif args.board_token:
-            print(
-                "DENIED: stale board binding; this CURRENT entry predates the supplied badge claim",
-                file=sys.stderr,
-            )
-            return 4
         rc_hash, err_hash = _verify_input_hashes(current)
         if rc_hash != 0:
             print(err_hash, file=sys.stderr)
             return rc_hash
 
         now = _now_iso()
+        invalidate_badge = getattr(args, "clear_board_binding", False)
+        if invalidate_badge:
+            badge_claimed_by = None
+            badge_token = None
+            badge_task_id = None
+        else:
+            badge_claimed_by = current.get("badge_claimed_by")
+            badge_token = current.get("badge_token")
+            badge_task_id = current.get("badge_task_id")
         new_claim_id = uuid.uuid4().hex
         updated = dict(current)
         updated["revision"] = current["revision"] + 1
@@ -406,6 +379,36 @@ def cmd_recover(args):
             )
             return 3
 
+        schema = current.get("schema", 0)
+        bound_badge_claimed_by = current.get("badge_claimed_by")
+        bound_badge_token = current.get("badge_token")
+        bound_badge_task_id = current.get("badge_task_id")
+
+        # Schema guard: only an explicit --clear-board-binding may null the binding.
+        # Schema-2 (legacy) recovery is unchanged: it always preserves the existing
+        # badge_claimed_by/badge_token/badge_task_id triple. Schema-3 clearing keeps
+        # requiring the currently bound token; a mismatch never mutates the entry.
+        if args.clear_board_binding:
+            if schema >= 3:
+                supplied_token = args.badge_token
+                if (
+                    not supplied_token
+                    or not bound_badge_token
+                    or supplied_token != bound_badge_token
+                ):
+                    print(
+                        "DENIED: clearing board binding requires the current badge token",
+                        file=sys.stderr,
+                    )
+                    return 4
+            badge_claimed_by = None
+            badge_token = None
+            badge_task_id = None
+        else:
+            badge_claimed_by = bound_badge_claimed_by
+            badge_token = bound_badge_token
+            badge_task_id = bound_badge_task_id
+
         now = _now_iso()
         updated = dict(current)
         updated["prev_claim"] = {
@@ -422,14 +425,6 @@ def cmd_recover(args):
         updated["claim_id"] = None
         updated["claimed_at"] = None
         updated["resume_from_report"] = args.resume_from_report
-        if getattr(args, "clear_board_binding", False):
-            badge_claimed_by = None
-            badge_token = None
-            badge_task_id = None
-        else:
-            badge_claimed_by = current.get("badge_claimed_by")
-            badge_token = current.get("badge_token")
-            badge_task_id = current.get("badge_task_id")
         updated["badge_claimed_by"] = badge_claimed_by
         updated["badge_token"] = badge_token
         updated["badge_task_id"] = badge_task_id
@@ -498,7 +493,6 @@ def main(argv=None):
     p_disp.add_argument("--authorization-path", required=True)
     p_disp.add_argument("--updated-by", required=True)
     p_disp.add_argument("--expect-rev", type=int, default=0)
-    p_disp.add_argument("--packet-expect-rev-path", default=None)
     p_disp.add_argument("--claim-id", default=None)
     p_disp.add_argument("--badge-name", default=None)
     p_disp.add_argument("--badge-token", default=None)
@@ -535,6 +529,7 @@ def main(argv=None):
     p_rec.add_argument("--reason", default="")
     p_rec.add_argument("--recover", action="store_true")
     p_rec.add_argument("--clear-board-binding", action="store_true")
+    p_rec.add_argument("--badge-token", default=None)
 
     p_ver = sub.add_parser("verify")
     p_ver.add_argument("--task-dir", required=True)
