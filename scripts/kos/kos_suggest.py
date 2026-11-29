@@ -94,6 +94,14 @@ STATUSES = ('新', '已采纳', '已拒绝', '不采纳', '已完成', '已关�
 CLOSED = ('已拒绝', '不采纳', '已完成', '已关闭', '关闭')
 HEADING = '观察与改进意见'
 NONE_WORDS = ('没有', '没有。', '无', '无。', 'None', 'none')
+# KOS-LINT-SUGGEST-REGRESSION-FIX-001: 报告纪律 R3 要求终态报告收尾交卸行，该行常落在
+# 观察节之后，不是意见条目。三形态与 tools/kos-report-lint.py 的 BADGE_RELEASE_PATTERNS
+# 保持一致（只读对齐，不改转发器）。
+BADGE_RELEASE_PATTERNS = (
+    re.compile(r'看板角色：\S+\s+已交卸'),
+    re.compile(r'set\s+\S+\s+idle\b'),
+    re.compile(r'牌子已改回空闲'),
+)
 
 
 def die(msg, code=2):
@@ -130,6 +138,9 @@ def section_items(path):
 
     Subheadings (### and deeper) inside a section do not stop collection; only a
     heading of the same or higher level than the section (or a handoff block) does.
+    Badge-release closing lines (R3 交卸尾注，如「看板角色：<name> 已交卸」) are skipped,
+    not collected — they may fall after the section body but are handoff bookkeeping,
+    not suggestions (KOS-LINT-SUGGEST-REGRESSION-FIX-001).
     """
     with open(path, encoding='utf-8') as f:
         lines = f.read().split('\n')
@@ -151,6 +162,8 @@ def section_items(path):
                 continue
             if '报告格式检查' in l or 'kos-report-lint' in l:
                 continue
+            if any(p.search(l) for p in BADGE_RELEASE_PATTERNS):
+                continue  # R3 交卸尾注：跳过但不停收（交卸行后的普通文本仍按原逻辑处理）
             if l.strip():
                 body.append(l.strip())
     items = [re.sub(r'^([-*]|\d+[.、)]|O-?\d+[:：]?)\s*', '', l) for l in body]
