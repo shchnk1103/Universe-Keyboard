@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""KOS-SEAT-TOOLIZE-001：部门岗位预检 + 工牌提醒（只读）。
+
+用法：
+  kos-seat-preflight.py --department <pool 名> [--require-free N] [--json]
+  kos-seat-preflight.py --nudge [--department <pool 名>] [--json]
+
+Item 1 — 部门岗位预检（意见账 pm-dispatch-department-seat-preflight）：
+  逐 worker 输出一行 FREE / OCCUPIED（含占用原因与任务 id），末行
+  `FREE=<n>/<total>`；>=1 空闲（或 >= --require-free N）exit 0，
+  部门满 exit 2。
+  FREE 判定复用 kos-board.py 的状态逻辑（load / roster / _queue_owners /
+  ROLE_ALIASES，经 import 复用，不复制状态机）：牌子已释放（空闲）且
+  QUEUE.json 中无已登记但无 DONE/PASS 终态报告的在途任务绑定到该成员。
+  牌被领（工作中）或未释放（已预占）即 OCCUPIED，即使看板文本陈旧。
+
+Item 2 — 工牌提醒通道（意见账 badge-release-stale-no-nudge-channel）：
+  --nudge 检测「worker 绑定任务已存在终态报告但牌子仍未释放」，输出一条
+  可直接粘贴的一行中文提醒：称呼用 worker 的看板角色名（不含个人姓名），
+  附任务 id 与报告路径。只读：绝不自己释放牌子、绝不写任何 KOS 文件。
+
+退出码：
+  预检模式  0 = 空闲 >= require-free（默认 1）；2 = 部门满 / 未达阈值 / 无该部门成员
+  提醒模式  0 = 无漏交卸；1 = 有 >=1 条提醒
+  状态源不可用（找不到 kos-board.py）时 exit 3。
+
+本工具自身只读：不创建/不修改 BOARD.md、QUEUE.json 或任何任务文件。
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import sys
+
+# 与 kos-board.py cmd_show 的终态首词集合一致（_task_has_terminal_report 的
+# DONE/PASS 是其子集）；--nudge 用全集合判定「已有终态报告」。
+TERMINAL_HEADS = ("DONE", "PASS", "FAIL", "STOPPED", "PARTIAL", "BLOCKED", "CHANGES_REQUESTED")
+
+
+def load_kos_board():
+    """Import the machine's kos-board.py and reuse its state logic.
+
+    sys.dont_write_bytecode keeps the import side-effect free: no __pycache__
+    is ever written next to the live tool.
+    """
+    home = os.environ.get("KOS_HOME") or os.path.expanduser("~/.kos-work/Universe-Keyboard")
+    tool = os.path.join(home, "tools", "kos-board.py")
+    if not os.path.isfile(tool):
+        print("kos-seat-preflight.py: 状态源不可用（找不到 %s）" % tool, file=sys.stderr)
+        sys.exit(3)
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("kos_board", tool)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def department_members(kb, roles_dir: str, dept: str):
+    """Resolve a department pool name exactly like kos-board.py pick does."""
+    raw = dept.strip()
+    target_role = kb.ROLE_ALIASES.get(raw.lower(), raw)
+    target_kw = target_role.lower()
+    members = []
+    for name, role in kb.roster(roles_dir):
+        same_role = target_kw == role.lower() or (
+            raw.lower() not in kb.ROLE_ALIASES and target_kw in role.lower())
+        if same_role:
+            members.append((name, role))
+    return target_role, members
+
+
+def seat_state(kb, roles_dir: str, name: str):
+    """Return (free, badge, task, queue_task) reusing kos-board state logic."""
+    rows = kb.load(roles_dir)
+    row = rows.get(name, [name, "空闲", "", "", ""])
+    badge = row[1] if len(row) > 1 and row[1] else "空闲"
+    task = row[2] if len(row) > 2 else ""
+    queue_task = kb._queue_owners().get(name.lower())
+    free = badge == "空闲" and not queue_task
+    return free, badge, task, queue_task
+
+
+def occupancy_reasons(badge: str, task: str, queue_task) -> list:
+    reasons = []
+    if badge != "空闲":
+        # 牌被领或未释放即占用，即使看板文本陈旧。
+        reasons.append("badge=%s task=%s（牌子未释放）" % (badge, task or "-"))
+    if queue_task:
+        reasons.append("occupied-by-task-id=%s（QUEUE 在途，无 DONE/PASS 终态报告）" % queue_task)
+    return reasons
+
+
+def terminal_reports(kb, task_id: str):
+    """All terminal-headed reports for a task, newest first.
+
+    Mirrors the report layout kos-board.py cmd_show / _task_has_terminal_report
+    scan (<KOS_HOME>/<task>/reports/*.md, first token of first line).
+    """
+    if not task_id:
+        return []
+    import glob
+    out = []
+    for f in glob.glob(os.path.join(kb.HOME, task_id, "reports", "*.md")):
+        try:
+            with open(f, encoding="utf-8") as report:
+                head = report.readline().strip().split()[:1]
+            if head and head[0] in TERMINAL_HEADS:
+                out.append((os.path.getmtime(f), head[0], f))
+        except Exception:
+            pass
+    return sorted(out, reverse=True)
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="kos-seat-preflight.py",
+        description="部门岗位预检 + 工牌提醒（只读，复用 kos-board.py 状态逻辑）")
+    parser.add_argument("--department", default="", metavar="POOL",
+                        help="部门池名（支持 kos-board 别名，如 code/quality/preflight）")
+    parser.add_argument("--require-free", type=int, default=1, metavar="N",
+                        help="需要的空闲席位下限（默认 1，低于该数 exit 2）")
+    parser.add_argument("--nudge", action="store_true",
+                        help="工牌提醒模式：检测已有终态报告但牌子未释放的成员")
+    parser.add_argument("--json", action="store_true", help="输出 JSON")
+    args = parser.parse_args(argv)
+
+    kb = load_kos_board()
+    roles_dir = os.path.join(kb.HOME, "KOS-ROLES-001")
+
+    if not args.nudge:
+        if not args.department:
+            parser.error("预检模式需要 --department <pool 名>")
+        target_role, members = department_members(kb, roles_dir, args.department)
+        results = []
+        for name, role in members:
+            free, badge, task, queue_task = seat_state(kb, roles_dir, name)
+            results.append({"name": name, "role": role, "free": free,
+                            "badge": badge, "task": task, "queue_task": queue_task})
+        free_count = sum(1 for w in results if w["free"])
+        if args.json:
+            print(json.dumps({
+                "department": target_role,
+                "workers": results,
+                "free": free_count,
+                "total": len(results),
+                "require_free": args.require_free,
+            }, ensure_ascii=False))
+        else:
+            for w, (name, role) in zip(results, members):
+                if w["free"]:
+                    print("%s  %s  FREE" % (name, role))
+                else:
+                    reasons = occupancy_reasons(w["badge"], w["task"], w["queue_task"])
+                    print("%s  %s  OCCUPIED  %s" % (name, role, "；".join(reasons)))
+            print("FREE=%d/%d" % (free_count, len(results)))
+        if not members:
+            print("kos-seat-preflight.py: 部门池无成员：%s" % target_role, file=sys.stderr)
+        sys.exit(0 if free_count >= args.require_free else 2)
+
+    # --nudge 工牌提醒模式（只读）：绑定任务已有终态报告但牌子未释放。
+    if args.department:
+        _, members = department_members(kb, roles_dir, args.department)
+    else:
+        members = list(kb.roster(roles_dir))
+    rows = kb.load(roles_dir)
+    nudges = []
+    for name, role in members:
+        row = rows.get(name, [name, "空闲", "", "", ""])
+        badge = row[1] if len(row) > 1 and row[1] else "空闲"
+        task = row[2] if len(row) > 2 else ""
+        if badge == "空闲" or not task:
+            continue
+        reports = terminal_reports(kb, task)
+        if not reports:
+            continue
+        _, head, report_path = reports[0]
+        rel = os.path.relpath(report_path, kb.HOME)
+        nudges.append({"role": role, "task": task, "head": head,
+                       "report": rel, "badge": badge,
+                       "line": "【工牌提醒】%s：绑定的任务 %s 已存在终态报告（%s，%s），"
+                               "看板牌子仍为「%s」未释放，请收尾交卸。"
+                               % (role, task, head, rel, badge)})
+    if args.json:
+        print(json.dumps({"nudges": nudges}, ensure_ascii=False))
+    else:
+        for n in nudges:
+            print(n["line"])
+    sys.exit(1 if nudges else 0)
+
+
+if __name__ == "__main__":
+    main()
