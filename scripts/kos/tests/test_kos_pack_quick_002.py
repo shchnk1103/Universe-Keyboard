@@ -136,7 +136,7 @@ class KosPackQuickTests(unittest.TestCase):
         self.assertIn("SHA-256：%s" % _sha(pf), r.stdout)
         import re
         import shlex
-        commands = re.findall(r"`(python3 [^`]*kos_handoff\.py [^`]*)`", text)
+        commands = re.findall(r"`(python3 [^`]*kos_handoff\.py[' ][^`]*)`", text)
         self.assertEqual(len(commands), 1)
         argv = shlex.split(commands[0])
         self.assertEqual(argv[2], "relay-exec")
@@ -164,7 +164,7 @@ class KosPackQuickTests(unittest.TestCase):
                 expected_board = {"diag": "code", "code-fix": "code", "doc-light": "doc", "publish": "release"}[kind]
                 recorded = json.loads(Path(str(self.stub) + ".args.json").read_text(encoding="utf-8"))
                 self.assertEqual(recorded[2], expected_board)
-                commands = re.findall(r"`(python3 [^`]*kos_handoff\.py [^`]*)`", text)
+                commands = re.findall(r"`(python3 [^`]*kos_handoff\.py[' ][^`]*)`", text)
                 self.assertEqual(len(commands), 1, commands)
                 argv = shlex.split(commands[0])
                 self.assertEqual(argv[2], action)

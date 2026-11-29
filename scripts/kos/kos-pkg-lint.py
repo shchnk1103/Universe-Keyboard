@@ -116,14 +116,50 @@ def main():
                 for k in re.findall(r'\s([a-zA-Z_]+)=', m.group(0)):
                     if k not in keytab: err.append(f"E3 {os.path.basename(f)} 的 kos-block 命令用了章程键表外的键 {k}")
     seen = set()
+    def _quoted_users_paths(line):
+        # KOS-PATH-SPACE-LINT-FIX-001: kos_pack renders absolute tool paths
+        # via shlex.quote, so a checkout path containing a space yields
+        # tokens like '/Users/<u>/My Repo/scripts/kos/x.py'. Split with
+        # shlex so the quoted path survives as one real token (the regex
+        # scan below cuts it at the first space and keeps the closing
+        # quote). Engaged only on quote-bearing lines so quote-free
+        # packets tokenize exactly as before.
+        if "'" not in line and '"' not in line:
+            return []
+        try:
+            import shlex
+            raw = shlex.split(line)
+        except ValueError:
+            return []
+        out = []
+        for t in raw:
+            # Markdown/CJK decorations can abut a closing quote; shlex folds
+            # them into the same word (…/repo'`，将) — cut at the markdown
+            # backtick and CJK/fullwidth decorations, matching the boundary
+            # semantics of the regex branch below.
+            t = re.split(r"[`\u3000-\u303f\uff00-\uffef]", t, maxsplit=1)[0]
+            if t.startswith('/Users/'):
+                out.append(t)
+        return out
     for f in files:
-        for m in re.finditer(r'(/Users/[^\s`（）()，。;；]+)', txt[f].replace('/Users/doubleshy0n/Dev/Universe Keyboard','/Users/doubleshy0n/Dev/UniverseKeyboard')):
-            p = m.group(1).rstrip('.,:')
-            if p in seen or '/Dev/UniverseKeyboard' in p or '/reports/' in p or '/scratch' in p or '/worktree' in p or '<' in p or p.endswith('/') or 'STAGE-LEDGER' in p: continue
-            seen.add(p)
-            if '/PM-LOG/open-' in p and p.endswith('.json'):
-                continue
-            if not os.path.exists(p): err.append(f"E4 {os.path.basename(f)} 引用的路径不存在：{p}")
+        for line in txt[f].replace('/Users/doubleshy0n/Dev/Universe Keyboard','/Users/doubleshy0n/Dev/UniverseKeyboard').split('\n'):
+            quoted = _quoted_users_paths(line)
+            cands = []
+            for m in re.finditer(r'(/Users/[^\s`\'\"（）()，。;；]+)', line):
+                p = m.group(1).rstrip('.,:')
+                # a candidate that stops at a space inside a shlex-extracted
+                # quoted path is a truncated fragment; the full token is
+                # checked instead
+                if any(t.startswith(p) and t[len(p):len(p)+1] in (' ', '\t') for t in quoted):
+                    continue
+                cands.append(p)
+            cands.extend(quoted)
+            for p in cands:
+                if p in seen or '/Dev/UniverseKeyboard' in p or '/reports/' in p or '/scratch' in p or '/worktree' in p or '<' in p or p.endswith('/') or 'STAGE-LEDGER' in p: continue
+                seen.add(p)
+                if '/PM-LOG/open-' in p and p.endswith('.json'):
+                    continue
+                if not os.path.exists(p): err.append(f"E4 {os.path.basename(f)} 引用的路径不存在：{p}")
     nums = collections.defaultdict(lambda: collections.defaultdict(set))
     for f in files:
         for m in re.finditer(r'(\d+) ?(条|项|个|次|轮|种|处)([一-鿿A-Za-z]{0,6})', txt[f]):
@@ -176,7 +212,12 @@ def main():
             for n, line in enumerate(txt[f].split("\n"), 1):
                 if re.search(r"拆除|迁出|历史|清理|删除|旧|已拆除|不建|不得建|不创建|只读", line) and not re.search(r"(?:新建|创建|使用)(?:本包|新的|新|\s*(?:git\s+)?worktree)", line, re.I):
                     continue
-                for m in re.finditer(r"(?<![A-Za-z0-9_.-])(/Users/[^`\n，。；;）)]*|/[^\s`'\"，。；;）)]+|~/.kos-work/[^\s`'\"，。；;）)]+)", line):
+                # KOS-PATH-SPACE-LINT-FIX-001: exclude ' from the /Users/
+                # branch so a shlex.quote-wrapped tool path ends at its
+                # closing quote — the real .py/.sh token is recovered (the
+                # exemption applies to the dequoted path) and quoted
+                # report/worktree paths are judged on their real spelling.
+                for m in re.finditer(r"(?<![A-Za-z0-9_.-])(/Users/[^`'\n，。；;）)]*|/[^\s`'\"，。；;）)]+|~/.kos-work/[^\s`'\"，。；;）)]+)", line):
                     path = m.group(1).strip().rstrip(".,:")
                     triggered = bool(re.search(r"worktree", line, re.I) and not re.search(r"(?:不建|不得建|不创建)\s*worktree", line, re.I) and path.startswith(("/", "~/")))
                     before = line[max(0, m.start() - 40):m.start()]
