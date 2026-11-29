@@ -10,6 +10,13 @@ that need PM attention:
    (PASS / FAIL / DONE / STOPPED / BLOCKED / PARTIAL) but neither a later
    report nor a relay/dispatch block has appeared under the task directory.
 
+KOS-HANDOFF-PROPOSE-001 additionally surfaces worker handoff proposals
+(``<task>/NEXT-HANDOFF.json``, filed via ``kos_handoff.py propose``) as
+first-class PM-inbox items, so a proposal never silently bypasses the PM:
+a proposal authorizes nothing — only the PM turns it into a real packet +
+dispatch block. Declined proposals are recorded in the file itself and are
+not re-surfaced here.
+
 Strictly read-only: no file is written and BOARD.md is never modified.
 Stdlib only; Python 3.9+.
 """
@@ -38,6 +45,10 @@ REASON_LABELS = {
 DEFAULT_SINCE_MINUTES = 120
 IDLE_BADGE = "空闲"
 BOARD_TIME_FORMAT = "%Y-%m-%d %H:%M"
+
+# KOS-HANDOFF-PROPOSE-001: worker handoff proposals (first-class PM inbox items).
+PROPOSAL_FILENAME = "NEXT-HANDOFF.json"
+TASK_DIR_NAME_RE = re.compile(r"^KOS-[A-Za-z0-9-]+$")
 
 
 def default_kos_root() -> str:
@@ -161,6 +172,61 @@ def collect(kos_root: str, roles_dir: str | None = None,
     return items
 
 
+def load_handoff_proposals(kos_root: str) -> list:
+    """Collect pending worker handoff proposals (read-only).
+
+    Scans ``<kos_root>/<KOS-task>/NEXT-HANDOFF.json`` for KOS-style task dirs
+    and returns one dict per proposal whose status is not ``declined``.
+    Malformed proposal files are skipped (never crash the scan — the PM can
+    inspect the raw file); a declined proposal stays recorded in its file's
+    ``declines`` array and is not re-surfaced here.
+    """
+    root = Path(kos_root)
+    proposals: list = []
+    if not root.is_dir():
+        return proposals
+    for task_dir in sorted(p for p in root.iterdir()
+                           if p.is_dir() and TASK_DIR_NAME_RE.match(p.name)):
+        path = task_dir / PROPOSAL_FILENAME
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("status") == "declined":
+            continue
+        escalations = data.get("escalations")
+        proposals.append({
+            "task": task_dir.name,
+            "proposer": str(data.get("proposer") or ""),
+            "suggest_task_id": str(data.get("suggest_task_id") or ""),
+            "next_department": str(data.get("next_department") or ""),
+            "next_role": str(data.get("next_role") or ""),
+            "level": data.get("level"),
+            "status": str(data.get("status") or ""),
+            "auto_approved": bool(data.get("auto_approved")),
+            "escalations": [str(r) for r in escalations] if isinstance(escalations, list) else [],
+            "purpose": str(data.get("purpose") or ""),
+            "path": str(path),
+        })
+    return proposals
+
+
+def _format_proposals(proposals: list) -> str:
+    lines = [f"交接提案（NEXT-HANDOFF.json）: {len(proposals)} 件待处理"]
+    for p in proposals:
+        lines.append(
+            f"- {p['task']} | 提案人: {p['proposer']} | 建议: {p['suggest_task_id']} | "
+            f"→ {p['next_department']} {p['next_role']} | level: {p['level']} | "
+            f"状态: {p['status'] or '未知'} | auto_approved: {p['auto_approved']}")
+        if p["escalations"]:
+            lines.append("  升级 PM: " + "；".join(p["escalations"]))
+        if p["purpose"]:
+            lines.append(f"  目的: {p['purpose']}")
+    return "\n".join(lines)
+
+
 def _format_text(items: list, since_minutes, include_all: bool) -> str:
     scope = ("全部（--all）" if include_all
              else f"最近 {since_minutes} 分钟")
@@ -190,15 +256,19 @@ def execute(args) -> int:
     except NotADirectoryError:
         print(f"STOPPED: kos_root not found: {kos_root}", file=sys.stderr)
         return 2
+    proposals = load_handoff_proposals(kos_root)
     if args.json:
         print(json.dumps({
             "items": items,
+            "proposals": proposals,
             "kos_root": kos_root,
             "since_minutes": since,
             "include_all": include_all,
         }, ensure_ascii=False))
     else:
         print(_format_text(items, since, include_all))
+        print()
+        print(_format_proposals(proposals))
     return 0
 
 

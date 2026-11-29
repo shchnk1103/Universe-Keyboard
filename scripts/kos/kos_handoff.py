@@ -9,6 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -1012,6 +1013,385 @@ def cmd_relay_exec(args):
     return 0
 
 
+# --- KOS-HANDOFF-PROPOSE-001: worker handoff proposals ----------------------
+#
+# PM-frozen design (2026-11-29 21:15 +08): dispatch authority splits into
+# PROPOSAL blocks (any worker may file via `propose`) and EXECUTION blocks
+# (PM-only, existing freeze-and-dispatch flow — `dispatch` itself gains
+# nothing worker-facing). A proposal authorizes nothing by itself: it is a
+# structured suggestion (NEXT-HANDOFF.json in the worker's task dir) the PM
+# inbox surfaces as a first-class item. Only the two fixed whitelist patterns
+# below may be tool-auto-approved, and only at level <= 2; everything else
+# (cross-department, live/deploy target, release action, level >= 3) always
+# escalates to the PM. All guards are fail-closed: any doubt leaves the
+# proposal un-approved (or unfilled) and in the PM's hands.
+
+NEXT_HANDOFF_FILENAME = "NEXT-HANDOFF.json"
+PROPOSAL_NOTE = "提案本身不授权任何事"
+_PROPOSAL_HEX64_RE = re.compile(r"[0-9a-f]{64}")
+_PROPOSAL_TASK_ID_RE = re.compile(r"^KOS-[A-Za-z0-9-]+$")
+# 任何 live/deploy 目标、任何 release 动作一律升级 PM；purpose 里出现同类
+# 关键词同样只升不批（fail-closed：宁可多升级，绝不误自动批准）。
+_PROPOSAL_TARGET_KEYWORDS_RE = re.compile(
+    r"(?i)\b(live|deploy|release)\b|上线|发布|部署")
+
+
+def _proposal_error(message):
+    print("STOPPED: %s" % message, file=sys.stderr)
+    return 2
+
+
+def _atomic_write_json(path, data):
+    path = Path(path)
+    tmp = path.with_name("%s.tmp.%d" % (path.name, os.getpid()))
+    tmp.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _proposal_now():
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _load_task_proposer(task_dir):
+    """Fail-closed proposer identity: the task dir's CURRENT.json claimed_by.
+
+    A proposal is filed from the worker's own claimed task dir; the identity
+    is read from the ledger state machine, never taken from CLI args, so it
+    cannot be spoofed.
+    """
+    current_path = Path(task_dir) / "CURRENT.json"
+    if not current_path.is_file():
+        return None, "任务目录缺少 CURRENT.json，不能提交提案：%s" % task_dir
+    try:
+        current = json.loads(current_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, "CURRENT.json 无法解析（%s）：%s" % (exc, current_path)
+    if not isinstance(current, dict):
+        return None, "CURRENT.json 结构异常：%s" % current_path
+    proposer = str(current.get("claimed_by") or "").strip()
+    if not proposer:
+        return None, "任务未领牌（claimed_by 为空），不能提交提案：%s" % task_dir
+    return proposer, ""
+
+
+def _validate_proposal_evidence(evidence, evidence_sha):
+    """Every evidence file must exist with a matching recorded SHA-256.
+
+    Unknown or mismatched hashes are rejected at filing time — a proposal may
+    only reference evidence files that exist and whose digest the filer has
+    recorded (fail-closed: no "trust me" references).
+    """
+    evidence = list(evidence or [])
+    evidence_sha = list(evidence_sha or [])
+    if len(evidence) != len(evidence_sha):
+        return None, "每个 --evidence 都必须配对一个 --evidence-sha"
+    records = []
+    for raw_path, declared in zip(evidence, evidence_sha):
+        path = Path(raw_path)
+        if not path.is_file():
+            return None, "证据文件不存在：%s" % raw_path
+        declared = str(declared or "").strip().lower()
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if not declared or declared != actual:
+            return None, (
+                "未知哈希被拒：证据 %s 实际 SHA-256=%s，与声明 %r 不符；"
+                "提案只能引用存在且记录了 SHA-256 的证据文件"
+                % (raw_path, actual, declared))
+        records.append({"path": str(path), "sha256": actual})
+    return records, ""
+
+
+def _report_identity(report_path):
+    """(name, role_text) from a report's line 2, e.g. `Maya（Quality Reviewer）`."""
+    try:
+        lines = Path(report_path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return "", ""
+    if len(lines) < 2:
+        return "", ""
+    role_text = lines[1].strip()
+    name = re.split(r"[（(]", role_text)[0].strip()
+    return name, role_text
+
+
+def _proposer_pool(pools, proposer):
+    norm = _norm_role(proposer)
+    for name, members in pools.items():
+        for member in members:
+            if _norm_role(member) == norm:
+                return name
+    return None
+
+
+def _station_key(next_department, next_role):
+    return "%s|%s" % (next_department, next_role)
+
+
+def _check_rerun_pattern(records, next_role_name):
+    """Whitelist a): same-reviewer quality rerun after a CHANGES_REQUESTED fix.
+
+    The evidence must contain a report whose first line is CHANGES_REQUESTED,
+    whose line-2 identity IS the proposed reviewer (同审：回到已在审的同一
+    Quality 站点，不新建跨部门线), and which freezes candidate hashes
+    (SHA-256). Returns (ok, failure_detail).
+    """
+    detail = ""
+    for record in records:
+        try:
+            text = Path(record["path"]).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        lines = text.splitlines()
+        if not lines or lines[0].strip() != "CHANGES_REQUESTED":
+            detail = "证据 %s 首行不是 CHANGES_REQUESTED" % record["path"]
+            continue
+        if not _PROPOSAL_HEX64_RE.search(text):
+            detail = "证据 %s 未冻结候选哈希（无 SHA-256）" % record["path"]
+            continue
+        reviewer, _role_text = _report_identity(record["path"])
+        if not reviewer or reviewer != next_role_name:
+            detail = "同审不符：报告身份 %r ≠ 指派对象 %r" % (reviewer, next_role_name)
+            continue
+        return True, ""
+    return False, detail or "无 CHANGES_REQUESTED 质量报告证据"
+
+
+def _check_diag_land_pattern(records, pools, next_role_name, next_department):
+    """Whitelist b): diagnose-then-land, hash-frozen plan, same executor
+    department, landing executor != diag author (independence kept)."""
+    detail = ""
+    for record in records:
+        try:
+            text = Path(record["path"]).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if "落地计划" not in text:
+            detail = "证据 %s 不含完整落地计划（缺「落地计划」）" % record["path"]
+            continue
+        if not _PROPOSAL_HEX64_RE.search(text):
+            detail = "证据 %s 落地计划未冻结哈希（无 SHA-256）" % record["path"]
+            continue
+        author, author_role_text = _report_identity(record["path"])
+        if not author:
+            detail = "证据 %s 第二行无作者身份" % record["path"]
+            continue
+        if author == next_role_name:
+            detail = "落地点与 diag 作者相同（%s）：独立性检查不通过" % author
+            continue
+        try:
+            author_department = canonical_department_role(author_role_text, pools)
+        except ValueError as exc:
+            detail = "diag 作者部门无法归一（%s）" % exc
+            continue
+        if author_department != next_department:
+            detail = "diag 作者部门 %s ≠ 指派部门 %s：仅同执行部门可自动批准" % (
+                author_department, next_department)
+            continue
+        return True, ""
+    return False, detail or "无 diag 报告证据"
+
+
+def _load_previous_proposal(path):
+    """Read an existing NEXT-HANDOFF.json for the decline/re-file guards."""
+    try:
+        previous = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return previous if isinstance(previous, dict) else None
+
+
+def cmd_propose(args):
+    """KOS-HANDOFF-PROPOSE-001: a worker files a structured handoff proposal.
+
+    Writes NEXT-HANDOFF.json into the worker's own (claimed) task dir and
+    evaluates the frozen auto-approval whitelist. All guards are fail-closed;
+    the proposal itself authorizes nothing — only the PM turns a proposal
+    into a real packet + dispatch block via the existing flow.
+    """
+    task_dir = Path(args.task_dir)
+    if not task_dir.is_dir():
+        return _proposal_error("任务目录不存在：%s" % args.task_dir)
+    proposer, err = _load_task_proposer(task_dir)
+    if err:
+        return _proposal_error(err)
+    level = args.level
+    if level < 1 or level > 4:
+        return _proposal_error("difficulty level 必须在 1–4，收到 %s" % level)
+    purpose = (args.purpose or "").strip()
+    if not purpose or "\n" in purpose:
+        return _proposal_error("--purpose 必须是一行非空目的说明")
+    suggest_task = (args.suggest_task or "").strip()
+    if not _PROPOSAL_TASK_ID_RE.match(suggest_task):
+        return _proposal_error(
+            "--suggest-task 必须是 KOS 风格任务 id（KOS-...），收到 %r" % suggest_task)
+    evidence, err = _validate_proposal_evidence(args.evidence, args.evidence_sha)
+    if err:
+        return _proposal_error(err)
+    next_role = (args.next_role or "").strip()
+    if not next_role:
+        return _proposal_error("--next-role 不能为空")
+    pools = load_department_pools()
+    try:
+        next_department = canonical_department_role(
+            args.next_department or next_role, pools)
+    except ValueError as exc:
+        return _proposal_error(str(exc))
+
+    # Guard: a worker can never be the assignee of their own proposal.
+    next_role_name = _extract_role_name(next_role)
+    if next_role_name == proposer:
+        return _proposal_error(
+            "worker 不能成为自己提案的指派对象（%s）；请提案给其他成员或交 PM 排线" % proposer)
+
+    # Guard: a declined station cannot be silently re-filed; a revised
+    # proposal must reference new evidence.
+    proposal_path = task_dir / NEXT_HANDOFF_FILENAME
+    declines = []
+    history = []
+    previous = _load_previous_proposal(proposal_path)
+    if previous is not None:
+        declines = list(previous.get("declines") or [])
+        previous_snapshot = dict(previous)
+        previous_snapshot.pop("history", None)
+        history = list(previous.get("history") or []) + [previous_snapshot]
+        station = _station_key(next_department, next_role)
+        declined_shas = set()
+        for decline in declines:
+            if isinstance(decline, dict) and decline.get("station") == station:
+                declined_shas.update(decline.get("evidence_shas") or [])
+        if declined_shas and {r["sha256"] for r in evidence} <= declined_shas:
+            return _proposal_error(
+                "next station「%s」已有被拒记录（%s）；同一 next station 不得静默重提，"
+                "修订提案必须引用新证据"
+                % (station, "；".join(
+                    "%s: %s" % (d.get("by"), d.get("reason"))
+                    for d in declines
+                    if isinstance(d, dict) and d.get("station") == station)))
+
+    # Escalations (fail-closed: anything not on the frozen whitelist stays
+    # with the PM).
+    escalations = []
+    target = args.target
+    if target in ("live", "deploy"):
+        escalations.append("live/deploy-target")
+    elif target == "release":
+        escalations.append("release-action")
+    if _PROPOSAL_TARGET_KEYWORDS_RE.search(purpose):
+        escalations.append("target-keyword")
+    if level >= 3:
+        escalations.append("level>=3")
+    proposer_pool = _proposer_pool(pools, proposer)
+    if proposer_pool is None:
+        escalations.append("proposer-department-unknown")
+
+    # Graded auto-approval whitelist (level <= 2 only, fixed patterns only).
+    # A fully-matched whitelist pattern is the frozen exception to the generic
+    # cross-department escalation: rerun returns to the SAME reviewer already
+    # engaged on this task line (no new line), diag-land is same-department by
+    # check. Every other cross-department handoff always escalates.
+    auto_approved = False
+    whitelist_exempt = None
+    pattern = args.pattern
+    if pattern == "rerun":
+        ok, detail = _check_rerun_pattern(evidence, next_role_name)
+        if ok and level <= 2 and not escalations:
+            auto_approved = True
+            whitelist_exempt = (
+                "rerun：同审回到已在审站点，免跨部门升级（level=%d，白名单 a）" % level)
+        elif not ok:
+            escalations.append("rerun-pattern-incomplete: %s" % detail)
+    elif pattern == "diag-land":
+        ok, detail = _check_diag_land_pattern(
+            evidence, pools, next_role_name, next_department)
+        if ok and level <= 2 and not escalations:
+            auto_approved = True
+            whitelist_exempt = (
+                "diag-land：同部门不同执行者按冻结落地计划，免跨部门升级"
+                "（level=%d，白名单 b）" % level)
+        elif not ok:
+            escalations.append("diag-land-pattern-incomplete: %s" % detail)
+    if not auto_approved and proposer_pool is not None \
+            and proposer_pool != next_department:
+        escalations.append("cross-department")
+
+    if auto_approved:
+        status = "auto-approved"
+    elif escalations:
+        status = "escalated"
+    else:
+        status = "proposed"
+
+    proposal = {
+        "schema": 1,
+        "kind": "handoff-proposal",
+        "task_id": task_dir.name,
+        "proposer": proposer,
+        "suggest_task_id": suggest_task,
+        "next_department": next_department,
+        "next_role": next_role,
+        "level": level,
+        "purpose": purpose,
+        "target": target,
+        "pattern": pattern,
+        "evidence": evidence,
+        "auto_approved": auto_approved,
+        "whitelist_exempt": whitelist_exempt,
+        "escalations": escalations,
+        "status": status,
+        "declines": declines,
+        "history": history,
+        "filed_at": _proposal_now(),
+        "note": PROPOSAL_NOTE,
+    }
+    _atomic_write_json(proposal_path, proposal)
+    print("PROPOSED: %s 提案人=%s → %s %s level=%d status=%s" % (
+        suggest_task, proposer, next_department, next_role, level, status))
+    for reason in escalations:
+        print("升级 PM：%s" % reason)
+    if whitelist_exempt:
+        print("白名单：%s" % whitelist_exempt)
+    print("提案文件：%s" % proposal_path.resolve())
+    print("%s；转真包+派发块仅限 PM 既有流程。" % PROPOSAL_NOTE)
+    return 0
+
+
+def cmd_propose_decline(args):
+    """KOS-HANDOFF-PROPOSE-001: PM records a declined proposal (who/why).
+
+    The decline record freezes the station and the evidence digests so the
+    same station cannot be silently re-filed without new evidence.
+    """
+    proposal_path = Path(args.task_dir) / NEXT_HANDOFF_FILENAME
+    if not proposal_path.is_file():
+        return _proposal_error("无可拒绝的提案：%s 不存在" % proposal_path)
+    data = _load_previous_proposal(proposal_path)
+    if data is None:
+        return _proposal_error("提案文件无法解析：%s" % proposal_path)
+    if data.get("status") == "declined":
+        return _proposal_error(
+            "提案已被拒绝并记录（%s：%s），不得重复拒绝"
+            % (args.by, args.reason))
+    declines = list(data.get("declines") or [])
+    declines.append({
+        "by": args.by.strip(),
+        "reason": args.reason.strip(),
+        "at": _proposal_now(),
+        "evidence_shas": [e.get("sha256") for e in (data.get("evidence") or [])
+                          if isinstance(e, dict)],
+        "station": _station_key(data.get("next_department") or "",
+                                data.get("next_role") or ""),
+    })
+    data["declines"] = declines
+    data["status"] = "declined"
+    data["declined_at"] = _proposal_now()
+    _atomic_write_json(proposal_path, data)
+    print("DECLINED: %s 提案（%s）已记录拒绝：by=%s reason=%s" % (
+        data.get("task_id"), proposal_path, args.by, args.reason))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="KOS O41 three-line renderer and relay orchestrator")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1094,6 +1474,41 @@ def main(argv=None):
     p_dis.add_argument("--members", default=None,
                        help="O105: comma/slash-separated department members for the role line")
 
+    p_prop = sub.add_parser(
+        "propose",
+        help="KOS-HANDOFF-PROPOSE-001: file a worker handoff proposal "
+             "(NEXT-HANDOFF.json); a proposal authorizes nothing by itself")
+    p_prop.add_argument("--task-dir", required=True,
+                        help="the proposer's own claimed task dir (proposer identity = CURRENT.json claimed_by)")
+    p_prop.add_argument("--suggest-task", required=True,
+                        help="suggested KOS-style task id (KOS-...) for the next station")
+    p_prop.add_argument("--next-role", required=True,
+                        help="proposed next station role/person（部门池可归一）")
+    p_prop.add_argument("--next-department", default=None,
+                        help="optional explicit department pool name; canonicalized and verified")
+    p_prop.add_argument("--level", required=True, type=int,
+                        help="difficulty level 1-4 (levels >= 3 always escalate to the PM)")
+    p_prop.add_argument("--purpose", required=True,
+                        help="one-line purpose")
+    p_prop.add_argument("--target", default="task",
+                        choices=["task", "live", "deploy", "release"],
+                        help="live/deploy/release targets always escalate to the PM")
+    p_prop.add_argument("--pattern", default=None, choices=["rerun", "diag-land"],
+                        help="auto-approval whitelist pattern (level <= 2 only)")
+    p_prop.add_argument("--evidence", action="append", required=True,
+                        help="evidence file path (must exist); repeatable")
+    p_prop.add_argument("--evidence-sha", action="append", required=True,
+                        dest="evidence_sha",
+                        help="recorded SHA-256 of the matching --evidence file; unknown hashes are rejected at filing")
+
+    p_dec = sub.add_parser(
+        "propose-decline",
+        help="KOS-HANDOFF-PROPOSE-001: PM records a declined proposal (who/why)")
+    p_dec.add_argument("--task-dir", required=True,
+                       help="task dir holding the NEXT-HANDOFF.json to decline")
+    p_dec.add_argument("--by", required=True, help="who declined (PM identity)")
+    p_dec.add_argument("--reason", required=True, help="why it was declined")
+
     import kos_watch  # O90: read-only PM report watch
     p_watch = sub.add_parser("watch", help="O90 read-only scan for newly returned reports and pending relays")
     kos_watch.attach_arguments(p_watch)
@@ -1111,6 +1526,10 @@ def main(argv=None):
         return cmd_profile(args)
     if args.cmd == "dispatch":
         return cmd_dispatch(args)
+    if args.cmd == "propose":
+        return cmd_propose(args)
+    if args.cmd == "propose-decline":
+        return cmd_propose_decline(args)
     if args.cmd == "watch":
         return kos_watch.execute(args)
     return cmd_handoff(args)
