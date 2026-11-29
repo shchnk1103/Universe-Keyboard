@@ -139,9 +139,14 @@ try:
             if rc == 0:
                 rc = 1
         if any(re.match(r"^ {0,3}##[ \t]+观察与改进意见(?:[ \t]+#+)?[ \t]*$", line) for line in lines):
-            # Repo copy: kos-suggest.py lives next to the delegated lint in the
-            # repository (the KOS root copy keeps it beside this forwarder).
-            suggest = os.path.join(os.path.dirname(TARGET), "kos-suggest.py")
+            # KOS-REPORT-LINT-SUGGEST-PATH-FIX-001: the delegated repo ships the
+            # suggest tool as scripts/kos/kos_suggest.py (underscore) next to
+            # TARGET; if that is absent, fall back to an alongside-self
+            # kos-suggest.py (hyphen) next to this forwarder (KOS-root
+            # deployment shape). Neither site hardcodes both spellings.
+            suggest = os.path.join(os.path.dirname(TARGET), "kos_suggest.py")
+            if not os.path.isfile(suggest):
+                suggest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos-suggest.py")
             pending = subprocess.run([sys.executable, "-I", "-B", suggest, "pending", path],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             if pending.returncode:
