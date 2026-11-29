@@ -4,6 +4,14 @@ import UIKit
 /// The visible action zone is also its entire touch area; candidates own their viewport.
 private final class CandidateBarExpandButton: UIButton {}
 
+/// Badge mark for the UK quick-menu entry. SF Symbols carry optical
+/// alignment insets (solver-level bookkeeping that shifts the alignment rect
+/// inside the frame); zeroing them keeps the alignment rect equal to the
+/// frame so required stack constraints hold on rendered frames too.
+private final class UkEntryBadgeMarkView: UIImageView {
+    override var alignmentRectInsets: UIEdgeInsets { .zero }
+}
+
 #if DEBUG
     @MainActor
     protocol CandidateTouchDiagnosticSink: AnyObject {
@@ -93,7 +101,9 @@ final class CandidateBarView: UIView {
     let expandButton: UIButton
     let expandButtonWidthConstraint: NSLayoutConstraint
     private var candidateTrailingConstraint: NSLayoutConstraint!
-    /// PB-016 PR-2: leading quick-menu entry (44×46pt "UK") + mirrored separator.
+    /// PB-016 PR-2: leading quick-menu brand badge (56×46pt keyboard mark +
+    /// bold "UK" wordmark) + mirrored separator. Idle-only since
+    /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001.
     let ukQuickMenuEntryButton: UIButton
     private let ukEntrySeparator = UIView()
     /// Candidate viewport clip edge while the entry is visible.
@@ -256,17 +266,22 @@ final class CandidateBarView: UIView {
 
     // MARK: - UK quick-menu entry (PB-016 PR-2, design r1 §3.1)
 
-    /// Leading 44×46pt entry zone: the visible area is the entire touch area,
-    /// mirroring the frozen trailing action zone (1px separator, 0.6 × bar
-    /// height). Visibility releases the width back to the candidate viewport
-    /// by swapping the leading clip-edge constraint in one step.
+    /// Leading 56×46pt brand-badge entry zone: the visible area is the entire
+    /// touch area, mirroring the frozen trailing action zone (1px separator,
+    /// 0.6 × bar height). Visibility releases the width back to the candidate
+    /// viewport by swapping the leading clip-edge constraint in one step.
     ///
     /// PB-016 r2: paste chrome (the toolbar preview and the paste failure
     /// notice) owns the row's leading region while installed, so the entry
     /// yields to it the same way it yields to the recovery notice — otherwise
-    /// the entry's 44pt hit zone would swallow the paste toolbar's leading
+    /// the entry's leading hit zone would swallow the paste toolbar's leading
     /// taps. The requested visibility is remembered; clearing the paste chrome
     /// restores it without a second visibility-hook call.
+    ///
+    /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: the entry is idle-only — the
+    /// controller's single hook suppresses it while composition or presented
+    /// candidates occupy the bar, so the wider 56pt badge slot never crowds
+    /// candidates and restores automatically when the bar returns to idle.
     func setUkQuickMenuVisible(_ visible: Bool) {
         isUkEntryRequestedVisible = visible
         let effectiveVisible = visible && !isPasteChromeShowing
@@ -325,7 +340,7 @@ final class CandidateBarView: UIView {
             button.leadingAnchor.constraint(equalTo: leadingAnchor),
             button.topAnchor.constraint(equalTo: topAnchor),
             button.bottomAnchor.constraint(equalTo: bottomAnchor),
-            button.widthAnchor.constraint(equalToConstant: KeyboardDesignTokens.CandidateBar.minimumTouchSize),
+            button.widthAnchor.constraint(equalToConstant: KeyboardDesignTokens.CandidateBar.ukQuickMenuEntryWidth),
             button.heightAnchor.constraint(equalToConstant: candidateBarHeight),
 
             ukEntrySeparator.widthAnchor.constraint(
@@ -343,24 +358,62 @@ final class CandidateBarView: UIView {
         onQuickMenuEntryTap?()
     }
 
+    /// Compact brand badge (PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001): a
+    /// monochrome keyboard mark over a bold "UK" wordmark, both driven by one
+    /// dynamic tint so light/dark contrast stays clean (the dark tray needs
+    /// the lifted 85% white; light mode uses `.secondaryLabel`). The stack is
+    /// hit-test transparent — the button remains the sole touch target, and
+    /// the gesture bridge keeps excluding everything under it.
     private static func makeUkQuickMenuEntryButton() -> UIButton {
         let button = UIButton(type: .custom)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.backgroundColor = UIColor.systemGray.withAlphaComponent(0.001)
-        button.setTitle("UK", for: .normal)
-        // PB-016: explicit trait-driven dark contrast — .secondaryLabel's 60%
-        // alpha disappears on the dark tray at 13pt.
-        button.setTitleColor(
-            UIColor { traits in
-                traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .secondaryLabel
-            },
-            for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        let tint = ukQuickMenuEntryTint
+        button.tintColor = tint
+
+        // "orbit" is absent from the simulator runtime's symbol catalog
+        // (UIImage(systemName:) returns nil there), so the mark uses the
+        // always-available "keyboard" glyph.
+        let mark = UkEntryBadgeMarkView(
+            image: UIImage(
+                systemName: "keyboard",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+            )?.withRenderingMode(.alwaysTemplate))
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        mark.contentMode = .center
+        mark.tintColor = tint
+        mark.isAccessibilityElement = false
+
+        let wordmark = UILabel()
+        wordmark.translatesAutoresizingMaskIntoConstraints = false
+        wordmark.text = "UK"
+        wordmark.font = .systemFont(ofSize: 11, weight: .bold)
+        wordmark.textColor = tint
+        wordmark.isAccessibilityElement = false
+
+        let stack = UIStackView(arrangedSubviews: [mark, wordmark])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 1
+        stack.isUserInteractionEnabled = false
+        button.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+        ])
+
         button.isHidden = true
         button.accessibilityLabel = "快捷设置"
         button.accessibilityHint = "打开快捷设置菜单"
         button.accessibilityIdentifier = "ukQuickMenuEntry"
         return button
+    }
+
+    private static var ukQuickMenuEntryTint: UIColor {
+        UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .secondaryLabel
+        }
     }
 
     private static func actionSeparatorWidth(for traits: UITraitCollection) -> CGFloat {

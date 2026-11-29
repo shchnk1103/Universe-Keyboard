@@ -63,7 +63,14 @@ extension KeyboardViewController {
             isCandidateExpanded: isCandidateExpanded,
             isPinyinPathExpanded: isPinyinPathExpanded,
             isNumberPadShortcutStripActive: isT9NumberPadShortcutStripActive,
-            isRecoveryBlocked: shouldBlockT9RecoveryPresentation
+            isRecoveryBlocked: shouldBlockT9RecoveryPresentation,
+            // PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: idle-only entry. Both
+            // gates fail closed while preedit/composition or presented
+            // candidates occupy the bar; the hook re-runs through the
+            // `refreshPasteToolbar` defer on every candidate fill, so clearing
+            // input restores the entry without a second visibility call.
+            hasActiveComposition: isQuickMenuCompositionActive,
+            hasPresentedCandidates: !presentedCandidates.isEmpty
         )
         bar?.setUkQuickMenuVisible(visible)
     }

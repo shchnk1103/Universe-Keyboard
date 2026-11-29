@@ -502,8 +502,8 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
                     return (text, text.minY + label.font.ascender)
                 }
                 let compact = try textGeometry(XCTUnwrap(sut.candidateCollectionView))
-                // PB-016 r2: the compact bar reserves the leading 44×46pt UK
-                // quick-menu entry while it is visible (idle state); the
+                // PB-016 r2: the compact bar reserves the leading 56×46pt UK
+                // brand badge while it is visible (idle state); the
                 // expanded panel has no entry. The compact first-row text
                 // therefore sits exactly one entry width further right, and
                 // the alignment expectation is offset by the entry's laid-out

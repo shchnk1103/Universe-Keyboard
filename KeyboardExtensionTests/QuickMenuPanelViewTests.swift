@@ -110,19 +110,44 @@ nonisolated
             Self.entryVisible(state: .idle, isRecoveryBlocked: true), "input recovery blocks the menu")
     }
 
+    /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: the entry is idle-only. Any
+    /// active preedit/composition or non-empty presented candidates hide it;
+    /// clearing both restores it (the single hook re-runs on every fill).
+    func testEntryHiddenWhileCompositionOrCandidatesActive() {
+        XCTAssertFalse(
+            Self.entryVisible(state: .idle, hasActiveComposition: true),
+            "active preedit/composition must hide the entry")
+        XCTAssertFalse(
+            Self.entryVisible(state: .idle, hasPresentedCandidates: true),
+            "non-empty presented candidates must hide the entry")
+        XCTAssertFalse(
+            Self.entryVisible(state: .menuOpening, hasPresentedCandidates: true),
+            "even with the menu open, active candidates keep the entry down")
+        XCTAssertTrue(
+            Self.entryVisible(state: .idle),
+            "a fully idle bar shows the entry again (automatic idle restore)")
+        XCTAssertTrue(
+            Self.entryVisible(state: .idle, hasActiveComposition: false, hasPresentedCandidates: false),
+            "explicitly cleared composition and candidates restore the entry")
+    }
+
     private static func entryVisible(
         state: QuickMenuPresentationState,
         isCandidateExpanded: Bool = false,
         isPinyinPathExpanded: Bool = false,
         isNumberPadShortcutStripActive: Bool = false,
-        isRecoveryBlocked: Bool = false
+        isRecoveryBlocked: Bool = false,
+        hasActiveComposition: Bool = false,
+        hasPresentedCandidates: Bool = false
     ) -> Bool {
         QuickMenuEntryVisibility.isVisible(
             quickMenuState: state,
             isCandidateExpanded: isCandidateExpanded,
             isPinyinPathExpanded: isPinyinPathExpanded,
             isNumberPadShortcutStripActive: isNumberPadShortcutStripActive,
-            isRecoveryBlocked: isRecoveryBlocked
+            isRecoveryBlocked: isRecoveryBlocked,
+            hasActiveComposition: hasActiveComposition,
+            hasPresentedCandidates: hasPresentedCandidates
         )
     }
 
