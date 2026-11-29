@@ -86,6 +86,7 @@ final class SchemaManager {
     }
 
     func switchToSchema(_ schemaID: String) {
+        guard !RimeShuangpinVariant.isDoublePinyinSchemaID(schemaID) else { return }
         guard schemeDeliveryCommitLeaseOperationID == nil else {
             enqueueSchemeMutation(.switchSchema(schemaID))
             return

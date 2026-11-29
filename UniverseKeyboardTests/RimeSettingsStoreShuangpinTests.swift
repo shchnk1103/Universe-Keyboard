@@ -94,10 +94,12 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let installer = ShuangpinArchiveInstaller(runtimeRoot: dir)
+        try makeRimeIceShuangpinInventory(at: dir)
         let (store, _) = makeStore(
             settings: ["rime_active_schema": "rime_ice"],
             archiveInstaller: installer
         )
+        store.load()
         XCTAssertEqual(store.activeSchemaID, "rime_ice")
 
         await store.setSchemeBinding26("double_pinyin")
@@ -107,6 +109,61 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
         XCTAssertTrue(yaml.contains("schema_id: double_pinyin"))
         // 拍板 4：跟随当前激活宿主词库（雾凇）。
         XCTAssertTrue(yaml.contains("dictionary: rime_ice"))
+    }
+
+    func testSetSchemeBinding26WritesProvenanceBindingAndActiveSchemaInOrder() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (store, deployment) = makeStore(archiveInstaller: ShuangpinArchiveInstaller(runtimeRoot: dir))
+        let manager =
+            Mirror(reflecting: store).children.first {
+                $0.label == "schemaManager"
+            }?.value as? SchemaManager
+        let settings = try XCTUnwrap(manager?.settings as? ShuangpinSharedSettingsStore)
+
+        await store.setSchemeBinding26("double_pinyin_flypy")
+
+        XCTAssertEqual(
+            settings.writeLog.prefix(4),
+            [
+                "rime_shuangpin_host_provenance_flypy",
+                KeyboardLayoutSettingsKey.schemeBinding26,
+                "rime_active_schema",
+                "synchronize",
+            ]
+        )
+        let deploymentRequests = await deployment.requests
+        XCTAssertEqual(deploymentRequests.count, 1)
+    }
+
+    func testFailedMaterializationKeepsPriorRouteAndNeverDeploys() async throws {
+        let unwritableRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-unwritable-\(UUID().uuidString)", isDirectory: false)
+        try Data().write(to: unwritableRoot)
+        defer { try? FileManager.default.removeItem(at: unwritableRoot) }
+        let (store, deployment) = makeStore(
+            settings: [
+                KeyboardLayoutSettingsKey.schemeBinding26: "rime_ice",
+                "rime_active_schema": "rime_ice",
+                "rime_shuangpin_host_provenance_flypy": "luna_pinyin",
+            ],
+            archiveInstaller: ShuangpinArchiveInstaller(runtimeRoot: unwritableRoot)
+        )
+        let manager =
+            Mirror(reflecting: store).children.first {
+                $0.label == "schemaManager"
+            }?.value as? SchemaManager
+        let settings = try XCTUnwrap(manager?.settings as? ShuangpinSharedSettingsStore)
+
+        await store.setSchemeBinding26("double_pinyin_flypy")
+
+        XCTAssertEqual(settings.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26), "rime_ice")
+        XCTAssertEqual(settings.string(forKey: "rime_active_schema"), "rime_ice")
+        XCTAssertNil(settings.string(forKey: "rime_shuangpin_host_provenance_flypy"))
+        let deploymentRequests = await deployment.requests
+        XCTAssertEqual(deploymentRequests.count, 0)
     }
 
     func testSetSchemeBinding26ForFullPinyinDoesNotWriteShuangpinFiles() async throws {
@@ -125,6 +182,21 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
         XCTAssertFalse(
             FileManager.default.fileExists(
                 atPath: dir.appendingPathComponent("double_pinyin.schema.yaml").path))
+    }
+
+    /// Matches the production resource contract checked by
+    /// `rimeIceShuangpinInventoryIsComplete` without coupling this fixture to
+    /// the real shared container.
+    private func makeRimeIceShuangpinInventory(at root: URL) throws {
+        let files = [
+            "rime_ice.schema.yaml", "rime_ice.dict.yaml", "melt_eng.schema.yaml",
+            "melt_eng.dict.yaml", "custom_phrase.txt", "rime_ice_preset.yaml",
+        ]
+        try files.forEach { try Data().write(to: root.appendingPathComponent($0)) }
+        try ["cn_dicts", "en_dicts"].forEach {
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent($0), withIntermediateDirectories: true)
+        }
     }
 
     // MARK: - 模糊音置灰门卫（26 键双拼激活态）
@@ -212,6 +284,7 @@ private final class ShuangpinBackupService: RimeUserDictionaryBackingUp {
 @MainActor
 private final class ShuangpinSharedSettingsStore: SharedSettingsStoring, RimeSettingsPersisting {
     private var values: [String: Any]
+    private(set) var writeLog: [String] = []
 
     init(values: [String: Any] = [:]) {
         self.values = values
@@ -222,9 +295,12 @@ private final class ShuangpinSharedSettingsStore: SharedSettingsStoring, RimeSet
     func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
     func hasValue(forKey key: String) -> Bool { values[key] != nil }
     func object(forKey key: String) -> Any? { values[key] }
-    func set(_ value: Any?, forKey key: String) { values[key] = value }
+    func set(_ value: Any?, forKey key: String) {
+        writeLog.append(key)
+        values[key] = value
+    }
     func removeObject(forKey key: String) { values.removeValue(forKey: key) }
-    func synchronize() {}
+    func synchronize() { writeLog.append("synchronize") }
 }
 
 nonisolated private struct ShuangpinSourceSelector: SchemaSourceSelecting {
