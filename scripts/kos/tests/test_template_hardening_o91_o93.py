@@ -53,9 +53,12 @@ class TemplateHardeningTests(unittest.TestCase):
             self.assert_no_e5_risk(text, kos_root)
             return text
 
+    # Mirrors kos-pkg-lint's E5 scan regex (kept in sync; the slash-Users
+    # branch excludes ' since KOS-PATH-SPACE-LINT-FIX-001 so shlex.quote-wrapped
+    # tool paths end at their closing quote).
     E5_TOKEN = re.compile(
         "(?<![A-Za-z0-9_.-])("
-        + re.escape(E5_USERS_ALT) + r"[^`\n，。；;）)]*"
+        + re.escape(E5_USERS_ALT) + r"[^`'\n，。；;）)]*"
         + r"|/[^\s`'\"，。；;）)]+"
         + "|~/" + re.escape(KOS_DOTDIR) + "/" + r"[^\s`'\"，。；;）)]+"
         + ")"
