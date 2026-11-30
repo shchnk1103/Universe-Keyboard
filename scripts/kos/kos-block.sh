@@ -1,10 +1,18 @@
 #!/bin/bash
-# kos-block.sh —— 生成"参数文件 + 3 行派发块"，哈希一律由本脚本实测，不手抄。
+# kos-block.sh —— 生成"参数文件 + 5 行派发块"，哈希一律由本脚本实测，不手抄。
+# 派发块固定五行（对齐 kos_handoff.format_dispatch_block 的正文骨架，不带 badge 页脚）：
+#   任务：<task-id>
+#   角色：<部门>
+#   包路径：<pkg 绝对路径>
+#   SHA-256：<对 pkg 实测的 sha256>
+#   授权，直接执行
+# 任务 ID 来自 --task-id；未传时从包路径推导（形如 .../Universe-Keyboard/<TASK-ID>/...），
+# 推导失败即报错退出，绝不写占位符。角色用部门名（--role 传入，或取 who 括号内容去掉实名）。
 # 用法：
 #   kos-block.sh <名字（角色）> <步骤说明> <包路径> <参数文件路径> <块文件路径> [--next "<下一步首行>"] [键=值 ...]
 # 键名以 _path 结尾的值按文件路径处理：参数文件里写成  键: 路径（SHA-256 实测）；其余键原样写成  键: 值。
-# 例：kos-block.sh "Quinn（Quality·原独立质量会话）" "A3 质量复核 M2" /…/task-package-quality.md /…/params-q1.txt /…/next-block-q1.txt \
-#       --next "下一步：贴给 Quinn（Quality·原独立质量会话）" executor_report_path=/…/executor-report-impl.md commit=3513… N=1 K=1
+# 例：kos-block.sh "Quinn（Quality·原独立质量会话）" "A3 质量复核 M2" /…/Universe-Keyboard/TASK-X/task-package-quality.md /…/params-q1.txt /…/next-block-q1.txt \
+#       --next "下一步：贴给 Quinn（Quality·原独立质量会话）" --task-id TASK-X executor_report_path=/…/executor-report-impl.md commit=3513… N=1 K=1
 set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 who="$1"; step="$2"; pkg="$3"; params="$4"; block="$5"; shift 5
@@ -68,6 +76,25 @@ if [ "${#resources[@]}" -gt 0 ]; then
 fi
 h() { shasum -a 256 "$1" | cut -d' ' -f1; }
 [ -f "$pkg" ] || { echo "包文件不存在：$pkg" >&2; exit 2; }
+# 任务 ID：--task-id 优先；未传则从包路径推导（形如 .../Universe-Keyboard/<TASK-ID>/...），
+# 取 Universe-Keyboard 之后的第一个路径段；推导失败即报错退出，绝不写占位符。
+# 放在写文件之前，失败时 params 与 block 都不落盘。
+if [ -z "$task_id" ]; then
+  _derived=""
+  IFS='/' read -ra _segs <<< "$pkg"
+  _hit=0
+  for _seg in "${_segs[@]}"; do
+    if [ "$_hit" -eq 1 ] && [ -n "$_seg" ]; then
+      _derived="$_seg"; break
+    fi
+    [ "$_seg" = "Universe-Keyboard" ] && _hit=1
+  done
+  if [ -z "$_derived" ]; then
+    echo "无法从包路径推导任务 ID（未找到 .../Universe-Keyboard/<TASK-ID>/... 段）：${pkg}；请显式传 --task-id" >&2
+    exit 2
+  fi
+  task_id="$_derived"
+fi
 {
   echo "参数文件（由 kos-block.sh 生成；SHA-256 均为生成时对文件实测）"
   echo "- package_path: ${pkg}（SHA-256 $(h "$pkg")）"
@@ -79,9 +106,32 @@ h() { shasum -a 256 "$1" | cut -d' ' -f1; }
     esac
   done
 } > "$params"
+# 派发块固定五行：任务/角色/包路径/SHA-256/授权。--next 仅向后兼容保留，不再改写块首行。
+# 角色：--role 优先；否则取 who 括号内容（部门），去掉括号外的实名部分；无括号时用 who 整体。
+if [ -n "$role" ]; then
+  _role="$role"
+else
+  _role=""
+  case "$who" in
+    *（*）*|*\(*\)*)
+      # 取第一个左括号到对应右括号之间的内容，兼容全角（）与半角 ()
+      _open="${who%%[（(]*}"; _rest="${who#"$_open"}"
+      _open_char="${_rest:0:1}"; _rest="${_rest:1}"
+      case "$_open_char" in
+        （) _inner="${_rest%%）*}";;
+        "(") _inner="${_rest%%)*}";;
+        *) _inner="";;
+      esac
+      _role="$(echo "$_inner" | sed 's/[[:space:]]*$//')"
+      ;;
+  esac
+  [ -z "$_role" ] && _role="$who"
+fi
 {
-  if [ -n "$next" ]; then echo "${next} · ${step}"; else echo "派给：${who} · ${step}"; fi
-  echo "参数文件：${params}（SHA-256 $(h "$params")）；内含任务包路径与 SHA-256 及全部参数"
+  echo "任务：${task_id}"
+  echo "角色：${_role}"
+  echo "包路径：${pkg}"
+  echo "SHA-256：$(h "$pkg")"
   echo "授权，直接执行"
 } > "$block"
 if [ -n "$task_dir" ]; then
