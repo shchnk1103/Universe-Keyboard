@@ -27,6 +27,28 @@ FREE=牌已释放 且 无在途任务口径一致：待转达席位不算 free�
 import sys, os, re, time, argparse, json, fcntl, glob, shutil
 from contextlib import contextmanager
 
+# KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词汇表改为从唯一权威源导入，
+# 本文件不再内联硬编码一份（此前 _task_has_terminal_report 只认 DONE/PASS，
+# cmd_show 又认 7 个，两者彼此 drift）。
+#
+# 本工具可能被单文件部署（沙箱测试只复制 kos-board.py；live tools/ 目录是
+# scripts/kos/ 的整体镜像）。同级模块缺失时回退到与权威源同值的内嵌副本，
+# 并向 stderr 告警——绝不静默收窄或放宽终态集合（那正是本包要消灭的 drift）。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from kos_terminal_status import TERMINAL_STATUSES
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_terminal_status.py not found next to kos-board.py — using the "
+        "embedded fallback vocabulary (same values). Deploy the sibling "
+        "module to avoid this warning.",
+        RuntimeWarning, stacklevel=2)
+    TERMINAL_STATUSES = (
+        "CHANGES_REQUESTED", "WAITING_CI", "DONE", "PASS",
+        "FAIL", "STOPPED", "BLOCKED", "PARTIAL",
+    )
+
 # KOS-BOARD-PENDING-TOOLIZE-001：待转达（已登记、派发块尚待 Human 转达/工人未 claim）。
 PENDING_BADGE = "待转达"
 # claim= 片段（备注列）：仅 cmd_claim 写入，是「真正开工」的唯一凭证。
@@ -114,7 +136,10 @@ def _task_has_terminal_report(task_id):
     for f in __import__("glob").glob(os.path.join(HOME, task_id, "reports", "*.md")):
         try:
             head = open(f, encoding="utf-8").readline().strip().split()[:1]
-            if head and head[0] in ("DONE", "PASS"):
+            # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：此前只认 ("DONE", "PASS")，
+            # 与 cmd_show 的 7 元组 drift——WAITING_CI 等终态报告不会释放
+            # 队列占用，工人被永久显示为在途。
+            if head and head[0] in TERMINAL_STATUSES:
                 return True
         except Exception:
             pass
@@ -292,7 +317,9 @@ def cmd_show(r):
             for f in rep:
                 with open(f, encoding="utf-8") as report:
                     head = report.readline().strip().split()[:1]
-                if head and head[0] in ("DONE", "PASS", "FAIL", "STOPPED", "PARTIAL", "BLOCKED", "CHANGES_REQUESTED"):
+                # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：改用权威词表
+                # （此前此处内联 7 元组，缺 WAITING_CI）。
+                if head and head[0] in TERMINAL_STATUSES:
                     if head[0] == "STOPPED" or os.path.getmtime(f) <= cutoff:
                         done.append((head[0] == "STOPPED", os.path.getmtime(f), f))
             if done:

@@ -142,26 +142,51 @@ BOARD_TOOL = os.path.join(KOS_WORK_DIR, "tools", "kos-board.py")
 DEFAULT_REPO = "/Users/doubleshy0n/Dev/Universe Keyboard"
 REPORT_ACK_FILE = os.path.join(KOS_WORK_DIR, "REPORT_ACK.json")
 REPORT_ACK_LOCK = os.path.join(KOS_WORK_DIR, "REPORT_ACK.lock")
-TERMINAL_STATUSES = (
-    "CHANGES_REQUESTED",
-    "WAITING_CI",
-    "DONE",
-    "PASS",
-    "FAIL",
-    "STOPPED",
-    "BLOCKED",
-    "PARTIAL",
-)
-# KOS-ACK-LEGACY-TOOLIZE-001: token-prefix (legacy-suffixed) tolerance set.
-# 派发包明确枚举的终态 token；其余终态（WAITING_CI/BLOCKED/PARTIAL）保持
-# 仅裸首行识别，行为与历史版本一致。
-LEGACY_TERMINAL_PREFIXES = (
-    "DONE",
-    "STOPPED",
-    "PASS",
-    "FAIL",
-    "CHANGES_REQUESTED",
-)
+# KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词汇表改为从唯一权威源导入。
+# 本文件此前是权威源（8 token），但 kos-board.py / kos-seat-preflight.py /
+# kos_watch.py / kos-report-lint.py 各写各的，导致 drift。现在统一到
+# scripts/kos/kos_terminal_status.py。
+#
+# 同级模块缺失时回退到与权威源同值的内嵌副本（单文件部署场景）。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from kos_terminal_status import (TERMINAL_STATUSES,
+                                     LEGACY_TERMINAL_PREFIXES,
+                                     is_terminal_first_line,
+                                     non_terminal_hint)
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_terminal_status.py not found next to kos-pm-poll.py — using the "
+        "embedded fallback vocabulary (same values).",
+        RuntimeWarning, stacklevel=2)
+    TERMINAL_STATUSES = (
+        "CHANGES_REQUESTED", "WAITING_CI", "DONE", "PASS",
+        "FAIL", "STOPPED", "BLOCKED", "PARTIAL",
+    )
+    LEGACY_TERMINAL_PREFIXES = (
+        "DONE", "STOPPED", "PASS", "FAIL", "CHANGES_REQUESTED",
+    )
+
+    def is_terminal_first_line(first: str) -> tuple:
+        """Fallback classifier — same semantics as the shared module."""
+        if not first:
+            return None, False
+        first = first.strip()
+        if first in TERMINAL_STATUSES:
+            return first, False
+        for token in LEGACY_TERMINAL_PREFIXES:
+            if first.startswith(token):
+                rest = first[len(token):]
+                if rest and not (rest[0].isalnum() or rest[0] == "_"):
+                    return token, True
+                break
+        return None, False
+
+    def non_terminal_hint(first: str) -> str:
+        """Fallback hint — same guidance as the shared module."""
+        return ("首行不是终态状态词：必须以裸状态词开头（"
+                + "/".join(TERMINAL_STATUSES) + "），例如 `DONE`。")
 
 # KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: disk threshold tiers. Alert-only:
 # nothing here reclaims, deletes, or cleans anything.
@@ -633,23 +658,21 @@ def sha256_of(path: str) -> str:
 def classify_first_line(first: str) -> tuple[str | None, bool]:
     """报告首行终态分类（KOS-ACK-LEGACY-TOOLIZE-001）。
 
+    KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：实现已迁到唯一权威源
+    scripts/kos/kos_terminal_status.py，本函数保留为薄封装以保持既有
+    调用点不变。
+
     返回 (状态词, legacy)：
     - 裸终态首行（恰为 TERMINAL_STATUSES 之一）→ (token, False)；
     - 以 LEGACY_TERMINAL_PREFIXES 中的 token 开头、后跟分隔文本的
       历史尾缀首行（如 `DONE — <说明>`）→ (token, True)；
+    - 以受限中文协议前缀开头的终态首行（如 `终态 PASS — 说明`）
+      → (token, True)（Human 2026-11-30 决策：方案 A 前缀白名单）；
     - 其余（IN-PROGRESS / 未知首行 / 空行）→ (None, False)。
     分隔判定：token 后紧邻字符存在且不是字母数字/下划线即视为分隔符，
     因此 `DONEISH`、`FAILed` 这类整行不会误判成终态。
     """
-    if first in TERMINAL_STATUSES:
-        return first, False
-    for token in LEGACY_TERMINAL_PREFIXES:
-        if first.startswith(token):
-            rest = first[len(token):]
-            if rest and not (rest[0].isalnum() or rest[0] == "_"):
-                return token, True
-            break  # token 后无分隔（如 DONEISH）→ 不算终态
-    return None, False
+    return is_terminal_first_line(first)
 
 
 def report_status_with_legacy(path: str) -> tuple[str | None, bool]:
@@ -1072,10 +1095,18 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
         return 1
     status, legacy = report_status_with_legacy(report_path)
     if status is None:
+        # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：Human 决策方案 B 的可操作
+        # 提示——不只说「不是终态报告」，还要告诉执行者第一行该怎么改。
+        try:
+            with open(report_path, encoding="utf-8", errors="replace") as fh:
+                first_line = fh.readline().strip()
+        except OSError:
+            first_line = ""
         print(f"ERROR: not a terminal-state report (first line must be one of "
               f"{', '.join(TERMINAL_STATUSES)}, or a legacy-suffixed "
               f"{', '.join(LEGACY_TERMINAL_PREFIXES)} line): {report_path}",
               file=sys.stderr)
+        print(f"HINT: {non_terminal_hint(first_line)}", file=sys.stderr)
         return 1
     digest = sha256_of(report_path)
     os.makedirs(os.path.dirname(REPORT_ACK_LOCK), exist_ok=True)

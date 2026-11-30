@@ -39,9 +39,27 @@ import os
 import re
 import sys
 
-# 与 kos-board.py cmd_show 的终态首词集合一致（_task_has_terminal_report 的
-# DONE/PASS 是其子集）；--nudge 用全集合判定「已有终态报告」。
-TERMINAL_HEADS = ("DONE", "PASS", "FAIL", "STOPPED", "PARTIAL", "BLOCKED", "CHANGES_REQUESTED")
+# KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态首词集合改为从唯一权威源导入
+# （此前本文件内联 7 元组，缺 WAITING_CI，与 kos-pm-poll.py 的 8 token
+# 词表 drift）。TERMINAL_HEADS 保留为别名，保持本文件的既有引用不变。
+#
+# 同级模块缺失时回退到与权威源同值的内嵌副本（单文件部署场景），
+# 并向 stderr 告警，绝不静默收窄或放宽终态集合。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from kos_terminal_status import TERMINAL_STATUSES
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_terminal_status.py not found next to kos-seat-preflight.py — "
+        "using the embedded fallback vocabulary (same values).",
+        RuntimeWarning, stacklevel=2)
+    TERMINAL_STATUSES = (
+        "CHANGES_REQUESTED", "WAITING_CI", "DONE", "PASS",
+        "FAIL", "STOPPED", "BLOCKED", "PARTIAL",
+    )
+
+TERMINAL_HEADS = TERMINAL_STATUSES
 
 
 def load_kos_board():

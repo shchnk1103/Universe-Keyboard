@@ -34,8 +34,24 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
 from clauses_spec import RELAY_SECTION_HEADING
+# KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词表改为从唯一权威源导入
+# （此前本文件内联 6 元组，缺 CHANGES_REQUESTED / WAITING_CI）。
+#
+# 同级模块缺失时回退到与权威源同值的内嵌副本（单文件部署场景）。
+try:
+    from kos_terminal_status import TERMINAL_STATUSES
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_terminal_status.py not found next to kos_watch.py — using the "
+        "embedded fallback vocabulary (same values).",
+        RuntimeWarning, stacklevel=2)
+    TERMINAL_STATUSES = (
+        "CHANGES_REQUESTED", "WAITING_CI", "DONE", "PASS",
+        "FAIL", "STOPPED", "BLOCKED", "PARTIAL",
+    )
 
-STATUS_WORDS = ("PASS", "FAIL", "DONE", "STOPPED", "BLOCKED", "PARTIAL")
+STATUS_WORDS = TERMINAL_STATUSES
 REASON_AWAITING_RELAY = "awaiting-relay"
 REASON_BOARD_IDLE = "board-idle-newer-report"
 REASON_LABELS = {
