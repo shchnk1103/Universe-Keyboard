@@ -12,6 +12,27 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/kos/kos-pkg-lint.py"
 START = "a" * 40
 
+# KOS-LINT-FIXTURE-CLEANUP-001: /tmp on macOS is a symlink to /private/tmp.
+# The fixture cleanups used to register shutil.rmtree(root.parent.parent,
+# ignore_errors=True) — i.e. the /tmp symlink itself, which rmtree refuses
+# (OSError) and ignore_errors=True silently swallowed, so prefixed fixture
+# dirs accumulated on macOS. Fixture cleanup must actually remove the
+# session-created, explicitly-prefixed fixture root: resolve through the
+# symlink, tolerate genuinely-missing paths, surface real removal failures,
+# and refuse anything outside the guarded fixture namespace.
+_TMP_BASE = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+_TMP_BASE_REAL = os.path.realpath(_TMP_BASE)
+_FIXTURE_DIR_PREFIXES = ("kos-e5-fixture-", "kos-e6-fixture-")
+
+
+def _remove_fixture_tree(path: "Path | str") -> None:
+    real = Path(os.path.realpath(str(path)))
+    if not real.exists():
+        return  # genuinely missing: nothing to clean
+    if str(real.parent) != _TMP_BASE_REAL or not real.name.startswith(_FIXTURE_DIR_PREFIXES):
+        raise AssertionError(f"refusing to remove non-fixture path: {real}")
+    shutil.rmtree(str(real))
+
 def run(text: str, extra: "list[str] | None" = None) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "task-package-impl.md"
@@ -196,7 +217,7 @@ CODE_SIGN_IDENTITY=- -only-testing
         root = Path(base) / f"kos-e6-fixture-{os.getpid()}" / "repo checkout"
         (root / "scripts/kos").mkdir(parents=True, exist_ok=True)
         (root / "scripts/kos/kos_handoff.py").write_text("# fixture\n", encoding="utf-8")
-        self.addCleanup(shutil.rmtree, str(root.parent.parent), ignore_errors=True)
+        self.addCleanup(_remove_fixture_tree, root.parent)
         return root
 
     def test_tmp_rooted_handoff_path_with_space_is_not_e6(self) -> None:
@@ -221,6 +242,38 @@ CODE_SIGN_IDENTITY=- -only-testing
         result = run(f'对照 /etc/hosts 与 {repo}/scripts/kos/kos_handoff.py render\n')
         self.assertNotIn('E6 ', result.stdout)
 
+    # KOS-LINT-FIXTURE-CLEANUP-001: the registered fixture cleanup must
+    # actually remove the session-created fixture root. The old
+    # root.parent.parent target was the /tmp symlink itself — rmtree
+    # refuses symlinks and ignore_errors=True swallowed the OSError, so
+    # cleanup was a macOS no-op and prefixed fixture dirs accumulated.
+
+    def test_fixture_cleanup_actually_removes_tmp_root(self) -> None:
+        repo = self._space_repo_tree()
+        fixture_root = repo.parent
+        self.assertTrue(fixture_root.exists())
+        self.doCleanups()
+        survived = fixture_root.exists()
+        if survived:
+            # red-run hygiene: remove what the broken cleanup left behind
+            shutil.rmtree(os.path.realpath(str(fixture_root)))
+        self.assertFalse(survived, "fixture root survived the registered cleanup (old /tmp-symlink no-op)")
+        self.assertTrue(os.path.isdir(_TMP_BASE_REAL), "/tmp itself must survive fixture cleanup")
+
+    def test_fixture_cleanup_refuses_non_fixture_paths(self) -> None:
+        # fail-closed: a real dir directly under /tmp without the fixture
+        # prefix is never a cleanup target — the refusal must surface.
+        victim = Path(_TMP_BASE_REAL) / f"kos-not-a-fixture-{os.getpid()}"
+        victim.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(shutil.rmtree, str(victim), ignore_errors=True)
+        with self.assertRaises(AssertionError):
+            _remove_fixture_tree(victim)
+        self.assertTrue(victim.exists(), "refused non-fixture path must not be removed")
+
+    def test_fixture_cleanup_tolerates_genuinely_missing_path(self) -> None:
+        missing = Path(_TMP_BASE) / f"kos-e6-fixture-{os.getpid()}-gone" / "repo checkout"
+        _remove_fixture_tree(missing.parent)  # never created: must not raise
+
     # KOS-PKG-LINT-E5-FIX-001: mirror Maya's 6-failure matrix (quoted /
     # unquoted / outside-tree × space-bearing paths, /tmp-rooted like her
     # `/tmp/q-e6/main check` clone). E5 must (a) not truncate scanned tokens
@@ -234,7 +287,7 @@ CODE_SIGN_IDENTITY=- -only-testing
         base = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
         root = Path(base) / f"kos-e5-fixture-{os.getpid()}{suffix}" / "repo checkout"
         root.mkdir(parents=True, exist_ok=True)
-        self.addCleanup(shutil.rmtree, str(root.parent.parent), ignore_errors=True)
+        self.addCleanup(_remove_fixture_tree, root.parent)
         return str(root)
 
     def test_quoted_tmp_space_worktree_is_not_e5(self) -> None:
