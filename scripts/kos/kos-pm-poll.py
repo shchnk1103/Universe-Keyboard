@@ -24,6 +24,20 @@ KOS-ACK-LEGACY-TOOLIZE-001（台账 legacy-suffixed-first-line-unackable）：
   其余首行（IN-PROGRESS / 未知 / 读失败）照旧拒绝。报告纪律 lint 的
   裸首行规则不变：新报告仍必须写裸终态首行。
 
+KOS-FROZEN-HASH-GUARD-TOOLIZE-001（台账 report-revised-after-ack-frozen-hash-drift，
+背景事件 2026-11-29：SUGGESTIONS-LOG 尾注编辑使报告 SHA 在 ack 后漂移，
+靠人手才发现）：冻结哈希漂移守卫——
+  每次 scan/status pass 重算每条已 ack 报告的磁盘 SHA-256，与 REPORT_ACK.json
+  里 ack 时冻结的哈希比对；不匹配 ⇒ `--unacked`（文本+JSON，菜单栏告警路径
+  kos-pm-next.py 消费该 JSON）标 `HASH-DRIFT` 并附旧/新哈希，默认 status pass
+  末尾同样输出漂移汇总——只检测，不自动重 ack、不自动恢复、不改报告。
+  `drift [--json]` 子命令只读列出全部漂移条目（旧/新 SHA，含 legacy 标记）。
+  合法的 PM 授权修正后重 ack：仅显式 `ack <report> --reack` 才用新哈希重冻结
+  并清漂移标志（输出 REACKED），绝不静默；无 --reack 的普通 ack 遇漂移报告
+  拒绝（非零退出，提示 --reack），`ack --all` 跳过漂移条目，均不改旧记录。
+  legacy 标记与漂移检测正交：legacy 报告同样被检测，--reack 重冻结时按当前
+  首行重分类并保留 legacy 标记。
+
 测试钩子：环境变量 KOS_PM_POLL_WORK_DIR 可重定向工作目录（默认值不变，
 生产路径行为不受影响），供临时目录回归验证使用。
 """
@@ -178,6 +192,44 @@ def _ack_record(digest: str, legacy: bool) -> dict:
     return record
 
 
+def scan_drift() -> list[dict]:
+    """KOS-FROZEN-HASH-GUARD-TOOLIZE-001：冻结哈希漂移检测（只读）。
+
+    遍历 REPORT_ACK.json 每条销账记录，重算对应报告的磁盘 SHA-256，与
+    ack 时冻结的哈希比对。不匹配（含报告被删）⇒ 漂移条目，含旧哈希
+    （ack_sha256）/ 新哈希（sha256，报告缺失时为 None）、当前首行终态
+    状态与 legacy 标记。legacy 标记正交：所有记录一视同仁被检测。
+    不写任何文件、不改报告、不重 ack。
+    """
+    acked = load_ack_book()["acked"]
+    out: list[dict] = []
+    for rel in sorted(acked):
+        rec = acked[rel]
+        if not isinstance(rec, dict) or not isinstance(rec.get("sha256"), str):
+            continue
+        old = rec["sha256"]
+        path = os.path.join(KOS_WORK_DIR, rel)
+        try:
+            new = sha256_of(path)
+        except OSError:
+            new = None
+        if new == old:
+            continue  # 双匹配 → 未漂移
+        status, _legacy_now = (report_status_with_legacy(path)
+                               if new is not None else (None, False))
+        out.append({
+            "rel": rel,
+            "task": task_of(path),
+            "ack_sha256": old,
+            "sha256": new,
+            "status": status,
+            "legacy": bool(rec.get("legacy")),
+            "acked_at": rec.get("acked_at"),
+            "missing": new is None,
+        })
+    return out
+
+
 def scan_unacked() -> list[dict]:
     """全量 backlog 扫描：终态报告减去 (rel_path, sha256) 双匹配销账项。
 
@@ -217,14 +269,20 @@ def scan_unacked() -> list[dict]:
         rec = acked.get(rel)
         if isinstance(rec, dict) and rec.get("sha256") == digest:
             continue  # (rel_path, sha256) 双匹配 → 已销账
-        out.append({
+        entry = {
             "path": path,
             "rel": rel,
             "status": status,
             "sha256": digest,
             "mtime": int(mtime),
             "task": task_of(path),
-        })
+        }
+        # KOS-FROZEN-HASH-GUARD-TOOLIZE-001：已有销账记录但哈希不匹配
+        # ⇒ 冻结哈希漂移，标 HASH-DRIFT（只检测，不自动重 ack）。
+        if isinstance(rec, dict) and isinstance(rec.get("sha256"), str):
+            entry["hash_drift"] = True
+            entry["ack_sha256"] = rec["sha256"]
+        out.append(entry)
     return out
 
 
@@ -236,13 +294,37 @@ def cmd_unacked(as_json: bool) -> int:
         return 0
     print(f"=== 待 PM 阅办（终态未销账，{len(entries)} 份） ===")
     for entry in entries:
-        ts = time.strftime("%H:%M:%S", time.localtime(entry["mtime"]))
-        print(f"- [{ts}] {entry['rel']} | {entry['status']} | "
-              f"sha256={entry['sha256'][:12]}… | task={entry['task']}")
+        line = (f"- [{time.strftime('%H:%M:%S', time.localtime(entry['mtime']))}] "
+                f"{entry['rel']} | {entry['status']} | "
+                f"sha256={entry['sha256'][:12]}… | task={entry['task']}")
+        if entry.get("hash_drift"):
+            line += (f" | HASH-DRIFT ack={entry['ack_sha256'][:12]}… "
+                     f"disk={entry['sha256'][:12]}…")
+        print(line)
     return 0
 
 
-def cmd_ack(report_arg: str | None, ack_all: bool = False) -> int:
+def cmd_drift(as_json: bool) -> int:
+    """KOS-FROZEN-HASH-GUARD-TOOLIZE-001：`drift` 子命令，只读列出全部
+    冻结哈希漂移条目（旧/新 SHA），不写任何文件。"""
+    entries = scan_drift()
+    if as_json:
+        print(json.dumps({"drift": entries, "count": len(entries)},
+                         ensure_ascii=False))
+        return 0
+    print(f"=== HASH-DRIFT 冻结哈希漂移（已销账报告 vs ack 冻结哈希，"
+          f"{len(entries)} 条） ===")
+    for entry in entries:
+        disk = (entry["sha256"][:12] + "…") if entry["sha256"] else "<missing>"
+        legacy_sfx = " legacy" if entry["legacy"] else ""
+        print(f"- {entry['rel']} | ack={entry['ack_sha256'][:12]}… | "
+              f"disk={disk}{legacy_sfx} | status={entry['status']} | "
+              f"acked_at={entry['acked_at']}")
+    return 0
+
+
+def cmd_ack(report_arg: str | None, ack_all: bool = False,
+            reack: bool = False) -> int:
     if ack_all:
         return _cmd_ack_all()
     if report_arg is None:
@@ -277,6 +359,22 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False) -> int:
         if isinstance(existing, dict) and existing.get("sha256") == digest:
             print(f"ACK-NOOP {rel} sha256={digest} (already acked, unchanged)")
             return 0
+        # KOS-FROZEN-HASH-GUARD-TOOLIZE-001：已有销账记录但磁盘哈希不匹配
+        # ⇒ 冻结哈希漂移。绝不静默重冻结：仅显式 --reack 才用新哈希重冻结。
+        if (isinstance(existing, dict)
+                and isinstance(existing.get("sha256"), str)):
+            old = existing["sha256"]
+            if not reack:
+                print(f"ERROR: HASH-DRIFT {rel} ack={old} disk={digest} "
+                      f"（报告在 ack 后被修改；绝不静默重冻结，PM 授权修正后"
+                      f"用 ack <report> --reack 重冻结）", file=sys.stderr)
+                return 1
+            book["acked"][rel] = _ack_record(digest, legacy)
+            save_ack_book(book)
+            suffix = " legacy" if legacy else ""
+            print(f"REACKED {rel} status={status} sha256={digest} "
+                  f"(was {old}){suffix}")
+            return 0
         book["acked"][rel] = _ack_record(digest, legacy)
         save_ack_book(book)
     suffix = " legacy" if legacy else ""
@@ -289,13 +387,17 @@ def _cmd_ack_all() -> int:
     REPORT_ACK.json（幂等，已销账项 no-op；零触碰 QUEUE.json）。
     输出 `ACK_ALL count=N`（N = 本次新销账数）。
     KOS-ACK-LEGACY-TOOLIZE-001：历史尾缀首行报告按 token 分类销账，
-    记录同样带 `"legacy": true` 标记。"""
+    记录同样带 `"legacy": true` 标记。
+    KOS-FROZEN-HASH-GUARD-TOOLIZE-001：已有销账记录但磁盘哈希不匹配的
+    报告（冻结哈希漂移）被跳过、不清漂移——绝不静默重冻结，须逐份走
+    `ack <report> --reack`；跳过数在输出尾行报告。"""
     os.makedirs(os.path.dirname(REPORT_ACK_LOCK), exist_ok=True)
     with open(REPORT_ACK_LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         book = load_ack_book()
         acked = book["acked"]
         newly: list[str] = []
+        skipped_drift: list[str] = []
         for _mtime, path in find_all_reports():
             status, legacy = report_status_with_legacy(path)
             if status is None:
@@ -308,6 +410,10 @@ def _cmd_ack_all() -> int:
             existing = acked.get(rel)
             if isinstance(existing, dict) and existing.get("sha256") == digest:
                 continue  # 已销账 no-op
+            if isinstance(existing, dict) \
+                    and isinstance(existing.get("sha256"), str):
+                skipped_drift.append(rel)  # 冻结哈希漂移 → 跳过，不清漂移
+                continue
             acked[rel] = _ack_record(digest, legacy)
             newly.append(rel)
         if newly:
@@ -315,6 +421,11 @@ def _cmd_ack_all() -> int:
     print(f"ACK_ALL count={len(newly)}")
     for rel in newly:
         print(f"  acked {rel}")
+    if skipped_drift:
+        print(f"  HASH-DRIFT skipped_drift={len(skipped_drift)} "
+              f"（ack 后被修改，绝不静默重冻结；逐份 ack <report> --reack）")
+        for rel in skipped_drift:
+            print(f"  skipped {rel}")
     return 0
 
 
@@ -332,18 +443,33 @@ def main() -> int:
     ack_p.add_argument("report", nargs="?", default=None, help="报告文件路径（与 --all 互斥）")
     ack_p.add_argument("--all", dest="ack_all", action="store_true",
                        help="一次性批量销账全部当前未阅终态报告")
+    ack_p.add_argument("--reack", dest="reack", action="store_true",
+                       help="KOS-FROZEN-HASH-GUARD-TOOLIZE-001：显式重冻结——仅当报告在 "
+                            "ack 后被修改（HASH-DRIFT）且 PM 已授权该修正时使用，"
+                            "用新哈希覆盖销账记录并清漂移标志；无此旗标遇漂移即拒绝")
+    drift_p = sub.add_parser("drift",
+                             help="KOS-FROZEN-HASH-GUARD-TOOLIZE-001：只读列出全部冻结哈希"
+                                  "漂移条目（旧/新 SHA）；--json 输出机器可读 JSON")
+    drift_p.add_argument("--json", dest="as_json", action="store_true",
+                         help="输出 {\"drift\":[…],\"count\":N} JSON")
     args = parser.parse_args()
 
     if args.cmd == "ack":
         if args.ack_all and args.report:
             print("ERROR: ack 的 <report路径> 与 --all 互斥（二选一）", file=sys.stderr)
             return 2
-        return cmd_ack(args.report, ack_all=args.ack_all)
+        if args.reack and args.ack_all:
+            print("ERROR: --reack 与 --all 互斥（重冻结须逐份显式授权）", file=sys.stderr)
+            return 2
+        return cmd_ack(args.report, ack_all=args.ack_all, reack=args.reack)
+    if args.cmd == "drift":
+        return cmd_drift(args.as_json)
     if args.unacked:
         return cmd_unacked(args.as_json)
 
     reports = find_recent_reports(args.minutes)
     print(f"=== 最近 {args.minutes} 分钟落盘报告 ({len(reports)} 份) ===")
+    drift_by_rel = {e["rel"]: e for e in scan_drift()}
     check_script = os.path.join(args.repo, "scripts", "kos", "check_report.py")
     for mtime, rpt in reports:
         ts = time.strftime("%H:%M:%S", time.localtime(mtime))
@@ -365,7 +491,19 @@ def main() -> int:
                     sha_line = line
                 elif line.startswith("SUGGESTIONS:") and not sug_line:
                     sug_line = line
-        print(f"- [{ts}] {rel} | {status_line} | {sha_line} | {sug_line}")
+        drift_mark = " | HASH-DRIFT" if rel in drift_by_rel else ""
+        print(f"- [{ts}] {rel} | {status_line} | {sha_line} | {sug_line}{drift_mark}")
+
+    if drift_by_rel:
+        print()
+        print(f"=== HASH-DRIFT 冻结哈希漂移（{len(drift_by_rel)} 条，"
+              f"已销账报告在 ack 后被修改——只检测，须 PM 授权后逐份 "
+              f"ack <report> --reack 重冻结） ===")
+        for e in drift_by_rel.values():
+            disk = (e["sha256"][:12] + "…") if e["sha256"] else "<missing>"
+            legacy_sfx = " legacy" if e["legacy"] else ""
+            print(f"- {e['rel']} | ack={e['ack_sha256'][:12]}… | "
+                  f"disk={disk}{legacy_sfx} | acked_at={e['acked_at']}")
 
     print()
     board_proc = subprocess.run(
