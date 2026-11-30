@@ -53,6 +53,24 @@ PM 手动 df 才发生）：磁盘阈值告警——
   {"available_bytes": N, "volume": "..."} 时跳过真实探测（红测隔离用），
   生产环境不设置该变量，行为不变。
 
+KOS-PROPOSAL-CROSSDAY-WATCH-001（Ivy 2026-11-29 意见账：kos_suggest 登记的
+提案若跨日老化，PM 的 watch/poll 只浮出新鲜提案，昨天的未处理提案会静默
+消失）：跨日提案守望——
+  scan/poll 期间枚举 live suggestions 台账（SUGGESTIONS.json）中所有开放
+  （非终态）提案，不限登记日期；按提案登记时间戳（first，YYYY-MM-DD）计算
+  以天计的 age。age ≥ 1 天的开放提案产生 `proposal-stale` finding：列任务
+  id（link，未挂为「未挂」）、提案标题（topic）、age 天数、原始 section
+  （观察与改进意见，附首个 source 的任务/报告 sha8/日期作溯源）。终态提案
+  （已拒绝/不采纳/已完成/已关闭/关闭，与 kos_suggest.CLOSED 只读对齐）永不
+  浮出。`proposals` 子命令只读列出全部开放提案按 age 降序（--json 机器可读）；
+  零个开放提案打印 0、exit 0。`--unacked`（文本+JSON，菜单栏告警路径
+  kos-pm-next.py 消费）注入 status=PROPOSAL-STALE 的合成告警条目，与
+  STOPPED/FAIL/HASH-DRIFT/DISK-LOW 同通道；默认 status pass 末尾输出
+  PROPOSAL-STALE 汇总节（无陈旧提案时完全静默）。
+  隔离红线：只读台账——绝不改动 SUGGESTIONS.json、REPORT_ACK.json、PM-LOG
+  或工作区任何文件；合成条目路径不存在，ack 永远无法命中。纯 stdlib 实现，
+  不导入任何 live 工具（import 零副作用，不在工具旁落 pycache）。
+
 测试钩子：环境变量 KOS_PM_POLL_WORK_DIR 可重定向工作目录（默认值不变，
 生产路径行为不受影响），供临时目录回归验证使用。
 """
@@ -68,6 +86,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import date, datetime
 
 DEFAULT_KOS_WORK_DIR = "/Users/doubleshy0n/.kos-work/Universe-Keyboard"
 KOS_WORK_DIR = os.environ.get("KOS_PM_POLL_WORK_DIR", DEFAULT_KOS_WORK_DIR)
@@ -104,6 +123,16 @@ DISK_FALLBACK_VOLUME = "/"
 DISK_LOW_GI = 20.0
 DISK_CRITICAL_GI = 15.0
 GIB = 1024 ** 3
+
+# KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day proposal watch. Alert-only:
+# the suggestions ledger is read, never written.
+SUGGESTIONS_FILE = os.path.join(KOS_WORK_DIR, "SUGGESTIONS.json")
+# 与 kos_suggest.py 的 CLOSED / HEADING 常量只读对齐（不导入 live 工具，
+# import 侧零副作用）；kos_suggest 变更时这里须同步。
+PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", "关闭")
+PROPOSAL_SECTION_HEADING = "观察与改进意见"
+PROPOSAL_STALE_STATUS = "PROPOSAL-STALE"
+PROPOSAL_UNLINKED = "未挂"
 
 
 class DiskProbeError(RuntimeError):
@@ -382,6 +411,163 @@ def scan_unacked() -> list[dict]:
     return out
 
 
+def load_suggestions() -> dict | None:
+    """KOS-PROPOSAL-CROSSDAY-WATCH-001：只读加载 suggestions 台账。
+
+    文件缺失 → None（尚无台账 = 零提案，静默）；损坏/形状异常 → None 并在
+    stderr 打 WARNING（降级不崩溃，告警路径永不被台账问题打断）。
+    绝不写任何文件。
+    """
+    try:
+        with open(SUGGESTIONS_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"WARNING: SUGGESTIONS-UNREADABLE {SUGGESTIONS_FILE}: {exc}",
+              file=sys.stderr)
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("topics"), dict):
+        print(f"WARNING: SUGGESTIONS-SHAPE-UNEXPECTED {SUGGESTIONS_FILE}",
+              file=sys.stderr)
+        return None
+    return data
+
+
+def proposal_age_days(first: str | None) -> int | None:
+    """登记时间戳（YYYY-MM-DD）到今天的自然日天数；不可解析 → None。
+
+    未来日期（时钟偏差）钳为 0：不算陈旧，也不显示负数。
+    """
+    if not isinstance(first, str):
+        return None
+    try:
+        registered = datetime.strptime(first, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    return max(0, (date.today() - registered).days)
+
+
+def scan_proposals() -> list[dict]:
+    """枚举台账中全部开放（非终态）提案，不限登记日期，age 降序。
+
+    每条含 topic（提案标题）、status、task（link，未挂为「未挂」）、
+    age_days（first 不可解析时回退最早 source 日期，仍不可解析为 None）、
+    section（原始 section 名）与首个 source 溯源（task/report_sha8/date）。
+    终态提案（PROPOSAL_CLOSED_STATUSES）永不返回。只读。
+    """
+    data = load_suggestions()
+    if data is None:
+        return []
+    out: list[dict] = []
+    for topic, rec in data["topics"].items():
+        if not isinstance(rec, dict):
+            continue
+        status = rec.get("status")
+        if status in PROPOSAL_CLOSED_STATUSES:
+            continue  # 终态永不浮出
+        age = proposal_age_days(rec.get("first"))
+        first_source = None
+        for src in rec.get("sources") or []:
+            if isinstance(src, list) and len(src) >= 4:
+                first_source = src
+                if age is None:
+                    age = proposal_age_days(src[3])  # 回退最早 source 日期
+                break
+        entry = {
+            "topic": str(topic),
+            "status": status if isinstance(status, str) else "",
+            "task": str(rec.get("link") or PROPOSAL_UNLINKED),
+            "age_days": age,
+            "section": PROPOSAL_SECTION_HEADING,
+            "count": rec.get("count"),
+        }
+        if first_source is not None:
+            entry["source"] = {
+                "task": str(first_source[0]),
+                "report_sha8": str(first_source[1]),
+                "date": str(first_source[3]),
+            }
+        out.append(entry)
+    out.sort(key=_proposal_sort_key)
+    return out
+
+
+def _proposal_sort_key(entry: dict) -> tuple:
+    """age 降序；age 未知（None）排最后；同级按 topic 字典序稳定输出。"""
+    age = entry["age_days"]
+    if age is None:
+        return (1, 0, entry["topic"])
+    return (0, -age, entry["topic"])
+
+
+def proposal_is_stale(entry: dict) -> bool:
+    """age ≥ 1 天的开放提案即陈旧（跨日老化，Ivy 2026-11-29 意见账）。"""
+    age = entry["age_days"]
+    return age is not None and age >= 1
+
+
+def scan_stale_proposals() -> list[dict]:
+    """全部陈旧（age ≥ 1 天）开放提案，age 降序。只读。"""
+    return [p for p in scan_proposals() if proposal_is_stale(p)]
+
+
+def proposal_stale_entry(proposal: dict) -> dict:
+    """合成 PROPOSAL-STALE 告警条目（--unacked 通道，kos-pm-next.py 消费）。
+
+    path/rel 为固定不存在路径的稳定字符串（与 DISK-LOW 合成条目同法），
+    snapshot/ack 永远无法命中 → 只读红线；sha256 摘要告警载荷，内容变化
+    会重新浮出。
+    """
+    payload = (f"PROPOSAL-STALE|{proposal['topic']}|{proposal['task']}|"
+               f"{proposal['age_days']}|{proposal['section']}")
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return {
+        "path": os.path.join(KOS_WORK_DIR, "PROPOSAL-STALE", "reports",
+                             "proposal-stale.md"),
+        "rel": "PROPOSAL-STALE/reports/proposal-stale.md",
+        "status": PROPOSAL_STALE_STATUS,
+        "sha256": digest,
+        "mtime": int(time.time()),
+        "task": proposal["task"],
+        "proposal_stale": True,
+        "topic": proposal["topic"],
+        "age_days": proposal["age_days"],
+        "section": proposal["section"],
+    }
+
+
+def format_proposal_line(proposal: dict) -> str:
+    """单条提案的人类可读行：标题 | 状态 | 任务 id | age | 原始 section | 溯源。"""
+    age = proposal["age_days"]
+    age_s = "未知" if age is None else f"{age}天"
+    line = (f"- {proposal['topic']} | status={proposal['status']} | "
+            f"task={proposal['task']} | age={age_s} | "
+            f"section={proposal['section']}")
+    source = proposal.get("source")
+    if source:
+        line += (f" | source={source['task']}/{source['report_sha8']}"
+                 f"（{source['date']}）")
+    return line
+
+
+def cmd_proposals(as_json: bool) -> int:
+    """KOS-PROPOSAL-CROSSDAY-WATCH-001：`proposals` 子命令，只读列出全部
+    开放（非终态）提案按 age 降序；零个开放提案打印 0、exit 0。"""
+    proposals = scan_proposals()
+    if as_json:
+        print(json.dumps({"proposals": proposals,
+                          "count": len(proposals)}, ensure_ascii=False))
+        return 0
+    if not proposals:
+        print("0")
+        return 0
+    print(f"=== 开放提案（{len(proposals)} 条，age 降序；终态永不浮出） ===")
+    for proposal in proposals:
+        print(format_proposal_line(proposal))
+    return 0
+
+
 def cmd_disk(as_json: bool) -> int:
     """KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: `disk` subcommand (read-only).
 
@@ -422,6 +608,9 @@ def cmd_unacked(as_json: bool) -> int:
         if tier == "CRITICAL":
             entries.append(disk_alert_entry(
                 tier, probe["available_gi"], probe["available_bytes"]))
+    # KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day stale open proposals enter
+    # the same menu-bar alert channel (read-only; synthetic paths only).
+    entries.extend(proposal_stale_entry(p) for p in scan_stale_proposals())
     if as_json:
         print(json.dumps({"unacked": entries, "count": len(entries)},
                          ensure_ascii=False))
@@ -439,6 +628,9 @@ def cmd_unacked(as_json: bool) -> int:
         if entry.get("disk_alert"):
             line += (f" | 可用 {format_gi(entry['available_gi'])} "
                      f"{entry['tier']}")
+        if entry.get("proposal_stale"):
+            line += (f" | 提案 age={entry['age_days']}天 | "
+                     f"section={entry['section']} | topic={entry['topic']}")
         print(line)
     if disk_warning:
         print(f"WARNING: DISK-PROBE-FAILED {disk_warning}", file=sys.stderr)
@@ -599,10 +791,18 @@ def main() -> int:
                                  "--json 输出机器可读 JSON")
     disk_p.add_argument("--json", dest="as_json", action="store_true",
                         help="输出 {\"available_gi\":…,\"tier\":…,\"volume\":…} JSON")
+    prop_p = sub.add_parser(
+        "proposals",
+        help="KOS-PROPOSAL-CROSSDAY-WATCH-001：只读列出全部开放（非终态）提案"
+             "按 age 降序；终态永不浮出；零个开放提案打印 0、exit 0")
+    prop_p.add_argument("--json", dest="as_json", action="store_true",
+                        help="输出 {\"proposals\":[…],\"count\":N} JSON")
     args = parser.parse_args()
 
     if args.cmd == "disk":
         return cmd_disk(args.as_json)
+    if args.cmd == "proposals":
+        return cmd_proposals(args.as_json)
 
     if args.cmd == "ack":
         if args.ack_all and args.report:
@@ -672,6 +872,17 @@ def main() -> int:
                   f"volume={probe['volume']}；"
                   f"门槛 LOW<{DISK_LOW_GI:.0f}Gi / "
                   f"CRITICAL<{DISK_CRITICAL_GI:.0f}Gi，告警即止，不自动回收）")
+
+    # KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day stale open proposals on every
+    # scan — open proposals never silently age out of the PM's attention.
+    # Read-only; zero stale proposals stay fully silent.
+    stale = scan_stale_proposals()
+    if stale:
+        print()
+        print(f"=== PROPOSAL-STALE 跨日开放提案（{len(stale)} 条，age≥1天，"
+              f"只读告警，不改台账） ===")
+        for proposal in stale:
+            print(format_proposal_line(proposal))
 
     print()
     board_proc = subprocess.run(
