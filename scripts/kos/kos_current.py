@@ -97,6 +97,21 @@ def _with_lock(task_dir, fn):
         os.close(lock_fd)
 
 
+def _load_seat_guard():
+    """KOS-DISPATCH-GUARD-TOOLIZE-001: load the shared dispatch seat guard.
+
+    kos_current.py runs under `python -I` (script dir off sys.path), so the
+    sibling kos_seat_guard module is imported via an explicit sys.path
+    insert. The guard reuses kos-seat-preflight's FREE logic; role text that
+    does not normalize to a department pool skips the check.
+    """
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    import kos_seat_guard
+    return kos_seat_guard
+
+
 def cmd_dispatch(args):
     for label, p in (
         ("authorization_path", args.authorization_path),
@@ -106,6 +121,16 @@ def cmd_dispatch(args):
         if not os.path.isfile(p):
             print(f"STOPPED: missing {label}: {p}", file=sys.stderr)
             return 2
+
+    # KOS-DISPATCH-GUARD-TOOLIZE-001: seat guard before registration
+    # (问题账 pm-block-issued-on-full-department-recurrence). Zero free seats
+    # in the block role's department refuses unless --force; forced=true is
+    # recorded in the ledger entry and on stderr.
+    guard = _load_seat_guard()
+    proceed, code, forced = guard.check_dispatch_seats(
+        args.role, requested=1, force=bool(getattr(args, "force", False)))
+    if not proceed:
+        return code
 
     pkg_sha = _sha256(args.package_path)
     params_sha = _sha256(args.params_path)
@@ -172,6 +197,7 @@ def cmd_dispatch(args):
             "authorization_sha256": auth_sha,
             "prev_entry": prev_entry,
             "prev_claim": prev_claim,
+            "forced": bool(forced),
             "updated_by": args.updated_by,
             "updated_at": _now_iso(),
         }
@@ -496,6 +522,9 @@ def main(argv=None):
     p_disp.add_argument("--claim-id", default=None)
     p_disp.add_argument("--badge-name", default=None)
     p_disp.add_argument("--badge-token", default=None)
+    p_disp.add_argument("--force", action="store_true",
+                        help="KOS-DISPATCH-GUARD-TOOLIZE-001: explicit override when the "
+                             "department has zero free seats (recorded forced=true)")
 
     p_claim = sub.add_parser("claim")
     p_claim.add_argument("--task-dir", required=True)
