@@ -38,6 +38,21 @@ KOS-FROZEN-HASH-GUARD-TOOLIZE-001（台账 report-revised-after-ack-frozen-hash-
   legacy 标记与漂移检测正交：legacy 报告同样被检测，--reack 重冻结时按当前
   首行重分类并保留 legacy 标记。
 
+KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001（台账 storage-priority-no-tool-enforcement，
+背景 2026-11-30：根分区 14Gi 可用低于 PM 手册 15Gi 存储优先阈值，回收仅因
+PM 手动 df 才发生）：磁盘阈值告警——
+  每次默认 status pass 末尾探测 Data 卷（`/System/Volumes/Data`，回退 `/`）
+  可用空间（os.statvfs，绝不解析 df 字符串）；<20Gi 输出 `DISK-LOW` 行
+  （含精确 Gi），OK 档完全静默。`--unacked`（文本+JSON，菜单栏告警路径
+  kos-pm-next.py 消费）仅在 CRITICAL（<15Gi）注入一条 status=DISK-LOW 的
+  合成告警条目，与 STOPPED/FAIL/HASH-DRIFT 同通道。`disk [--json]` 子命令
+  只读输出当前可用 Gi 与活动档位（OK / LOW <20Gi / CRITICAL <15Gi）。
+  隔离红线：只读 statvfs/注入桩，绝不执行任何回收/删除/清理动作，
+  告警路径不写工作区任何文件。
+  测试钩子：环境变量 KOS_PM_POLL_DISK_FAKE 指向 JSON 文件
+  {"available_bytes": N, "volume": "..."} 时跳过真实探测（红测隔离用），
+  生产环境不设置该变量，行为不变。
+
 测试钩子：环境变量 KOS_PM_POLL_WORK_DIR 可重定向工作目录（默认值不变，
 生产路径行为不受影响），供临时目录回归验证使用。
 """
@@ -81,6 +96,87 @@ LEGACY_TERMINAL_PREFIXES = (
     "FAIL",
     "CHANGES_REQUESTED",
 )
+
+# KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: disk threshold tiers. Alert-only:
+# nothing here reclaims, deletes, or cleans anything.
+DISK_DATA_VOLUME = "/System/Volumes/Data"
+DISK_FALLBACK_VOLUME = "/"
+DISK_LOW_GI = 20.0
+DISK_CRITICAL_GI = 15.0
+GIB = 1024 ** 3
+
+
+class DiskProbeError(RuntimeError):
+    """Disk probe failed on every known volume (fail-visible, not silent)."""
+
+
+def disk_probe() -> dict:
+    """KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: read-only available-space probe.
+
+    Reads the Data volume via os.statvfs (never parses df output) with a
+    fallback to `/`. Test hook: KOS_PM_POLL_DISK_FAKE points at a JSON file
+    {"available_bytes": N, "volume": "..."} and bypasses the real probe.
+    Returns {"available_bytes", "available_gi", "volume"}; raises
+    DiskProbeError when nothing measurable is found.
+    """
+    fake = os.environ.get("KOS_PM_POLL_DISK_FAKE")
+    if fake:
+        with open(fake, encoding="utf-8") as fh:
+            data = json.load(fh)
+        available = int(data["available_bytes"])
+        return {"available_bytes": available,
+                "available_gi": available / GIB,
+                "volume": str(data.get("volume", DISK_DATA_VOLUME))}
+    for volume in (DISK_DATA_VOLUME, DISK_FALLBACK_VOLUME):
+        try:
+            st = os.statvfs(volume)
+        except OSError:
+            continue
+        available = st.f_bavail * st.f_frsize
+        return {"available_bytes": available,
+                "available_gi": available / GIB,
+                "volume": volume}
+    raise DiskProbeError(
+        f"disk probe failed on {DISK_DATA_VOLUME} and {DISK_FALLBACK_VOLUME}")
+
+
+def disk_tier(available_bytes: float) -> tuple[str, float]:
+    """Active tier for an available-byte value: OK >= 20Gi,
+    LOW in [15Gi, 20Gi), CRITICAL < 15Gi (strict comparisons)."""
+    gi = available_bytes / GIB
+    if gi < DISK_CRITICAL_GI:
+        return "CRITICAL", gi
+    if gi < DISK_LOW_GI:
+        return "LOW", gi
+    return "OK", gi
+
+
+def disk_alert_entry(tier: str, gi: float, available_bytes: int) -> dict:
+    """Synthetic DISK-LOW entry for the menu-bar alert channel (CRITICAL only).
+
+    rel/sha256 are stable strings so kos-pm-next.py report_keys snapshots
+    treat it like any other alert; the sha256 digests the alert payload, so
+    a changed reading re-surfaces as a new alert on the next diff.
+    """
+    payload = f"DISK-LOW|{tier}|{available_bytes}"
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return {
+        "path": os.path.join(KOS_WORK_DIR, "DISK-LOW", "reports",
+                             "disk-alert.md"),
+        "rel": "DISK-LOW/reports/disk-alert.md",
+        "status": "DISK-LOW",
+        "sha256": digest,
+        "mtime": int(time.time()),
+        "task": "DISK-LOW",
+        "disk_alert": True,
+        "tier": tier,
+        "available_gi": gi,
+        "available_bytes": available_bytes,
+    }
+
+
+def format_gi(gi: float) -> str:
+    return f"{gi:.2f}Gi"
 
 
 def find_recent_reports(minutes: int) -> list[tuple[float, str]]:
@@ -286,11 +382,51 @@ def scan_unacked() -> list[dict]:
     return out
 
 
+def cmd_disk(as_json: bool) -> int:
+    """KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: `disk` subcommand (read-only).
+
+    Prints current available Gi and the active tier (OK / LOW <20Gi /
+    CRITICAL <15Gi). Probe failure is fail-visible: non-zero exit, no fake
+    reading, no cleanup of any kind.
+    """
+    try:
+        probe = disk_probe()
+    except (DiskProbeError, OSError, ValueError, KeyError) as exc:
+        print(f"ERROR: DISK-PROBE-FAILED {exc}", file=sys.stderr)
+        return 1
+    tier, gi = disk_tier(probe["available_bytes"])
+    if as_json:
+        print(json.dumps({"available_gi": probe["available_gi"],
+                          "available_bytes": probe["available_bytes"],
+                          "tier": tier,
+                          "volume": probe["volume"]}, ensure_ascii=False))
+        return 0
+    print(f"DISK {tier}: 可用 {format_gi(gi)} volume={probe['volume']}"
+          f"（门槛 LOW<{DISK_LOW_GI:.0f}Gi / CRITICAL<{DISK_CRITICAL_GI:.0f}Gi）")
+    return 0
+
+
 def cmd_unacked(as_json: bool) -> int:
     entries = scan_unacked()
+    # KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: only CRITICAL (<15Gi) enters the
+    # menu-bar alert channel (same channel as STOPPED/FAIL/HASH-DRIFT).
+    # LOW/OK stay out. Probe failure degrades to a stderr warning so report
+    # alerts are never masked by a disk-probe problem.
+    disk_warning: str | None = None
+    try:
+        probe = disk_probe()
+    except (DiskProbeError, OSError, ValueError, KeyError) as exc:
+        disk_warning = str(exc)
+    else:
+        tier, gi = disk_tier(probe["available_bytes"])
+        if tier == "CRITICAL":
+            entries.append(disk_alert_entry(
+                tier, probe["available_gi"], probe["available_bytes"]))
     if as_json:
         print(json.dumps({"unacked": entries, "count": len(entries)},
                          ensure_ascii=False))
+        if disk_warning:
+            print(f"WARNING: DISK-PROBE-FAILED {disk_warning}", file=sys.stderr)
         return 0
     print(f"=== 待 PM 阅办（终态未销账，{len(entries)} 份） ===")
     for entry in entries:
@@ -300,7 +436,12 @@ def cmd_unacked(as_json: bool) -> int:
         if entry.get("hash_drift"):
             line += (f" | HASH-DRIFT ack={entry['ack_sha256'][:12]}… "
                      f"disk={entry['sha256'][:12]}…")
+        if entry.get("disk_alert"):
+            line += (f" | 可用 {format_gi(entry['available_gi'])} "
+                     f"{entry['tier']}")
         print(line)
+    if disk_warning:
+        print(f"WARNING: DISK-PROBE-FAILED {disk_warning}", file=sys.stderr)
     return 0
 
 
@@ -452,7 +593,16 @@ def main() -> int:
                                   "漂移条目（旧/新 SHA）；--json 输出机器可读 JSON")
     drift_p.add_argument("--json", dest="as_json", action="store_true",
                          help="输出 {\"drift\":[…],\"count\":N} JSON")
+    disk_p = sub.add_parser("disk",
+                            help="KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001：只读输出当前可用 "
+                                 "Gi 与活动档位（OK / LOW <20Gi / CRITICAL <15Gi）；"
+                                 "--json 输出机器可读 JSON")
+    disk_p.add_argument("--json", dest="as_json", action="store_true",
+                        help="输出 {\"available_gi\":…,\"tier\":…,\"volume\":…} JSON")
     args = parser.parse_args()
+
+    if args.cmd == "disk":
+        return cmd_disk(args.as_json)
 
     if args.cmd == "ack":
         if args.ack_all and args.report:
@@ -504,6 +654,24 @@ def main() -> int:
             legacy_sfx = " legacy" if e["legacy"] else ""
             print(f"- {e['rel']} | ack={e['ack_sha256'][:12]}… | "
                   f"disk={disk}{legacy_sfx} | acked_at={e['acked_at']}")
+
+    # KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: disk check on every scan.
+    # Below 20Gi a DISK-LOW line (exact Gi) is appended; OK tier stays fully
+    # silent. Probe failure is fail-visible (DISK-PROBE-FAILED), never a
+    # fabricated reading, and never any cleanup action.
+    try:
+        probe = disk_probe()
+    except (DiskProbeError, OSError, ValueError, KeyError) as exc:
+        print()
+        print(f"DISK-PROBE-FAILED: {exc}")
+    else:
+        tier, gi = disk_tier(probe["available_bytes"])
+        if tier != "OK":
+            print()
+            print(f"DISK-LOW: 可用 {format_gi(gi)}（tier={tier}，"
+                  f"volume={probe['volume']}；"
+                  f"门槛 LOW<{DISK_LOW_GI:.0f}Gi / "
+                  f"CRITICAL<{DISK_CRITICAL_GI:.0f}Gi，告警即止，不自动回收）")
 
     print()
     board_proc = subprocess.run(
