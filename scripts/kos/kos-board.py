@@ -18,10 +18,12 @@ KOS-BOARD-PENDING-TOOLIZE-001（意见账 board-shows-working-before-human-paste
 PM 登记派发的瞬间工人尚未开工，看板不得把「已登记待转达」虚报为「在岗」。
 状态机：PM 登记（set busy）→「待转达」；worker 会话 claim →「工作中」（备注列
 写入 claim= 时间戳，作为唯一「真正开工」凭证）；收尾 set idle →「空闲」。
-向后兼容：既有 BOARD.md 条目继续渲染；牌子为「工作中」但无 claim= 时间戳的
-席位（旧版登记/旧版 claim 所写）一律按「待转达」显示、不计入并行线——宁可
-少报在岗，不可虚报（与 kos-seat-preflight.py 的 FREE=牌已释放 且 无在途任务
-口径一致：待转达席位不算 free）。"""
+向后兼容（KOS-BOARD-COMPAT-FIX-001 修订优先级）：牌子字面值「工作中」一律
+优先于待转达启发式——无论备注列有无 claim= 时间戳（含旧版登记/旧版 claim
+所写、带陈旧 done= 备注的行），都按「工作中」渲染并计入并行线；「待转达」
+只来自牌子字面值（新版 PM 登记所写）。旧「宁可少报」口径曾在 live 看板把
+真正开工的旧版行误显示为待转达，故废除（与 kos-seat-preflight.py 的
+FREE=牌已释放 且 无在途任务口径一致：待转达席位不算 free）。"""
 import sys, os, re, time, argparse, json, fcntl, glob, shutil
 from contextlib import contextmanager
 
@@ -236,15 +238,18 @@ def _has_claim(c):
     return bool(CLAIM_RE.search((c[4] if len(c) > 4 else "") or ""))
 
 def _is_pending(c):
-    """KOS-BOARD-PENDING-TOOLIZE-001：席位是否处于待转达（已登记未开工）。
-    两种来源：牌子直接为「待转达」（新版 PM 登记）；或牌子为「工作中」但无
-    claim= 时间戳（旧版登记/旧版 claim 遗留——向后兼容口径，宁可少报）。"""
+    """KOS-BOARD-PENDING-TOOLIZE-001 / KOS-BOARD-COMPAT-FIX-001：席位是否
+    处于待转达（已登记未开工）。
+    唯一来源：牌子字面值为「待转达」（新版 PM 登记所写）。牌子字面值
+    「工作中」一律优先——无论有无 claim= 时间戳（旧版登记/旧版 claim 遗留
+    行按工作中渲染并计入并行线，见模块头 KOS-BOARD-COMPAT-FIX-001）。"""
     badge = c[1] if len(c) > 1 else "空闲"
-    return badge == PENDING_BADGE or (badge == "工作中" and not _has_claim(c))
+    return badge == PENDING_BADGE
 
 def _is_running(c):
-    """真正开工：牌子「工作中」且带 claim= 时间戳。"""
-    return (c[1] if len(c) > 1 else "") == "工作中" and _has_claim(c)
+    """真正开工（KOS-BOARD-COMPAT-FIX-001）：牌子「工作中」即算，无论备注列
+    有无 claim= 时间戳——优先级高于待转达启发式。"""
+    return (c[1] if len(c) > 1 else "") == "工作中"
 
 def _badge_display(c):
     """渲染用牌子：待转达席位统一显示「待转达」，其余原样。"""
