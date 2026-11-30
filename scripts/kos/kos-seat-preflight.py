@@ -13,9 +13,10 @@ Item 1 — 部门岗位预检（意见账 pm-dispatch-department-seat-preflight�
   ROLE_ALIASES，经 import 复用，不复制状态机）：牌子已释放（空闲）且
   QUEUE.json 中无已登记但无 DONE/PASS 终态报告的在途任务绑定到该成员。
   牌被领（工作中）或未释放（已预占）即 OCCUPIED，即使看板文本陈旧。
-  KOS-BOARD-PENDING-TOOLIZE-001：待转达席位（PM 已登记派发、工人未 claim，
-  含牌子工作中但无 claim= 时间戳的旧版遗留行）归 OCCUPIED 一侧——牌子未释放
-  （保留给其登记任务），绝不算 free。
+  KOS-BOARD-PENDING-TOOLIZE-001：待转达席位（PM 已登记派发、工人未 claim）
+  归 OCCUPIED 一侧——牌子未释放（保留给其登记任务），绝不算 free。
+  KOS-BOARD-COMPAT-FIX-001：牌子字面「工作中」一律优先于待转达启发式（旧版
+  遗留行——工作中、无 claim=——按工作中归 OCCUPIED，不再并入待转达）。
 
 Item 2 — 工牌提醒通道（意见账 badge-release-stale-no-nudge-channel）：
   --nudge 检测「worker 绑定任务已存在终态报告但牌子仍未释放」，输出一条
@@ -77,8 +78,9 @@ def department_members(kb, roles_dir: str, dept: str):
 def seat_pending(kb, row) -> bool:
     """KOS-BOARD-PENDING-TOOLIZE-001：席位是否「待转达」（已登记未开工）。
 
-    复用 kos-board.py 的判定（badge=待转达，或牌子工作中但无 claim= 时间戳的
-    旧版遗留行）；旧版 kos-board.py 无 _is_pending 时按 badge 字面值保守回退。
+    复用 kos-board.py 的判定（badge=待转达；牌子字面「工作中」按
+    KOS-BOARD-COMPAT-FIX-001 一律优先，不再并入待转达）；旧版 kos-board.py
+    无 _is_pending 时按 badge 字面值保守回退。
     归属决定（冻结包要求写明）：待转达席位在 OCCUPIED 一侧——FREE = 牌已释放
     且无在途任务，待转达的牌子未释放（保留给其登记任务），不算 free。
     """

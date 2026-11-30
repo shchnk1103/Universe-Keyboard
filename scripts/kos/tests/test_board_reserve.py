@@ -130,7 +130,9 @@ class BoardReserveTests(unittest.TestCase):
         roles_dir = str(self.home / "KOS-ROLES-001")
         r = board(self.home, "set", roles_dir, "Pete", "busy", "T-1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(rows(self.home)["Pete"][1], "工作中")
+        # KOS-BOARD-PENDING-TOOLIZE-001: set busy is PM registration and
+        # writes 待转达; only an actual claim flips the badge to 工作中.
+        self.assertEqual(rows(self.home)["Pete"][1], "待转达")
         r = board(self.home, "set", roles_dir, "Pete", "idle", "T-1", "done")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(rows(self.home)["Pete"][1], "空闲")

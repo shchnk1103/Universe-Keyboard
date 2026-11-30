@@ -9,10 +9,12 @@ Contract under test:
 - PM registration (`kos-board.py set ... busy ...`) writes the badge 待转达,
   NOT 工作中; only an actual `kos-board.py claim` flips a seat to 工作中 and
   stamps a `claim=` timestamp fragment into the note column.
-- `show` renders seats with no claim timestamp as 待转达 (backward
-  compatible: legacy BOARD.md rows keep rendering, conservatively shown as
-  pending until claimed/released); a claimed seat keeps rendering 工作中 and
-  carries no stale-badge warning for pending seats.
+- `show` renders a seat by its raw-badge precedence (KOS-BOARD-COMPAT-FIX-001):
+  a raw 工作中 row renders 工作中 even without a claim= timestamp (legacy
+  pre-pending rows were genuinely working, never rewritten to 待转达); only
+  a literal 待转达 badge (PM registration) renders 待转达. A claimed seat
+  keeps rendering 工作中 and carries no stale-badge warning for pending
+  seats.
 - `lines` counts only truly-running (claimed) seats as parallel lines, and
   the `--target N` free-slot math uses the same occupancy definition:
   pending seats occupy a slot but are neither a running line nor free.
@@ -142,7 +144,8 @@ class BoardPendingTests(unittest.TestCase):
 
     def test_show_renders_pending_and_legacy_rows(self) -> None:
         # Cole: PM-registered pending badge. Pete: legacy pre-fix row written
-        # by the old claim (工作中, no claim timestamp) -> renders 待转达.
+        # by the old claim (工作中, no claim timestamp) -> renders 工作中
+        # (KOS-BOARD-COMPAT-FIX-001: raw 工作中 takes precedence).
         # Ivy: genuinely claimed seat -> keeps rendering 工作中.
         write_board(self.home, [
             "| Cole | %s | KOS-DEMO-001 | 2026-11-30 08:00 | |" % PENDING_BADGE,
@@ -159,11 +162,13 @@ class BoardPendingTests(unittest.TestCase):
         # The genuinely claimed seat still shows 工作中.
         ivy_line = [l for l in r.stdout.splitlines() if l.startswith("Ivy")][0]
         self.assertIn("工作中", ivy_line)
-        # The legacy unclaimed row (no claim timestamp) renders 待转达.
+        # The legacy row (no claim timestamp) renders 工作中
+        # (KOS-BOARD-COMPAT-FIX-001 precedence) and, holding a terminal
+        # report, is now correctly flagged 忘交卸 like any working seat.
         pete_line = [l for l in r.stdout.splitlines() if l.startswith("Pete")][0]
-        self.assertIn(PENDING_BADGE, pete_line)
-        # Pending seats carry no stale-badge (忘交卸) warning.
-        self.assertNotIn("⚠", r.stdout)
+        self.assertIn("工作中", pete_line)
+        self.assertNotIn(PENDING_BADGE, pete_line)
+        self.assertIn("⚠", r.stdout)
 
     def test_show_warns_only_for_claimed_seat_with_terminal_report(self) -> None:
         # 更新时间相对当前本地时间生成：_parse_ts 走 time.mktime 本地时区解析，
@@ -187,10 +192,11 @@ class BoardPendingTests(unittest.TestCase):
         ])
         r = board(self.home, "lines", "--no-reports")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("### 当前 1 线并行状态", r.stdout)
+        self.assertIn("### 当前 2 线并行状态", r.stdout)
         self.assertIn("Ivy", r.stdout)
         self.assertNotIn("KOS-DEMO-001", r.stdout)   # pending seat is no line
-        self.assertNotIn("KOS-LEGACY-001", r.stdout)  # unclaimed legacy neither
+        # KOS-BOARD-COMPAT-FIX-001: the legacy 工作中 row IS a running line.
+        self.assertIn("KOS-LEGACY-001", r.stdout)
 
     def test_lines_target_math_uses_same_occupancy_definition(self) -> None:
         # 1 running + 1 pending + 1 idle, target 3: only 1 slot is really free
@@ -294,19 +300,21 @@ class PreflightPendingTests(unittest.TestCase):
         self.assertTrue(data["workers"][0]["pending"])
         self.assertEqual(data["free"], 0)
 
-    def test_legacy_unclaimed_row_counts_as_pending_not_free(self) -> None:
-        # Backward compat: a pre-fix 工作中 row with no claim timestamp is
-        # conservatively pending -> occupied, never free.
+    def test_legacy_unclaimed_row_counts_as_occupied_not_free(self) -> None:
+        # KOS-BOARD-COMPAT-FIX-001: a pre-fix 工作中 row with no claim
+        # timestamp is genuinely running — occupied, never free, and no
+        # longer marked pending (raw-badge precedence over the heuristic).
         write_board(self.home, [
             "| Cole | 工作中 | KOS-LEGACY-001 | 2026-11-30 07:00 | |",
         ])
         r = preflight(self.home, "--department", "code")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("FREE=0/1", r.stdout)
+        self.assertIn("OCCUPIED", r.stdout)
         j = preflight(self.home, "--department", "code", "--json")
         data = json.loads(j.stdout)
         self.assertFalse(data["workers"][0]["free"])
-        self.assertTrue(data["workers"][0]["pending"])
+        self.assertFalse(data["workers"][0]["pending"])
 
     def test_claimed_seat_stays_occupied_and_reported_running(self) -> None:
         write_board(self.home, [
