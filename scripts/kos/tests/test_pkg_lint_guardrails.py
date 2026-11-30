@@ -221,6 +221,60 @@ CODE_SIGN_IDENTITY=- -only-testing
         result = run(f'对照 /etc/hosts 与 {repo}/scripts/kos/kos_handoff.py render\n')
         self.assertNotIn('E6 ', result.stdout)
 
+    # KOS-PKG-LINT-E5-FIX-001: mirror Maya's 6-failure matrix (quoted /
+    # unquoted / outside-tree × space-bearing paths, /tmp-rooted like her
+    # `/tmp/q-e6/main check` clone). E5 must (a) not truncate scanned tokens
+    # at spaces — a quoted repo script path on a worktree line keeps its
+    # .py/.sh exemption, and a full space-bearing path must survive into the
+    # error text; (b) accept symlink-resolved /tmp equivalents
+    # (/private/tmp) as canonical without weakening fail-closed: worktrees
+    # outside the accepted trees and escape attempts stay red.
+
+    def _space_worktree_fixture(self, suffix: str = "") -> str:
+        base = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+        root = Path(base) / f"kos-e5-fixture-{os.getpid()}{suffix}" / "repo checkout"
+        root.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(shutil.rmtree, str(root.parent.parent), ignore_errors=True)
+        return str(root)
+
+    def test_quoted_tmp_space_worktree_is_not_e5(self) -> None:
+        repo = self._space_worktree_fixture()
+        result = run(f"新建 worktree：'{repo}/worktree'\n")
+        self.assertNotIn('E5 ', result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_unquoted_tmp_space_worktree_is_not_e5(self) -> None:
+        repo = self._space_worktree_fixture()
+        result = run(f"新建 worktree {repo}/worktree\n")
+        self.assertNotIn('E5 ', result.stdout)
+
+    def test_private_tmp_spelled_worktree_is_not_e5(self) -> None:
+        repo = self._space_worktree_fixture().replace("/tmp/", "/private/tmp/", 1)
+        result = run(f"新建 worktree：'{repo}/worktree'\n")
+        self.assertNotIn('E5 ', result.stdout)
+
+    def test_quoted_repo_script_on_worktree_line_is_not_e5(self) -> None:
+        # The exact packet-line-48 shape from the red run: a worktree line
+        # whose quoted repo script path is space-bearing — the old scan
+        # truncated at the space, lost the .py exemption and false-red E5.
+        repo = self._space_worktree_fixture()
+        result = run(f"依次运行 `python3 -I '{repo}/scripts/kos/kos-report-lint.py' report.md` 与 `python3 '{repo}/scripts/kos/kos_handoff.py' relay-quality --repo '{repo}/worktree'`\n")
+        self.assertNotIn('E5 ', result.stdout)
+
+    def test_outside_tree_space_worktree_is_e5_with_full_path(self) -> None:
+        # fail-closed: a space-bearing worktree outside every accepted tree
+        # stays red, and the error text quotes the full path (no truncation
+        # at the space).
+        result = run("新建 worktree：'/srv/some place/worktree'\n")
+        self.assertIn('E5 ', result.stdout)
+        self.assertIn('/srv/some place/worktree', result.stdout)
+
+    def test_tmp_worktree_cannot_escape_canonical_root(self) -> None:
+        # fail-closed: .. traversal out of the accepted /tmp root stays red.
+        repo = self._space_worktree_fixture()
+        result = run(f"新建 worktree {repo}/../../elsewhere/worktree\n")
+        self.assertIn('E5 ', result.stdout)
+
     def test_markdown_list_full_gate_and_each_missing_step(self) -> None:
         commands = [
             "- `xcrun swift-format lint --strict .`",

@@ -202,12 +202,67 @@ def main():
                     f"W4 {os.path.basename(f)}:{n} 变量 ${m.group(1)} 后紧跟非 ASCII 字符：LC_ALL=C 下 set -u 会报 unbound variable，请写成 ${{{m.group(1)}}}"
                 )
     ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    KOS_ROOTS = (
+    # KOS-PKG-LINT-E5-FIX-001: /tmp is a macOS symlink to /private/tmp, so a
+    # /tmp-rooted clone may be spelled either way (os.path.normpath never
+    # resolves the link). Accept both spellings plus their realpaths; the
+    # fail-closed properties are untouched: trees outside this list and
+    # '..' escape attempts stay red.
+    KOS_ROOTS = tuple(dict.fromkeys((
         os.path.expanduser("~/.kos-work/Universe-Keyboard"),
         "/Users/doubleshy0n/.kos-work/Universe-Keyboard",
-    )
+        "/tmp",
+        "/private/tmp",
+        os.path.realpath("/tmp"),
+        os.path.realpath("/private/tmp"),
+    )))
 
     def _check_e5(files, txt, err):
+        # KOS-PKG-LINT-E5-FIX-001: mirror the E6 fix — kos_pack renders
+        # absolute paths via shlex.quote, so a space-bearing checkout yields
+        # tokens like '/tmp/q-e6/main check/worktree'. shlex.split recovers
+        # the full token; the bare regex scan truncates at the first space,
+        # which both false-reds legal quoted paths and truncates the path
+        # quoted in the E5 error text. Engaged only on quote-bearing lines
+        # so quote-free packets tokenize exactly as before.
+        def _quoted_abs_paths(line):
+            if "'" not in line and '"' not in line:
+                return []
+            try:
+                import shlex
+                raw = shlex.split(line)
+            except ValueError:
+                return []
+            out = []
+            for t in raw:
+                # Markdown/CJK decorations can abut a closing quote; shlex
+                # folds them into the same word, both as trailing debris
+                # (…/repo'`，将) and as leading prose glued to the opening
+                # quote (新建 worktree：'/srv/some place/worktree' → one
+                # token). Anchor at the slash that begins the absolute path,
+                # then cut trailing decorations, matching the boundary
+                # semantics of the regex branch below.
+                m = re.search(r"(?:^|(?<=[`\u3000-\u303f\uff00-\uffef]))(/|~/)", t)
+                if not m:
+                    continue
+                t = re.split(r"[`\u3000-\u303f\uff00-\uffef]", t[m.start():], maxsplit=1)[0]
+                if t.startswith(("/", "~/")):
+                    out.append(t)
+            return out
+
+        def _escape_attempt(line, start, token):
+            # Fail closed on '..' traversal: a full quoted token containing
+            # '..' is an escape attempt by itself. An unquoted fragment can't
+            # be recovered past a space, so '..' anywhere in the path-shaped
+            # region ahead of the fragment counts as escaping too (cannot
+            # prove containment → reject).
+            if ".." in token:
+                return True
+            region = line[start:]
+            cut = re.search(r"[`'\"，。；;）)]", region)
+            if cut:
+                region = region[:cut.start()]
+            return ".." in region
+
         for f in txt:
             for n, line in enumerate(txt[f].split("\n"), 1):
                 if re.search(r"拆除|迁出|历史|清理|删除|旧|已拆除|不建|不得建|不创建|只读", line) and not re.search(r"(?:新建|创建|使用)(?:本包|新的|新|\s*(?:git\s+)?worktree)", line, re.I):
@@ -217,17 +272,34 @@ def main():
                 # closing quote — the real .py/.sh token is recovered (the
                 # exemption applies to the dequoted path) and quoted
                 # report/worktree paths are judged on their real spelling.
+                quoted = _quoted_abs_paths(line)
+                cands = []
                 for m in re.finditer(r"(?<![A-Za-z0-9_.-])(/Users/[^`'\n，。；;）)]*|/[^\s`'\"，。；;）)]+|~/.kos-work/[^\s`'\"，。；;）)]+)", line):
-                    path = m.group(1).strip().rstrip(".,:")
-                    triggered = bool(re.search(r"worktree", line, re.I) and not re.search(r"(?:不建|不得建|不创建)\s*worktree", line, re.I) and path.startswith(("/", "~/")))
-                    before = line[max(0, m.start() - 40):m.start()]
-                    triggered = triggered or bool(re.search(r"(?:新建|创建|使用|建在|worktree 路径)[：:\s`]*$", before))
-                    if not triggered or re.search(r"\.(?:py|sh)(?:\s|$)", path):
+                    p = m.group(1).strip().rstrip(".,:")
+                    # a candidate that stops at a space inside a shlex-recovered
+                    # quoted path is a truncated fragment; the full token is
+                    # checked instead
+                    if any(t.startswith(p) and t[len(p):len(p)+1] in (' ', '\t') for t in quoted):
                         continue
-                    normalized = os.path.normpath(os.path.expanduser(path))
+                    cands.append((p, line[max(0, m.start() - 40):m.start()], m.start()))
+                for t in quoted:
+                    i = line.find("'" + t + "'")
+                    if i < 0:
+                        i = line.find('"' + t + '"')
+                    before = line[max(0, i - 40):i] if i >= 0 else ""
+                    cands.append((t, before, i if i >= 0 else 0))
+                for p, before, start in cands:
+                    triggered = bool(re.search(r"worktree", line, re.I) and not re.search(r"(?:不建|不得建|不创建)\s*worktree", line, re.I) and p.startswith(("/", "~/")))
+                    triggered = triggered or bool(re.search(r"(?:新建|创建|使用|建在|worktree 路径)[：:\s`]*$", before))
+                    if not triggered or re.search(r"\.(?:py|sh)(?:\s|$)", p):
+                        continue
+                    if _escape_attempt(line, start, p):
+                        err.append(f"E5 {os.path.basename(f)}:{n} worktree 路径不在规范目录：{p}")
+                        continue
+                    normalized = os.path.normpath(os.path.expanduser(p))
                     legal = any(normalized == root or normalized.startswith(root + "/") for root in KOS_ROOTS)
-                    if ".worktrees/" in path or not legal:
-                        err.append(f"E5 {os.path.basename(f)}:{n} worktree 路径不在规范目录：{path}")
+                    if ".worktrees/" in p or not legal:
+                        err.append(f"E5 {os.path.basename(f)}:{n} worktree 路径不在规范目录：{p}")
 
     def _existing(token):
         if "<" in token or ">" in token:
