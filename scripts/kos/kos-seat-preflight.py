@@ -36,6 +36,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import sys
 
 # 与 kos-board.py cmd_show 的终态首词集合一致（_task_has_terminal_report 的
@@ -61,18 +62,51 @@ def load_kos_board():
     return mod
 
 
-def department_members(kb, roles_dir: str, dept: str):
-    """Resolve a department pool name exactly like kos-board.py pick does."""
+def resolve_department(kb, dept: str):
+    """Resolve a department pool name; return (target_role, alias_used, raw).
+
+    KOS-POOL-ALIAS-RENAME-001：别名解析与 kos-board.py pick 完全同源；额外
+    做一次「字面名诚实化」——`Publish 部门` 这类带「部门」后缀的字面名剥掉
+    后缀后若命中别名表，按共享池（Wendy/Sam）解析，不再静默空池。
+    alias_used = 输入是别名（含剥后缀命中）而非字面池名。
+    """
     raw = dept.strip()
-    target_role = kb.ROLE_ALIASES.get(raw.lower(), raw)
+    low = raw.lower()
+    target_role = kb.ROLE_ALIASES.get(low, raw)
+    if low not in kb.ROLE_ALIASES:
+        stripped = re.sub(r"部门\s*$", "", low).strip()
+        if stripped and stripped != low and stripped in kb.ROLE_ALIASES:
+            target_role = kb.ROLE_ALIASES[stripped]
+    # 别名判定：解析出的真实池名与字面输入不同（大小写不敏感）才算别名命中
+    # （"Quality" 这类仅大小写差异的恒等映射不算，JSON department 保持原值）。
+    alias_used = target_role.lower() != raw.lower()
+    return target_role, alias_used, raw
+
+
+def pool_label(target_role: str, alias_used: bool, raw: str) -> str:
+    """KOS-POOL-ALIAS-RENAME-001：诚实池名标签。
+    别名命中时标注真实池与别名（如 `Executor（记录/文档）部门 (publish alias)`）；
+    字面池名原样返回。"""
+    if alias_used:
+        return "%s部门 (%s alias)" % (target_role, raw)
+    return target_role
+
+
+def department_members(kb, roles_dir: str, dept: str):
+    """Resolve a department pool name exactly like kos-board.py pick does.
+
+    Returns (target_role, members, alias_used) — KOS-POOL-ALIAS-RENAME-001
+    起三元组；别名命中（含剥「部门」后缀命中）只做精确匹配，字面名保留
+    原有关键词包含回退。"""
+    target_role, alias_used, raw = resolve_department(kb, dept)
     target_kw = target_role.lower()
     members = []
     for name, role in kb.roster(roles_dir):
         same_role = target_kw == role.lower() or (
-            raw.lower() not in kb.ROLE_ALIASES and target_kw in role.lower())
+            not alias_used and target_kw in role.lower())
         if same_role:
             members.append((name, role))
-    return target_role, members
+    return target_role, members, alias_used
 
 
 def seat_pending(kb, row) -> bool:
@@ -157,22 +191,35 @@ def main(argv=None) -> None:
     if not args.nudge:
         if not args.department:
             parser.error("预检模式需要 --department <pool 名>")
-        target_role, members = department_members(kb, roles_dir, args.department)
+        target_role, members, alias_used = department_members(
+            kb, roles_dir, args.department)
+        label = pool_label(target_role, alias_used, args.department.strip())
         results = []
         for name, role in members:
             free, badge, task, queue_task, pending = seat_state(kb, roles_dir, name)
             results.append({"name": name, "role": role, "free": free, "pending": pending,
                             "badge": badge, "task": task, "queue_task": queue_task})
         free_count = sum(1 for w in results if w["free"])
+        if not members:
+            # KOS-POOL-ALIAS-RENAME-001：真实空池显式报错——exit 2，与
+            # require_free 无关，不再静默输出裸计数。
+            print("kos-seat-preflight.py: pool has no members：%s（部门池无成员）"
+                  % label, file=sys.stderr)
+            sys.exit(2)
         if args.json:
             print(json.dumps({
-                "department": target_role,
+                # KOS-POOL-ALIAS-RENAME-001：诚实池名——别名命中时 department
+                # 带别名标注，pool 字段恒为解析出的真实池名。
+                "department": label,
+                "pool": target_role,
                 "workers": results,
                 "free": free_count,
                 "total": len(results),
                 "require_free": args.require_free,
             }, ensure_ascii=False))
         else:
+            if alias_used:
+                print("POOL %s" % label)
             for w, (name, role) in zip(results, members):
                 if w["free"]:
                     print("%s  %s  FREE" % (name, role))
@@ -180,13 +227,11 @@ def main(argv=None) -> None:
                     reasons = occupancy_reasons(w["badge"], w["task"], w["queue_task"], w["pending"])
                     print("%s  %s  OCCUPIED  %s" % (name, role, "；".join(reasons)))
             print("FREE=%d/%d" % (free_count, len(results)))
-        if not members:
-            print("kos-seat-preflight.py: 部门池无成员：%s" % target_role, file=sys.stderr)
         sys.exit(0 if free_count >= args.require_free else 2)
 
     # --nudge 工牌提醒模式（只读）：绑定任务已有终态报告但牌子未释放。
     if args.department:
-        _, members = department_members(kb, roles_dir, args.department)
+        _, members, _alias_used = department_members(kb, roles_dir, args.department)
     else:
         members = list(kb.roster(roles_dir))
     rows = kb.load(roles_dir)
