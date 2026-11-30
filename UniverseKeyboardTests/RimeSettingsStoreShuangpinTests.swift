@@ -15,9 +15,10 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
 
     private func makeStore(
         settings values: [String: Any] = [:],
-        archiveInstaller: ShuangpinArchiveInstaller = ShuangpinArchiveInstaller()
+        archiveInstaller: ShuangpinArchiveInstaller = ShuangpinArchiveInstaller(),
+        blockFirstDeployment: Bool = false
     ) -> (store: RimeSettingsStore, deployment: ShuangpinDeploymentService) {
-        let deployment = ShuangpinDeploymentService(succeeded: true)
+        let deployment = ShuangpinDeploymentService(succeeded: true, blockFirst: blockFirstDeployment)
         let store = RimeSettingsStore(
             schemaManager: SchemaManager(
                 settings: ShuangpinSharedSettingsStore(values: values),
@@ -303,6 +304,195 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
 
     // MARK: - 九宫格切换退出双拼门卫
 
+    // MARK: - G-A2（REL-105-D3A）：部署在飞时切换 → 持久化意图 + 自愈
+
+    private func managerSettings(for store: RimeSettingsStore) throws -> ShuangpinSharedSettingsStore {
+        let manager =
+            Mirror(reflecting: store).children.first {
+                $0.label == "schemaManager"
+            }?.value as? SchemaManager
+        return try XCTUnwrap(manager?.settings as? ShuangpinSharedSettingsStore)
+    }
+
+    /// 切换瞬间已有部署在飞：物化照常完成、部署静默跳过时必须落持久化意图，
+    /// 下一次 triggerPendingDeploymentIfNeeded（设置页出现 / 启动）自愈补部署。
+    func testSwitchDuringDeploymentPersistsPendingIntentAndSelfHeals() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let installer = ShuangpinArchiveInstaller(runtimeRoot: dir)
+        let (store, deployment) = makeStore(archiveInstaller: installer)
+        let settings = try managerSettings(for: store)
+
+        store.deploymentState = .deploying
+        await store.setSchemeBinding26("double_pinyin_flypy")
+
+        // 物化照常完成；绑定写入成功；部署因在飞被跳过（零部署请求）。
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: dir.appendingPathComponent("double_pinyin_flypy.schema.yaml").path
+            )
+        )
+        XCTAssertEqual(
+            settings.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26),
+            "double_pinyin_flypy"
+        )
+        let skippedRequests = await deployment.requests
+        XCTAssertEqual(skippedRequests.count, 0)
+
+        // 跳过不得静默丢弃意图：pendingDeployKey 必须持久化。
+        XCTAssertEqual(settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey), true)
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), true)
+
+        // 自愈：部署结束后下次 triggerPendingDeploymentIfNeeded 补上部署。
+        store.deploymentState = .idle
+        await store.triggerPendingDeploymentIfNeeded()
+        let healedRequests = await deployment.requests
+        XCTAssertEqual(healedRequests.count, 1, "pending switch intent must self-heal a deployment")
+    }
+
+    /// A switch armed while a real deployment is running must survive that
+    /// deployment's success cleanup. This exercises the actual completion path
+    /// instead of manually resetting the UI state.
+    func testSwitchArmedDuringRealDeploymentSurvivesSuccessAndSelfHeals() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let installer = ShuangpinArchiveInstaller(runtimeRoot: dir)
+        let (store, deployment) = makeStore(archiveInstaller: installer, blockFirstDeployment: true)
+        let settings = try managerSettings(for: store)
+
+        let oldDeployment = Task { await store.triggerDeployment() }
+        await deployment.waitUntilFirstRequest()
+        await store.setSchemeBinding26("double_pinyin_flypy")
+        XCTAssertEqual(
+            settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey),
+            true,
+            "a switch skipped during deployment must persist its intent"
+        )
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), true)
+
+        await deployment.finishFirstRequest()
+        await oldDeployment.value
+        let finalRequests = await deployment.requests
+        XCTAssertEqual(finalRequests.count, 1)
+
+        XCTAssertEqual(
+            settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey),
+            true,
+            "older deployment success must not consume a newer switch intent"
+        )
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), true)
+
+        await store.triggerPendingDeploymentIfNeeded()
+        let healedRequests = await deployment.requests
+        XCTAssertEqual(
+            healedRequests.count,
+            2,
+            "retained newer switch intent must auto-trigger its own deployment"
+        )
+        XCTAssertEqual(settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey), false)
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), false)
+    }
+
+    // MARK: - G-A1/G-A2（REL-105-D3A）：锚点 DiagnosticEvent 进 journal 管道
+
+    private final class AnchorCapture: Sendable {
+        let lock = OSAllocatedUnfairLock<[RimeSchemaSwitchAnchorEvent]>(initialState: [])
+
+        func append(_ event: RimeSchemaSwitchAnchorEvent) {
+            lock.withLock { $0.append(event) }
+        }
+
+        var events: [RimeSchemaSwitchAnchorEvent] {
+            lock.withLock { $0 }
+        }
+    }
+
+    /// 与 RimeSchemaSwitchAnchorSink.Handler 对齐的值快照，便于断言。
+    private struct RimeSchemaSwitchAnchorEvent: Equatable {
+        let stage: DiagnosticEvent.SchemaSwitchStage
+        let outcome: DiagnosticEvent.SchemaSwitchOutcome
+        let requestedSchema: DiagnosticEvent.SchemaSwitchSchema?
+        let realizedSchema: DiagnosticEvent.SchemaSwitchSchema?
+        let hostSchema: DiagnosticEvent.SchemaSwitchSchema?
+        let skipReason: DiagnosticEvent.SchemaSwitchSkipReason?
+        let level: Logger.Level
+    }
+
+    private func withCapturedAnchors<T: Sendable>(
+        _ body: (AnchorCapture) async throws -> T
+    ) async rethrows -> T {
+        let capture = AnchorCapture()
+        let previous = RimeSchemaSwitchAnchorSink.shared.install { payload, level in
+            guard case .anchor(let anchor) = payload else { return }
+            capture.append(
+                RimeSchemaSwitchAnchorEvent(
+                    stage: anchor.stage,
+                    outcome: anchor.outcome,
+                    requestedSchema: anchor.requestedSchema,
+                    realizedSchema: anchor.realizedSchema,
+                    hostSchema: anchor.hostSchema,
+                    skipReason: anchor.skipReason,
+                    level: level
+                )
+            )
+        }
+        defer { RimeSchemaSwitchAnchorSink.shared.install(previous) }
+        return try await body(capture)
+    }
+
+    /// 正常切换：materialize 成功锚点 + deployment started 锚点（同 operation 链）。
+    func testSetSchemeBinding26EmitsMaterializeAndTriggerAnchors() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (store, _) = makeStore(archiveInstaller: ShuangpinArchiveInstaller(runtimeRoot: dir))
+
+        await withCapturedAnchors { capture in
+            await store.setSchemeBinding26("double_pinyin_flypy")
+
+            let materialize = capture.events.filter { $0.stage == .materialize }
+            XCTAssertEqual(materialize.count, 1, String(describing: capture.events))
+            XCTAssertEqual(materialize[0].outcome, .succeeded)
+            XCTAssertEqual(materialize[0].requestedSchema, .doublePinyinFlypy)
+            XCTAssertEqual(materialize[0].hostSchema, .lunaPinyin)
+            XCTAssertEqual(materialize[0].level, .info)
+
+            let trigger = capture.events.filter { $0.stage == .deploymentTrigger }
+            XCTAssertEqual(trigger.count, 1, String(describing: capture.events))
+            XCTAssertEqual(trigger[0].outcome, .started)
+            XCTAssertEqual(trigger[0].level, .info)
+        }
+    }
+
+    /// 部署在飞时切换：materialize succeeded + deployment skipped(deployment_in_flight, WARN)。
+    func testSetSchemeBinding26EmitsSkipAnchorWhenDeploymentInFlight() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (store, _) = makeStore(archiveInstaller: ShuangpinArchiveInstaller(runtimeRoot: dir))
+
+        await withCapturedAnchors { capture in
+            store.deploymentState = .deploying
+            await store.setSchemeBinding26("double_pinyin_flypy")
+
+            let materialize = capture.events.filter { $0.stage == .materialize }
+            XCTAssertEqual(materialize.count, 1)
+            XCTAssertEqual(materialize[0].outcome, .succeeded)
+
+            let trigger = capture.events.filter { $0.stage == .deploymentTrigger }
+            XCTAssertEqual(trigger.count, 1, String(describing: capture.events))
+            XCTAssertEqual(trigger[0].outcome, .skipped)
+            XCTAssertEqual(trigger[0].skipReason, .deploymentInFlight)
+            XCTAssertEqual(trigger[0].level, .warning)
+        }
+    }
+
     func testNineKeySwitchExitsShuangpinFuzzyGate() {
         let values: [String: Any] = [
             KeyboardLayoutSettingsKey.layoutStyle: KeyboardLayoutStyle.nineKey.rawValue,
@@ -441,8 +631,8 @@ private final class ShuangpinArchiveInstaller: SchemaArchiveInstalling {
     }
     func deploymentDirectories(pendingSchemaID: String?) throws -> SchemaDeploymentDirectories {
         SchemaDeploymentDirectories(
-            sharedDataURL: URL(fileURLWithPath: "/tmp/shared"),
-            userDataURL: URL(fileURLWithPath: "/tmp/user")
+            sharedDataURL: runtimeRoot ?? URL(fileURLWithPath: "/tmp/shared"),
+            userDataURL: (runtimeRoot ?? URL(fileURLWithPath: "/tmp")).appendingPathComponent("user")
         )
     }
 }
@@ -482,18 +672,37 @@ private func withCapturedLogger<T>(
 private actor ShuangpinDeploymentService: RimeDeploymentServicing {
     let succeeded: Bool
     private(set) var requests: [RimeDeploymentRequest] = []
+    private let blockFirst: Bool
+    private var startedWaiter: CheckedContinuation<Void, Never>?
+    private var finishWaiter: CheckedContinuation<Void, Never>?
 
-    init(succeeded: Bool) {
+    init(succeeded: Bool, blockFirst: Bool = false) {
         self.succeeded = succeeded
+        self.blockFirst = blockFirst
     }
 
     func deploy(_ request: RimeDeploymentRequest) async throws -> RimeDeploymentResult {
         requests.append(request)
+        if blockFirst && requests.count == 1 {
+            startedWaiter?.resume()
+            startedWaiter = nil
+            await withCheckedContinuation { finishWaiter = $0 }
+        }
         return RimeDeploymentResult(
             succeeded: succeeded,
             diagnosticMessage: "test",
             librimeVersion: succeeded ? "test-librime" : nil,
             runtimeSmokePassed: succeeded ? true : nil
         )
+    }
+
+    func waitUntilFirstRequest() async {
+        if !requests.isEmpty { return }
+        await withCheckedContinuation { startedWaiter = $0 }
+    }
+
+    func finishFirstRequest() {
+        finishWaiter?.resume()
+        finishWaiter = nil
     }
 }

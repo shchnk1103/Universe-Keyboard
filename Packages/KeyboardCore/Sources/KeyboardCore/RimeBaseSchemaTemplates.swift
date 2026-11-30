@@ -144,6 +144,14 @@ public extension RimeConfigTemplates {
         """
 }
 
+/// REL-105-D3A (G-A2): persisted deployment intent for a builtin-shuangpin
+/// switch. A switch that lands while another deployment is in flight keeps its
+/// intent here so the next `triggerPendingDeploymentIfNeeded` pass self-heals.
+public enum RimeShuangpinDeploymentIntent {
+    public static let pendingDeployKey = "rime_shuangpin_pending_deploy"
+    public static let generationKey = "rime_shuangpin_deploy_generation"
+}
+
 /// PB-017：内置双拼方案变体。schema_id 沿用上游 RIME 命名（自然码为上游默认命名
 /// `double_pinyin`，小鹤为 `double_pinyin_flypy`）。
 public enum RimeShuangpinVariant: String, Sendable, CaseIterable {

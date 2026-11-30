@@ -92,6 +92,7 @@ extension SchemaManager {
         publishNineKeyReadiness: Bool
     ) async -> Bool {
         guard isActiveRimeDeployment(deploymentID) else { return false }
+        let switchIntentGeneration = settings.string(forKey: RimeShuangpinDeploymentIntent.generationKey)
         // Invalidate before any writable resource preparation. A thrown
         // `deploymentDirectories` still leaves both markers unready.
         T9DeploymentSupport.invalidateAllReadiness(settings: settings)
@@ -202,12 +203,24 @@ extension SchemaManager {
                     "deployRimeConfig: 部署成功 ✓ librime=\(librimeVersion)",
                     category: .deployment
                 )
-                settings.set(true, forKey: "rime_deployed")
-                settings.set(false, forKey: "rime_needs_deploy")
+                let hasNewerSwitchIntent =
+                    settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey)
+                    && settings.string(forKey: RimeShuangpinDeploymentIntent.generationKey) != switchIntentGeneration
+                settings.set(!hasNewerSwitchIntent, forKey: "rime_deployed")
+                settings.set(hasNewerSwitchIntent, forKey: "rime_needs_deploy")
                 settings.set(false, forKey: "rime_deploying")
                 settings.set(false, forKey: RimeFuzzyPinyinSettings.pendingDeployKey)
                 settings.set(false, forKey: RimeUserDictionarySettings.pendingDeployKey)
                 settings.set(false, forKey: RimeAdvancedInputSettings.pendingDeployKey)
+                if hasNewerSwitchIntent {
+                    Logger.shared.warning(
+                        "deployRimeConfig: success retained newer schema-switch deployment intent",
+                        category: .deployment
+                    )
+                } else {
+                    settings.set(false, forKey: RimeShuangpinDeploymentIntent.pendingDeployKey)
+                    settings.removeObject(forKey: RimeShuangpinDeploymentIntent.generationKey)
+                }
                 settings.set(
                     currentFuzzyPinyinSettings().deploymentSignature(activeSchemaID: "all"),
                     forKey: RimeFuzzyPinyinSettings.deployedSignatureKey

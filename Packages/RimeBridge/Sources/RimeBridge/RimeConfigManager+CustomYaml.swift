@@ -84,6 +84,11 @@ extension RimeConfigManager {
                 rimeRoot
                 .appendingPathComponent("shared", isDirectory: true)
                 .appendingPathComponent("\(shuangpinBinding).schema.yaml")
+            // REL-105-D3A (G-A1): the same decision goes onto the v1 journal as
+            // a content-free anchor, so diagnostics stay visible even when the
+            // legacy category gates drop the Logger line below.
+            let anchorOperationID = UUID()
+            let requestedSchema = DiagnosticEvent.SchemaSwitchSchema(schemaID: shuangpinBinding)
             // S1-3 (PB-LOG-D3-BLINDSPOT-IMPL-001): one line per append/decline of
             // the shuangpin binding — INFO on registration, WARN on skip.
             if FileManager.default.fileExists(atPath: shuangpinDerived.path) {
@@ -91,11 +96,33 @@ extension RimeConfigManager {
                     "SCHEMA schema_list_append id=\(shuangpinBinding) origin=materialized",
                     category: .config
                 )
+                RimeSchemaSwitchAnchorSink.shared.emit(
+                    .anchor(
+                        .init(
+                            operationID: anchorOperationID,
+                            stage: .schemaListAppend,
+                            outcome: .succeeded,
+                            requestedSchema: requestedSchema
+                        )
+                    ),
+                    level: .info
+                )
                 appendSchema(shuangpinBinding)
             } else if pendingSchemaID == shuangpinBinding {
                 Logger.shared.info(
                     "SCHEMA schema_list_append id=\(shuangpinBinding) origin=pending",
                     category: .config
+                )
+                RimeSchemaSwitchAnchorSink.shared.emit(
+                    .anchor(
+                        .init(
+                            operationID: anchorOperationID,
+                            stage: .schemaListAppend,
+                            outcome: .succeeded,
+                            requestedSchema: requestedSchema
+                        )
+                    ),
+                    level: .info
                 )
                 appendSchema(shuangpinBinding)
             } else {
@@ -111,6 +138,19 @@ extension RimeConfigManager {
                     "SCHEMA schema_list_skip id=\(shuangpinBinding) "
                         + "reason=\(pendingMismatch ? "pending_mismatch" : "no_materialized_file")",
                     category: .config
+                )
+                RimeSchemaSwitchAnchorSink.shared.emit(
+                    .anchor(
+                        .init(
+                            operationID: anchorOperationID,
+                            stage: .schemaListAppend,
+                            outcome: .skipped,
+                            requestedSchema: requestedSchema,
+                            skipReason: pendingMismatch
+                                ? .pendingMismatch : .materializedFileMissing
+                        )
+                    ),
+                    level: .warning
                 )
             }
         }

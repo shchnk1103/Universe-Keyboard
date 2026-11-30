@@ -52,6 +52,22 @@ public final class RimeEngineImpl: RimeEngine {
     public internal(set) var runtimeSelection: RimeRuntimeSelection?
     /// Propagates realized selection (including fail-closed) to extension chrome/controller.
     public var onRuntimeSelectionChanged: ((RimeRuntimeSelection) -> Void)?
+    /// REL-105-D3A (G-A3): fail-closed style observable state for
+    /// "realized schema ≠ requested schema" (nil = realized as requested).
+    public private(set) var realizedSchemaMismatch: RealizedSchemaMismatch?
+
+    /// KeyboardCore consumes this lightweight value so UI state has no compile
+    /// dependency on RimeBridge's diagnostics model.
+    public var realizedSchemaMismatchSummary: RimeSchemaMismatch? {
+        realizedSchemaMismatch.map {
+            RimeSchemaMismatch(
+                requestedSchemaID: $0.requestedSchemaID,
+                realizedSchemaID: $0.realizedSchemaID
+            )
+        }
+    }
+    /// Fired whenever the mismatch state transitions, including back to nil.
+    public var onRealizedSchemaMismatchChanged: ((RealizedSchemaMismatch?) -> Void)?
     #if DEBUG
         /// Content-free timing exposed only to the controlled Simulator preflight.
         internal var lastLibrimeProcessKeyDurationMs: Double?
@@ -136,6 +152,15 @@ public final class RimeEngineImpl: RimeEngine {
         let schemaElapsed = (CACurrentMediaTime() - schemaStartTime) * 1000
         applyRealizedSelection(requested: requested, actualSchemaID: selected)
 
+        // REL-105-D3A (G-A1/G-A3): S1-6 startup-selection anchor on the v1
+        // journal pipe. Succeeded/degraded/failed is decided at the source, so
+        // chrome and diagnostics never have to re-derive it from preferences.
+        let startupAnchor = RimeStartupSchemaSelector.startupSelectionAnchor(
+            requestedSchemaID: requestedSchema,
+            selectedSchemaID: selected
+        )
+        RimeSchemaSwitchAnchorSink.shared.emit(startupAnchor.payload, level: startupAnchor.level)
+
         // S1-6 (PB-LOG-D3-BLINDSPOT-IMPL-001): effective simplification state at
         // engine load — unconditional, one line per session start. Reads the
         // plain RIME option instead of QuickMenuSimplificationCapability, which
@@ -211,6 +236,14 @@ public final class RimeEngineImpl: RimeEngine {
         actualSchemaID: String?,
         requestedSchemaID: String
     ) {
+        let mismatch = RealizedSchemaMismatch.evaluate(
+            requestedSchemaID: requestedSchemaID,
+            actualSchemaID: actualSchemaID
+        )
+        if mismatch != realizedSchemaMismatch {
+            realizedSchemaMismatch = mismatch
+            onRealizedSchemaMismatchChanged?(mismatch)
+        }
         runtimeSelection = realized
         activeSchemaID = actualSchemaID ?? realized.effectiveSchemaID
         Logger.shared.info(

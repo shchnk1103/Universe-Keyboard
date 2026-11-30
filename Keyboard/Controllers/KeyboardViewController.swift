@@ -74,6 +74,28 @@ class KeyboardViewController: UIInputViewController {
         writerVersion: .pairedBuild,
         closeGenerationProvider: { DiagnosticsCloseGeneration.liveRead() }
     )
+
+    override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
+        super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+        installSchemaSwitchAnchorSink()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        installSchemaSwitchAnchorSink()
+    }
+
+    /// REL-105-D3A (G-A1): extension-side schema-switch anchor sink, installed
+    /// right after `diagnosticsJournal` exists so the S1-6 startup-selection
+    /// anchor (and any other engine-side anchor) reaches the v1 journal instead
+    /// of being silently dropped. Diagnostics availability never participates
+    /// in schema switching: an uninstalled sink only means fewer events.
+    private func installSchemaSwitchAnchorSink() {
+        let journal = diagnosticsJournal
+        RimeSchemaSwitchAnchorSink.shared.install { payload, level in
+            journal.recordSchemaSwitch(payload, level: level, category: .engine)
+        }
+    }
     /// 009 S1c: process-level background bridge; key path only calls `tryEnqueue`.
     var t9DiagnosticsPump: T9DiagnosticsJournalPump?
     lazy var commitTrace = CommitTraceRecorder(

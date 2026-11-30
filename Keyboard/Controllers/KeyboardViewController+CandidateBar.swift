@@ -44,6 +44,7 @@ extension KeyboardViewController {
         candidateScrollView = collectionView
         candidateExpandButton = view.expandButton
         candidateExpandButtonWidthConstraint = view.expandButtonWidthConstraint
+        view.setSchemaMismatchVisible(controller.realizedSchemaMismatch != nil)
         fillCandidateBar(on: view)
         view.onItemTap = { [weak self] indexPath in
             self?.commitCompactCandidate(at: indexPath)

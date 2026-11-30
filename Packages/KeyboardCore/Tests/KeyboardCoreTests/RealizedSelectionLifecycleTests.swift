@@ -159,6 +159,32 @@ final class RealizedSelectionLifecycleTests: XCTestCase {
         XCTAssertFalse(engine.runtimeSelection?.usesT9InputSemantics ?? true)
     }
 
+    func testControllerConsumesRealizedSchemaMismatchFromEngine() {
+        let engine = FakeRimeEngine()
+        let controller = KeyboardController()
+        let mismatch = RimeSchemaMismatch(
+            requestedSchemaID: "double_pinyin_flypy",
+            realizedSchemaID: "luna_pinyin"
+        )
+        engine.realizedSchemaMismatchSummary = mismatch
+        engine.recoverActualSchemaID = "luna_pinyin"
+        controller.rimeEngine = engine
+        engine.seedRuntimeSelection(matchedT9Selection())
+
+        controller.applyRealizedSelectionFromEngine()
+
+        XCTAssertEqual(controller.realizedSchemaMismatch, mismatch)
+    }
+
+    func testControllerKeepsNoMismatchForDefaultEngine() {
+        let controller = KeyboardController()
+        controller.rimeEngine = FakeRimeEngine()
+
+        controller.applyRealizedSelectionFromEngine()
+
+        XCTAssertNil(controller.realizedSchemaMismatch)
+    }
+
     func testControllerRestoreWithRebuildPropagatesFailClosedRecovery() {
         let engine = FakeRimeEngine()
         let client = FakeTextInputClient()

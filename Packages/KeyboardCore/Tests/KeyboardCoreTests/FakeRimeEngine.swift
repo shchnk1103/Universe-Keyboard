@@ -64,6 +64,8 @@ final class FakeRimeEngine: RimeEngine {
 
     /// Mirrors production realized-selection publishing for lifecycle tests.
     private(set) var runtimeSelection: RimeRuntimeSelection?
+    /// REL-105-D3A rev2: engine-owned mismatch state for consumer tests.
+    var realizedSchemaMismatchSummary: RimeSchemaMismatch?
     var diagnosticSessionSnapshot: RimeSessionDiagnosticSnapshot?
     var onRuntimeSelectionChanged: ((RimeRuntimeSelection) -> Void)?
 

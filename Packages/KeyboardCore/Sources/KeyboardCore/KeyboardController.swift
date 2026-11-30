@@ -91,6 +91,9 @@ public final class KeyboardController {
     /// Derived from the same `RimeRuntimeSelection` used for schema + layout.
     /// Digit shape alone never enables T9 policies.
     public var usesT9InputSemantics = false
+    /// REL-105-D3A rev2: keyboard chrome owns the engine's realized mismatch.
+    /// It is refreshed with the same lifecycle as realized selection.
+    public internal(set) var realizedSchemaMismatch: RimeSchemaMismatch?
     /// Follows the default-off `logging_enabled` gate. Tests set it in memory.
     public var t9DiagnosticCaptureEnabled = false
     var t9CycleObservationActive = false
@@ -1486,6 +1489,7 @@ public final class KeyboardController {
     public func applyRealizedSelectionFromEngine() {
         guard let selection = rimeEngine?.runtimeSelection else { return }
         usesT9InputSemantics = selection.usesT9InputSemantics
+        realizedSchemaMismatch = rimeEngine?.realizedSchemaMismatchSummary
     }
 
     // MARK: - Public entry point

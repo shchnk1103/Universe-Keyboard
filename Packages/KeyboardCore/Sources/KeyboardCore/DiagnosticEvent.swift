@@ -58,6 +58,8 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case rimeSyncPhaseChanged = "rime_sync.phase_changed"
         case rimeSyncSkipped = "rime_sync.skipped"
         case rimeSyncTerminal = "rime_sync.terminal"
+        /// REL-105-D3A (G-A1/G-A2): one content-free schema-switch anchor.
+        case schemaSwitchAnchored = "schema_switch.anchored"
         /// INT-003: debounce work-item armed after eligibility (HF-gated).
         case typoRecallDebounceScheduled = "typo_recall.debounce_scheduled"
         /// INT-003: prior pending debounce cancelled on re-schedule or invalidate.
@@ -753,6 +755,120 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         }
     }
 
+    /// REL-105-D3A (G-A1/G-A2): closed, content-free anchor vocabulary for the
+    /// D3 schema-switch chain (materialize → schema_list_append → deployment
+    /// trigger → startup selection). No free text: schema identity is a closed
+    /// enum of the shipped schema IDs; anything unrepresented is omitted.
+    public enum SchemaSwitchStage: String, Codable, CaseIterable, Sendable {
+        case materialize
+        case schemaListAppend = "schema_list_append"
+        case deploymentTrigger = "deployment_trigger"
+        case startupSelection = "startup_selection"
+    }
+
+    public enum SchemaSwitchOutcome: String, Codable, CaseIterable, Sendable {
+        case started
+        case succeeded
+        case skipped
+        /// Fail-closed style: realized schema ≠ requested schema.
+        case degraded
+        case failed
+    }
+
+    public enum SchemaSwitchSchema: String, Codable, CaseIterable, Sendable {
+        case lunaPinyin = "luna_pinyin"
+        case lunaPinyinT9 = "luna_pinyin_t9"
+        case rimeIce = "rime_ice"
+        case t9
+        case wanxiang
+        case wanxiangT9i = "wanxiang_t9i"
+        case doublePinyinFlypy = "double_pinyin_flypy"
+        case doublePinyinZrm = "double_pinyin"
+
+        /// Nil for schema IDs outside the closed allowlist; callers omit the
+        /// field instead of widening the protocol.
+        public init?(schemaID: String) {
+            self.init(rawValue: schemaID)
+        }
+    }
+
+    public enum SchemaSwitchSkipReason: String, Codable, CaseIterable, Sendable {
+        /// Deployment trigger arrived while another deployment was in flight.
+        case deploymentInFlight = "deployment_in_flight"
+        case materializedFileMissing = "materialized_file_missing"
+        case pendingMismatch = "pending_mismatch"
+        case enumerationUnavailable = "enumeration_unavailable"
+    }
+
+    public enum SchemaSwitchFailure: String, Codable, CaseIterable, Sendable {
+        case materializeWriteFailed = "materialize_write_failed"
+        case noSelectableSchema = "no_selectable_schema"
+    }
+
+    public struct SchemaSwitchAnchor: Codable, Sendable, Equatable {
+        public let operationID: UUID
+        public let stage: SchemaSwitchStage
+        public let outcome: SchemaSwitchOutcome
+        public let requestedSchema: SchemaSwitchSchema?
+        public let realizedSchema: SchemaSwitchSchema?
+        public let hostSchema: SchemaSwitchSchema?
+        public let skipReason: SchemaSwitchSkipReason?
+        public let failure: SchemaSwitchFailure?
+
+        public init(
+            operationID: UUID,
+            stage: SchemaSwitchStage,
+            outcome: SchemaSwitchOutcome,
+            requestedSchema: SchemaSwitchSchema? = nil,
+            realizedSchema: SchemaSwitchSchema? = nil,
+            hostSchema: SchemaSwitchSchema? = nil,
+            skipReason: SchemaSwitchSkipReason? = nil,
+            failure: SchemaSwitchFailure? = nil
+        ) {
+            self.operationID = operationID
+            self.stage = stage
+            self.outcome = outcome
+            self.requestedSchema = requestedSchema
+            self.realizedSchema = realizedSchema
+            self.hostSchema = hostSchema
+            self.skipReason = skipReason
+            self.failure = failure
+        }
+
+        var isValid: Bool {
+            switch outcome {
+            case .started, .succeeded:
+                guard skipReason == nil, failure == nil else { return false }
+                if stage == .materialize { return requestedSchema != nil }
+                return true
+            case .skipped:
+                return skipReason != nil && failure == nil
+            case .failed:
+                guard failure != nil, skipReason == nil else { return false }
+                if stage == .startupSelection { return realizedSchema == nil }
+                return true
+            case .degraded:
+                return skipReason == nil && failure == nil
+                    && requestedSchema != nil && realizedSchema != nil
+                    && requestedSchema != realizedSchema
+            }
+        }
+    }
+
+    public enum SchemaSwitchPayload: Codable, Sendable, Equatable {
+        case anchor(SchemaSwitchAnchor)
+
+        var code: Code {
+            .schemaSwitchAnchored
+        }
+
+        var isValid: Bool {
+            switch self {
+            case .anchor(let event): event.isValid
+            }
+        }
+    }
+
     public enum SchemeArtifactIdentity: String, Codable, Sendable {
         case rimeIce20260630675D23B0 = "rime_ice_20260630_675d23b0"
         case rimeIceNightlyF60AA4F3 = "rime_ice_nightly_f60aa4f3"
@@ -1189,6 +1305,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
     public let schemeDeliveryPayload: SchemeDeliveryPayload?
     public let runtimeRoutePayload: RuntimeRoutePhaseEvent?
     public let rimeSyncPayload: RimeSyncPayload?
+    public let schemaSwitchPayload: SchemaSwitchPayload?
     public let keyboardLifecyclePayload: KeyboardLifecyclePayload?
     public let rimeResumePayload: RimeResumePayload?
     public let textProxyPayload: TextProxyPayload?
@@ -1208,7 +1325,8 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         fields: [Field] = [],
         schemeDeliveryPayload: SchemeDeliveryPayload? = nil,
         runtimeRoutePayload: RuntimeRoutePhaseEvent? = nil,
-        rimeSyncPayload: RimeSyncPayload? = nil
+        rimeSyncPayload: RimeSyncPayload? = nil,
+        schemaSwitchPayload: SchemaSwitchPayload? = nil
     ) {
         precondition(
             schemeDeliveryPayload?.code == code
@@ -1229,12 +1347,26 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             "RIME-sync payload must be valid and cannot use generic fields"
         )
         precondition(
+            schemaSwitchPayload?.code == code
+                || (schemaSwitchPayload == nil && !Self.schemaSwitchCodes.contains(code)),
+            "DiagnosticEvent code and schema-switch payload must match"
+        )
+        precondition(
+            schemaSwitchPayload == nil || (fields.isEmpty && schemaSwitchPayload!.isValid),
+            "Schema-switch payload must be valid and cannot use generic fields"
+        )
+        precondition(
             runtimeRoutePayload == nil || (code == .runtimeRoutePhaseChanged && fields.isEmpty),
             "DiagnosticEvent code and runtime-route payload must match"
         )
         precondition(
-            [schemeDeliveryPayload != nil, runtimeRoutePayload != nil, rimeSyncPayload != nil]
-                .filter { $0 }.count <= 1,
+            [
+                schemeDeliveryPayload != nil,
+                runtimeRoutePayload != nil,
+                rimeSyncPayload != nil,
+                schemaSwitchPayload != nil,
+            ]
+            .filter { $0 }.count <= 1,
             "DiagnosticEvent cannot contain multiple composite payloads"
         )
         precondition(
@@ -1264,6 +1396,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         self.schemeDeliveryPayload = schemeDeliveryPayload
         self.runtimeRoutePayload = runtimeRoutePayload
         self.rimeSyncPayload = rimeSyncPayload
+        self.schemaSwitchPayload = schemaSwitchPayload
         keyboardLifecyclePayload = nil
         rimeResumePayload = nil
         textProxyPayload = nil
@@ -1322,6 +1455,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         .rimeSyncSkipped,
         .rimeSyncTerminal,
     ]
+    private static let schemaSwitchCodes: Set<Code> = [.schemaSwitchAnchored]
     private static let runtimeRouteCodes: Set<Code> = [.runtimeRoutePhaseChanged]
     fileprivate static let v4OnlyCodes: Set<Code> = [
         .keyboardLifecyclePhaseChanged,
@@ -1562,6 +1696,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         schemeDeliveryPayload = event.schemeDeliveryPayload
         runtimeRoutePayload = event.runtimeRoutePayload
         rimeSyncPayload = event.rimeSyncPayload
+        schemaSwitchPayload = event.schemaSwitchPayload
         keyboardLifecyclePayload = event.keyboardLifecyclePayload
         rimeResumePayload = event.rimeResumePayload
         textProxyPayload = event.textProxyPayload
@@ -1584,6 +1719,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         schemeDeliveryPayload: SchemeDeliveryPayload?,
         runtimeRoutePayload: RuntimeRoutePhaseEvent?,
         rimeSyncPayload: RimeSyncPayload?,
+        schemaSwitchPayload: SchemaSwitchPayload? = nil,
         keyboardLifecyclePayload: KeyboardLifecyclePayload?,
         rimeResumePayload: RimeResumePayload?,
         textProxyPayload: TextProxyPayload?,
@@ -1604,6 +1740,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         self.schemeDeliveryPayload = schemeDeliveryPayload
         self.runtimeRoutePayload = runtimeRoutePayload
         self.rimeSyncPayload = rimeSyncPayload
+        self.schemaSwitchPayload = schemaSwitchPayload
         self.keyboardLifecyclePayload = keyboardLifecyclePayload
         self.rimeResumePayload = rimeResumePayload
         self.textProxyPayload = textProxyPayload
@@ -1643,7 +1780,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, utcTimestamp, monotonicNanoseconds, origin, processInstanceID
         case localSequence, appearanceID, actionSequence, code, level, category, fields
-        case schemeDeliveryPayload, runtimeRoutePayload, rimeSyncPayload
+        case schemeDeliveryPayload, runtimeRoutePayload, rimeSyncPayload, schemaSwitchPayload
         case keyboardLifecyclePayload, rimeResumePayload, textProxyPayload, t9Payload
     }
 
@@ -1679,6 +1816,10 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         rimeSyncPayload = try container.decodeIfPresent(
             RimeSyncPayload.self,
             forKey: .rimeSyncPayload
+        )
+        schemaSwitchPayload = try container.decodeIfPresent(
+            SchemaSwitchPayload.self,
+            forKey: .schemaSwitchPayload
         )
         keyboardLifecyclePayload = try container.decodeIfPresent(
             KeyboardLifecyclePayload.self,
@@ -1871,11 +2012,33 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             )
         }
         guard
-            [schemeDeliveryPayload != nil, runtimeRoutePayload != nil, rimeSyncPayload != nil]
-                .filter({ $0 }).count <= 1
+            schemaSwitchPayload?.code == code
+                || (schemaSwitchPayload == nil && !Self.schemaSwitchCodes.contains(code))
         else {
             throw DecodingError.dataCorruptedError(
-                forKey: .rimeSyncPayload,
+                forKey: .schemaSwitchPayload,
+                in: container,
+                debugDescription: "DiagnosticEvent code and schema-switch payload do not match"
+            )
+        }
+        guard schemaSwitchPayload == nil || (fields.isEmpty && schemaSwitchPayload!.isValid) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .schemaSwitchPayload,
+                in: container,
+                debugDescription: "Invalid schema-switch payload or forbidden generic fields"
+            )
+        }
+        guard
+            [
+                schemeDeliveryPayload != nil,
+                runtimeRoutePayload != nil,
+                rimeSyncPayload != nil,
+                schemaSwitchPayload != nil,
+            ]
+            .filter({ $0 }).count <= 1
+        else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .schemaSwitchPayload,
                 in: container,
                 debugDescription: "DiagnosticEvent contains multiple composite payloads"
             )
@@ -1899,6 +2062,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         try container.encodeIfPresent(schemeDeliveryPayload, forKey: .schemeDeliveryPayload)
         try container.encodeIfPresent(runtimeRoutePayload, forKey: .runtimeRoutePayload)
         try container.encodeIfPresent(rimeSyncPayload, forKey: .rimeSyncPayload)
+        try container.encodeIfPresent(schemaSwitchPayload, forKey: .schemaSwitchPayload)
         try container.encodeIfPresent(keyboardLifecyclePayload, forKey: .keyboardLifecyclePayload)
         try container.encodeIfPresent(rimeResumePayload, forKey: .rimeResumePayload)
         try container.encodeIfPresent(textProxyPayload, forKey: .textProxyPayload)

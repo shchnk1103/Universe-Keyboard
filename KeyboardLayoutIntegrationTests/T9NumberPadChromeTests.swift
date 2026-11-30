@@ -6,6 +6,29 @@ import XCTest
 /// Real chrome: layout table, space long-press, shortcut strip. No UIKit frames.
 nonisolated final class T9NumberPadChromeTests: XCTestCase {
     @MainActor
+    func testSchemaMismatchAppearsAndClearsInChrome() throws {
+        let sut = try installedKeyboard()
+        let engine = SchemaMismatchTestEngine()
+        sut.controller.rimeEngine = engine
+        engine.onRuntimeSelectionChanged = { [weak sut] selection in
+            sut?.applyRealizedRuntimeSelection(selection)
+        }
+
+        engine.realizedSchemaMismatchSummary = RimeSchemaMismatch(
+            requestedSchemaID: "double_pinyin_flypy", realizedSchemaID: "luna_pinyin")
+        engine.publish()
+        let bar = try XCTUnwrap(sut.candidateBar as? CandidateBarView)
+        let notice = try XCTUnwrap(
+            bar.subviews.first { $0.accessibilityIdentifier == "schema-mismatch.notice" })
+        XCTAssertFalse(notice.isHidden)
+        XCTAssertTrue(bar.collectionView.isUserInteractionEnabled)
+
+        engine.realizedSchemaMismatchSummary = nil
+        engine.publish()
+        XCTAssertTrue(notice.isHidden)
+    }
+
+    @MainActor
     func testNumbersChromeMatchesLayoutTableAndKeepsSpaceLongPress() throws {
         let sut = try installedKeyboard()
         sut.controller.state.inputMode = .chinese
@@ -348,4 +371,28 @@ nonisolated final class T9NumberPadChromeTests: XCTestCase {
         }
         return nil
     }
+}
+
+private final class SchemaMismatchTestEngine: RimeEngine {
+    let selection = RimeRuntimeSelection(
+        baseSchemaID: "luna_pinyin", layoutStyle: .twentySixKey, t9ReadinessMatched: false)
+    var runtimeSelection: RimeRuntimeSelection? { selection }
+    var realizedSchemaMismatchSummary: RimeSchemaMismatch?
+    var onRuntimeSelectionChanged: ((RimeRuntimeSelection) -> Void)?
+    func publish() { onRuntimeSelectionChanged?(selection) }
+    func processKey(_ key: String) -> RimeOutput { RimeOutput() }
+    func selectCandidate(at index: Int) -> RimeOutput { RimeOutput() }
+    func selectCandidate(globalIndex index: Int) -> RimeOutput { RimeOutput() }
+    func candidateWindow(from globalIndex: Int, limit: Int) -> RimeCandidateWindow {
+        .init(candidates: [], startIndex: globalIndex, nextIndex: globalIndex, hasMoreCandidates: false)
+    }
+    func deleteBackward() -> RimeOutput { RimeOutput() }
+    func replaceInput(_ input: String) -> RimeOutput { RimeOutput() }
+    func resetSession() {}
+    func recoverSession() {}
+    func suspendForVisibilityChange() {}
+    func resumeAfterVisibilityChange() {}
+    func isComposing() -> Bool { false }
+    func pageUp() -> RimeOutput { RimeOutput() }
+    func pageDown() -> RimeOutput { RimeOutput() }
 }
