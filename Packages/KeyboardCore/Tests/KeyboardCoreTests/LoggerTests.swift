@@ -52,6 +52,41 @@ final class LoggerTests: XCTestCase {
         XCTAssertTrue(a === b)
     }
 
+    // MARK: - Frozen test seam (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+    func testReplaceSharedForTestingRoutesSharedCallSitesToCapture() async {
+        let capture = makeLogger()
+        let original = Logger.shared
+        defer { Logger.replaceSharedForTesting(original) }
+
+        Logger.replaceSharedForTesting(capture)
+
+        // The stored shared instance is swapped in place: call sites that route
+        // through `Logger.shared` observe the capture logger, not the live one.
+        XCTAssertTrue(Logger.shared === capture)
+
+        Logger.shared.info("blindspot-seam-probe", category: .engine)
+        Logger.shared.requestFlush()
+
+        let snapshot = await capture.snapshotForTesting()
+        XCTAssertTrue(
+            snapshot.persistedLines.last?.hasSuffix("blindspot-seam-probe") ?? false,
+            "expected the probe line in \(snapshot.persistedLines)"
+        )
+    }
+
+    func testReplaceSharedForTestingRestoresPriorSharedInstance() {
+        let original = Logger.shared
+        defer { Logger.replaceSharedForTesting(original) }
+
+        let replacement = makeLogger()
+        Logger.replaceSharedForTesting(replacement)
+        XCTAssertTrue(Logger.shared === replacement)
+
+        Logger.replaceSharedForTesting(original)
+        XCTAssertTrue(Logger.shared === original)
+    }
+
     // MARK: - Entry Sendable conformance
 
     func testEntryIsSendable() {

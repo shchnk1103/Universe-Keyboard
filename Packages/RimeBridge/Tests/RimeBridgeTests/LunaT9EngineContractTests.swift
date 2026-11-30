@@ -1,8 +1,10 @@
 import CryptoKit
 import Foundation
-import KeyboardCore
 import XCTest
 
+import struct os.OSAllocatedUnfairLock
+
+@testable import KeyboardCore
 @testable import RimeBridge
 
 final class LunaT9EngineContractTests: XCTestCase {
@@ -86,7 +88,8 @@ final class LunaT9EngineContractTests: XCTestCase {
     }
 
     private func withEngine(
-        builtin: URL, source: String, simplified: Bool, name: String, body: (RimeEngineImpl) throws -> Void
+        builtin: URL, source: String, simplified: Bool, name: String, verifySmoke: Bool = true,
+        body: (RimeEngineImpl) throws -> Void
     ) async throws {
         let root = try LunaT9EvidenceRoot.directory("engine-contract").appendingPathComponent(
             "\(name)-\(UUID().uuidString)", isDirectory: true)
@@ -119,14 +122,53 @@ final class LunaT9EngineContractTests: XCTestCase {
         print("LUNA_DEPLOY \(name) success=\(deployment.succeeded) diagnostic=\(deployment.diagnosticMessage)")
         XCTAssertTrue(deployment.succeeded)
         // PR2 registers luna_pinyin_t9; a correctly deployed fixture must pass the production smoke.
-        XCTAssertTrue(
-            RimeT9SmokeProbe.verify(sharedDataDir: shared.path, userDataDir: user.path, schemaID: schema, input: "6446")
-        )
+        // Skippable because the probe spins up its own engine load (one extra
+        // session start); the S1-6 line test needs exactly one load in scope.
+        if verifySmoke {
+            XCTAssertTrue(
+                RimeT9SmokeProbe.verify(
+                    sharedDataDir: shared.path, userDataDir: user.path, schemaID: schema, input: "6446"
+                )
+            )
+        }
         let engine = RimeEngineImpl(sharedDataDir: shared.path, userDataDir: user.path)
         defer { engine.bridge.clearComposition(); engine.bridge.finalize() }
         XCTAssertTrue(engine.bridge.selectSchema(schema))
         XCTAssertEqual(engine.bridge.currentSchemaID(), schema)
         try body(engine)
+    }
+
+    // MARK: - S1-6 effective simplification line (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+    /// One engine load (= one extension session start) must emit exactly one
+    /// `variant_effective` line, unconditionally — even though the quick-menu
+    /// simplification capability is gated off in this double-pinyin session.
+    func testEngineLoadEmitsExactlyOneVariantEffectiveLine() async throws {
+        var repository = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { repository.deleteLastPathComponent() }
+        let builtin = repository.appendingPathComponent("Universe Keyboard/RimeBuiltin", isDirectory: true)
+        let original = try Data(contentsOf: builtin.appendingPathComponent("luna_pinyin.schema.yaml"))
+        let derived = try LunaT9SchemaCompatibility.rewrite(original)
+
+        try await withCapturedLogger { capture in
+            try await withEngine(
+                builtin: builtin,
+                source: String(decoding: derived, as: UTF8.self),
+                simplified: true,
+                name: "variant-effective",
+                // The smoke probe runs its own engine load (one extra S1-6 line);
+                // skip it so the captured scope holds exactly one session start.
+                verifySmoke: false
+            ) { _ in }
+            let lines = await capture.snapshotForTesting().persistedLines
+            let pattern = try NSRegularExpression(
+                pattern: #"\[INFO\] \[ENGINE\] SCHEMA variant_effective schema=\S+ value=(on|off|unknown)$"#
+            )
+            let matches = lines.filter { line in
+                pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+            }
+            XCTAssertEqual(matches.count, 1, String(describing: lines))
+        }
     }
 
     private func observe(_ engine: RimeEngineImpl, input: String, label: String) -> (
@@ -143,4 +185,34 @@ final class LunaT9EngineContractTests: XCTestCase {
         )
         return (output, window, deleted)
     }
+}
+
+// MARK: - Frozen seam harness (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+/// In-memory capture logger installed via the frozen test seam. Its persistence
+/// closures never touch the App Group `rime_diag_log` store.
+private func makeCaptureLogger() -> Logger {
+    let lines = OSAllocatedUnfairLock<[String]>(initialState: [])
+    return Logger(
+        configuration: LoggerWriterConfiguration(
+            persistence: LoggerPersistence(
+                isCategoryEnabled: { _ in true },
+                readLines: { lines.withLock { $0 } },
+                persist: { updated, _ in lines.withLock { $0 = updated } },
+                clear: { lines.withLock { $0 = [] } }
+            )
+        )
+    )
+}
+
+/// Swaps `Logger.shared` for a capture logger for the duration of `body`.
+/// Suites using the seam run serialized against the shared instance.
+private func withCapturedLogger<T>(
+    _ body: (Logger) async throws -> T
+) async throws -> T {
+    let capture = makeCaptureLogger()
+    let original = Logger.shared
+    Logger.replaceSharedForTesting(capture)
+    defer { Logger.replaceSharedForTesting(original) }
+    return try await body(capture)
 }

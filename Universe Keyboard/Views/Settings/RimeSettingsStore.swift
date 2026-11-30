@@ -712,9 +712,20 @@ final class RimeSettingsStore {
             schemaManager.settings.set(schemaID, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
             schemaManager.settings.set(schemaID, forKey: "rime_active_schema")
             schemaManager.settings.synchronize()
+            // S1-3 (PB-LOG-D3-BLINDSPOT-IMPL-001): materialization success line,
+            // emitted after the provenance/binding writes + synchronize().
+            Logger.shared.info(
+                "SCHEMA materialize id=\(schemaID) hostBase=\(host.rawValue) result=ok",
+                category: .config
+            )
         } catch {
             // Preferences have no transaction. Restore any partial prefix, keep
             // the prior route active, and never deploy an unusable template.
+            Logger.shared.warning(
+                "SCHEMA materialize id=\(schemaID) hostBase=\(host.rawValue) "
+                    + "result=fail reason=\(error.localizedDescription)",
+                category: .config
+            )
             schemaManager.settings.set(priorBinding, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
             schemaManager.settings.set(priorActiveSchema, forKey: "rime_active_schema")
             schemaManager.settings.removeObject(forKey: provenanceKey)

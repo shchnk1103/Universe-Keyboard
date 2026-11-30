@@ -1,7 +1,10 @@
-import KeyboardCore
+import Foundation
 import RimeBridgeObjC
 import XCTest
 
+import struct os.OSAllocatedUnfairLock
+
+@testable import KeyboardCore
 @testable import RimeBridge
 
 final class RimeEngineContractTests: XCTestCase {
@@ -635,6 +638,121 @@ final class RimeEngineContractTests: XCTestCase {
         }
     }
 
+    // MARK: - S1-4 deploy gate reason lines (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+    private func makeGateService() -> RimeDeploymentService {
+        RimeDeploymentService(
+            deployOperation: { _, _ in
+                RimeDeploymentService.MaintenanceResult(succeeded: true, librimeVersion: "test")
+            },
+            schemaSmokeOperation: { _, _, _ in
+                // Passing smoke shape (candidateCount > 0 && hasHanCandidate):
+                // this suite isolates the deploy-input gate, not smoke semantics.
+                RimeSchemaRuntimeSmokeProbe.Result(
+                    selectedRequestedSchema: true,
+                    compositionPresent: true,
+                    rawInputMatched: true,
+                    candidateCount: 1,
+                    hasHanCandidate: true,
+                    unexpectedCommit: false
+                )
+            },
+            luaSmokeOperation: { _, _, _ in Self.passingLuaSmokeResult }
+        )
+    }
+
+    private func deployWithCapturedLogger(
+        fixture: (rootURL: URL, sharedURL: URL, userURL: URL)
+    ) async throws -> (succeeded: Bool, diagnosticMessage: String, gateLines: [String]) {
+        try await withCapturedLogger { capture in
+            let result = try await self.makeGateService().deploy(
+                RimeDeploymentRequest(
+                    mode: .fullCheck,
+                    sharedDataURL: fixture.sharedURL,
+                    userDataURL: fixture.userURL,
+                    runtimeSmokeSchemaID: "wanxiang"
+                )
+            )
+            let lines = await capture.snapshotForTesting().persistedLines
+            return (
+                result.succeeded,
+                result.diagnosticMessage,
+                lines.filter { $0.contains("SCHEMA deploy_gate") }
+            )
+        }
+    }
+
+    func testDeployGateStaysSilentOnHealthyInputs() async throws {
+        let fixture = try makeDeploymentInputFixture(schemaID: "wanxiang")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+
+        let (succeeded, _, gateLines) = try await deployWithCapturedLogger(fixture: fixture)
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(gateLines, [], String(describing: gateLines))
+    }
+
+    func testDeployGateEmitsMissingSchemaYamlReason() async throws {
+        let fixture = try makeDeploymentInputFixture(schemaID: "wanxiang")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        try FileManager.default.removeItem(
+            at: fixture.sharedURL.appendingPathComponent("wanxiang.schema.yaml"))
+
+        let (succeeded, diagnostic, gateLines) = try await deployWithCapturedLogger(fixture: fixture)
+        XCTAssertFalse(succeeded)
+        XCTAssertTrue(diagnostic.contains("deployment input is incomplete"), diagnostic)
+        XCTAssertEqual(
+            gateLines.map { $0.hasSuffix("SCHEMA deploy_gate reason=missing_schema_yaml") },
+            [true],
+            String(describing: gateLines)
+        )
+        XCTAssertTrue(gateLines[0].contains("[WARN] [DEPLOY] "), gateLines[0])
+    }
+
+    func testDeployGateEmitsEmptyCustomYamlReason() async throws {
+        let fixture = try makeDeploymentInputFixture(schemaID: "wanxiang")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        try Data().write(
+            to: fixture.userURL.appendingPathComponent("default.custom.yaml"))
+
+        let (_, _, gateLines) = try await deployWithCapturedLogger(fixture: fixture)
+        XCTAssertEqual(
+            gateLines.map { $0.hasSuffix("SCHEMA deploy_gate reason=empty_custom_yaml") },
+            [true],
+            String(describing: gateLines)
+        )
+    }
+
+    func testDeployGateEmitsAbsentInSchemaListReason() async throws {
+        let fixture = try makeDeploymentInputFixture(schemaID: "wanxiang")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        try "unrelated:\n  schema_list:\n    - schema: wanxiang\n".write(
+            to: fixture.userURL.appendingPathComponent("default.custom.yaml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let (_, _, gateLines) = try await deployWithCapturedLogger(fixture: fixture)
+        XCTAssertEqual(
+            gateLines.map { $0.hasSuffix("SCHEMA deploy_gate reason=absent_in_schema_list") },
+            [true],
+            String(describing: gateLines)
+        )
+    }
+
+    func testDeployGateEmitsMissingT2sDataReasonWhenOpenccAbsent() async throws {
+        let fixture = try makeDeploymentInputFixture(schemaID: "wanxiang")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        try FileManager.default.removeItem(
+            at: fixture.sharedURL.appendingPathComponent("opencc", isDirectory: true))
+
+        let (_, _, gateLines) = try await deployWithCapturedLogger(fixture: fixture)
+        XCTAssertEqual(
+            gateLines.map { $0.hasSuffix("SCHEMA deploy_gate reason=missing_t2s_data") },
+            [true],
+            String(describing: gateLines)
+        )
+    }
+
     func testRealDeployerFailsClosedForMalformedSchema() throws {
         let fixture = try makeFunctionalContractDeploymentFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
@@ -671,6 +789,18 @@ final class RimeEngineContractTests: XCTestCase {
             atomically: true,
             encoding: .utf8
         )
+        // S1-4 healthy baseline (PB-LOG-D3-BLINDSPOT-IMPL-001): real runtimes ship the
+        // opencc conversion data next to the schemas; the deploy-gate t2s sub-check
+        // treats its absence as `missing_t2s_data`.
+        try FileManager.default.createDirectory(
+            at: sharedURL.appendingPathComponent("opencc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        for name in ["opencc/t2s.json", "opencc/TSCharacters.ocd2", "opencc/TSPhrases.ocd2"] {
+            try Data("fixture-opencc-data".utf8).write(
+                to: sharedURL.appendingPathComponent(name)
+            )
+        }
         return (rootURL, sharedURL, userURL)
     }
 
@@ -828,4 +958,34 @@ final class RimeEngineContractTests: XCTestCase {
                 atPath: userDataURL.appendingPathComponent("luna_pinyin.userdb").path
             ))
     }
+}
+
+// MARK: - Frozen seam harness (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+/// In-memory capture logger installed via the frozen test seam. Its persistence
+/// closures never touch the App Group `rime_diag_log` store.
+private func makeCaptureLogger() -> Logger {
+    let lines = OSAllocatedUnfairLock<[String]>(initialState: [])
+    return Logger(
+        configuration: LoggerWriterConfiguration(
+            persistence: LoggerPersistence(
+                isCategoryEnabled: { _ in true },
+                readLines: { lines.withLock { $0 } },
+                persist: { updated, _ in lines.withLock { $0 = updated } },
+                clear: { lines.withLock { $0 = [] } }
+            )
+        )
+    )
+}
+
+/// Swaps `Logger.shared` for a capture logger for the duration of `body`.
+/// Suites using the seam run serialized against the shared instance.
+private func withCapturedLogger<T>(
+    _ body: (Logger) async throws -> T
+) async throws -> T {
+    let capture = makeCaptureLogger()
+    let original = Logger.shared
+    Logger.replaceSharedForTesting(capture)
+    defer { Logger.replaceSharedForTesting(original) }
+    return try await body(capture)
 }
