@@ -92,6 +92,30 @@ badge-late 自动催办——
   kos-board.py（load/_is_running/_parse_ts）；缺该文件时可见降级
   （stderr WARNING，badge-late 视为无发现，默认流程不中断）。
 
+KOS-AUTO-RELEASE-TOOLIZE-001（终态报告后自动交牌工具化，2026-11-30 Human
+授权自动化的保守落地；⚠ 红线裁决披露——用户 2026-11-29 规矩「交卸工牌必须由
+工人本人作为收尾最后一步执行，PM/工具绝不能代释」与派发包「任意 badge-late
+席位自动释放」措辞冲突，按用户指示取更保守实现）：自我门控自动交牌——
+  旗帜（opt-in，缺省 0/off = 现状只提醒、零写入）：KOS_AUTO_RELEASE_MINUTES
+  设为 N>0 才启用；非法值（非正整数）按关闭处理（fail-closed，stderr WARNING）。
+  上升顺序不变：<30min 只催办；≥30min BADGE-LATE 告警通道；≥N 分钟才可能
+  自动交牌。
+  红线身份门（KOS_AUTO_RELEASE_SELF）：运行会话必须显式声明本人名字且与
+  席位 worker 一致，才允许对该席位执行交牌；未声明/不匹配一律 skip + flag
+  （AUTO-RELEASE-SKIPPED reason=not-self / self-mismatch），绝不 set idle——
+  绝不代他人释放。
+  安全栏（每个都要过才动手）：终态报告释放前复查（缺失 ⇒ reason=report-gone）；
+  看板行状态复查（TOCTOU：已非工作中 ⇒ reason=badge-changed；任务号已变
+  （工人开新任务）⇒ reason=task-changed），全部绝不触碰。
+  释放动作：kos-board.py set <ROLES> <worker> idle <task>
+  auto-release=<UTC时间>——走看板状态机原路径，claim= 凭证剥离、done= 刷新，
+  与本人正常收尾同一写入；看板拒绝（非零退出）⇒ reason=board-rejected，
+  绝不代强释。
+  输出：事件行 AUTO-RELEASED / AUTO-RELEASE-SKIPPED 打到 stdout；`badge`
+  输出计数 auto-released=k skipped=m（JSON 键 auto_released / auto_skipped /
+  auto_events）。--unacked 告警通道保持全只读（告警即止，不做动作）；
+  REPORT_ACK.json 零触碰。live kos_current.py 不在本包改动范围。
+
 测试钩子：环境变量 KOS_PM_POLL_WORK_DIR 可重定向工作目录（默认值不变，
 生产路径行为不受影响），供临时目录回归验证使用；badge-late 测试另以
 KOS_HOME 重定向 kos-board.py（import 与子进程两侧同沙箱，绝不触碰真实台账）。
@@ -161,6 +185,18 @@ PROPOSAL_UNLINKED = "未挂"
 BADGE_LATE_STATUS = "BADGE-LATE"
 BADGE_LATE_ESCALATION_MINUTES = 30
 BADGE_LATE_NUDGE = "牌子未释放，请收尾交牌"
+
+# KOS-AUTO-RELEASE-TOOLIZE-001: badge auto-release toolization. Opt-in and
+# self-gated: the red line (2026-11-29 rule) is that a badge is ALWAYS handed
+# back by the worker themself as their own closing step — a tool must never
+# release someone else's seat. So the auto threshold only acts when the
+# running session explicitly declares the worker's own identity via
+# KOS_AUTO_RELEASE_SELF, and only for that worker's own seat; every other
+# badge-late seat stays reminder-only (nudge / BADGE-LATE alert), never
+# set idle. Default (env unset / 0) = exactly the pre-existing behavior.
+AUTO_RELEASE_MINUTES_ENV = "KOS_AUTO_RELEASE_MINUTES"
+AUTO_RELEASE_SELF_ENV = "KOS_AUTO_RELEASE_SELF"
+AUTO_RELEASE_NOTE_PREFIX = "auto-release="
 
 
 class DiskProbeError(RuntimeError):
@@ -378,25 +414,182 @@ def format_badge_line(finding: dict) -> str:
     return line
 
 
+def auto_release_minutes() -> int:
+    """KOS-AUTO-RELEASE-TOOLIZE-001: parse the opt-in threshold, fail closed.
+
+    Unset / 0 / off ⇒ 0 = current behavior (reminder only). A value that is
+    not a positive integer (garbage or negative) is treated as OFF with a
+    visible stderr warning — never guesses, never releases on a bad value.
+    """
+    raw = (os.environ.get(AUTO_RELEASE_MINUTES_ENV) or "").strip()
+    if not raw:
+        return 0
+    try:
+        value = int(raw)
+    except ValueError:
+        print(f"WARNING: {AUTO_RELEASE_MINUTES_ENV}={raw!r} 不是正整数，"
+              f"自动交牌按关闭处理（fail-closed）", file=sys.stderr)
+        return 0
+    if value <= 0:
+        return 0
+    return value
+
+
+def auto_release_self() -> str:
+    """Declared self identity for the red-line gate (empty = gate closed)."""
+    return (os.environ.get(AUTO_RELEASE_SELF_ENV) or "").strip()
+
+
+_AUTO_RELEASE_SKIP_REASON_TEXT = {
+    "not-self": "未声明本人身份（KOS_AUTO_RELEASE_SELF），按红线绝不代释",
+    "self-mismatch": "持牌者与声明本人身份不一致，绝不代释",
+    "task-changed": "检测后席位任务已变（疑开新任务），绝不触碰",
+    "badge-changed": "检测后牌子已非工作中（可能已本人正常交回），不重复动作",
+    "report-gone": "释放前复查：终态报告缺失，绝不释放",
+    "board-unreadable": "看板不可读，fail-closed 跳过",
+    "board-tool-unavailable": "看板工具不可用，fail-closed 跳过",
+    "board-rejected": "看板状态机拒绝（set 非零退出），不代强释",
+}
+
+
+def run_auto_release(findings: list[dict]) -> list[dict]:
+    """KOS-AUTO-RELEASE-TOOLIZE-001: self-gated auto hand-back of badge-late seats.
+
+    Only findings already held >= the opt-in threshold are considered. For
+    each one, ALL gates must pass before any write happens:
+      1. self gate (red line): KOS_AUTO_RELEASE_SELF declared AND equal to
+         the seat's worker — a tool may never release someone else's badge;
+      2. terminal-report gate: the finding's report is re-read and must
+         still classify terminal at release time;
+      3. state gate (TOCTOU): the board row is re-loaded and must still be
+         truly running (工作中 + claim=) on the SAME task id the finding was
+         raised for — a worker who started a new task (task id mismatch) or
+         whose badge already moved is skipped + flagged, never touched.
+    The release itself goes through the board state machine (kos-board.py
+    set <ROLES> <worker> idle <task> auto-release=<UTC>), which strips the
+    claim= token and refreshes done= — byte-for-byte the worker's own normal
+    closing write. Everything else stays read-only; REPORT_ACK.json is
+    never touched. Returns event dicts {action, worker, task, ...}.
+    """
+    minutes = auto_release_minutes()
+    if minutes <= 0:
+        return []
+    self_name = auto_release_self()
+    module = _load_board_module()
+    events: list[dict] = []
+    for finding in findings:
+        if finding["age_minutes"] < minutes:
+            continue  # 未达阈值：只催办，不产生事件
+        base = {"worker": finding["worker"], "task": finding["task"]}
+
+        def _skip(reason: str) -> dict:
+            event = dict(base)
+            event.update({"action": "skipped", "reason": reason})
+            events.append(event)
+            return event
+
+        if module is None:
+            _skip("board-tool-unavailable")
+            continue
+        if not self_name:
+            _skip("not-self")
+            continue
+        if self_name != finding["worker"]:
+            _skip("self-mismatch")
+            continue
+        report_path = os.path.join(KOS_WORK_DIR, finding["task"], "reports",
+                                   finding["report"])
+        if report_status(report_path) is None:
+            _skip("report-gone")
+            continue
+        try:
+            rows = module.load(ROLES_DIR)
+        except OSError:
+            _skip("board-unreadable")
+            continue
+        row = rows.get(finding["worker"], [finding["worker"], "空闲", "", "", ""])
+        if not module._is_running(row):
+            _skip("badge-changed")
+            continue
+        if (row[2] if len(row) > 2 else "") != finding["task"]:
+            _skip("task-changed")
+            continue
+        utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        proc = subprocess.run(
+            [sys.executable, BOARD_TOOL, "set", ROLES_DIR,
+             finding["worker"], "idle", finding["task"],
+             f"{AUTO_RELEASE_NOTE_PREFIX}{utc}"],
+            capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            _skip("board-rejected")
+            if proc.stderr.strip():
+                print(f"WARNING: AUTO-RELEASE board set stderr: "
+                      f"{proc.stderr.strip()}", file=sys.stderr)
+            continue
+        event = dict(base)
+        event.update({"action": "released", "utc": utc,
+                      "note": f"{AUTO_RELEASE_NOTE_PREFIX}{utc}"})
+        events.append(event)
+    return events
+
+
+def format_auto_release_event(event: dict) -> str:
+    """单行事件输出：AUTO-RELEASED（本人交回）或 AUTO-RELEASE-SKIPPED（带 reason）。"""
+    if event["action"] == "released":
+        return (f"AUTO-RELEASED: {event['worker']} | 任务 {event['task']} | "
+                f"{event['note']}（牌子已交回空闲，等同本人收尾；"
+                f"claim= 凭证已剥离）")
+    reason = event.get("reason", "")
+    detail = _AUTO_RELEASE_SKIP_REASON_TEXT.get(reason, reason)
+    return (f"AUTO-RELEASE-SKIPPED: {event['worker']} | 任务 {event['task']} | "
+            f"reason={reason}（{detail}）")
+
+
+def format_auto_release_summary(events: list[dict]) -> str:
+    """badge 输出尾行计数：auto-released=k skipped=m。"""
+    released = len([e for e in events if e["action"] == "released"])
+    skipped = len([e for e in events if e["action"] == "skipped"])
+    return f"auto-released={released} skipped={skipped}"
+
+
 def cmd_badge(as_json: bool) -> int:
-    """KOS-BADGE-NUDGE-TOOLIZE-001: `badge` 子命令，只读列出 badge-late 发现。
+    """KOS-BADGE-NUDGE-TOOLIZE-001: `badge` 子命令，列出 badge-late 发现。
 
     干净状态打印 count=0 且退出码 0；--json 输出
-    {"badge_late":[…],"count":N}。绝不写任何文件。
+    {"badge_late":[…],"count":N}。未启用自动交牌（KOS-AUTO-RELEASE-TOOLIZE-001
+    旗帜关闭）时绝不写任何文件。启用后：≥阈值席位在本人身份门 + 终态复查 +
+    状态复查全过时走看板状态机交牌，事件行打印并计数 auto-released=k
+    skipped=m（JSON 键 auto_released / auto_skipped / auto_events）；
+    其余席位仍只催办，绝不代释。
     """
     findings = scan_badge_late()
+    enabled = auto_release_minutes() > 0
+    events = run_auto_release(findings) if enabled else []
     if as_json:
-        print(json.dumps({"badge_late": findings, "count": len(findings)},
-                         ensure_ascii=False))
+        payload = {"badge_late": findings, "count": len(findings)}
+        if enabled:
+            payload["auto_released"] = len(
+                [e for e in events if e["action"] == "released"])
+            payload["auto_skipped"] = len(
+                [e for e in events if e["action"] == "skipped"])
+            payload["auto_events"] = events
+        print(json.dumps(payload, ensure_ascii=False))
         return 0
     if not findings:
         print(f"{BADGE_LATE_STATUS} count=0"
               f"（无「终态报告已落盘而牌子未释放」的席位）")
+        if enabled:
+            print(format_auto_release_summary(events))
         return 0
-    print(f"=== {BADGE_LATE_STATUS} 终态未交牌（{len(findings)} 条，"
-          f"只读提醒，不自动释放） ===")
+    header = (f"只读提醒，不自动释放" if not enabled else
+              f"自动交牌仅限本人身份门通过（KOS-AUTO-RELEASE-TOOLIZE-001）")
+    print(f"=== {BADGE_LATE_STATUS} 终态未交牌（{len(findings)} 条，{header}） ===")
     for finding in findings:
         print(format_badge_line(finding))
+    if enabled:
+        for event in events:
+            print(format_auto_release_event(event))
+        print(format_auto_release_summary(events))
     return 0
 
 
@@ -1075,6 +1268,17 @@ def main() -> int:
               f"只读提醒，不自动释放） ===")
         for finding in badge_findings:
             print(format_badge_line(finding))
+
+    # KOS-AUTO-RELEASE-TOOLIZE-001: gated auto hand-back on every scan. Only
+    # fires when the opt-in threshold env is set AND the red-line self-identity
+    # gate passes for a seat; every other badge-late seat stays reminder-only.
+    # The --unacked alert channel stays fully read-only (alert, never action).
+    auto_events = run_auto_release(badge_findings)
+    if auto_release_minutes() > 0:
+        for event in auto_events:
+            print(format_auto_release_event(event))
+        if auto_events:
+            print(format_auto_release_summary(auto_events))
 
     # KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: disk check on every scan.
     # Below 20Gi a DISK-LOW line (exact Gi) is appended; OK tier stays fully
