@@ -286,12 +286,38 @@ def main():
             handoff_lines = [line for line in content.splitlines() if re.search(r"(?:kos_handoff\.py\s+render|python3[^\n]*kos_handoff\.py)", line) and not re.search(r"出现|规则|解析到|规范目标", line)]
             if handoff_lines:
                 handoff_content = "\n".join(handoff_lines)
-                refs = re.findall(r"(?:/Users/[^`\n\"]*?/scripts/kos/kos_handoff\.py|scripts/kos/kos_handoff\.py|[^\s`'\"，。；;）)]*kos_handoff\.py)", handoff_content)
+                # KOS-PKG-LINT-E6-FIX-001: the absolute-path branch used to
+                # hardcode /Users/, so a space-bearing checkout elsewhere
+                # (e.g. /tmp/…/Universe Keyboard) fell through to the
+                # space-free branch, which truncated at the checkout-path
+                # space and produced ~13 deterministic false E6 reds.
+                # Generalize to any absolute prefix: tolerate spaces (real
+                # repo roots may contain them) but never cross backticks,
+                # quotes, newlines, CJK or CJK punctuation — that keeps the
+                # branch from swallowing unrelated prose between two paths.
+                refs = re.findall(
+                    r"(?:/[^\n`'\"，。；;：（）()一-鿿\u3000-\u303f\uff00-\uffef]*?/)?scripts/kos/kos_handoff\.py"
+                    r"|[^\s`'\"，。；;）)]*kos_handoff\.py",
+                    handoff_content)
+                def _ref_ok(ref):
+                    return ref.endswith("scripts/kos/kos_handoff.py") and _existing(ref)
                 for ref in refs or ["kos_handoff.py"]:
-                    if not ref.endswith("scripts/kos/kos_handoff.py") or not _existing(ref):
-                        err.append(f"E6 {os.path.basename(f)} 交接脚本不存在或不是 scripts/kos/kos_handoff.py：{ref}")
+                    if _ref_ok(ref):
+                        continue
+                    if " " in ref and any(
+                        _ref_ok(tok) for tok in re.findall(r"[^\s`'\"]*kos_handoff\.py", ref)
+                    ):
+                        # Over-capture guard: a space-tolerant prefix may have
+                        # swallowed an unrelated earlier token on the same
+                        # line; the line is fine if the plain space-free
+                        # kos_handoff.py token it contains resolves.
+                        continue
+                    err.append(f"E6 {os.path.basename(f)} 交接脚本不存在或不是 scripts/kos/kos_handoff.py：{ref}")
                 # Keep the whole reference, including placeholders and absolute prefixes.
-                pattern = r"(?:/[^`'\"\n]*?/)?(?:scripts/kos|tools)/[^\s`'\"，。；;）)]+\.(?:py|sh)"
+                # Same space/CJK rules as the handoff branch above: a prefix
+                # may span a spaced repo root but never CJK prose between two
+                # unrelated paths (KOS-PKG-LINT-E6-FIX-001).
+                pattern = r"(?:/[^`'\"\n，。；;：（）()一-鿿\u3000-\u303f\uff00-\uffef]*?/)?(?:scripts/kos|tools)/[^\s`'\"，。；;）)]+\.(?:py|sh)"
                 new_files = _allowed_new_files(content)
                 for ref in re.findall(pattern, content):
                     if not _existing(ref):

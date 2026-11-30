@@ -1,5 +1,6 @@
 """Guardrail coverage for kos-pkg-lint E5–E8 and W5. Stdlib only."""
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -182,6 +183,43 @@ CODE_SIGN_IDENTITY=- -only-testing
     def test_missing_absolute_script_even_if_relative_exists(self) -> None:
         result = run('python3 scripts/kos/kos_handoff.py render\n`/tmp/no such place/scripts/kos/kos_handoff.py`\n')
         self.assertIn('E6 ', result.stdout)
+
+    # KOS-PKG-LINT-E6-FIX-001: a checkout root outside /Users whose path
+    # contains a space (e.g. /tmp/…/Universe Keyboard) must not trip the
+    # handoff existence check — the old regex only tolerated spaces under
+    # /Users and truncated such refs at the space (~13 false reds). The
+    # fixture tree is anchored at /tmp on purpose: TMPDIR may resolve under
+    # /Users, where the old /Users branch would mask the bug.
+
+    def _space_repo_tree(self) -> "Path":
+        base = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+        root = Path(base) / f"kos-e6-fixture-{os.getpid()}" / "repo checkout"
+        (root / "scripts/kos").mkdir(parents=True, exist_ok=True)
+        (root / "scripts/kos/kos_handoff.py").write_text("# fixture\n", encoding="utf-8")
+        self.addCleanup(shutil.rmtree, str(root.parent.parent), ignore_errors=True)
+        return root
+
+    def test_tmp_rooted_handoff_path_with_space_is_not_e6(self) -> None:
+        repo = self._space_repo_tree()
+        result = run(f'python3 -I "{repo}/scripts/kos/kos_handoff.py" render\n')
+        self.assertNotIn('E6 ', result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_unquoted_tmp_rooted_handoff_path_with_space_is_not_e6(self) -> None:
+        repo = self._space_repo_tree()
+        result = run(f'python3 {repo}/scripts/kos/kos_handoff.py render\n')
+        self.assertNotIn('E6 ', result.stdout)
+
+    def test_missing_tmp_rooted_handoff_path_with_space_is_e6(self) -> None:
+        base = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+        repo = Path(base) / f"kos-e6-fixture-{os.getpid()}-missing" / "repo checkout"
+        result = run(f'python3 -I "{repo}/scripts/kos/kos_handoff.py" render\n')
+        self.assertIn('E6 ', result.stdout)
+
+    def test_cjk_prose_between_paths_is_not_overcaptured(self) -> None:
+        repo = self._space_repo_tree()
+        result = run(f'对照 /etc/hosts 与 {repo}/scripts/kos/kos_handoff.py render\n')
+        self.assertNotIn('E6 ', result.stdout)
 
     def test_markdown_list_full_gate_and_each_missing_step(self) -> None:
         commands = [
