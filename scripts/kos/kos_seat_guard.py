@@ -129,7 +129,7 @@ def seat_snapshot(role_text: str) -> "dict | None":
         else:
             os.environ["KOS_HOME"] = saved
     roles_dir = os.path.join(kb.HOME, "KOS-ROLES-001")
-    target_role, members = preflight.department_members(kb, roles_dir, key)
+    target_role, members, _alias_used = preflight.department_members(kb, roles_dir, key)
     workers = []
     for name, role in members:
         free, badge, task, queue_task, pending = preflight.seat_state(kb, roles_dir, name)
