@@ -275,8 +275,65 @@ class R6ExemptionBoundaryTests(unittest.TestCase):
         self.assertNotIn(R6_ERR, r.stdout + r.stderr)
 
     def test_chinese_prose_on_same_line_as_exempt_prefix_is_blocked(self) -> None:
-        """``看板角色：`` prefix exempts that line, but CJK prose on a
-        *different* line is still blocked."""
+        """A1: Chinese prose *on the exempt line itself* is blocked.
+
+        The prefix ``看板角色：`` and the badge token ``已交卸`` are fixed
+        protocol markers; free-text Chinese appended after them on the
+        same line is not protocol and must not escape.
+
+        (The previous version of this test asserted on Chinese prose in a
+        *different* line, so the same-line escape was never covered —
+        the test passed for the wrong reason while the implementation
+        exempted the whole line.)
+        """
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Done.\n"
+            "\n"
+            "看板角色：Lucy 已交卸 另外中文叙述\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("mixed.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_chinese_prose_after_set_idle_command_is_blocked(self) -> None:
+        """A3: Chinese prose after a ``set … idle`` command is blocked.
+
+        The command itself is exempt protocol; trailing prose is not.
+        """
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Done.\n"
+            "\n"
+            "python3 tools/kos-board.py set Lucy idle KOS-X-001 另外中文\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("setidle-prose.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_chinese_prose_after_badge_release_token_is_blocked(self) -> None:
+        """A4: Chinese prose after a bare ``已交卸`` token is blocked."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Done.\n"
+            "\n"
+            "已交卸，另外中文\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("badge-prose.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_chinese_prose_on_a_different_line_is_blocked(self) -> None:
+        """A companion of A1: CJK prose on its own line is blocked too."""
         body = (
             "DONE\n"
             "Lucy, Executor department.\n"
@@ -287,6 +344,336 @@ class R6ExemptionBoundaryTests(unittest.TestCase):
             + _TAIL + "\n"
         )
         p = self._write("mixed.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+
+class R6NextHandoffBoundaryTests(unittest.TestCase):
+    """Defect 2: the NEXT-HANDOFF tail note is a machine-readable protocol
+    line — it must not become a free-text Chinese escape hatch.
+
+    Exemption is granted only when the line matches the R5 protocol
+    grammar ``NEXT_HANDOFF_RE`` (next_role / packet_type / input+sha).
+    A line that merely *starts* with ``NEXT-HANDOFF:`` and then carries
+    Chinese prose does not match the grammar, so it is NOT exempt and the
+    Chinese is blocked.
+
+    Regression guard: a legitimate tail note whose ``next_role`` uses the
+    full-width parenthesis form actually present in real reports
+    (``next_role=Jack（PM）``) must stay exempt — the fix must not
+    blanket-reject every non-ASCII byte.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="kos-r6-nh-")
+        self.root = Path(self._tmp.name)
+        _seed_empty_ack(self.root)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, name: str, text: str) -> Path:
+        p = self.root / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_chinese_prose_on_the_next_handoff_line_is_blocked(self) -> None:
+        """A2: Chinese free text appended to a NEXT-HANDOFF line is blocked.
+
+        The assertion is on the *same* line as the exempt prefix — the
+        previous implementation exempted the whole line, so this escaped.
+        """
+        bad_tail = (
+            "NEXT-HANDOFF: next_role=Jack ; packet_type=none ; "
+            f"input=/tmp/kos-english-fixture/SRC-001/reports/code-r0.md+{SHA64}"
+            " 另外中文说明"
+        )
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Implemented the lint rule.\n"
+            "\n"
+            + bad_tail + "\n"
+        )
+        p = self._write("nh-prose.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_next_handoff_line_that_is_only_a_prefix_is_blocked(self) -> None:
+        """A NEXT-HANDOFF line lacking the protocol fields is not exempt."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Implemented the lint rule.\n"
+            "\n"
+            "NEXT-HANDOFF: 这里是一段中文\n"
+        )
+        p = self._write("nh-prefix-only.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_legitimate_next_handoff_with_fullwidth_role_is_exempt(self) -> None:
+        """A well-formed tail note using the real ``Jack（PM）`` role form
+        stays exempt — the exemption is grammar-based, not ASCII-based."""
+        good_tail = (
+            "NEXT-HANDOFF: next_role=Jack（PM） ; packet_type=none ; "
+            f"input=/tmp/kos-english-fixture/SRC-001/reports/code-r0.md+{SHA64}"
+        )
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Implemented the lint rule.\n"
+            "\n"
+            + good_tail + "\n"
+        )
+        p = self._write("nh-valid.md", body)
+        r = _run_lint(p)
+        self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+
+class R6CJKCoverageTests(unittest.TestCase):
+    """Defect 3: the CJK detector must cover Japanese kana and Hangul too.
+
+    The original character class only covered CJK ideographs, CJK
+    punctuation and fullwidth forms, so Japanese kana (U+3040–U+30FF) and
+    Hangul syllables (U+AC00–U+D7AF) slipped through — Chinese prose is
+    wrong in a report regardless of which CJK script it is written in.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="kos-r6-cjk-")
+        self.root = Path(self._tmp.name)
+        _seed_empty_ack(self.root)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, name: str, text: str) -> Path:
+        p = self.root / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def _assert_blocked(self, name: str, prose: str) -> None:
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            + prose + "\n"
+            + _TAIL + "\n"
+        )
+        p = self._write(name, body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr,
+                      f"expected R6 to block {prose!r}: {r.stdout}{r.stderr}")
+
+    def test_japanese_kana_is_blocked(self) -> None:
+        """C1: Japanese kana (U+3040–U+30FF) is blocked.
+
+        The sample is *pure kana* on purpose: mixing in kanji would let
+        the old ideograph-only character class block the line for the
+        wrong reason, and the case would pass without ever exercising
+        the kana range.
+        """
+        self._assert_blocked("kana.md", "\u3053\u3093\u306b\u3061\u306f\u306f\u30d5\u30e9\u30b8\u30fc")
+
+    def test_hangul_syllables_are_blocked(self) -> None:
+        """C2: Hangul syllables (U+AC00–U+D7AF) are blocked.
+
+        Pure Hangul, for the same reason as the kana case above.
+        """
+        self._assert_blocked("hangul.md", "\uc548\ub155\ud558\uc138\uc694")
+
+    def test_cjk_extension_a_is_blocked(self) -> None:
+        """CJK extension A (U+3400–U+4DBF) is blocked too.
+
+        Pure extension-A characters — no ideographs, so the assertion
+        cannot be satisfied by the pre-existing U+4E00–U+9FFF range.
+        """
+        self._assert_blocked("ext-a.md", "\u3400\u3401\u3402")
+
+    def test_cjk_punctuation_only_is_blocked(self) -> None:
+        """B2: CJK punctuation (U+3000–U+303F / fullwidth forms) is blocked
+        even when no ideograph is present."""
+        self._assert_blocked("punct.md", "。，（）：")
+
+    def test_fullwidth_space_only_is_blocked(self) -> None:
+        """B3: the ideographic space U+3000 is blocked on its own."""
+        self._assert_blocked("ideographic-space.md", "\u3000")
+
+    def test_japanese_punctuation_only_is_blocked(self) -> None:
+        """C3: Japanese punctuation (U+FF01 / U+FF1F) is blocked on its own."""
+        self._assert_blocked("jp-punct.md", "\uff01\uff1f")
+
+
+class R6ProtocolMarkerCompatibilityTests(unittest.TestCase):
+    """R6 must not make a report unlintable.
+
+    The KOS toolchain itself mandates CJK protocol markers: the three-line
+    final message (``结论：`` / ``下一位交付：`` / ``报告：``) is required by
+    CHECK_FINAL_BLOCK, the relay heading by the O41 rule, and the suggestions
+    heading by kos_suggest.py. A report whose prose is entirely English but
+    which carries those mandated markers MUST still lint clean — otherwise
+    every English report becomes permanently red and the rule is unusable.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="kos-r6-compat-")
+        self.root = Path(self._tmp.name)
+        _seed_empty_ack(self.root)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, name: str, text: str) -> Path:
+        p = self.root / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def _english_report_with_mandated_markers(self) -> str:
+        """An all-English report that still carries every mandated CJK marker."""
+        return (
+            "DONE\n"
+            "Lucy, Executor (code) department; runtime identity: Codex.\n"
+            "\n"
+            "## Summary\n"
+            "\n"
+            "Implemented the lint rule with red-first tests on both interpreters.\n"
+            "\n"
+            "## 观察与改进意见\n"
+            "\n"
+            "None.\n"
+            "\n"
+            "## 下一站接力（O41）\n"
+            "\n"
+            "- next_role: Quality 部门\n"
+            "- next_step: Independent review of the exemption boundary.\n"
+            "\n"
+            "```text\n"
+            "交回：Quality 部门\n"
+            "下一位交付：R6 exemption boundary\n"
+            "报告：this report\n"
+            "```\n"
+            "\n"
+            "看板角色：Lucy 已交卸\n"
+            + _TAIL + "\n"
+        )
+
+    def test_english_report_with_mandated_markers_passes(self) -> None:
+        """The whole point: English prose + mandated CJK markers → clean."""
+        p = self._write("compat.md", self._english_report_with_mandated_markers())
+        r = _run_lint(p)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_three_line_final_labels_are_exempt(self) -> None:
+        """The three-line final-message labels are exempt individually."""
+        for label in ("结论：", "下一位交付：", "报告："):
+            with self.subTest(label=label):
+                body = (
+                    "DONE\n"
+                    "Lucy, Executor department.\n"
+                    "\n"
+                    "Done.\n"
+                    "\n"
+                    f"{label} Some English value.\n"
+                    "看板角色：Lucy 已交卸\n"
+                    + _TAIL + "\n"
+                )
+                p = self._write(f"label-{label[:2]}.md", body)
+                r = _run_lint(p)
+                self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_suggestions_section_heading_is_exempt(self) -> None:
+        """The ``观察与改进意见`` section heading is exempt."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "## 观察与改进意见\n"
+            "\n"
+            "None.\n"
+            "\n"
+            "看板角色：Lucy 已交卸\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("suggest.md", body)
+        r = _run_lint(p)
+        self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_chinese_prose_after_a_final_label_is_still_blocked(self) -> None:
+        """The label is exempt, but Chinese prose on the SAME line after it is
+        not — the exemption covers the fixed marker, not arbitrary content."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "结论：这是中文正文。\n"
+            "看板角色：Lucy 已交卸\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("label-prose.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_department_role_name_after_a_final_label_is_exempt(self) -> None:
+        """E1: ``结论：Quality 部门`` is exempt — the department name is
+        fixed role-pool vocabulary, not free-text prose."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Done.\n"
+            "\n"
+            "结论：Quality 部门\n"
+            "看板角色：Lucy 已交卸\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("label-dept.md", body)
+        r = _run_lint(p)
+        self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_relay_next_role_department_name_is_exempt(self) -> None:
+        """E2: the relay section's ``next_role: Quality 部门`` line is exempt
+        — the role-pool name is fixed vocabulary."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Done.\n"
+            "\n"
+            "## 下一站接力（O41）\n"
+            "\n"
+            "- next_role: Quality 部门\n"
+            "- next_step: Independent review of the exemption boundary.\n"
+            "\n"
+            "看板角色：Lucy 已交卸\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("relay-dept.md", body)
+        r = _run_lint(p)
+        self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+    def test_free_chinese_next_role_value_is_blocked(self) -> None:
+        """The relay section's ``next_role`` value is protocol vocabulary —
+        but an arbitrary Chinese value in that slot is still prose."""
+        body = (
+            "DONE\n"
+            "Lucy, Executor department.\n"
+            "\n"
+            "Done.\n"
+            "\n"
+            "## 下一站接力（O41）\n"
+            "\n"
+            "- next_role: 这里是一段中文\n"
+            "- next_step: Independent review of the exemption boundary.\n"
+            "\n"
+            "看板角色：Lucy 已交卸\n"
+            + _TAIL + "\n"
+        )
+        p = self._write("relay-free-cn.md", body)
         r = _run_lint(p)
         self.assertIn(R6_ERR, r.stdout + r.stderr)
 

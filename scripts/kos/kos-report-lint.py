@@ -6,7 +6,8 @@
 退出码：0 合规；1 有问题（逐条打印）。只读。"""
 import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from clauses_spec import PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE
+from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE,
+                         THREE_LINE_FINAL_LABELS)
 # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词表改为从唯一权威源导入。
 # APPROVE / CONDITIONAL 是 lint 专用的状态词（质检结论），不属于终态词汇表，
 # 故单列为局部常量，与 TERMINAL_STATUSES 合并后作为 lint 的合法首行集合。
@@ -199,31 +200,99 @@ if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _grandfathe
             if a != m5.group(4): bad.append(f"R5_NEXT_HANDOFF_INPUT_SHA_MISMATCH：尾注 input 文件 SHA 与实测不符：{in_path}")
 # KOS-REPORT-ENGLISH-LINT-001（R6）：report body must be English (AGENTS.md
 # 2026-11-28). CJK characters are blocked outside exempt protocol-marker lines.
-# Exempt lines (CJK allowed): (a) badge-release closing lines (match
-# BADGE_RELEASE_PATTERNS — 已交卸 / 已交牌|本人交牌|立即交牌|先交牌 /
-# ``set <name> idle <task>``); (b) the fixed relay-section heading
-# RELAY_SECTION_HEADING (``## 下一站接力（O41）``); (c) ``看板角色：`` prefix
-# lines (fixed badge-role protocol prefix); (d) ``NEXT-HANDOFF:`` machine-
-# readable tail-note lines (structured protocol fields, not report prose).
+#
+# Exemption rule (packet wording: "EXEMPT: the badge-release closing lines and
+# any line that is purely a fixed protocol marker"): a line is exempt only
+# when what remains after stripping the FIXED protocol tokens is free of CJK.
+# So ``结论：Quality 部门`` is exempt (the label plus the role name are both
+# fixed protocol vocabulary), while ``结论：这是中文正文`` is NOT (the prose
+# after the label is free text).
+#
+# The fixed protocol tokens are the ones the KOS toolchain itself mandates:
+# (a) badge-release closing lines (BADGE_RELEASE_PATTERNS — 已交卸 /
+#     已交牌|本人交牌|立即交牌|先交牌 / ``set <name> idle <task>``);
+# (b) the fixed relay-section heading RELAY_SECTION_HEADING
+#     (``## 下一站接力（O41）``);
+# (c) the fixed protocol LABELS of the hand-back / entry blocks that
+#     kos_render.py emits (交回：/ 事项：/ 报告：/ 派给：/ 任务：/ 包路径：/
+#     开工文档：) plus the three-line final-message labels (结论：/
+#     下一位交付：/ 报告：) — CHECK_FINAL_BLOCK and the O41 relay section
+#     enforce these blocks, so their labels MUST be exempt;
+# (d) the ``看板角色：`` badge-role protocol prefix;
+# (e) ``NEXT-HANDOFF:`` machine-readable tail-note lines;
+# (f) the ``观察与改进意见`` suggestions-section heading (kos_suggest.py);
+# (g) department role names (``Quality 部门``, ``Executor（代码）部门`` …),
+#     which appear as fixed protocol vocabulary inside relay/final blocks.
 # Historical reports grandfathered via REPORT_ACK.json acked_at (same as R5).
-_CJK_RE = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]')
+_CJK_RE = re.compile(
+    r'[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af'
+    r'\u3000-\u303f\uff00-\uffef]')
 _EXEMPT_PREFIX_RE = re.compile(r'^\s*看板角色[：:]')
+# Fixed protocol labels. THREE_LINE_FINAL_LABELS come from clauses_spec (the
+# shared clause spec); the rest are the hand-back / entry block labels that
+# kos_render.py final_block() / entry_block() emit verbatim.
+_RENDER_BLOCK_LABELS = ("交回：", "事项：", "派给：", "任务：", "包路径：", "开工文档：")
+_PROTOCOL_LABELS = tuple(THREE_LINE_FINAL_LABELS) + _RENDER_BLOCK_LABELS
+_PROTOCOL_LABEL_RE = re.compile(
+    r'^\s*(?:' + '|'.join(re.escape(lbl) for lbl in _PROTOCOL_LABELS) + r')')
+_SUGGEST_HEADING_RE = re.compile(r'^\s*#{1,6}\s*观察与改进意见')
+# Fixed department-pool names used as protocol vocabulary (role slots).
+_DEPT_NAME_RE = re.compile(
+    r'(?:Quality|Executor|Publish|Preflight|架构[／/]设计|文档|代码)?'
+    r'[（(][^\n（）()]*[)）]\s*部门|'
+    r'(?:Quality|Executor|Publish|Preflight)\s*部门')
+
+
+def _r6_strip_fixed_tokens(line):
+    """Remove the fixed protocol tokens from *line* and return the remainder.
+
+    The remainder is what the English rule applies to: if it still contains
+    CJK, the line carries free-text Chinese and is not exempt.
+    """
+    rest = line
+    # Whole-line markers: the line IS the fixed marker.
+    if rest.strip() == RELAY_SECTION_HEADING:
+        return ""
+    # Fixed protocol label (hand-back / entry / three-line final message).
+    rest = _PROTOCOL_LABEL_RE.sub("", rest, count=1)
+    # Suggestions-section heading.
+    rest = _SUGGEST_HEADING_RE.sub("", rest, count=1)
+    # Badge-role protocol prefix and the badge-release tokens.
+    rest = _EXEMPT_PREFIX_RE.sub("", rest, count=1)
+    for pat in BADGE_RELEASE_PATTERNS:
+        rest = pat.sub("", rest)
+    # NEXT-HANDOFF tail note (machine-readable, pure protocol).
+    #
+    # Defect 2 (KOS-REPORT-ENGLISH-LINT-001-REV2): the exemption is
+    # grammar-based, not prefix-based. A line that merely *starts* with
+    # "NEXT-HANDOFF:" and then carries free-text Chinese must NOT be
+    # exempt — only a line that satisfies the R5 protocol grammar
+    # (NEXT_HANDOFF_RE: next_role / packet_type / input+sha) is protocol.
+    #
+    # The grammar (rather than a plain-ASCII test) is the right oracle
+    # here: real reports legitimately carry a CJK next_role such as
+    # "Jack（PM）" (full-width parentheses), so an ASCII-only rule would
+    # reject every tail note the toolchain actually produces.
+    if rest.lstrip().startswith("NEXT-HANDOFF:"):
+        return "" if NEXT_HANDOFF_RE.match(rest.strip()) else rest
+    # Fixed department role names.
+    rest = _DEPT_NAME_RE.sub("", rest)
+    return rest
+
+
 def _r6_line_exempt(l):
-    """True when *l* is a fixed protocol marker line where CJK is allowed."""
-    if any(pat.search(l) for pat in BADGE_RELEASE_PATTERNS):
+    """True when *l* is purely a fixed protocol marker line (CJK allowed)."""
+    if not _CJK_RE.search(l):
         return True
-    if l.strip() == RELAY_SECTION_HEADING:
-        return True
-    if _EXEMPT_PREFIX_RE.match(l):
-        return True
-    if l.startswith("NEXT-HANDOFF:"):
-        return True
-    return False
+    return not _CJK_RE.search(_r6_strip_fixed_tokens(l))
+
+
 if CHECK_ENGLISH_ONLY and not _grandfathered(path, raw, R6_CUTOVER_ACKED_AT):
     for i, l in enumerate(lines):
         if _CJK_RE.search(l) and not _r6_line_exempt(l):
             bad.append(f"R6_ENGLISH_ONLY：第 {i+1} 行含 CJK 字符——AGENTS.md 要求 KOS 员工报告一律用英文"
-                       "（固定协议收尾行除外：badge-release 行、接力节标题、看板角色行）；"
+                       "（固定协议标记行除外：交牌行、协议标签行、接力节标题、"
+                       "看板角色行、观察与改进意见标题、部门角色名）；"
                        "可用 --no-english-only 关闭本规则")
             break
 if CHECK_IDENTITY_LINE and (len(lines) < 2 or not lines[1].strip()):
