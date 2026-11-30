@@ -171,3 +171,48 @@ final class FeedbackSettingsResetTests: XCTestCase {
         return count
     }
 }
+
+// MARK: - REL-105-D3-UX-FIXES-001 fix 1: slider drag-end completion feedback
+
+/// REL-105-D3 device finding (22:36): no completion haptic after finishing a
+/// slider drag, so the user must open the keyboard to feel the chosen
+/// intensity. Frozen design: one drag-end haptic scaling linearly with the
+/// selected strength, and the minimum setting (0) must not be silent — still
+/// a light tick (non-zero floor + linear scaling).
+extension FeedbackSettingsResetTests {
+    func testCompletionHapticKeepsALightTickAtMinimumStrength() {
+        let renderIntensity = FeedbackCompletionFeedback.hapticRenderIntensity(for: 0)
+        XCTAssertGreaterThan(
+            renderIntensity, 0, "最低档也必须有一次轻 tick：0 → 无触感被冻结设计禁止")
+        XCTAssertLessThanOrEqual(renderIntensity, 0.4, "最低档是轻 tick，不得放大成重击")
+    }
+
+    func testCompletionHapticScalesLinearlyWithSelectedStrength() {
+        let floor = FeedbackCompletionFeedback.hapticRenderIntensity(for: 0)
+        XCTAssertEqual(
+            FeedbackCompletionFeedback.hapticRenderIntensity(for: 1), 1.0, accuracy: 1e-9,
+            "满档渲染强度应达到 1.0")
+        XCTAssertEqual(
+            FeedbackCompletionFeedback.hapticRenderIntensity(for: 0.5),
+            floor + (1.0 - floor) * 0.5, accuracy: 1e-9,
+            "触感渲染强度必须随所选强度线性缩放")
+    }
+
+    /// The keysound preview only plays when the keysound is enabled (mirrors
+    /// the PB-001 audio convention: system input click, no owned audio session).
+    func testKeysoundPreviewPlaysOnlyWhenKeysoundEnabled() {
+        XCTAssertTrue(FeedbackCompletionFeedback.shouldPlayKeysoundPreview(keysoundEnabled: true))
+        XCTAssertFalse(FeedbackCompletionFeedback.shouldPlayKeysoundPreview(keysoundEnabled: false))
+    }
+}
+
+// MARK: - REL-105-D3-UX-FIXES-001 fix 2: copy rename in settings
+
+extension FeedbackSettingsResetTests {
+    /// REL-105-D3 device finding copy fix: the settings haptic section header
+    /// renames 触感反馈 → 按键震动 (copy snapshot; internal identifiers stay).
+    func testHapticSectionHeaderCopySnapshot() {
+        XCTAssertEqual(FeedbackSettingsCopy.hapticSectionHeader, "按键震动")
+        XCTAssertNotEqual(FeedbackSettingsCopy.hapticSectionHeader, "触感反馈")
+    }
+}

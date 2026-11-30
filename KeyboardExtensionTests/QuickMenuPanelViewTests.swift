@@ -223,3 +223,47 @@ nonisolated
         }
     }
 }
+
+// MARK: - REL-105-D3-UX-FIXES-001 fix 2: auto-close on success + copy rename
+
+extension QuickMenuPanelViewTests {
+    /// D3 device finding: the haptic row copy renames 触感反馈 → 按键震动
+    /// (user-facing copy only; the `.haptic` case identifier stays).
+    func testHapticRowTitleRenamesToKeyVibration() {
+        XCTAssertEqual(QuickMenuRow.haptic.title, "按键震动")
+        XCTAssertNotEqual(QuickMenuRow.haptic.title, "触感反馈")
+    }
+
+    /// D3 device finding: a successful toggle auto-closes the quick menu.
+    /// A real `false` value stays a legal simplified result, not a failure.
+    func testConfirmedSimplificationAutoClosesMenu() {
+        XCTAssertTrue(
+            QuickMenuSimplificationResolution.resolve(
+                outcome: .confirmed(true), previousEngineValue: false
+            ).shouldAutoDismissMenu)
+        XCTAssertTrue(
+            QuickMenuSimplificationResolution.resolve(
+                outcome: .confirmed(false), previousEngineValue: true
+            ).shouldAutoDismissMenu)
+    }
+
+    /// Failure/no-op does NOT close the menu: the user must see the error
+    /// state (rolled-back row + announcement).
+    func testRolledBackSimplificationKeepsMenuOpen() {
+        XCTAssertFalse(
+            QuickMenuSimplificationResolution.resolve(
+                outcome: .sessionInvalid, previousEngineValue: true
+            ).shouldAutoDismissMenu)
+        XCTAssertFalse(
+            QuickMenuSimplificationResolution.resolve(
+                outcome: .bridgeError, previousEngineValue: false
+            ).shouldAutoDismissMenu)
+    }
+
+    /// The local App Group toggle rows (按键音 / 按键震动) follow the same
+    /// auto-close policy: applied closes, failure/no-op stays open.
+    func testLocalToggleOutcomeAutoClosePolicy() {
+        XCTAssertTrue(QuickMenuToggleOutcome.applied.shouldAutoDismissMenu)
+        XCTAssertFalse(QuickMenuToggleOutcome.failedOrNoOp.shouldAutoDismissMenu)
+    }
+}

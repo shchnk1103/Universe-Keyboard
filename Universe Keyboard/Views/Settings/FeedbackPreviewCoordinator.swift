@@ -30,6 +30,18 @@ final class FeedbackPreviewCoordinator: ObservableObject {
         }
     }
 
+    /// REL-105-D3: the one-shot drag-end completion haptic
+    /// (REL-105-D3-UX-FIXES-001).
+    ///
+    /// Unlike the preview path this bypasses throttle and dedupe — at drag end
+    /// exactly one haptic must occur immediately, with the rendered intensity
+    /// scaled by `FeedbackCompletionFeedback.hapticRenderIntensity` from the
+    /// selected strength (minimum stays a light tick, never silent). Reuses
+    /// the existing generator helper; no new haptic engine.
+    func completionHaptic(selectedStrength: Double) {
+        playHaptic(intensity: FeedbackCompletionFeedback.hapticRenderIntensity(for: selectedStrength))
+    }
+
     private func scheduleThrottledPreview(
         interval: TimeInterval,
         lastTime: Date,
