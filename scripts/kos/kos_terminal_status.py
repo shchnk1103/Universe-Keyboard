@@ -144,7 +144,14 @@ def is_terminal_first_line(first: str) -> tuple[str | None, bool]:
     for prefix in CJK_TERMINAL_PREFIXES:
         if not first.startswith(prefix):
             continue
-        rest = first[len(prefix):].lstrip()
+        after_prefix = first[len(prefix):]
+        # The prefix and the token must be separated. "终态PASS" is not a
+        # protocol form — it fuses the prefix onto the token — so it stays
+        # non-terminal. (The legacy branch below has the same rule via
+        # _is_separator; the CJK branch needed the same boundary.)
+        if not after_prefix or not _is_separator(after_prefix[0]):
+            continue
+        rest = after_prefix.lstrip()
         if not rest:
             continue
         for token in TERMINAL_STATUSES:
@@ -188,6 +195,12 @@ def non_terminal_hint(first: str) -> str:
     Option B of the CJK-prefix decision: when a line carries a terminal
     token but is not recognized (for example because it uses an unlisted
     prefix), say exactly how to fix it.
+
+    The hint must only ever name a form the classifier ACCEPTS. WAITING_CI,
+    BLOCKED and PARTIAL are bare-line-only (they are not in
+    LEGACY_TERMINAL_PREFIXES), so for those the hint names the bare token
+    and nothing else — suggesting ``WAITING_CI — 说明`` would recommend a
+    form that is still rejected.
     """
     stripped = (first or "").strip()
     if not stripped:
@@ -195,8 +208,14 @@ def non_terminal_hint(first: str) -> str:
                 + "/".join(TERMINAL_STATUSES) + "），例如 `DONE`。")
     for token in TERMINAL_STATUSES:
         if token in stripped:
+            if token in LEGACY_TERMINAL_PREFIXES:
+                # This token tolerates a trailing explanation.
+                return (f"首行含状态词 `{token}` 但未被识别为终态："
+                        f"请把状态词放到行首并去掉中文前缀，"
+                        f"写成裸状态词 `{token}`（或 `{token} — 说明`）。")
+            # Bare-line-only token: never suggest a suffix form.
             return (f"首行含状态词 `{token}` 但未被识别为终态："
                     f"请把状态词放到行首并去掉中文前缀，"
-                    f"写成裸状态词 `{token}`（或 `{token} — 说明`）。")
+                    f"写成裸状态词 `{token}`。")
     return ("首行不是终态状态词：必须以裸状态词开头（"
             + "/".join(TERMINAL_STATUSES) + "），例如 `DONE`。")

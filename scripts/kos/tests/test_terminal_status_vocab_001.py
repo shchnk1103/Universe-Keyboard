@@ -106,6 +106,271 @@ class TerminalStatusVocabularyTests(unittest.TestCase):
         self.assertFalse(mod.has_terminal_head(""))
 
 
+class CjkPrefixSeparatorBoundaryTests(unittest.TestCase):
+    """QC blocking finding 1: a CJK prefix must not fuse with the token.
+
+    ``终态PASS`` (no separator between the protocol prefix and the status
+    token) is not a protocol form at all, but the CJK branch stripped
+    whitespace with ``.lstrip()`` — which accepts ZERO whitespace — so
+    every one of the 32 prefix x token combinations fused and was
+    classified as a terminal line.
+
+    The legacy branch had a separator check (``_is_separator``); the CJK
+    branch had none. These tests close that hole.
+    """
+
+    def setUp(self) -> None:
+        self.shared = _load_module(
+            "kos_terminal_status_sep", KOS / "kos_terminal_status.py")
+        self.prefixes = tuple(self.shared.CJK_TERMINAL_PREFIXES)
+        self.tokens = tuple(self.shared.TERMINAL_STATUSES)
+
+    def test_no_separator_between_prefix_and_token_is_not_terminal(self) -> None:
+        """The headline case, asserted explicitly."""
+        self.assertEqual(
+            self.shared.is_terminal_first_line("终态PASS"), (None, False))
+
+    def test_all_prefix_token_combinations_without_separator_are_rejected(self) -> None:
+        """All 32 prefix x token combinations, no separator -> not terminal."""
+        self.assertEqual(len(self.prefixes) * len(self.tokens), 32)
+        for prefix in self.prefixes:
+            for token in self.tokens:
+                with self.subTest(prefix=prefix, token=token):
+                    self.assertEqual(
+                        self.shared.is_terminal_first_line(prefix + token),
+                        (None, False))
+
+    def test_one_separator_between_prefix_and_token_is_terminal(self) -> None:
+        """All 32 combinations with a single space -> terminal."""
+        for prefix in self.prefixes:
+            for token in self.tokens:
+                with self.subTest(prefix=prefix, token=token):
+                    self.assertEqual(
+                        self.shared.is_terminal_first_line(prefix + " " + token),
+                        (token, True))
+
+    def test_several_separators_between_prefix_and_token_are_terminal(self) -> None:
+        """Extra whitespace between prefix and token is still terminal."""
+        for prefix in self.prefixes:
+            for token in self.tokens:
+                with self.subTest(prefix=prefix, token=token):
+                    self.assertEqual(
+                        self.shared.is_terminal_first_line(prefix + "  " + token),
+                        (token, True))
+
+    def test_prefix_token_with_trailing_explanation_is_terminal(self) -> None:
+        """A separated prefix + token + trailing explanation is terminal."""
+        self.assertEqual(
+            self.shared.is_terminal_first_line("终态 PASS — 说明"), ("PASS", True))
+
+    def test_fused_prefix_token_with_explanation_is_not_terminal(self) -> None:
+        """Fusing the prefix to the token stays rejected even with a tail."""
+        self.assertEqual(
+            self.shared.is_terminal_first_line("终态PASS — 说明"), (None, False))
+
+
+class NonTerminalHintValidityTests(unittest.TestCase):
+    """QC blocking finding 2: the HINT must not recommend a rejected form.
+
+    ``non_terminal_hint()`` offered ``WAITING_CI — 说明`` (and the same for
+    ``BLOCKED`` / ``PARTIAL``) — but those three tokens are deliberately
+    bare-line-only, so the suggested form would itself be rejected. A hint
+    that names an invalid form is worse than no hint.
+    """
+
+    def setUp(self) -> None:
+        self.shared = _load_module(
+            "kos_terminal_status_hint", KOS / "kos_terminal_status.py")
+
+    def test_hint_never_suggests_a_suffix_form_for_bare_only_tokens(self) -> None:
+        """The three bare-only tokens must be hinted as a bare token only."""
+        for token in ("WAITING_CI", "BLOCKED", "PARTIAL"):
+            with self.subTest(token=token):
+                hint = self.shared.non_terminal_hint(f"{token} — 说明")
+                self.assertNotIn(f"{token} — 说明", hint)
+                self.assertIn(f"裸状态词 `{token}`", hint)
+
+    def test_hint_suggested_form_is_itself_terminal(self) -> None:
+        """Parse the hinted form back: it must classify as terminal.
+
+        This is the general guard — any future hint that names a form the
+        classifier rejects will turn this test red.
+        """
+        probes = [
+            "IN-PROGRESS",
+            "DONE — 说明",
+            "终态 PASS — 说明",
+            "WAITING_CI — 说明",
+            "BLOCKED — 说明",
+            "PARTIAL — 说明",
+            "CHANGES_REQUESTED — 说明",
+            "STOPPED — 说明",
+            "FAIL — 说明",
+        ]
+        for probe in probes:
+            with self.subTest(probe=probe):
+                hint = self.shared.non_terminal_hint(probe)
+                # Every back-ticked token-looking form in the hint must be
+                # terminal on its own.
+                for form in _backticked_forms(hint):
+                    if not any(form.startswith(t)
+                               for t in self.shared.TERMINAL_STATUSES):
+                        continue
+                    with self.subTest(form=form):
+                        self.assertNotEqual(
+                            self.shared.is_terminal_first_line(form),
+                            (None, False),
+                            f"hint recommends a non-terminal form: {form!r}")
+
+    def test_hint_for_legacy_tokens_still_offers_the_suffix_form(self) -> None:
+        """The five legacy tokens DO tolerate a suffix, so the hint may."""
+        for token in ("DONE", "STOPPED", "PASS", "FAIL",
+                      "CHANGES_REQUESTED"):
+            with self.subTest(token=token):
+                hint = self.shared.non_terminal_hint(f"{token} — 说明")
+                self.assertIn(f"{token} — 说明", hint)
+                self.assertNotEqual(
+                    self.shared.is_terminal_first_line(f"{token} — 说明"),
+                    (None, False))
+
+
+def _backticked_forms(hint: str) -> list[str]:
+    """Extract the back-ticked candidate forms mentioned in a hint."""
+    import re
+    return re.findall(r"`([^`]+)`", hint)
+
+
+class FallbackClassifierEquivalenceTests(unittest.TestCase):
+    """QC blocking finding 3: the fallback must BEHAVE like the authority.
+
+    The ``except ImportError`` fallback inside kos-pm-poll.py re-implemented
+    only the bare-token and legacy-suffix logic and omitted the CJK-prefix
+    branch entirely. So a single-file deployment silently reverted to the
+    old behaviour — ``终态 PASS — ...`` became unackable again, in exactly
+    the environment the fallback exists to protect.
+
+    The existing test only compared the TOKEN TUPLES of the constants, which
+    is why the missing branch stayed green through CI. These tests compare
+    the CLASSIFIER RESULT, line by line, between the two paths.
+    """
+
+    # Representative inputs: bare tokens, legacy suffixes, CJK prefixes with
+    # and without a separator, look-alikes, and prose.
+    SAMPLES = (
+        "DONE",
+        "PASS",
+        "FAIL",
+        "STOPPED",
+        "BLOCKED",
+        "PARTIAL",
+        "WAITING_CI",
+        "CHANGES_REQUESTED",
+        "DONE — 说明",
+        "PASS: green",
+        "DONEISH",
+        "FAILed",
+        "PASSED",
+        "CHANGES_REQUESTED_X",
+        "WAITING_CIx",
+        "IN-PROGRESS",
+        "",
+        "终态 PASS — 说明",
+        "终态PASS",
+        "终态 PASS",
+        "终态  PASS",
+        "终态 DONE",
+        "终態 DONE",
+        "状态 FAIL",
+        "狀態 BLOCKED",
+        "终态PASS — 说明",
+        "终态 IN-PROGRESS",
+        "这个报告 PASS",
+        "结论 PASS",
+        "终 态 PASS",
+        "xxx 终态 PASS",
+    )
+
+    def setUp(self) -> None:
+        self.shared = _load_module(
+            "kos_terminal_status_fbeq", KOS / "kos_terminal_status.py")
+        self.fallback = self._load_poll_without_sibling_module()
+
+    def _load_poll_without_sibling_module(self):
+        """Load kos-pm-poll.py in isolation so the ImportError fallback runs.
+
+        The fallback exists for single-file deployments where the sibling
+        module is absent. Reproducing that deployment shape is the only way
+        to exercise it.
+        """
+        import shutil
+        import warnings
+
+        with tempfile.TemporaryDirectory(prefix="kos-vocab-fallback-") as tmp:
+            isolated = Path(tmp) / "kos-pm-poll.py"
+            shutil.copyfile(KOS / "kos-pm-poll.py", isolated)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                mod = _load_module("kos_pm_poll_fallback", isolated)
+            # Keep the module alive after the temp dir is gone.
+            mod.__dict__["_kos_test_copy"] = isolated.read_text(encoding="utf-8")
+            return mod
+
+    def test_fallback_is_actually_the_fallback(self) -> None:
+        """Guard: the isolated load must really have taken the fallback path."""
+        poll_source = (KOS / "kos-pm-poll.py").read_text(encoding="utf-8")
+        self.assertIn("except ImportError:", poll_source)
+        # The fallback branch must not IMPORT the shared module. (Its warning
+        # text mentions the module by name — that is a message, not an
+        # import, so match the import statements themselves.)
+        fallback_block = poll_source.split("except ImportError:", 1)[1]
+        fallback_block = fallback_block.split("\n# ", 1)[0]
+        self.assertNotIn("import kos_terminal_status", fallback_block)
+        self.assertNotIn("from kos_terminal_status", fallback_block)
+
+    def test_fallback_classifier_matches_authority_on_every_sample(self) -> None:
+        """The classifier result must be identical on both paths."""
+        for line in self.SAMPLES:
+            with self.subTest(line=line):
+                self.assertEqual(
+                    self.fallback.classify_first_line(line),
+                    self.shared.is_terminal_first_line(line),
+                    "fallback and authority disagree")
+
+    def test_fallback_accepts_the_cjk_prefixed_terminal_line(self) -> None:
+        """The headline case: the fallback must accept the CJK form too."""
+        self.assertEqual(
+            self.fallback.classify_first_line("终态 PASS — 说明"), ("PASS", True))
+
+    def test_fallback_rejects_the_fused_cjk_prefix(self) -> None:
+        """And the fallback must reject the fused form, like the authority."""
+        self.assertEqual(
+            self.fallback.classify_first_line("终态PASS"), (None, False))
+
+    def test_fallback_hint_matches_authority_hint(self) -> None:
+        """The fallback hint must be the actionable one, not the generic one."""
+        for line in ("终态 PASS — 说明", "IN-PROGRESS", "终态PASS"):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    self.fallback.non_terminal_hint(line),
+                    self.shared.non_terminal_hint(line))
+
+    def test_fallback_hint_suggested_form_is_terminal(self) -> None:
+        """Whatever the fallback hints, it must be a form the fallback accepts."""
+        for line in ("终态 PASS — 说明", "IN-PROGRESS", "终态PASS",
+                     "WAITING_CI — 说明"):
+            with self.subTest(line=line):
+                hint = self.fallback.non_terminal_hint(line)
+                for form in _backticked_forms(hint):
+                    if not any(form.startswith(t)
+                               for t in self.shared.TERMINAL_STATUSES):
+                        continue
+                    with self.subTest(form=form):
+                        self.assertNotEqual(
+                            self.fallback.classify_first_line(form),
+                            (None, False),
+                            f"fallback hint recommends a non-terminal form: {form!r}")
+
+
 class TerminalFirstLineClassificationTests(unittest.TestCase):
     """classify semantics — including the CJK-prefix decision (option A)."""
 

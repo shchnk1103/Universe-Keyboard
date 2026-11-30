@@ -167,24 +167,77 @@ except ImportError:  # pragma: no cover - single-file deployment fallback
     LEGACY_TERMINAL_PREFIXES = (
         "DONE", "STOPPED", "PASS", "FAIL", "CHANGES_REQUESTED",
     )
+    CJK_TERMINAL_PREFIXES = (
+        "终态", "终態", "状态", "狀態",
+    )
+
+    def _fb_is_separator(ch: str) -> bool:
+        """True when *ch* separates a status token from trailing text."""
+        return not (ch.isalnum() or ch == "_")
 
     def is_terminal_first_line(first: str) -> tuple:
-        """Fallback classifier — same semantics as the shared module."""
+        """Fallback classifier — same semantics as the shared module.
+
+        KOS-TERMINAL-STATUS-VOCAB-UNIFY-001-REV2: this copy used to
+        implement only the bare-token and legacy-suffix logic and omit the
+        CJK-prefix branch entirely, so a single-file deployment silently
+        reverted to the old behaviour — ``终态 PASS — ...`` became
+        unackable again, in exactly the environment this fallback exists to
+        protect. The CJK branch below (including the separator boundary)
+        must stay behaviourally identical to
+        kos_terminal_status.is_terminal_first_line.
+        """
         if not first:
             return None, False
         first = first.strip()
         if first in TERMINAL_STATUSES:
             return first, False
+        for prefix in CJK_TERMINAL_PREFIXES:
+            if not first.startswith(prefix):
+                continue
+            after_prefix = first[len(prefix):]
+            # The prefix and the token must be separated: "终态PASS" fuses
+            # them and is not a protocol form.
+            if not after_prefix or not _fb_is_separator(after_prefix[0]):
+                continue
+            rest = after_prefix.lstrip()
+            if not rest:
+                continue
+            for token in TERMINAL_STATUSES:
+                if rest.startswith(token):
+                    tail = rest[len(token):]
+                    if not tail or _fb_is_separator(tail[0]):
+                        return token, True
+            return None, False
         for token in LEGACY_TERMINAL_PREFIXES:
             if first.startswith(token):
                 rest = first[len(token):]
-                if rest and not (rest[0].isalnum() or rest[0] == "_"):
+                if rest and _fb_is_separator(rest[0]):
                     return token, True
                 break
         return None, False
 
     def non_terminal_hint(first: str) -> str:
-        """Fallback hint — same guidance as the shared module."""
+        """Fallback hint — same guidance as the shared module.
+
+        KOS-TERMINAL-STATUS-VOCAB-UNIFY-001-REV2: this copy used to always
+        emit the generic message, never the actionable one. It must only
+        name forms the fallback classifier actually accepts — so the
+        bare-line-only tokens get the bare-token hint with no suffix form.
+        """
+        stripped = (first or "").strip()
+        if not stripped:
+            return ("报告首行为空：首行必须是裸状态词之一（"
+                    + "/".join(TERMINAL_STATUSES) + "），例如 `DONE`。")
+        for token in TERMINAL_STATUSES:
+            if token in stripped:
+                if token in LEGACY_TERMINAL_PREFIXES:
+                    return (f"首行含状态词 `{token}` 但未被识别为终态："
+                            f"请把状态词放到行首并去掉中文前缀，"
+                            f"写成裸状态词 `{token}`（或 `{token} — 说明`）。")
+                return (f"首行含状态词 `{token}` 但未被识别为终态："
+                        f"请把状态词放到行首并去掉中文前缀，"
+                        f"写成裸状态词 `{token}`。")
         return ("首行不是终态状态词：必须以裸状态词开头（"
                 + "/".join(TERMINAL_STATUSES) + "），例如 `DONE`。")
 
