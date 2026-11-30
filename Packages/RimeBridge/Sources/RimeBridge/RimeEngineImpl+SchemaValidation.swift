@@ -1,4 +1,26 @@
+import Foundation
 import KeyboardCore
+
+/// REL-105-D3A (G-A3): fail-closed style observable state for
+/// "realized schema ≠ requested schema". The keyboard chrome and diagnostics
+/// can read this state instead of cross-checking preferences against engine state.
+public struct RealizedSchemaMismatch: Sendable, Equatable {
+    public let requestedSchemaID: String
+    /// Nil when nothing was selectable at all (fail-closed selection published).
+    public let realizedSchemaID: String?
+
+    /// Nil means "no mismatch": the engine realized exactly what was requested.
+    public static func evaluate(
+        requestedSchemaID: String,
+        actualSchemaID: String?
+    ) -> RealizedSchemaMismatch? {
+        guard actualSchemaID != requestedSchemaID else { return nil }
+        return RealizedSchemaMismatch(
+            requestedSchemaID: requestedSchemaID,
+            realizedSchemaID: actualSchemaID
+        )
+    }
+}
 
 struct RimeStartupSchemaSelectionResult: Equatable {
     let selectedSchemaID: String?
@@ -85,6 +107,47 @@ enum RimeStartupSchemaSelector {
                 let schemaID = rawID.components(separatedBy: " — ").first ?? rawID
                 return schemaID.isEmpty || placeholders.contains(schemaID) ? nil : schemaID
             }
+    }
+
+    /// Pure builder for the S1-6 startup-selection anchor (G-A1/G-A3). The
+    /// realized-vs-requested comparison happens here, once, at the source.
+    static func startupSelectionAnchor(
+        requestedSchemaID: String,
+        selectedSchemaID: String?
+    ) -> (payload: DiagnosticEvent.SchemaSwitchPayload, level: KeyboardCore.Logger.Level) {
+        let requestedSchema = DiagnosticEvent.SchemaSwitchSchema(schemaID: requestedSchemaID)
+        let anchor: DiagnosticEvent.SchemaSwitchAnchor
+        let level: KeyboardCore.Logger.Level
+        switch selectedSchemaID {
+        case .some(let selected) where selected == requestedSchemaID:
+            anchor = DiagnosticEvent.SchemaSwitchAnchor(
+                operationID: UUID(),
+                stage: .startupSelection,
+                outcome: .succeeded,
+                requestedSchema: requestedSchema,
+                realizedSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: selected)
+            )
+            level = .info
+        case .some(let selected):
+            anchor = DiagnosticEvent.SchemaSwitchAnchor(
+                operationID: UUID(),
+                stage: .startupSelection,
+                outcome: .degraded,
+                requestedSchema: requestedSchema,
+                realizedSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: selected)
+            )
+            level = .warning
+        case nil:
+            anchor = DiagnosticEvent.SchemaSwitchAnchor(
+                operationID: UUID(),
+                stage: .startupSelection,
+                outcome: .failed,
+                requestedSchema: requestedSchema,
+                failure: .noSelectableSchema
+            )
+            level = .error
+        }
+        return (DiagnosticEvent.SchemaSwitchPayload.anchor(anchor), level)
     }
 }
 

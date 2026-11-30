@@ -1,6 +1,7 @@
 import Foundation
 import KeyboardCore
 import Observation
+import RimeBridge
 import SwiftUI
 
 @MainActor
@@ -157,6 +158,10 @@ final class RimeSettingsStore {
         self.schemaManager = schemaManager
         self.persistence = persistence
         self.userDictionaryBackupService = userDictionaryBackupService
+        // REL-105-D3A (G-A1): install the App-side schema-switch anchor sink so
+        // RimeBridge anchors land on the main-App v1 journal instead of being
+        // silently dropped. Idempotent across store instances.
+        SchemaSwitchDiagnostics.installSharedSink()
     }
 
     /// See `AppGroupSharedSettingsStore`: XCTest host teardown must not hop
@@ -718,6 +723,23 @@ final class RimeSettingsStore {
                 "SCHEMA materialize id=\(schemaID) hostBase=\(host.rawValue) result=ok",
                 category: .config
             )
+            // REL-105-D3A (G-A1/G-A2): the same result on the v1 journal pipe,
+            // plus the persisted deployment intent. If triggerDeployment is
+            // skipped below (deployment already in flight) the intent survives
+            // and the next triggerPendingDeploymentIfNeeded pass self-heals.
+            RimeSchemaSwitchAnchorSink.shared.emit(
+                .anchor(
+                    .init(
+                        operationID: UUID(),
+                        stage: .materialize,
+                        outcome: .succeeded,
+                        requestedSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: schemaID),
+                        hostSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: host.rawValue)
+                    )
+                ),
+                level: .info
+            )
+            persistSwitchDeploymentIntent()
         } catch {
             // Preferences have no transaction. Restore any partial prefix, keep
             // the prior route active, and never deploy an unusable template.
@@ -725,6 +747,19 @@ final class RimeSettingsStore {
                 "SCHEMA materialize id=\(schemaID) hostBase=\(host.rawValue) "
                     + "result=fail reason=\(error.localizedDescription)",
                 category: .config
+            )
+            RimeSchemaSwitchAnchorSink.shared.emit(
+                .anchor(
+                    .init(
+                        operationID: UUID(),
+                        stage: .materialize,
+                        outcome: .failed,
+                        requestedSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: schemaID),
+                        hostSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: host.rawValue),
+                        failure: .materializeWriteFailed
+                    )
+                ),
+                level: .warning
             )
             schemaManager.settings.set(priorBinding, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
             schemaManager.settings.set(priorActiveSchema, forKey: "rime_active_schema")
@@ -860,12 +895,29 @@ final class RimeSettingsStore {
     }
 
     func triggerDeployment() async {
-        guard deploymentState != .triggered, deploymentState != .deploying else { return }
+        guard deploymentState != .triggered, deploymentState != .deploying else {
+            // REL-105-D3A (G-A2): a skipped trigger must never silently drop the
+            // caller's intent. The persisted switch intent (if any) stays armed,
+            // so the next triggerPendingDeploymentIfNeeded pass self-heals.
+            noteDeploymentTriggerSkippedWhileInFlight()
+            return
+        }
         let attemptID = UUID()
         deploymentUIGeneration = attemptID
         deploymentState = .triggered
         deploymentLog = []
         appendDeploymentLog("→ 主 App 正在准备部署")
+        RimeSchemaSwitchAnchorSink.shared.emit(
+            .anchor(
+                .init(
+                    operationID: attemptID,
+                    stage: .deploymentTrigger,
+                    outcome: .started,
+                    requestedSchema: anchorRequestedSchema()
+                )
+            ),
+            level: .info
+        )
         deploymentState = .deploying
         appendDeploymentLog("→ 主 App 正在编译配置和词库…")
         persistDeploymentInProgress()
@@ -984,6 +1036,53 @@ final class RimeSettingsStore {
             || persistence.bool(forKey: RimeFuzzyPinyinSettings.pendingDeployKey)
             || persistence.bool(forKey: RimeUserDictionarySettings.pendingDeployKey)
             || persistence.bool(forKey: RimeAdvancedInputSettings.pendingDeployKey)
+            || schemaManager.settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey)
+    }
+
+    /// REL-105-D3A (G-A2): persists a schema-switch deployment intent without
+    /// touching the in-flight deployment UI state. A trigger that is skipped
+    /// because another deployment is in flight leaves this armed.
+    /// Written through `schemaManager.settings` — the same store handle that
+    /// `SchemaManager` clears post-deploy — so the intent has a single
+    /// write/read/clear owner and stays observable in isolated test fixtures.
+    private func persistSwitchDeploymentIntent() {
+        schemaManager.settings.set(true, forKey: RimeShuangpinDeploymentIntent.pendingDeployKey)
+        schemaManager.settings.set(false, forKey: "rime_deployed")
+        schemaManager.settings.set(true, forKey: "rime_needs_deploy")
+        // A switch is a new deployment intent: it may receive one automatic
+        // attempt even if the previous intent failed.
+        schemaManager.settings.set(false, forKey: DeploymentRetry.automaticRetrySuppressedKey)
+        schemaManager.settings.synchronize()
+    }
+
+    /// Closed schema representation of the current 26-key binding for anchors.
+    private func anchorRequestedSchema() -> DiagnosticEvent.SchemaSwitchSchema? {
+        DiagnosticEvent.SchemaSwitchSchema(
+            schemaID: schemaManager.settings.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26) ?? ""
+        )
+    }
+
+    /// REL-105-D3A (G-A2): WARN on the legacy pipe + a content-free anchor on
+    /// the v1 journal whenever a deployment trigger is skipped because another
+    /// deployment is already in flight.
+    private func noteDeploymentTriggerSkippedWhileInFlight() {
+        Logger.shared.warning(
+            "DEPLOY trigger skipped reason=deployment_in_flight "
+                + "pendingSwitch=\(schemaManager.settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey))",
+            category: .deployment
+        )
+        RimeSchemaSwitchAnchorSink.shared.emit(
+            .anchor(
+                .init(
+                    operationID: UUID(),
+                    stage: .deploymentTrigger,
+                    outcome: .skipped,
+                    requestedSchema: anchorRequestedSchema(),
+                    skipReason: .deploymentInFlight
+                )
+            ),
+            level: .warning
+        )
     }
 
     private static var backupDateFormatter: DateFormatter {

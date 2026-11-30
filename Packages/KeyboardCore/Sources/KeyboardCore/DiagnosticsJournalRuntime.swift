@@ -284,6 +284,30 @@ public final class DiagnosticsJournalRuntime: Sendable {
         )
     }
 
+    /// REL-105-D3A (G-A1/G-A2): records one content-free schema-switch anchor
+    /// on the v1 journal. Category is caller-supplied so the anchor lands in
+    /// the same bucket as its legacy Logger line (config / deployment / engine).
+    public func recordSchemaSwitch(
+        _ payload: DiagnosticEvent.SchemaSwitchPayload,
+        level: Logger.Level = .info,
+        category: Logger.Category
+    ) {
+        let sequence = nextSequence.next()
+        ingress.record(
+            DiagnosticEvent(
+                utcTimestamp: Date(),
+                monotonicNanoseconds: DispatchTime.now().uptimeNanoseconds,
+                origin: origin,
+                processInstanceID: processInstanceID,
+                localSequence: sequence,
+                code: payload.code,
+                level: level,
+                category: category,
+                schemaSwitchPayload: payload
+            )
+        )
+    }
+
     public func requestFlush() {
         ingress.requestFlush()
     }

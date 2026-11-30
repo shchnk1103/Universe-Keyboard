@@ -36,6 +36,7 @@ enum DiagnosticEventWireValidator {
         "schemeDeliveryPayload",
         "runtimeRoutePayload",
         "rimeSyncPayload",
+        "schemaSwitchPayload",
         "keyboardLifecyclePayload",
         "rimeResumePayload",
         "textProxyPayload",
@@ -58,6 +59,7 @@ enum DiagnosticEventWireValidator {
         "schemeDeliveryPayload",
         "runtimeRoutePayload",
         "rimeSyncPayload",
+        "schemaSwitchPayload",
         "keyboardLifecyclePayload",
         "rimeResumePayload",
         "textProxyPayload",
@@ -164,6 +166,8 @@ enum DiagnosticEventWireValidator {
                 reason = validateRuntimeRoutePayload(value)
             case "rimeSyncPayload":
                 reason = validateRimeSyncPayload(value, code: code)
+            case "schemaSwitchPayload":
+                reason = validateSchemaSwitchPayload(value, code: code)
             case "keyboardLifecyclePayload":
                 reason = validateKeyboardLifecyclePayload(value, code: code)
             case "rimeResumePayload":
@@ -258,6 +262,8 @@ enum DiagnosticEventWireValidator {
             expectedKey = "runtimeRoutePayload"
         case .rimeSyncInvoked, .rimeSyncPhaseChanged, .rimeSyncSkipped, .rimeSyncTerminal:
             expectedKey = "rimeSyncPayload"
+        case .schemaSwitchAnchored:
+            expectedKey = "schemaSwitchPayload"
         case .keyboardLifecyclePhaseChanged:
             expectedKey = "keyboardLifecyclePayload"
         case .rimeResumePhaseChanged:
@@ -493,6 +499,66 @@ enum DiagnosticEventWireValidator {
             return .unknownValue
         }
         return nil
+    }
+
+    /// REL-105-D3A (G-A1/G-A2): single-case composite payload `anchor` whose
+    /// associated value is the closed schema-switch anchor event.
+    private static func validateSchemaSwitchPayload(
+        _ value: Any,
+        code: DiagnosticEvent.Code
+    ) -> DiagnosticsJournalRejectionReason? {
+        guard code == .schemaSwitchAnchored else { return .invalidPayloadPairing }
+        let (caseName, caseValue, caseError) = singleCase(value, allowedCases: ["anchor"])
+        if let caseError { return caseError }
+        guard caseName == "anchor", let caseValue else { return .invalidPayloadPairing }
+        let (event, eventError) = associatedValue(caseValue)
+        if let eventError { return eventError }
+        guard let event else { return .malformedPayload }
+        let keys: Set<String> = [
+            "operationID", "stage", "outcome", "requestedSchema", "realizedSchema",
+            "hostSchema", "skipReason", "failure",
+        ]
+        let required: Set<String> = ["operationID", "stage", "outcome"]
+        if let reason = validateKeys(event, allowed: keys, required: required) {
+            return reason
+        }
+        if let reason = validateStringEnum(event["stage"], as: DiagnosticEvent.SchemaSwitchStage.self) {
+            return reason
+        }
+        if let reason = validateStringEnum(
+            event["outcome"],
+            as: DiagnosticEvent.SchemaSwitchOutcome.self
+        ) {
+            return reason
+        }
+        if let reason = validateOptionalStringEnum(
+            event["requestedSchema"],
+            as: DiagnosticEvent.SchemaSwitchSchema.self
+        ) {
+            return reason
+        }
+        if let reason = validateOptionalStringEnum(
+            event["realizedSchema"],
+            as: DiagnosticEvent.SchemaSwitchSchema.self
+        ) {
+            return reason
+        }
+        if let reason = validateOptionalStringEnum(
+            event["hostSchema"],
+            as: DiagnosticEvent.SchemaSwitchSchema.self
+        ) {
+            return reason
+        }
+        if let reason = validateOptionalStringEnum(
+            event["skipReason"],
+            as: DiagnosticEvent.SchemaSwitchSkipReason.self
+        ) {
+            return reason
+        }
+        return validateOptionalStringEnum(
+            event["failure"],
+            as: DiagnosticEvent.SchemaSwitchFailure.self
+        )
     }
 
     private static func validateT9Payload(

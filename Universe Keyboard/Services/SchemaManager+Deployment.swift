@@ -208,6 +208,7 @@ extension SchemaManager {
                 settings.set(false, forKey: RimeFuzzyPinyinSettings.pendingDeployKey)
                 settings.set(false, forKey: RimeUserDictionarySettings.pendingDeployKey)
                 settings.set(false, forKey: RimeAdvancedInputSettings.pendingDeployKey)
+                settings.set(false, forKey: RimeShuangpinDeploymentIntent.pendingDeployKey)
                 settings.set(
                     currentFuzzyPinyinSettings().deploymentSignature(activeSchemaID: "all"),
                     forKey: RimeFuzzyPinyinSettings.deployedSignatureKey

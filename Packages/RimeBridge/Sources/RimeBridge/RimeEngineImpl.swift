@@ -52,6 +52,11 @@ public final class RimeEngineImpl: RimeEngine {
     public internal(set) var runtimeSelection: RimeRuntimeSelection?
     /// Propagates realized selection (including fail-closed) to extension chrome/controller.
     public var onRuntimeSelectionChanged: ((RimeRuntimeSelection) -> Void)?
+    /// REL-105-D3A (G-A3): fail-closed style observable state for
+    /// "realized schema ≠ requested schema" (nil = realized as requested).
+    public private(set) var realizedSchemaMismatch: RealizedSchemaMismatch?
+    /// Fired whenever the mismatch state transitions, including back to nil.
+    public var onRealizedSchemaMismatchChanged: ((RealizedSchemaMismatch?) -> Void)?
     #if DEBUG
         /// Content-free timing exposed only to the controlled Simulator preflight.
         internal var lastLibrimeProcessKeyDurationMs: Double?
@@ -136,6 +141,15 @@ public final class RimeEngineImpl: RimeEngine {
         let schemaElapsed = (CACurrentMediaTime() - schemaStartTime) * 1000
         applyRealizedSelection(requested: requested, actualSchemaID: selected)
 
+        // REL-105-D3A (G-A1/G-A3): S1-6 startup-selection anchor on the v1
+        // journal pipe. Succeeded/degraded/failed is decided at the source, so
+        // chrome and diagnostics never have to re-derive it from preferences.
+        let startupAnchor = RimeStartupSchemaSelector.startupSelectionAnchor(
+            requestedSchemaID: requestedSchema,
+            selectedSchemaID: selected
+        )
+        RimeSchemaSwitchAnchorSink.shared.emit(startupAnchor.payload, level: startupAnchor.level)
+
         // S1-6 (PB-LOG-D3-BLINDSPOT-IMPL-001): effective simplification state at
         // engine load — unconditional, one line per session start. Reads the
         // plain RIME option instead of QuickMenuSimplificationCapability, which
@@ -186,6 +200,17 @@ public final class RimeEngineImpl: RimeEngine {
                 "T9 requested but not selected by librime; failing closed to 26-key semantics",
                 category: .engine
             )
+        }
+        // REL-105-D3A (G-A3): publish the observable "realized ≠ requested"
+        // state alongside the realized selection. Chrome/diagnostics read this
+        // instead of silently trusting the preferred binding.
+        let mismatch = RealizedSchemaMismatch.evaluate(
+            requestedSchemaID: requested.effectiveSchemaID,
+            actualSchemaID: actualSchemaID
+        )
+        if mismatch != realizedSchemaMismatch {
+            realizedSchemaMismatch = mismatch
+            onRealizedSchemaMismatchChanged?(mismatch)
         }
     }
 
