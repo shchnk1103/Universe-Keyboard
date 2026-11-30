@@ -30,6 +30,33 @@ E7_REQUIRED_TOKENS = (
     ("-configuration Release", " build"),
 )
 
+
+def _load_review_focus_shared():
+    """按绝对路径加载共享「复核重点」解析器（KOS-REVIEW-FOCUS-HEADER-TOLERANCE-001）。
+
+    用绝对路径 + importlib，而不是 `import kos_review_focus`：
+    后者受 sys.path 影响，PYTHONPATH 上的同名模块可以遮蔽真正的解析器
+    （QC 实测这样能完全抑制 E10 且无任何输出）。
+
+    返回 (module, error)：
+      - 成功 → (module, None)
+      - 失败（文件缺失 / 模块内部任何异常）→ (None, 错误文本)
+    调用方在 error 非空时必须 fail-closed，不得静默降级到第二份正则
+    （旧回退会与共享解析器分叉，见 REV2 B2）。
+    """
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos_review_focus.py")
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_review_focus_shared", path)
+        if spec is None or spec.loader is None:
+            return None, f"无法为 {path} 构造模块 spec"
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module, None
+    except Exception as exc:  # 含 ImportError 以及模块内部的任何异常
+        return None, f"{type(exc).__name__}: {exc}"
+
 def main():
     import sys, re, os, collections
     args = sys.argv[1:]
@@ -665,6 +692,8 @@ def main():
         required = {'relay-exec': {'--packet', '--report', '--base', '--repo'},
                     'relay-quality': {'--packet', '--report', '--base', '--repo'},
                     'final': {'--report'}}
+        # REV2 B2：共享解析器按绝对路径加载一次（缺失即 fail-closed，不静默降级）。
+        _rf_shared, _rf_load_err = _load_review_focus_shared()
         for f, content in txt.items():
             base = os.path.basename(f)
             for n, line in enumerate(content.splitlines(), 1):
@@ -723,21 +752,13 @@ def main():
                     missing = required.get(sub, set()) - flags
                     if unknown or missing:
                         err.append(f'E10 {base} {sub} 参数错误：未知 {sorted(unknown)}，缺少 {sorted(missing)}')
-            # KOS-REVIEW-FOCUS-HEADER-TOLERANCE-001: 共享解析器，与 kos_handoff.py 同源
-            _kos_dir = os.path.dirname(os.path.abspath(__file__))
-            if _kos_dir not in sys.path:
-                sys.path.insert(0, _kos_dir)
-            try:
-                from kos_review_focus import parse_review_focus, _contains_review_focus_keyword
-                _rf_ok = True
-            except ImportError:
-                _rf_ok = False
-            if _rf_ok:
-                _rf_bad = _contains_review_focus_keyword(content) and not parse_review_focus(content)
-            else:
-                # 回退到旧正则（沙箱测试只拷 kos-pkg-lint.py 单文件时）
-                _rf_bad = bool(re.search(r'复核重点', content)) and not re.search(r'\*\*复核重点\*\*[：:]\s*\n((?:\s{2,}.*\n?)+)', content)
-            if _rf_bad:
+            # KOS-REVIEW-FOCUS-HEADER-TOLERANCE-001-REV2: 共享解析器与 kos_handoff.py 同源，
+            # 按绝对路径加载（见 _load_review_focus_shared）。已删除旧的正则回退：
+            # 它会与共享解析器静默分叉、且 PYTHONPATH 可遮蔽（QC 实测可完全抑制 E10）。
+            # 缺失解析器时 fail-closed——显式 E10 报错，绝不静默放行。
+            if _rf_shared is None:
+                err.append(f'E10 {base} 无法加载共享复核重点解析器（fail-closed）：{_rf_load_err}')
+            elif _rf_shared._contains_review_focus_keyword(content) and not _rf_shared.parse_review_focus(content):
                 err.append(f'E10 {base} 复核重点格式不符合交接脚本要求')
 
     _check_o99_o100()

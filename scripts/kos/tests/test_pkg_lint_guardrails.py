@@ -575,6 +575,10 @@ class HandoffFlagTableTests(unittest.TestCase):
             kos = Path(tmp) / "scripts" / "kos"
             kos.mkdir(parents=True)
             shutil.copy(ROOT / "scripts/kos/kos-pkg-lint.py", kos / "kos-pkg-lint.py")
+            # KOS-REVIEW-FOCUS-HEADER-TOLERANCE-001-REV2: kos-pkg-lint.py 按绝对路径
+            # 加载同一目录下的 kos_review_focus.py（缺失即 fail-closed）。真实仓库里
+            # 两者永远相邻，沙箱 fixture 也必须一并拷入，否则会以 fail-closed 报错。
+            shutil.copy(ROOT / "scripts/kos/kos_review_focus.py", kos / "kos_review_focus.py")
             (kos / "kos_handoff.py").write_text(handoff_src, encoding="utf-8")
             packet = Path(tmp) / "packet.md"
             packet.write_text(packet_text + "\n", encoding="utf-8")
