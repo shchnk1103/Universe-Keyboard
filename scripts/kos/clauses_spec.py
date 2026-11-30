@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Shared KOS O41 clause specifications (Single Source of Truth with docs/kos/pm-packet-clauses.md)."""
+import re
 
 THREE_LINE_FINAL_LABELS = ("结论：", "下一位交付：", "报告：")
 LEGACY_ONE_SENTENCE_PATTERN = r"最终消息只写一句话"
@@ -13,6 +14,18 @@ FINAL_MESSAGE_TRANSITION_REGEX = (
 RELAY_SECTION_HEADING = "## 下一站接力（O41）"
 UN_DISPATCHED_MARKER = "未派发"
 PM_HANDOFF_ROLE = "Jack"
+
+# KOS-RELAY-L1-TOOLIZE-001 (R5, Human decision 2026-11-30 15:47): every
+# terminal report (DONE/PASS/FAIL) must END with one machine-readable handoff
+# tail note. `none` = chain ends, the report returns to PM as FINAL. Shared
+# single source of truth between kos-report-lint.py (R5) and kos-relay.py
+# (draft scans the same note).
+NEXT_HANDOFF_PACKET_TYPES = ("quality-review", "publish", "fix", "none")
+# next_role may contain spaces（如 "Quality 部门"）——captured lazily up to the
+# " ; packet_type=" separator; input must be a whitespace-free path token.
+NEXT_HANDOFF_RE = re.compile(
+    r"^NEXT-HANDOFF: next_role=(.+?) ; packet_type=(quality-review|publish|fix|none)"
+    r" ; input=(\S+)\+([0-9a-f]{64})$")
 
 # Specifications describe packet content; they do not certify execution or CI results.
 COMMON_REQUIRED_CHECKS = frozenset({

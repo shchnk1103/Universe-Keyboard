@@ -6,7 +6,7 @@
 退出码：0 合规；1 有问题（逐条打印）。只读。"""
 import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from clauses_spec import PM_HANDOFF_ROLE, RELAY_SECTION_HEADING
+from clauses_spec import PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE
 
 args = sys.argv[1:]
 require_o41 = "--require-o41" in args or os.environ.get("KOS_REQUIRE_O41") == "1"
@@ -15,7 +15,10 @@ args = [a for a in args if a != "--require-o41"]
 CHECK_IDENTITY_LINE, CHECK_NEXT_STEP, CHECK_FINAL_BLOCK = "--no-identity-line" not in args, "--no-next-step" not in args, "--no-final-block" not in args
 # KOS-BADGE-FIRST-TOOLIZE-001：终态报告必须有本人交牌收尾行（可 --no-badge-release 关闭）。
 CHECK_BADGE_RELEASE = "--no-badge-release" not in args
-args = [a for a in args if a not in ("--no-identity-line", "--no-next-step", "--no-final-block", "--no-badge-release")]
+# KOS-RELAY-L1-TOOLIZE-001（R5）：终态报告（DONE/PASS/FAIL）必须以一行机器可读
+# NEXT-HANDOFF 尾注结尾（可 --no-next-handoff 关闭）。
+CHECK_NEXT_HANDOFF = "--no-next-handoff" not in args
+args = [a for a in args if a not in ("--no-identity-line", "--no-next-step", "--no-final-block", "--no-badge-release", "--no-next-handoff")]
 def opt(n, d):
     return int(args[args.index(n)+1]) if n in args else d
 path = args[0]
@@ -68,6 +71,59 @@ if CHECK_BADGE_RELEASE and status in ('DONE', 'PASS', 'FAIL') and not any(
                "（Human 常设规则 2026-11-30：终态报告落盘后立即本人交牌，"
                "先交牌再转 Quality/下一步——python3 ~/.kos-work/Universe-Keyboard/tools/"
                "kos-board.py set <领到的实名> idle <task-id>）")
+# KOS-RELAY-L1-TOOLIZE-001（R5）grandfather 判定：以最近上层 REPORT_ACK.json 的
+# acked_at 时间戳为准——本合并（merge of KOS-RELAY-L1-TOOLIZE-001，基线
+# b559b54eb5ecb54692f7ede5df25c6df50f865f7；cutover merge SHA 记录在包报告）之前
+# 已 ack 的旧报告没有尾注仍有效。cutover 时刻取合并当日末（23:59:59+0800）近似
+# 「本合并前」：只多覆盖合并当日、live tools/ 尚未传播 R5 时的旧格式 ack，方向
+# 安全（绝不误伤旧报告）。找不到 REPORT_ACK.json 锚的报告视为 kos-work 树外的
+# 合并前产物（grandfathered）；ack 后文件又被改过（SHA 不符）→ 不豁免。
+R5_CUTOVER_ACKED_AT = "2026-11-30T23:59:59+0800"
+
+def _r5_grandfathered(report_path, raw_bytes):
+    import json, datetime
+    d = os.path.dirname(os.path.abspath(report_path))
+    for _ in range(4):
+        ack_file = os.path.join(d, "REPORT_ACK.json")
+        if os.path.isfile(ack_file):
+            try:
+                with open(ack_file, encoding="utf-8") as fh:
+                    book = json.load(fh)
+                rel = os.path.relpath(os.path.abspath(report_path), d)
+                entry = (book.get("acked") or {}).get(rel)
+                if not entry or entry.get("sha256") != hashlib.sha256(raw_bytes).hexdigest():
+                    return False
+                try:
+                    t = datetime.datetime.strptime(entry.get("acked_at", ""), "%Y-%m-%dT%H:%M:%S%z")
+                except ValueError:
+                    return False
+                cut = datetime.datetime.strptime(R5_CUTOVER_ACKED_AT, "%Y-%m-%dT%H:%M:%S%z")
+                return t <= cut
+            except (OSError, ValueError):
+                return False
+        parent = os.path.dirname(d)
+        if parent == d:
+            return True
+        d = parent
+    return True
+
+if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _r5_grandfathered(path, raw):
+    tail = next((l for l in reversed(lines) if l.strip()), "")
+    if not tail.startswith("NEXT-HANDOFF:"):
+        bad.append("R5_NEXT_HANDOFF_MISSING：终态报告（" + status + "）缺机器可读 NEXT-HANDOFF 尾注——"
+                   "须以一行结尾：NEXT-HANDOFF: next_role=<部门> ; packet_type=<quality-review|publish|fix|none> ; "
+                   "input=<report path>+<SHA256>（none = 链终止，报告作为 FINAL 回到 PM；"
+                   "本合并前已 ack 的旧报告按 REPORT_ACK.json acked_at grandfather）")
+    elif not NEXT_HANDOFF_RE.match(tail.strip()):
+        bad.append("R5_NEXT_HANDOFF_MALFORMED：NEXT-HANDOFF 尾注格式错误——"
+                   "格式：NEXT-HANDOFF: next_role=<部门> ; packet_type=<quality-review|publish|fix|none> ; "
+                   "input=<report path>+<SHA256>")
+    else:
+        m5 = NEXT_HANDOFF_RE.match(tail.strip())
+        in_path = m5.group(3)
+        if os.path.isfile(in_path):
+            a = hashlib.sha256(open(in_path, 'rb').read()).hexdigest()
+            if a != m5.group(4): bad.append(f"R5_NEXT_HANDOFF_INPUT_SHA_MISMATCH：尾注 input 文件 SHA 与实测不符：{in_path}")
 if CHECK_IDENTITY_LINE and (len(lines) < 2 or not lines[1].strip()):
     bad.append("第二行为空：须写明运行时身份与既往")
 if CHECK_FINAL_BLOCK and has_relay and status in ('DONE', 'PARTIAL', 'BLOCKED', 'STOPPED') and not re.search(r"```text\n交回：", txt):
