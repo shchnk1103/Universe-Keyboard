@@ -63,11 +63,11 @@ def tail_note(role="Quality 部门", ptype="quality-review", inp="/tmp/kos-relay
 
 def report_text(status="DONE", tail=tail_note()):
     lines = [status,
-             "Lucy（Executor（代码）部门）；子会话不领牌",
+             "Lucy (Executor code) department; sub-session does not claim badge",
              "",
-             "## 结论",
+             "## Conclusion",
              "",
-             "正文。",
+             "Body text.",
              "",
              "看板角色：Lucy 已交卸"]
     if tail is not None:

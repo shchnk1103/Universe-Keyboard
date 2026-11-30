@@ -179,7 +179,9 @@ class BlockGateTests(unittest.TestCase):
     def block(self, *extra, env=None):
         params = self.dir / f"params-{len(list(self.dir.iterdir()))}.txt"
         block = self.dir / f"block-{len(list(self.dir.iterdir()))}.txt"
-        result = run(["bash", str(BLOCK), "Cole", "step", str(self.pkg), str(params), str(block), *extra], env=env)
+        # 包路径无 Universe-Keyboard 段，默认补 --task-id 以满足 kos-block 的任务 ID 要求。
+        result = run(["bash", str(BLOCK), "Cole", "step", str(self.pkg), str(params), str(block),
+                      "--task-id", "TASK-A", *extra], env=env)
         return result, params, block
 
     def seed(self, root: Path):

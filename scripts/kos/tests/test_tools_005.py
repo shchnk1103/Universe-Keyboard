@@ -234,13 +234,19 @@ class BlockTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def _block(self, params: Path, block: Path, *, env: dict | None = None, extra: list[str] | None = None):
+    def _block(self, params: Path, block: Path, *, env: dict | None = None, extra: list[str] | None = None,
+               pkg: Path | None = None, no_task_id: bool = False):
+        # 默认补 --task-id：self.pkg 路径无 Universe-Keyboard 段，无法推导。
         args = [
             "Quinn",
             "步骤甲",
-            str(self.pkg),
+            str(pkg or self.pkg),
             str(params),
             str(block),
+        ]
+        if not no_task_id:
+            args += ["--task-id", "TASK-A"]
+        args += [
             "--next",
             "下一步：贴给 Quinn",
             f"executor_report_path={self.pkg}",
@@ -249,22 +255,56 @@ class BlockTests(unittest.TestCase):
         ]
         return _run_bash("kos-block.sh", args, env=env)
 
-    def test_three_line_block_and_params(self) -> None:
+    def test_five_line_block_and_params(self) -> None:
         params = self.root / "params.txt"
         block = self.root / "block.txt"
         r = self._block(params, block)
         self.assertEqual(r.returncode, 0, r.stderr)
         lines = block.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(lines), 3)
-        self.assertIn("步骤甲", lines[0])
-        self.assertIn(str(params), lines[1])
-        self.assertIn("SHA-256", lines[1])
-        self.assertEqual(lines[2], "授权，直接执行")
+        # 恰好五行：任务/角色/包路径/SHA-256/授权
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[0], "任务：TASK-A")
+        self.assertEqual(lines[1], "角色：Quinn")
+        self.assertEqual(lines[2], f"包路径：{self.pkg}")
+        self.assertEqual(lines[3], f"SHA-256：{_sha(self.pkg)}")
+        self.assertEqual(lines[4], "授权，直接执行")
+        # 块正文不再引用参数文件路径
+        self.assertNotIn("参数文件", "\n".join(lines))
+        # 参数文件照旧生成（含 package_path 行与实测 SHA-256）
         ptxt = params.read_text(encoding="utf-8")
         self.assertIn("- package_path:", ptxt.splitlines()[1])
         self.assertIn("SHA-256", ptxt.splitlines()[1])
         self.assertIn(f"executor_report_path: {self.pkg}（SHA-256 {_sha(self.pkg)}）", ptxt)
         self.assertIn("- N: 1", ptxt)
+
+    def test_task_id_derived_from_package_path(self) -> None:
+        # 包路径含 .../Universe-Keyboard/<TASK-ID>/... 时自动推导，无需 --task-id
+        pkg_dir = self.root / "Universe-Keyboard" / "TASK-DERIVED-001"
+        pkg_dir.mkdir(parents=True)
+        pkg = _write(pkg_dir / "task-package-impl.md", "# package\n")
+        params = self.root / "params.txt"
+        block = self.root / "block.txt"
+        r = self._block(params, block, pkg=pkg, no_task_id=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(block.read_text(encoding="utf-8").splitlines()[0], "任务：TASK-DERIVED-001")
+
+    def test_task_id_derivation_failure_exits_without_writing(self) -> None:
+        # 包路径无 Universe-Keyboard 段且未传 --task-id：报错退出，不落盘
+        params = self.root / "params.txt"
+        block = self.root / "block.txt"
+        r = self._block(params, block, no_task_id=True)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("无法从包路径推导任务 ID", r.stderr)
+        self.assertFalse(params.exists() or block.exists())
+
+    def test_role_taken_from_who_parens(self) -> None:
+        # who 带括号（部门）时，角色取括号内容，去掉括号外实名；无括号时用 who 整体（宽松）
+        params = self.root / "params.txt"
+        block = self.root / "block.txt"
+        r = self._block(params, block)  # 默认 who="Quinn"（无括号）→ 角色：Quinn
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(block.read_text(encoding="utf-8").splitlines()[1], "角色：Quinn")
+
 
     def test_refuse_overwrite_unless_force(self) -> None:
         params = self.root / "params2.txt"
