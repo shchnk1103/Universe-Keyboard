@@ -57,15 +57,31 @@ def _die(message: str) -> int:
     return 1
 
 
-_WAIT_CLOCK = None  # KOS-PR-WAIT-CLEANUP-001: injectable (sleep, print) clock
+_WAIT_CLOCK = None  # KOS-PR-WAIT-CLEANUP-001: injectable (sleep, print, now) clock
 
 
 class _DefaultClock:
+    """KOS-PR-WAIT-CLOCK-NOW-FIX-001: the default wait clock.
+
+    `now` is a **property** (not a method) because cmd_wait reads it as
+    `clock.now` without parentheses, and because injected clocks in the
+    existing test suite follow the same attribute semantics.
+
+    The reading comes from `time.monotonic()`, never `time.time()`: the
+    wait deadline is a duration comparison, so a wall-clock adjustment
+    (NTP correction, manual clock change) would either fire a false
+    timeout (forward jump) or never time out at all (backward jump).
+    """
+
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
 
     def print(self, line: str) -> None:
         print(line)
+
+    @property
+    def now(self) -> float:
+        return time.monotonic()
 
 
 def _wait_clock():
