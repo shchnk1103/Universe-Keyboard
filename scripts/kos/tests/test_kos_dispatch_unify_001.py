@@ -62,13 +62,34 @@ def _run_py(script: str, args: list, env: dict | None = None):
     )
 
 
+_handoff = None  # loaded lazily at import time below
+
+
+def _load_handoff():
+    global _handoff
+    if _handoff is None:
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("_handoff_fixture", KOS_DIR / "kos_handoff.py")
+        _mod = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_mod)
+        _handoff = _mod
+    return _handoff
+
+
 def _expected_block(task_name: str, role: str, packet_path: str, sha256: str) -> str:
+    # KOS-BADGE-FIRST-TOOLIZE-001: the renderer appends two mandatory footer
+    # lines after the O95 5-line core — atomic claim (real name, no proxy)
+    # and immediate self badge-release after the terminal report.
     return "\n".join([
         f"任务：{task_name}",
         f"角色：{role}",
         f"包路径：{packet_path}",
         f"SHA-256：{sha256}",
         "授权，直接执行",
+        # KOS-BADGE-FIRST-TOOLIZE-001: footer text comes from the renderer's
+        # module-level templates (single source; no local path hardcoded here).
+        _load_handoff().BADGE_FIRST_CLAIM_HINT.format(task=task_name),
+        _load_handoff().BADGE_FIRST_RELEASE_HINT.format(task=task_name),
     ])
 
 
@@ -106,7 +127,7 @@ class FormatDispatchBlockTests(_RosterEnvMixin):
         self.assertEqual(block, _expected_block("T-1", "Quality 部门", "/tmp/pkg.md", sha))
         self.assertNotIn("Quinn", block)
         self.assertNotIn("```", block)
-        self.assertEqual(len(block.splitlines()), 5)
+        self.assertEqual(len(block.splitlines()), 7)
 
     def test_matches_legacy_kos_render_content(self) -> None:
         """O207: 角色字段只接受标准部门名；与 O95 旧 5 行格式逐字节一致，
@@ -174,7 +195,8 @@ class RelayExecUnifiedBlockTests(_RosterEnvMixin):
                              "- **包头档位**：`code-fix`\n"
                              "- **复核重点**：\n  1. 检查。\n")
         self.report = _write(self.root / "precheck.md",
-                             "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n")
+                             "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                             "看板角色：Pete 已交卸。\n")  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
         self.verify_ok = _write(self.root / "verify_ok.py", "import sys\nsys.exit(0)\n")
         self.lint_ok = _write(self.root / "lint_ok.py", "import sys\nsys.exit(0)\n")
         self.pick = _write(self.root / "pick_stub.py",
@@ -241,7 +263,8 @@ class RelayQualityUnifiedBlockTests(_RosterEnvMixin):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.report = _write(self.root / "exec.md",
-                             "DONE\nNick（Executor（代码））；运行时身份 Codex。\n")
+                             "DONE\nNick（Executor（代码））；运行时身份 Codex。\n"
+                             "看板角色：Nick 已交卸。\n")  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
         self.pick = _write(self.root / "pick_stub.py",
                            "print('PICK [Quality]: Quinn（Quality | 上次：-）')\n")
 

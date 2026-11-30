@@ -468,7 +468,7 @@ class TestDispatchUnchanged(ProposeCase):
                          "--role", "Executor（代码）")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         lines = proc.stdout.strip().splitlines()
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 7)
         self.assertTrue(lines[0].startswith("任务："))
         self.assertTrue(lines[4], "授权，直接执行")
 

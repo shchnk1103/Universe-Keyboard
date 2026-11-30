@@ -204,6 +204,21 @@ def canonical_department_role(role, pools=None):
         % (text, "、".join(pools)))
 
 
+# KOS-BADGE-FIRST-TOOLIZE-001（Human 常设规则 2026-11-30 14:51）：派发块强制
+# 页脚的单一事实源——(a) 本人原子领岗（实名、禁止代领）；(b) 终态报告落盘后
+# 立即本人交牌（先交牌再转 Quality/下一步，Quality/后续步骤另行领牌，
+# PM 不代收）。测试经 import 复用，不在 test_*.py 里硬编码本地路径。
+BADGE_FIRST_CLAIM_HINT = (
+    "领取：本人原子领岗——python3 ~/.kos-work/Universe-Keyboard/tools/kos-board.py"
+    " claim --role <部门池名> --task {task}；实名领取，禁止代领。"
+)
+BADGE_FIRST_RELEASE_HINT = (
+    "终态报告落盘后立即本人交牌：python3 ~/.kos-work/Universe-Keyboard/tools/"
+    "kos-board.py set <领到的实名> idle {task}；即使报告要转 Quality 复核或"
+    "下一步另有安排，也必须先交牌——Quality/后续步骤另行领牌，PM 不代收。"
+)
+
+
 def format_dispatch_block(task_name: str, role: str, packet_path, sha256: str,
                           members: Optional[str] = None,
                           department: Optional[str] = None) -> str:
@@ -234,12 +249,23 @@ def format_dispatch_block(task_name: str, role: str, packet_path, sha256: str,
             role_line = f"角色：{role}，{dept} 部门（{member_list}）"
         else:
             role_line = f"角色：{role}（{member_list}）"
+    # KOS-BADGE-FIRST-TOOLIZE-001（Human 常设规则 2026-11-30 14:51）：任何
+    # 派发块都必须带两行强制页脚——(a) 本人原子领岗（实名、禁止代领）；
+    # (b) 终态报告落盘后立即本人交牌（先交牌再转 Quality/下一步，
+    # Quality/后续步骤另行领牌，PM 不代收）。O95 的 5 行正文保持不动，
+    # 页脚只增不删。文案单一事实源：模块级模板常量。
+    footer = (
+        BADGE_FIRST_CLAIM_HINT.format(task=task_name),
+        BADGE_FIRST_RELEASE_HINT.format(task=task_name),
+    )
     return "\n".join([
         f"任务：{task_name}",
         role_line,
         f"包路径：{packet_path}",
         f"SHA-256：{sha256}",
         "授权，直接执行",
+        footer[0],
+        footer[1],
     ])
 
 

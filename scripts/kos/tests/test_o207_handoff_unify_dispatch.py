@@ -66,13 +66,34 @@ def _write(path: Path, text: str) -> Path:
     return path
 
 
+_handoff = None  # loaded lazily at import time below
+
+
+def _load_handoff():
+    global _handoff
+    if _handoff is None:
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("_handoff_fixture", KOS_DIR / "kos_handoff.py")
+        _mod = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_mod)
+        _handoff = _mod
+    return _handoff
+
+
 def _expected_block(task_name: str, role: str, packet_path: str, sha256: str) -> str:
+    # KOS-BADGE-FIRST-TOOLIZE-001: the renderer appends two mandatory footer
+    # lines after the O95 5-line core — atomic claim (real name, no proxy)
+    # and immediate self badge-release after the terminal report.
     return "\n".join([
         f"任务：{task_name}",
         f"角色：{role}",
         f"包路径：{packet_path}",
         f"SHA-256：{sha256}",
         "授权，直接执行",
+        # KOS-BADGE-FIRST-TOOLIZE-001: footer text comes from the renderer's
+        # module-level templates (single source; no local path hardcoded here).
+        _load_handoff().BADGE_FIRST_CLAIM_HINT.format(task=task_name),
+        _load_handoff().BADGE_FIRST_RELEASE_HINT.format(task=task_name),
     ])
 
 
@@ -195,7 +216,7 @@ class FormatDispatchBlockO207Tests(_RosterFixtureMixin):
         block = kos_handoff.format_dispatch_block("T-1", "Quinn（Quality）", "/tmp/pkg.md", "a" * 64)
         self.assertIn("角色：Quality 部门", block)
         self.assertNotIn("Quinn", block)
-        self.assertEqual(len(block.splitlines()), 5)
+        self.assertEqual(len(block.splitlines()), 7)
 
     def test_department_role_unchanged(self) -> None:
         block = kos_handoff.format_dispatch_block("T-1", "Quality 部门", "/tmp/pkg.md", "a" * 64)
@@ -265,6 +286,9 @@ class FinalSuggestionDeptTests(_RosterFixtureMixin):
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(
             f"DONE\nLucy（Executor（代码））；运行时身份 Fixture。\n\n"
+            # KOS-BADGE-FIRST-TOOLIZE-001: terminal fixtures need the
+            # badge-release closing line to satisfy the report-lint R4 rule.
+            "看板角色：Lucy 已交卸。\n\n"
             "## 下一站接力（O41）\n"
             f"- next_role：{next_role}\n- next_step：复核\n\n"
             "```text\n"
@@ -312,7 +336,8 @@ class RelayDeptBlockO207Tests(_RosterFixtureMixin):
                         "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查。\n")
         report = _write(self.root / "precheck.md",
                         "PASS\nPete（Preflight）；运行时身份 Fixture。"
-                        "跨会话独立性声明：本审查与前序参与者跨会话独立。\n")
+                        "跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                        "看板角色：Pete 已交卸。\n")
         verify_ok = _write(self.root / "verify_ok.py", "import sys\nsys.exit(0)\n")
         lint_ok = _write(self.root / "lint_ok.py", "import sys\nsys.exit(0)\n")
         out = self.root / "exec-relay-block.txt"
@@ -361,7 +386,8 @@ class RelayDeptBlockO207Tests(_RosterFixtureMixin):
                         "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                         "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         report = _write(self.root / "exec.md",
-                        "DONE\nNick（Executor（代码））；运行时身份 Fixture。\n")
+                        "DONE\nNick（Executor（代码））；运行时身份 Fixture。\n"
+                        "看板角色：Nick 已交卸。\n")
         result = self._run_py([
             "relay-quality", "--report", str(report), "--packet", str(packet),
             "--base", base, "--repo", str(repo),

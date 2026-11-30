@@ -128,7 +128,8 @@ class ReportLintFormatTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _report(self, status, identity, relay_next_role, relay_next_step=None, final_block=True):
-        lines = [status, identity, "", "## 下一站接力（O41）", f"- next_role：{relay_next_role}"]
+        # KOS-BADGE-FIRST-TOOLIZE-001: terminal reports carry the badge-release closing line.
+        lines = [status, identity, "看板角色：Lucy 已交卸。", "", "## 下一站接力（O41）", f"- next_role：{relay_next_role}"]
         if relay_next_step is not None:
             lines.append(f"- next_step：{relay_next_step}")
         lines.append("")

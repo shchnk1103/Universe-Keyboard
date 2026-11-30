@@ -95,7 +95,7 @@ class ReportLintTests(unittest.TestCase):
         self.assertIn("SHA 与实测不符", r.stdout)
 
     def test_ok_sample(self) -> None:
-        p = _write(self.root / "ok.md", "DONE\nLucy Executor\n摘要足够短。\n")
+        p = _write(self.root / "ok.md", "DONE\nLucy Executor\n摘要足够短。\n看板角色：Lucy 已交卸。\n")
         r = self._lint(p)
         self.assertEqual(r.returncode, 0)
         self.assertEqual(r.stdout.strip(), "OK")
