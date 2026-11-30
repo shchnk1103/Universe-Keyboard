@@ -53,7 +53,16 @@ CHECK_BADGE_RELEASE = "--no-badge-release" not in args
 # KOS-RELAY-L1-TOOLIZE-001（R5）：终态报告（DONE/PASS/FAIL）必须以一行机器可读
 # NEXT-HANDOFF 尾注结尾（可 --no-next-handoff 关闭）。
 CHECK_NEXT_HANDOFF = "--no-next-handoff" not in args
-args = [a for a in args if a not in ("--no-identity-line", "--no-next-step", "--no-final-block", "--no-badge-release", "--no-next-handoff")]
+# KOS-REPORT-ENGLISH-LINT-001（R6）：AGENTS.md (Human 2026-11-27, enforced
+# 2026-11-28) requires English for all KOS worker reports. The report body
+# must contain no CJK characters. Exempt lines (CJK allowed): (a) badge-release
+# closing lines matching BADGE_RELEASE_PATTERNS; (b) the fixed relay-section
+# heading RELAY_SECTION_HEADING; (c) ``看板角色：`` prefix lines (fixed badge-
+# role protocol prefix). Default ON for new reports; historical reports
+# grandfathered via REPORT_ACK.json acked_at (same mechanism as R5).
+# Disable flag: --no-english-only (KOS-TEMPLATES-RELAY-001 pattern).
+CHECK_ENGLISH_ONLY = "--no-english-only" not in args
+args = [a for a in args if a not in ("--no-identity-line", "--no-next-step", "--no-final-block", "--no-badge-release", "--no-next-handoff", "--no-english-only")]
 def opt(n, d):
     return int(args[args.index(n)+1]) if n in args else d
 path = args[0]
@@ -125,8 +134,18 @@ if CHECK_BADGE_RELEASE and status in ('DONE', 'PASS', 'FAIL') and not any(
 # 安全（绝不误伤旧报告）。找不到 REPORT_ACK.json 锚的报告视为 kos-work 树外的
 # 合并前产物（grandfathered）；ack 后文件又被改过（SHA 不符）→ 不豁免。
 R5_CUTOVER_ACKED_AT = "2026-11-30T23:59:59+0800"
+# KOS-REPORT-ENGLISH-LINT-001（R6）grandfather：英文强制规则自 2026-11-28 起在
+# AGENTS.md 生效，但 enforcement（本 lint 规则）于 2026-11-30 落地。cutover 取
+# 2026-11-30 末（与 R5 同日），方向安全：只多覆盖 enforcement 当日尚未传播 R6
+# 时的旧格式 ack。找不到 REPORT_ACK.json 锚的报告视为 kos-work 树外的合并前产物
+# （grandfathered）。
+R6_CUTOVER_ACKED_AT = "2026-11-30T23:59:59+0800"
 
-def _r5_grandfathered(report_path, raw_bytes):
+def _grandfathered(report_path, raw_bytes, cutoff_str):
+    """True when the report was acked at or before *cutoff_str* per the nearest
+    upstream REPORT_ACK.json. Reports outside any REPORT_ACK.json-rooted tree are
+    treated as pre-cutover artifacts (grandfathered). Ack-then-modify (SHA
+    mismatch) loses grandfathering."""
     import json, datetime
     d = os.path.dirname(os.path.abspath(report_path))
     for _ in range(4):
@@ -143,7 +162,7 @@ def _r5_grandfathered(report_path, raw_bytes):
                     t = datetime.datetime.strptime(entry.get("acked_at", ""), "%Y-%m-%dT%H:%M:%S%z")
                 except ValueError:
                     return False
-                cut = datetime.datetime.strptime(R5_CUTOVER_ACKED_AT, "%Y-%m-%dT%H:%M:%S%z")
+                cut = datetime.datetime.strptime(cutoff_str, "%Y-%m-%dT%H:%M:%S%z")
                 return t <= cut
             except (OSError, ValueError):
                 return False
@@ -153,7 +172,7 @@ def _r5_grandfathered(report_path, raw_bytes):
         d = parent
     return True
 
-if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _r5_grandfathered(path, raw):
+if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _grandfathered(path, raw, R5_CUTOVER_ACKED_AT):
     tail = next((l for l in reversed(lines) if l.strip()), "")
     # KOS-RELAY-R5-POSITION-LINT-001（R5-POSITION）：报告里出现过 NEXT-HANDOFF 行
     # 却不在字面最后一非空行（如写在交牌收尾行之前）→ lint 失败。relay 只认末行
@@ -178,6 +197,35 @@ if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _r5_grandfa
         if os.path.isfile(in_path):
             a = hashlib.sha256(open(in_path, 'rb').read()).hexdigest()
             if a != m5.group(4): bad.append(f"R5_NEXT_HANDOFF_INPUT_SHA_MISMATCH：尾注 input 文件 SHA 与实测不符：{in_path}")
+# KOS-REPORT-ENGLISH-LINT-001（R6）：report body must be English (AGENTS.md
+# 2026-11-28). CJK characters are blocked outside exempt protocol-marker lines.
+# Exempt lines (CJK allowed): (a) badge-release closing lines (match
+# BADGE_RELEASE_PATTERNS — 已交卸 / 已交牌|本人交牌|立即交牌|先交牌 /
+# ``set <name> idle <task>``); (b) the fixed relay-section heading
+# RELAY_SECTION_HEADING (``## 下一站接力（O41）``); (c) ``看板角色：`` prefix
+# lines (fixed badge-role protocol prefix); (d) ``NEXT-HANDOFF:`` machine-
+# readable tail-note lines (structured protocol fields, not report prose).
+# Historical reports grandfathered via REPORT_ACK.json acked_at (same as R5).
+_CJK_RE = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]')
+_EXEMPT_PREFIX_RE = re.compile(r'^\s*看板角色[：:]')
+def _r6_line_exempt(l):
+    """True when *l* is a fixed protocol marker line where CJK is allowed."""
+    if any(pat.search(l) for pat in BADGE_RELEASE_PATTERNS):
+        return True
+    if l.strip() == RELAY_SECTION_HEADING:
+        return True
+    if _EXEMPT_PREFIX_RE.match(l):
+        return True
+    if l.startswith("NEXT-HANDOFF:"):
+        return True
+    return False
+if CHECK_ENGLISH_ONLY and not _grandfathered(path, raw, R6_CUTOVER_ACKED_AT):
+    for i, l in enumerate(lines):
+        if _CJK_RE.search(l) and not _r6_line_exempt(l):
+            bad.append(f"R6_ENGLISH_ONLY：第 {i+1} 行含 CJK 字符——AGENTS.md 要求 KOS 员工报告一律用英文"
+                       "（固定协议收尾行除外：badge-release 行、接力节标题、看板角色行）；"
+                       "可用 --no-english-only 关闭本规则")
+            break
 if CHECK_IDENTITY_LINE and (len(lines) < 2 or not lines[1].strip()):
     bad.append("第二行为空：须写明运行时身份与既往")
 if CHECK_FINAL_BLOCK and has_relay and status in ('DONE', 'PARTIAL', 'BLOCKED', 'STOPPED') and not re.search(r"```text\n交回：", txt):
