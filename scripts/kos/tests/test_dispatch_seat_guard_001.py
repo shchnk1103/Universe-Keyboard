@@ -139,7 +139,7 @@ class HandoffDispatchGuardTests(_GuardFixtureMixin):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("forced=true", r.stderr)
         self.assertIn(f"SHA-256：{sha}", r.stdout)
-        self.assertEqual(len(r.stdout.strip().splitlines()), 5)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 7)
 
     def test_partial_availability_warns_and_allows_with_counts(self) -> None:
         self.write_board([
@@ -152,7 +152,7 @@ class HandoffDispatchGuardTests(_GuardFixtureMixin):
         self.assertIn("requested=2", r.stderr)
         self.assertIn("警告", r.stderr)
         # 放行：块照常生成
-        self.assertEqual(len(r.stdout.strip().splitlines()), 5)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 7)
         self.assertNotIn("forced=true", r.stderr)
 
     def test_free_department_passes_silently(self) -> None:
@@ -163,7 +163,7 @@ class HandoffDispatchGuardTests(_GuardFixtureMixin):
         r = self._dispatch()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stderr, "")
-        self.assertEqual(len(r.stdout.strip().splitlines()), 5)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 7)
 
     def test_pending_seat_counts_as_occupied(self) -> None:
         # PR #483 口径：待转达（已登记、工人未 claim）席位归 OCCUPIED。

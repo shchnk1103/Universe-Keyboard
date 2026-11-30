@@ -40,12 +40,14 @@ REPORT_WITH_OBSERVATIONS = (
     + IDENTITY
     + "\n## 执行与验证\n\n红测、实现、绿测命令及实测结果（略）。\n\n"
     + OBSERVATIONS_SECTION
+    + "\n看板角色：Lucy 已交卸。\n"  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
 )
 
 REPORT_WITHOUT_OBSERVATIONS = (
     "PASS\n"
     + IDENTITY
     + "\n## 执行与验证\n\n红测、实现、绿测命令及实测结果（略）。\n"
+    + "看板角色：Lucy 已交卸。\n"  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
 )
 
 # Stub delegated lint: the forwarder only needs TARGET to exist and exit 0

@@ -23,7 +23,7 @@ def run(cmd, env=None):
 
 
 def report(path: Path, name: str, size: int) -> None:
-    body = "DONE\n" + ("x" * max(0, size - 5))
+    body = "DONE\n看板角色：Cole 已交卸。\n" + ("x" * max(0, size - 5))  # R4 收尾行
     path.joinpath(name).write_bytes(body.encode()[:size])
 
 

@@ -13,7 +13,9 @@ require_o41 = "--require-o41" in args or os.environ.get("KOS_REQUIRE_O41") == "1
 args = [a for a in args if a != "--require-o41"]
 # KOS-TEMPLATES-RELAY-001 (C): each new format check can be disabled with --no-<flag>.
 CHECK_IDENTITY_LINE, CHECK_NEXT_STEP, CHECK_FINAL_BLOCK = "--no-identity-line" not in args, "--no-next-step" not in args, "--no-final-block" not in args
-args = [a for a in args if a not in ("--no-identity-line", "--no-next-step", "--no-final-block")]
+# KOS-BADGE-FIRST-TOOLIZE-001：终态报告必须有本人交牌收尾行（可 --no-badge-release 关闭）。
+CHECK_BADGE_RELEASE = "--no-badge-release" not in args
+args = [a for a in args if a not in ("--no-identity-line", "--no-next-step", "--no-final-block", "--no-badge-release")]
 def opt(n, d):
     return int(args[args.index(n)+1]) if n in args else d
 path = args[0]
@@ -53,6 +55,19 @@ if has_relay:
         bad.append(f"状态为 {status} 时 next_role 必须交 {PM_HANDOFF_ROLE}（实为 {m_role.group(1).strip()}）")
     if CHECK_NEXT_STEP and status in ('DONE', 'PARTIAL', 'BLOCKED', 'STOPPED') and not re.search(r"next_step[^\n:：]*[:：]\s*\S", relay_sec):
         bad.append(f"{RELAY_SECTION_HEADING} 缺少 next_step：状态 {status} 须写明下一步")
+# KOS-BADGE-FIRST-TOOLIZE-001：交牌收尾行判定——「已交卸」「交牌」或字面
+# `kos-board.py set <实名> idle <task>` 命令行，任一命中即算收尾。
+BADGE_RELEASE_PATTERNS = [
+    re.compile(r"已交卸"),
+    re.compile(r"已交牌|本人交牌|立即交牌|先交牌"),
+    re.compile(r"set\s+\S+\s+idle"),
+]
+if CHECK_BADGE_RELEASE and status in ('DONE', 'PASS', 'FAIL') and not any(
+        pat.search(l) for l in lines for pat in BADGE_RELEASE_PATTERNS):
+    bad.append("R4_BADGE_RELEASE_LINE_MISSING：终态报告缺本人交牌收尾行"
+               "（Human 常设规则 2026-11-30：终态报告落盘后立即本人交牌，"
+               "先交牌再转 Quality/下一步——python3 ~/.kos-work/Universe-Keyboard/tools/"
+               "kos-board.py set <领到的实名> idle <task-id>）")
 if CHECK_IDENTITY_LINE and (len(lines) < 2 or not lines[1].strip()):
     bad.append("第二行为空：须写明运行时身份与既往")
 if CHECK_FINAL_BLOCK and has_relay and status in ('DONE', 'PARTIAL', 'BLOCKED', 'STOPPED') and not re.search(r"```text\n交回：", txt):

@@ -169,9 +169,11 @@ class RelayBlockCollisionTests(_GitRepoMixin, unittest.TestCase):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.done_report = _write(self.task / "reports" / "exec.md",
-                                  "DONE\nNick（Executor（代码））；运行时身份 Codex。\n")
+                                  "DONE\nNick（Executor（代码））；运行时身份 Codex。\n"
+                                      "看板角色：Nick 已交卸。\n")
         self.precheck_report = _write(self.task / "reports" / "precheck.md",
-                                      "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n")
+                                      "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                                      "看板角色：Pete 已交卸。\n")
         self.pick_stub_path = _write(self.root / "tools" / "kos-board.py",
                                      "print('PICK [Quality]: Quinn（Quality | -）')\n")
 
@@ -225,9 +227,11 @@ class RelayBusyStartCommandTests(_GitRepoMixin, unittest.TestCase):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.done_report = _write(self.task / "reports" / "exec.md",
-                                  "DONE\nNick（Executor（代码））；运行时身份 Codex。\n")
+                                  "DONE\nNick（Executor（代码））；运行时身份 Codex。\n"
+                                      "看板角色：Nick 已交卸。\n")
         self.precheck_report = _write(self.task / "reports" / "precheck.md",
-                                      "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n")
+                                      "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                                      "看板角色：Pete 已交卸。\n")
         self.pick_stub_path = _write(self.root / "tools" / "kos-board.py",
                                      "print('PICK [Quality]: Quinn（Quality | -）')\n"
                                      "print('PICK2 stub does not handle exec')\n")
@@ -276,7 +280,9 @@ class RelayBusyStartCommandTests(_GitRepoMixin, unittest.TestCase):
         self.assertIn("KOS-SELFTEST-001", text)
         self.assertIn("授权，直接执行", text)
         self.assertNotIn(" busy ", text)
-        self.assertNotIn("kos-board.py set", text)
+        # KOS-BADGE-FIRST-TOOLIZE-001: the block now carries the mandatory
+        # self badge-release footer (set <实名> idle) — busy must stay absent.
+        self.assertIn("set <领到的实名> idle", text)
         self.assertIn("kos-board.py claim", result.stdout)
         self.assertIn("Executor（代码）部门", result.stdout)
 
@@ -354,7 +360,8 @@ class RealBoardReserveTests(_GitRepoMixin, unittest.TestCase):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.report = _write(self.root / "KOS-SELFTEST-001" / "reports" / "exec.md",
-                             "DONE\nLucy（Executor（代码））；运行时身份 Codex。\n")
+                             "DONE\nLucy（Executor（代码））；运行时身份 Codex。\n"
+                             "看板角色：Lucy 已交卸。\n")
         self.kos_env = {"KOS_HOME": str(self.home)}
 
     def tearDown(self):
@@ -437,21 +444,22 @@ class DispatchDepartmentTests(unittest.TestCase):
     def test_department_members_hint_on_role_line(self) -> None:
         code, lines = self._dispatch("--department", "Preflight", "--members", "Pete / Reed")
         self.assertEqual(code, 0)
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 7)
         self.assertEqual(lines[1], "角色：Preflight 部门（Pete / Reed）")
         self.assertEqual(lines[0], "任务：pkg")
-        self.assertEqual(lines[-1], "授权，直接执行")
+        self.assertEqual(lines[4], "授权，直接执行")  # O95 5-line core intact
+        self.assertIn("必须先交牌", lines[-1])  # KOS-BADGE-FIRST-TOOLIZE-001 footer
 
     def test_members_only_hint(self) -> None:
         code, lines = self._dispatch("--members", "Pete,Reed")
         self.assertEqual(code, 0)
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 7)
         self.assertEqual(lines[1], "角色：Preflight 部门（Pete / Reed）")
 
     def test_plain_dispatch_canonicalizes_to_department(self) -> None:
         code, lines = self._dispatch()
         self.assertEqual(code, 0)
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 7)
         self.assertEqual(lines[1], "角色：Preflight 部门")
 
 
