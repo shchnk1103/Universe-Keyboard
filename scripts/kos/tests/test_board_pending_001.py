@@ -147,10 +147,14 @@ class BoardPendingTests(unittest.TestCase):
         # by the old claim (工作中, no claim timestamp) -> renders 工作中
         # (KOS-BOARD-COMPAT-FIX-001: raw 工作中 takes precedence).
         # Ivy: genuinely claimed seat -> keeps rendering 工作中.
+        # 工作中行的更新时间用相对当前时刻生成：忘交卸 ⚠ 需要报告 mtime 晚于
+        # 席位时间，硬编码时刻在 UTC CI 上会落到未来导致 ⚠ 恒不触发
+        # （与下方 stale 测试同一坑，见其注释）。
+        past_ts = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 7200))
         write_board(self.home, [
             "| Cole | %s | KOS-DEMO-001 | 2026-11-30 08:00 | |" % PENDING_BADGE,
-            "| Pete | 工作中 | KOS-LEGACY-001 | 2026-11-30 07:00 | |",
-            "| Ivy | 工作中 | KOS-RUN-001 | 2026-11-30 06:00 | claim=2026-11-30 06:00 |",
+            "| Pete | 工作中 | KOS-LEGACY-001 | %s | |" % past_ts,
+            "| Ivy | 工作中 | KOS-RUN-001 | %s | claim=%s |" % (past_ts, past_ts),
         ])
         add_report(self.home, "KOS-LEGACY-001", "code-r1.md", "DONE")
         r = board(self.home, "show")
