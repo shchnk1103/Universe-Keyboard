@@ -68,6 +68,17 @@ def place_board_tool(home: Path) -> None:
         EXTERNAL_BOARD_TOOL.read_text(encoding="utf-8"), encoding="utf-8")
 
 
+def place_repo_board_tool(home: Path) -> None:
+    """Copy the repo-versioned kos-board.py into the fake home's tools/.
+
+    KOS-RESERVE-REDFIX-001: unlike the machine-local EXTERNAL_BOARD_TOOL copy,
+    this pinned in-repo tool is environment-independent — tests asserting its
+    semantics no longer drift with the live KOS root deployments.
+    """
+    (home / "tools" / "kos-board.py").write_text(
+        (KOS / "kos-board.py").read_text(encoding="utf-8"), encoding="utf-8")
+
+
 def rows(home: Path) -> dict:
     out = {}
     p = home / "KOS-ROLES-001" / "BOARD.md"
@@ -124,8 +135,17 @@ class BoardReserveTests(unittest.TestCase):
         self.assertIsNotNone(m2, r2.stdout)
         self.assertIn(m2.group(1), ("Pete", "Ivy"))
 
-    @unittest.skipUnless(EXTERNAL_BOARD_TOOL.is_file(), "external kos-board.py not present")
+    @unittest.skipUnless((KOS / "kos-board.py").is_file(), "repo kos-board.py not present")
     def test_set_busy_idle_still_works(self) -> None:
+        # KOS-RESERVE-REDFIX-001 (verdict a): the old assertion expected
+        # `set busy` -> 工作中, i.e. the pre-#483 semantics of the copy of
+        # kos-board.py that happens to be deployed in the machine-local live root
+        # (hardcoded path). Since KOS-BOARD-PENDING-TOOLIZE-001 (#483), `set
+        # busy` is PM registration -> 待转达, only a worker `claim` flips
+        # 工作中 (writing the claim= timestamp), and `set idle` returns 空闲.
+        # Guard that documented state machine against the repo-versioned tool
+        # so the case is environment-independent and cannot drift again.
+        place_repo_board_tool(self.home)
         board(self.home, "pick", "--role", "quality", "--reserve", "KOS-DEMO-001")
         roles_dir = str(self.home / "KOS-ROLES-001")
         r = board(self.home, "set", roles_dir, "Pete", "busy", "T-1")
@@ -133,6 +153,11 @@ class BoardReserveTests(unittest.TestCase):
         # KOS-BOARD-PENDING-TOOLIZE-001: set busy is PM registration and
         # writes 待转达; only an actual claim flips the badge to 工作中.
         self.assertEqual(rows(self.home)["Pete"][1], "待转达")
+        r = board(self.home, "claim", "--role", "quality", "--task", "T-1", "--name", "Pete")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        pete = rows(self.home)["Pete"]
+        self.assertEqual(pete[1], "工作中")
+        self.assertIn("claim=", pete[4])
         r = board(self.home, "set", roles_dir, "Pete", "idle", "T-1", "done")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(rows(self.home)["Pete"][1], "空闲")
