@@ -215,7 +215,8 @@ class CheckReportAuditTests(unittest.TestCase):
             f"\n日志日志 logs/sample.log SHA-256 `{log_sha}`\n"
             "\n| 文件 | SHA-256 |\n|---|---|\n"
             f"| sample.log | `{log_sha}` |\n"
-            f"| pkg.md | `{pkg_sha}` |\n",
+            f"| pkg.md | `{pkg_sha}` |\n"
+            "\n## 观察与改进意见\n\n无\n",
             encoding="utf-8")
         self.log_sha = log_sha
         self.pkg_sha = pkg_sha
