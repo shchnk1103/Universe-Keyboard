@@ -1086,3 +1086,62 @@ final class DiagnosticEventTests: XCTestCase {
         return copy
     }
 }
+
+// MARK: - REL-105-D3B haptic diagnostics codes (instrumentation only)
+
+extension DiagnosticEventTests {
+    /// REL-105-D3B: 四个触觉埋点 code 全部走通用 fields 通道，线格式校验通过。
+    func testHapticD3BCodesRoundTripAndPassWireValidation() throws {
+        let base: (DiagnosticEvent.Code, [DiagnosticEvent.Field]) -> DiagnosticEvent = { code, fields in
+            DiagnosticEvent(
+                utcTimestamp: Date(timeIntervalSince1970: 1_723_123_456),
+                monotonicNanoseconds: 9_876,
+                origin: .mainApp,
+                processInstanceID: UUID(),
+                localSequence: 7,
+                code: code,
+                level: .info,
+                category: .display,
+                fields: fields)
+        }
+        let cases: [(DiagnosticEvent.Code, [DiagnosticEvent.Field])] = [
+            (.hapticCompletionCommit, [.count(.hapticIntensityPercent, 25)]),
+            (.hapticSilentGate, [.reason(.hapticDisabled)]),
+            (.hapticCompletionImpact, [.count(.hapticStyleOrdinal, 1), .count(.hapticIntensityPercent, 12)]),
+        ]
+        for (code, fields) in cases {
+            let event = base(code, fields)
+            let decoded = try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event))
+            XCTAssertEqual(decoded.code, code)
+            XCTAssertEqual(decoded.fields, fields)
+            XCTAssertNil(DiagnosticEventWireValidator.rejectionReason(for: try jsonData(eventObject(event))))
+        }
+        // 扩展侧事件带 cached flag，origin 为 keyboardExtension。
+        let extensionEvent = DiagnosticEvent(
+            utcTimestamp: Date(timeIntervalSince1970: 1_723_123_456),
+            monotonicNanoseconds: 9_876,
+            origin: .keyboardExtension,
+            processInstanceID: UUID(),
+            localSequence: 8,
+            code: .hapticExtensionImpact,
+            level: .info,
+            category: .display,
+            fields: [
+                .count(.hapticStyleOrdinal, 2),
+                .count(.hapticIntensityPercent, 50),
+                .flag(.hapticEnabledCached, true),
+            ])
+        let decoded = try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(extensionEvent))
+        XCTAssertEqual(decoded.origin, .keyboardExtension)
+        XCTAssertNil(DiagnosticEventWireValidator.rejectionReason(for: try jsonData(eventObject(decoded))))
+    }
+
+    /// REL-105-D3B: 新 reason 与新字段名必须是受控枚举成员（未知值会被拒）。
+    func testHapticD3BFieldEnumsAreControlled() {
+        XCTAssertEqual(DiagnosticEvent.Reason(rawValue: "haptic_disabled"), .hapticDisabled)
+        XCTAssertEqual(DiagnosticEvent.CountMetric(rawValue: "haptic_intensity_percent"), .hapticIntensityPercent)
+        XCTAssertEqual(DiagnosticEvent.CountMetric(rawValue: "haptic_style_ordinal"), .hapticStyleOrdinal)
+        XCTAssertEqual(DiagnosticEvent.Flag(rawValue: "haptic_enabled_cached"), .hapticEnabledCached)
+        XCTAssertNil(DiagnosticEvent.Code(rawValue: "haptic.nonexistent"))
+    }
+}

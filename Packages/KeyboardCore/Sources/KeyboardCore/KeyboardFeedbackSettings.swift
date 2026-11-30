@@ -80,6 +80,15 @@ public enum KeyboardFeedbackHardwareStyle: String, Equatable, Sendable {
     case light
     case medium
     case heavy
+
+    /// REL-105-D3B: content-free ordinal for haptic diagnostics (1=light, 2=medium, 3=heavy).
+    public var diagnosticOrdinal: Int {
+        switch self {
+        case .light: return 1
+        case .medium: return 2
+        case .heavy: return 3
+        }
+    }
 }
 
 public enum KeyboardFeedbackIntensity {

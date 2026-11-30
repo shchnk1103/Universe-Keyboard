@@ -79,9 +79,19 @@ struct FeedbackSettingsView: View {
     @AppStorage(KeyboardFeedbackSettingsKey.hapticIntensityContinuous, store: feedbackSettingsDefaults)
     private var hapticIntensity = KeyboardFeedbackLevel.defaultLevel.hapticIntensity
 
-    @StateObject private var previewCoordinator = FeedbackPreviewCoordinator()
+    @StateObject private var previewCoordinator: FeedbackPreviewCoordinator
     @State private var permissionMessage: String?
     @State private var showResetConfirmation = false
+
+    /// REL-105-D3B: 触觉路径埋点（仅诊断）。可注入 spy；默认 live journal 发射器。
+    private let hapticCommitDiagnoser: FeedbackHapticCommitDiagnoser
+
+    init(diagnostics: (any HapticDiagnosing)? = nil) {
+        let resolved = diagnostics ?? HapticDiagnostics.live
+        self.hapticCommitDiagnoser = FeedbackHapticCommitDiagnoser(diagnostics: resolved)
+        _previewCoordinator = StateObject(
+            wrappedValue: FeedbackPreviewCoordinator(diagnostics: resolved))
+    }
 
     var body: some View {
         Form {
@@ -265,7 +275,13 @@ struct FeedbackSettingsView: View {
         hapticIntensity = clamped
         hapticLevel = KeyboardFeedbackLevel.migratedLevel(from: clamped).rawValue
         feedbackSettingsDefaults?.synchronize()
-        guard hapticEnabled else { return }
+        // REL-105-D3B: 入口埋点（仅诊断，不改变行为）。
+        hapticCommitDiagnoser.entry(clampedIntensity: clamped)
+        guard hapticEnabled else {
+            // REL-105-D3B: 静默门退出埋点（开关关闭，未尝试震动）。
+            hapticCommitDiagnoser.silentGate()
+            return
+        }
         // REL-105-D3: fire exactly one drag-end completion haptic, bypassing
         // the preview throttle/dedupe (it must occur even when the value did
         // not change; rendered intensity scales linearly, minimum stays a

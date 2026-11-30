@@ -79,6 +79,14 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case t9CycleResult = "t9.cycle_result"
         /// 009 S1c: one T9 delete-path result (v7 only, typed payload).
         case t9DeletePath = "t9.delete_path"
+        /// REL-105-D3B: main-App drag-end commitIntensity entry (instrumentation only).
+        case hapticCompletionCommit = "haptic.completion_commit"
+        /// REL-105-D3B: main-App silent-gate exit in commitIntensity (haptic disabled).
+        case hapticSilentGate = "haptic.silent_gate"
+        /// REL-105-D3B: main-App preview coordinator impactOccurred invocation.
+        case hapticCompletionImpact = "haptic.completion_impact"
+        /// REL-105-D3B: keyboard-extension playHaptic impactOccurred invocation.
+        case hapticExtensionImpact = "haptic.extension_impact"
     }
 
     public enum Reason: String, Codable, CaseIterable, Sendable {
@@ -102,6 +110,9 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case partialCommitPathFinish = "partial_commit_path_finish"
         /// PF054 splice-point marker: `applyRimeOutputPreservingPartialCommit`.
         case partialCommitPathPreserve = "partial_commit_path_preserve"
+        /// REL-105-D3B: commitIntensity exited at the silent gate because the
+        /// haptic toggle is disabled — no vibration was attempted.
+        case hapticDisabled = "haptic_disabled"
     }
 
     public enum CountMetric: String, Codable, CaseIterable, Sendable {
@@ -150,6 +161,11 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case compositionLength = "composition_length"
         /// FNV-1a 32-bit of normalized composition; correlation fingerprint only.
         case compositionFingerprint = "composition_fingerprint"
+        /// REL-105-D3B: rendered haptic intensity as integer percent 0–100
+        /// (content-free; never the slider label text or any user text).
+        case hapticIntensityPercent = "haptic_intensity_percent"
+        /// REL-105-D3B: coarse hardware style ordinal (light=1, medium=2, heavy=3).
+        case hapticStyleOrdinal = "haptic_style_ordinal"
     }
 
     public enum DurationMetric: String, Codable, CaseIterable, Sendable {
@@ -482,6 +498,9 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case didHitCandidateCell = "candidate_cell_hit"
         case didCandidatePanBegin = "candidate_pan_began"
         case wasCandidateTouchCancelled = "candidate_touch_cancelled"
+        /// REL-105-D3B: extension-side cached haptic-enabled snapshot at
+        /// impact invocation (content-free settings state only).
+        case hapticEnabledCached = "haptic_enabled_cached"
     }
 
     /// Content-free vertical bucket used by the Debug candidate touch probe.
