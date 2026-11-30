@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -88,6 +89,73 @@ def independent(t, task, rsha):
 def sha8(path):
     with open(path, 'rb') as f:
         return hashlib.sha256(f.read()).hexdigest()[:8]
+
+
+# KOS-LINT-PRECHECK-001（Ivy 意见账 auto-approve-skip-discipline-lint）：
+# 自动批准（count>=3 未挂接时的 auto_register 自动入账）授予前，先对关联报告
+# 跑适用的 report-lint 检查。复用同级目录的 kos-report-lint.py（不复制 lint
+# 逻辑；alongside-self 解析，KOS_SUGGEST_REPORT_LINT 仅作测试/部署路径覆盖）。
+# fail-closed：lint 失败扣留批准并记 lint-blocked；无法核验扣留批准并记
+# lint-unverifiable，绝不静默批准；lint 干净才走原自动入账行为。
+REPORT_LINT = os.environ.get('KOS_SUGGEST_REPORT_LINT') or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'kos-report-lint.py')
+LINT_BLOCKED, LINT_UNVERIFIABLE, LINT_CLEAN = 'lint-blocked', 'lint-unverifiable', 'lint-clean'
+# 把 kos-report-lint.py 的问题文案映射为稳定规则名；未识别文案原样截断记录。
+LINT_RULE_PATTERNS = (
+    ('超过上限', 'report-size-limit'),
+    ('第一行不是状态词', 'status-first-line'),
+    ('疑似整段内嵌机器输出', 'machine-output-inline'),
+    ('引用文件 SHA 与实测不符', 'referenced-sha-mismatch'),
+    ('缺少 O41 接力节', 'relay-section-missing'),
+    ('缺少 next_role', 'relay-next-role-missing'),
+    ('next_role 必须', 'relay-next-role-not-pm'),
+    ('缺少 next_step', 'relay-next-step-missing'),
+    ('第二行为空', 'identity-line-missing'),
+    ('缺少末尾最终消息三行段', 'final-handoff-block-missing'),
+)
+
+
+def lint_rule_names(output):
+    names = []
+    for line in output.splitlines():
+        msg = line.strip()
+        if not msg:
+            continue
+        for pat, name in LINT_RULE_PATTERNS:
+            if pat in msg:
+                names.append(name)
+                break
+        else:
+            names.append(msg[:80])
+    return names
+
+
+def lint_precheck(report):
+    """Run the sibling report-lint on the linked report before an auto-approval.
+
+    Returns (state, rules): state is LINT_CLEAN / LINT_BLOCKED / LINT_UNVERIFIABLE;
+    rules lists the failing rule names for LINT_BLOCKED (else []). Read-only:
+    never modifies the report, the register, the queue or REPORT_ACK.json.
+    """
+    if not os.path.isfile(report):
+        return LINT_UNVERIFIABLE, []
+    try:
+        with open(report, 'rb'):
+            pass
+    except OSError:
+        return LINT_UNVERIFIABLE, []
+    if not os.path.isfile(REPORT_LINT):
+        return LINT_UNVERIFIABLE, []
+    try:
+        proc = subprocess.run([sys.executable, '-B', REPORT_LINT, report],
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return LINT_UNVERIFIABLE, []
+    if proc.returncode == 0:
+        return LINT_CLEAN, []
+    if proc.returncode != 1:
+        return LINT_UNVERIFIABLE, []  # lint crash（exit>=2）不可作批准依据
+    return LINT_BLOCKED, lint_rule_names(proc.stdout.decode('utf-8', 'replace'))
 
 
 STATUSES = ('新', '已采纳', '已拒绝', '不采纳', '已完成', '已关闭', '关闭', '需 Human 决定')
@@ -219,12 +287,31 @@ def cmd_add(a, db):
     elif grew and t['count'] == 1:
         t['status'] = a.status
     if t['count'] >= 3 and not t['link']:
-        # KOS-SUGGEST-AUTO-PROMOTE-001: auto-register one new Oxx row (待Human拍板)
-        # and bind it; never auto-立项为 待实施, never change any priority/rank.
-        new_id = auto_register(reg, a.topic, a.text, a.task, rsha, t['count'])
-        if new_id:
-            t['link'] = new_id
-            print(f'自动入账：主题「{a.topic}」第 {t["count"]} 次独立提及，已在登记簿追加 {new_id}（{AUTO_STATUS}）并自动挂接')
+        # KOS-LINT-PRECHECK-001: 自动批准授予前先对关联报告跑 report-lint 预检
+        # （fail-closed）。lint 失败/无法核验 → 扣留批准，条目记 lint-blocked /
+        # lint-unverifiable（lint_rules 记失败规则名）；不删除任何条目、不自动
+        # 合并；lint 干净 → 行为不变（照旧自动入账）。
+        state, rules = lint_precheck(a.report)
+        if state == LINT_BLOCKED:
+            t['lint'] = LINT_BLOCKED
+            t['lint_rules'] = rules
+            print('自动批准扣留（lint-blocked）：关联报告未通过 report-lint，不自动入账')
+            for r in rules:
+                print('  lint 失败规则：' + r)
+            print('不删除任何条目；修复报告后以新报告重新 add，或由 Human/PM 手动 link')
+        elif state == LINT_UNVERIFIABLE:
+            t['lint'] = LINT_UNVERIFIABLE
+            t.pop('lint_rules', None)
+            print('自动批准扣留（lint-unverifiable）：关联报告无法核验 lint，不自动入账、不静默批准')
+        else:
+            t.pop('lint_rules', None)
+            t.pop('lint', None)
+            # KOS-SUGGEST-AUTO-PROMOTE-001: auto-register one new Oxx row (待Human拍板)
+            # and bind it; never auto-立项为 待实施, never change any priority/rank.
+            new_id = auto_register(reg, a.topic, a.text, a.task, rsha, t['count'])
+            if new_id:
+                t['link'] = new_id
+                print(f'自动入账：主题「{a.topic}」第 {t["count"]} 次独立提及，已在登记簿追加 {new_id}（{AUTO_STATUS}）并自动挂接')
     save(db)
     text = a.text.replace('|', '／')
     with open(LEDGER, 'a', encoding='utf-8') as f:
@@ -317,6 +404,7 @@ def main():
     a.add_argument('--target-task', default=''); a.add_argument('--note', default='')
     a.add_argument('--register', default='', help='覆盖登记簿路径（默认 KOS_HOME/KOS-IMPROVEMENT-REGISTER.md）')
     a = s.add_parser('topics'); a.add_argument('word', nargs='?', default='')
+    a.add_argument('--json', dest='as_json', action='store_true', help='机器可读 JSON（含 lint-blocked / lint-unverifiable 状态）')
     a = s.add_parser('link'); a.add_argument('topic'); a.add_argument('id')
     a.add_argument('--register', default='', help='覆盖登记簿路径（默认 KOS_HOME/KOS-IMPROVEMENT-REGISTER.md）')
     a = s.add_parser('status'); a.add_argument('topic'); a.add_argument('status')
@@ -329,9 +417,21 @@ def main():
     if a.cmd == 'add':
         cmd_add(a, db)
     elif a.cmd == 'topics':
-        for k, t in sorted(db['topics'].items()):
-            if a.word in k or any(a.word in src[2] for src in t['sources']):
-                print(f'{k}｜{t["count"]} 次｜{t["status"]}｜挂 {t["link"] or "未挂"}｜{t["sources"][-1][2][:50]}')
+        # KOS-LINT-PRECHECK-001: 扣留状态（lint-blocked / lint-unverifiable）在
+        # topics 文本输出与 --json 中同步可见。
+        hits = {k: t for k, t in sorted(db['topics'].items())
+                if a.word in k or any(a.word in src[2] for src in t['sources'])}
+        if getattr(a, 'as_json', False):
+            payload = {k: {'count': t['count'], 'status': t['status'], 'link': t.get('link', ''),
+                           'lint': t.get('lint'), 'lint_rules': t.get('lint_rules', [])}
+                       for k, t in hits.items()}
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            for k, t in hits.items():
+                line = f'{k}｜{t["count"]} 次｜{t["status"]}｜挂 {t["link"] or "未挂"}｜{t["sources"][-1][2][:50]}'
+                if t.get('lint'):
+                    line += f'｜{t["lint"]}'
+                print(line)
     elif a.cmd in ('link', 'status'):
         if a.topic not in db['topics']:
             die(f'没有主题 {a.topic}（kos-suggest.py topics）')
@@ -339,6 +439,9 @@ def main():
             if not link_ok(a.id, a.register):
                 die(f'登记簿里没有 {a.id}（kos-q 或 KOS-IMPROVEMENT-REGISTER.md 的 Oxx 编号）')
             db['topics'][a.topic]['link'] = a.id
+            # KOS-LINT-PRECHECK-001: 手动挂接即解除扣留状态（扣留只针对自动批准）
+            db['topics'][a.topic].pop('lint', None)
+            db['topics'][a.topic].pop('lint_rules', None)
         else:
             if a.status not in STATUSES:
                 die('status 只能是：' + ' / '.join(STATUSES))
