@@ -135,6 +135,11 @@ class RelayFixtureBase(unittest.TestCase):
         p = self.home / "PM-LOG" / "relay-pending.md"
         return p.read_text(encoding="utf-8") if p.is_file() else ""
 
+    def draft(self):
+        # 上提到基类：draft 子命令无参数，RelayR5PositionDraftTests 与
+        # RelayBoundaryTests 共用（后者用于 fix (a) 包边界守卫测试）。
+        return run_relay("draft")
+
 
 # ===========================================================================
 # Part 1 — kos-report-lint.py R5-POSITION: tail note must be the last line
@@ -207,9 +212,6 @@ class LintR5PositionTests(RelayFixtureBase):
 
 class RelayR5PositionDraftTests(RelayFixtureBase):
 
-    def draft(self):
-        return run_relay("draft")
-
     def make_acked_position_report(self, trailing) -> Path:
         report = self.write_report(
             "REL-POS-001", "code-r1.md",
@@ -233,6 +235,10 @@ class RelayR5PositionDraftTests(RelayFixtureBase):
         self.assertIn("WARNING", proc.stdout)
         self.assertIn("R5-POSITION", proc.stdout)
         self.assertNotIn("grandfathered", proc.stdout)
+        # 修 (b) 源契约一致：告警文案须如实声明「链仍带告警起草」，
+        # 不得再说「无法按末行识别链」（实现确实会起草，文案不得谎报）。
+        self.assertIn("仍按该尾注带本告警起草", proc.stdout)
+        self.assertNotIn("无法按末行识别链", proc.stdout)
 
     def test_tail_beyond_five_lines_still_not_grandfathered(self) -> None:
         # 不变量：grandfathered 只适用于「任何位置都没有有效尾注」的报告
@@ -294,6 +300,78 @@ class RelayR5PositionDraftTests(RelayFixtureBase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(self.pending_text(), pending_first)
         self.assertIn("已起草", second.stdout)
+
+
+# ===========================================================================
+# Part 3 — 包边界落进工具（KOS-RELAY-R5-POSITION-LINT-001 REV3, fix a）
+# 写入越界必须被拒绝并报告违规路径，而非静默落到任务树之外；复核者据此
+# 检测此类写入。守卫在 kos-relay.py _assert_within_workdir。
+# ===========================================================================
+
+class RelayBoundaryTests(RelayFixtureBase):
+    """draft / stats 的写入必须落在任务树（work dir）之内；越界即拒、报告
+    违规路径、退出非 0，复核者可据此检测此类写入。"""
+
+    def _make_draftable_report(self) -> Path:
+        """一个末行合法尾注、工牌已释放、可正常起草的报告。"""
+        self.write_board(badge="空闲")
+        report = self.write_report("REL-BND-001", "code-r1.md", report_text())
+        self.ack(report)
+        return report
+
+    def test_boundary_guard_refuses_write_outside_task_tree(self) -> None:
+        # 把 PM-LOG 用符号链接指向任务树之外的真实目录，使 pending 解析后
+        # 落在任务树之外 —— 守卫必须拒绝、报告违规路径、退出非 0。
+        report = self._make_draftable_report()
+        outside = Path(self._tmp.name) / "outside-tree"
+        outside.mkdir(parents=True, exist_ok=True)
+        pmlog = self.home / "PM-LOG"
+        # 构造越界：home/PM-LOG -> outside-tree（真实写入目标在树外）
+        if pmlog.exists() or pmlog.is_symlink():
+            import shutil
+            if pmlog.is_dir() and not pmlog.is_symlink():
+                shutil.rmtree(pmlog)
+            else:
+                pmlog.unlink()
+        pmlog.symlink_to(outside, target_is_directory=True)
+        proc = self.draft()
+        # 守卫拒绝写入、报告违规路径、不静默落到树外
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("包边界违规", proc.stderr)
+        self.assertIn("KOS-RELAY-R5-POSITION-LINT-001", proc.stderr)
+        self.assertIn("不在任务树", proc.stderr)
+        # 树外目录不得出现 pending 文件（写入被拒绝）
+        self.assertFalse((outside / "relay-pending.md").exists())
+        self.assertEqual(self.pending_text(), "")
+
+    def test_boundary_guard_allows_normal_in_tree_write(self) -> None:
+        # 对照组：正常任务树内写入不被误伤 —— 起草成功、退出 0、pending 落在树内
+        report = self._make_draftable_report()
+        proc = self.draft()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        pending = self.pending_text()
+        self.assertIn("REL-BND-001-REVIEW", pending)
+        # pending 真实落在任务树内（非符号链接越界）
+        pending_path = self.home / "PM-LOG" / "relay-pending.md"
+        self.assertTrue(pending_path.is_file())
+        self.assertTrue(pending_path.resolve().is_relative_to(self.home.resolve()))
+
+    def test_stats_boundary_guard_refuses_write_outside_task_tree(self) -> None:
+        # save_stats 写 relay-stats.json，同样受守卫保护：越界即拒、报告路径
+        outside = Path(self._tmp.name) / "outside-stats"
+        outside.mkdir(parents=True, exist_ok=True)
+        pmlog = self.home / "PM-LOG"
+        if pmlog.exists() or pmlog.is_symlink():
+            import shutil
+            if pmlog.is_dir() and not pmlog.is_symlink():
+                shutil.rmtree(pmlog)
+            else:
+                pmlog.unlink()
+        pmlog.symlink_to(outside, target_is_directory=True)
+        proc = run_relay("stats", "--clean")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("包边界违规", proc.stderr)
+        self.assertFalse((outside / "relay-stats.json").exists())
 
 
 if __name__ == "__main__":
