@@ -237,14 +237,61 @@ public enum RimeSchemaRuntimeSmokeProbe {
     }
 }
 
+/// S1-4 (PB-LOG-D3-BLINDSPOT-IMPL-001): deploy input gate failure reasons.
+/// The order of the four sub-checks is the emission priority (first failure
+/// wins); healthy inputs yield no reason at all.
+enum RimeSchemaDeploymentGateReason: Equatable, Sendable {
+    case missingSchemaYaml
+    case emptyCustomYaml
+    case absentInSchemaList
+    case missingT2sData
+
+    var diagnosticText: String {
+        switch self {
+        case .missingSchemaYaml: return "missing_schema_yaml"
+        case .emptyCustomYaml: return "empty_custom_yaml"
+        case .absentInSchemaList: return "absent_in_schema_list"
+        case .missingT2sData: return "missing_t2s_data"
+        }
+    }
+}
+
 enum RimeSchemaDeploymentInputValidator {
     static func isReady(sharedDataURL: URL, userDataURL: URL, schemaID: String) -> Bool {
-        guard isCanonicalSchemaID(schemaID) else { return false }
+        deploymentGateFailure(sharedDataURL: sharedDataURL, userDataURL: userDataURL, schemaID: schemaID) == nil
+    }
+
+    /// First failing sub-check of the deploy input gate, or nil when healthy.
+    ///
+    /// Disclosed mapping decision (code-r1): a non-canonical schema id folds into
+    /// `missing_schema_yaml` — the canonical-id guard has no reason slot of its
+    /// own in the frozen four-value enum, and silently mapping it to a bare
+    /// `false` would defeat the purpose of the gate line.
+    static func deploymentGateFailure(
+        sharedDataURL: URL, userDataURL: URL, schemaID: String
+    ) -> RimeSchemaDeploymentGateReason? {
+        guard isCanonicalSchemaID(schemaID) else { return .missingSchemaYaml }
         let schemaURL = sharedDataURL.appendingPathComponent("\(schemaID).schema.yaml")
         let customURL = userDataURL.appendingPathComponent("default.custom.yaml")
-        guard isNonEmptyRegularFile(schemaURL), isNonEmptyRegularFile(customURL) else { return false }
-        guard let customYaml = try? String(contentsOf: customURL, encoding: .utf8) else { return false }
-        return schemaList(in: customYaml).contains(schemaID)
+        guard isNonEmptyRegularFile(schemaURL) else { return .missingSchemaYaml }
+        guard isNonEmptyRegularFile(customURL) else { return .emptyCustomYaml }
+        guard let customYaml = try? String(contentsOf: customURL, encoding: .utf8),
+            schemaList(in: customYaml).contains(schemaID)
+        else { return .absentInSchemaList }
+        guard hasT2sConversionData(sharedDataURL: sharedDataURL) else { return .missingT2sData }
+        return nil
+    }
+
+    /// C5-b t2s presence sub-check: the opencc conversion data shipped next to
+    /// the schemas (`t2s.json` + the `TSCharacters.ocd2`/`TSPhrases.ocd2` family,
+    /// mirroring `RimeBuiltinResourceInstaller.requiredResourceFileNames` and the
+    /// builtin-resource receipt contract). Pure file-presence, no YAML parsing.
+    private static func hasT2sConversionData(sharedDataURL: URL) -> Bool {
+        let openccURL = sharedDataURL.appendingPathComponent("opencc", isDirectory: true)
+        for name in ["t2s.json", "TSCharacters.ocd2", "TSPhrases.ocd2"] {
+            guard isNonEmptyRegularFile(openccURL.appendingPathComponent(name)) else { return false }
+        }
+        return true
     }
 
     private static func isNonEmptyRegularFile(_ url: URL) -> Bool {

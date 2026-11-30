@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Lightweight diagnostic facade for keyboard and deployment event logging.
 ///
@@ -72,7 +73,32 @@ public final class Logger: Sendable {
 
     // MARK: - Lifetime
 
-    public static let shared = Logger()
+    /// Live production logger, created on first access (same laziness as the
+    /// former `static let shared`).
+    private static let liveShared = Logger()
+
+    /// Frozen test seam storage (PB-LOG-D3-BLINDSPOT-IMPL-001). Non-nil only while
+    /// a test has installed a replacement; production never writes here.
+    private static let replacementShared = OSAllocatedUnfairLock<Logger?>(initialState: nil)
+
+    /// Process-wide diagnostic logger.
+    ///
+    /// Call sites keep routing here with `.live` semantics. Tests may swap the
+    /// stored instance via `replaceSharedForTesting(_:)` (internal, reachable only
+    /// through `@testable import KeyboardCore`).
+    public static var shared: Logger {
+        replacementShared.withLock { $0 } ?? liveShared
+    }
+
+    /// Swaps the stored shared instance for the duration of a test.
+    ///
+    /// Internal on purpose: only `@testable` test targets can call it, so release
+    /// builds keep the singleton untouched. Suites using this hook run serialized
+    /// against the shared instance and must restore the previous logger afterwards
+    /// (one mutable shared per process).
+    static func replaceSharedForTesting(_ replacement: Logger) {
+        replacementShared.withLock { $0 = replacement }
+    }
 
     private let writer: LoggerWriterHandle
 

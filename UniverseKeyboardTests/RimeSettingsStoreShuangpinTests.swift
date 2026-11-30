@@ -3,6 +3,9 @@ import KeyboardCore
 import RimeBridge
 import XCTest
 
+import struct os.OSAllocatedUnfairLock
+
+@testable import KeyboardCore
 @testable import Universe_Keyboard
 
 /// PB-017 PR-3：双拼设置接线（26 键 picker 追加、共享目录物化、模糊音置灰门卫）。
@@ -164,6 +167,68 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
         XCTAssertNil(settings.string(forKey: "rime_shuangpin_host_provenance_flypy"))
         let deploymentRequests = await deployment.requests
         XCTAssertEqual(deploymentRequests.count, 0)
+    }
+
+    // MARK: - S1-3 materialize diagnostic lines (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+    /// 物化成功路径：成功写入 + 偏好提交之后恰好一条 `result=ok` 行（[INFO] [CONFIG]）。
+    func testMaterializeSuccessEmitsSingleOkLine() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let installer = ShuangpinArchiveInstaller(runtimeRoot: dir)
+        let (store, _) = makeStore(archiveInstaller: installer)
+
+        try await withCapturedLogger { capture in
+            await store.setSchemeBinding26("double_pinyin_flypy")
+
+            let lines = await capture.snapshotForTesting().persistedLines
+            let oks = lines.filter {
+                $0.hasSuffix("SCHEMA materialize id=double_pinyin_flypy hostBase=luna_pinyin result=ok")
+            }
+            XCTAssertEqual(oks.count, 1, String(describing: lines))
+            XCTAssertTrue(oks[0].contains("[INFO] [CONFIG] "), oks[0])
+        }
+    }
+
+    /// 物化失败路径（复用 unwritableRoot 注入）：catch 分支恰好一条 `result=fail reason=…`
+    /// 行（[WARN] [CONFIG]）；既有回滚语义（先路由保持、零部署）不变。
+    func testMaterializeFailureEmitsSingleFailLineAndKeepsPriorRoute() async throws {
+        let unwritableRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-unwritable-\(UUID().uuidString)", isDirectory: false)
+        try Data().write(to: unwritableRoot)
+        defer { try? FileManager.default.removeItem(at: unwritableRoot) }
+        let (store, deployment) = makeStore(
+            settings: [
+                KeyboardLayoutSettingsKey.schemeBinding26: "rime_ice",
+                "rime_active_schema": "rime_ice",
+                "rime_shuangpin_host_provenance_flypy": "luna_pinyin",
+            ],
+            archiveInstaller: ShuangpinArchiveInstaller(runtimeRoot: unwritableRoot)
+        )
+        let manager =
+            Mirror(reflecting: store).children.first {
+                $0.label == "schemaManager"
+            }?.value as? SchemaManager
+        let settings = try XCTUnwrap(manager?.settings as? ShuangpinSharedSettingsStore)
+
+        try await withCapturedLogger { capture in
+            await store.setSchemeBinding26("double_pinyin_flypy")
+
+            let lines = await capture.snapshotForTesting().persistedLines
+            let fails = lines.filter {
+                $0.contains(
+                    "SCHEMA materialize id=double_pinyin_flypy hostBase=luna_pinyin result=fail reason="
+                )
+            }
+            XCTAssertEqual(fails.count, 1, String(describing: lines))
+            XCTAssertTrue(fails[0].contains("[WARN] [CONFIG] "), fails[0])
+            XCTAssertEqual(settings.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26), "rime_ice")
+            XCTAssertEqual(settings.string(forKey: "rime_active_schema"), "rime_ice")
+            let requests = await deployment.requests
+            XCTAssertEqual(requests.count, 0)
+        }
     }
 
     func testSetSchemeBinding26ForFullPinyinDoesNotWriteShuangpinFiles() async throws {
@@ -380,6 +445,38 @@ private final class ShuangpinArchiveInstaller: SchemaArchiveInstalling {
             userDataURL: URL(fileURLWithPath: "/tmp/user")
         )
     }
+}
+
+// MARK: - Frozen seam harness (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+/// In-memory capture logger installed via the frozen test seam. Its persistence
+/// closures never touch the App Group `rime_diag_log` store.
+private func makeCaptureLogger() -> Logger {
+    let lines = OSAllocatedUnfairLock<[String]>(initialState: [])
+    return Logger(
+        configuration: LoggerWriterConfiguration(
+            persistence: LoggerPersistence(
+                isCategoryEnabled: { _ in true },
+                readLines: { lines.withLock { $0 } },
+                persist: { updated, _ in lines.withLock { $0 = updated } },
+                clear: { lines.withLock { $0 = [] } }
+            )
+        )
+    )
+}
+
+/// Swaps `Logger.shared` for a capture logger for the duration of `body`.
+/// Suites using the seam run serialized against the shared instance.
+/// `@MainActor`：本文件用例均在主 actor 上驱动 store，闭包沿用其隔离域。
+@MainActor
+private func withCapturedLogger<T>(
+    _ body: (Logger) async throws -> T
+) async throws -> T {
+    let capture = makeCaptureLogger()
+    let original = Logger.shared
+    Logger.replaceSharedForTesting(capture)
+    defer { Logger.replaceSharedForTesting(original) }
+    return try await body(capture)
 }
 
 private actor ShuangpinDeploymentService: RimeDeploymentServicing {

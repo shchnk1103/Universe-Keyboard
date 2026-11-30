@@ -84,10 +84,34 @@ extension RimeConfigManager {
                 rimeRoot
                 .appendingPathComponent("shared", isDirectory: true)
                 .appendingPathComponent("\(shuangpinBinding).schema.yaml")
-            if FileManager.default.fileExists(atPath: shuangpinDerived.path)
-                || pendingSchemaID == shuangpinBinding
-            {
+            // S1-3 (PB-LOG-D3-BLINDSPOT-IMPL-001): one line per append/decline of
+            // the shuangpin binding — INFO on registration, WARN on skip.
+            if FileManager.default.fileExists(atPath: shuangpinDerived.path) {
+                Logger.shared.info(
+                    "SCHEMA schema_list_append id=\(shuangpinBinding) origin=materialized",
+                    category: .config
+                )
                 appendSchema(shuangpinBinding)
+            } else if pendingSchemaID == shuangpinBinding {
+                Logger.shared.info(
+                    "SCHEMA schema_list_append id=\(shuangpinBinding) origin=pending",
+                    category: .config
+                )
+                appendSchema(shuangpinBinding)
+            } else {
+                // `pending_mismatch` only when a different double-pinyin switch is
+                // pending (the pending route would win over this binding); a
+                // missing materialized file without a pending switch is the plain
+                // no-materialized-file skip.
+                let pendingMismatch =
+                    pendingSchemaID.map {
+                        RimeShuangpinVariant.isDoublePinyinSchemaID($0) && $0 != shuangpinBinding
+                    } ?? false
+                Logger.shared.warning(
+                    "SCHEMA schema_list_skip id=\(shuangpinBinding) "
+                        + "reason=\(pendingMismatch ? "pending_mismatch" : "no_materialized_file")",
+                    category: .config
+                )
             }
         }
         if pageSize >= 5 {

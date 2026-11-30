@@ -160,14 +160,23 @@ public actor RimeDeploymentService: RimeDeploymentServicing {
         #endif
         }
 
-        guard
-            let schemaID = request.runtimeSmokeSchemaID,
-            RimeSchemaDeploymentInputValidator.isReady(
-                sharedDataURL: request.sharedDataURL,
-                userDataURL: request.userDataURL,
-                schemaID: schemaID
+        guard let schemaID = request.runtimeSmokeSchemaID else {
+            return RimeDeploymentResult(
+                succeeded: false,
+                diagnosticMessage: "Active schema deployment input is incomplete."
             )
-        else {
+        }
+        // S1-4 (PB-LOG-D3-BLINDSPOT-IMPL-001): exactly one gate-reason line per
+        // deploy attempt (0 on healthy inputs), before the fail-closed return.
+        if let gateReason = RimeSchemaDeploymentInputValidator.deploymentGateFailure(
+            sharedDataURL: request.sharedDataURL,
+            userDataURL: request.userDataURL,
+            schemaID: schemaID
+        ) {
+            Logger.shared.warning(
+                "SCHEMA deploy_gate reason=\(gateReason.diagnosticText)",
+                category: .deployment
+            )
             return RimeDeploymentResult(
                 succeeded: false,
                 diagnosticMessage: "Active schema deployment input is incomplete."

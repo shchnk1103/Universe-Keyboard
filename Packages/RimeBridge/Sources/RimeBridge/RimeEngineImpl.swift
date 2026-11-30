@@ -136,6 +136,22 @@ public final class RimeEngineImpl: RimeEngine {
         let schemaElapsed = (CACurrentMediaTime() - schemaStartTime) * 1000
         applyRealizedSelection(requested: requested, actualSchemaID: selected)
 
+        // S1-6 (PB-LOG-D3-BLINDSPOT-IMPL-001): effective simplification state at
+        // engine load — unconditional, one line per session start. Reads the
+        // plain RIME option instead of QuickMenuSimplificationCapability, which
+        // is capability-gated off in double-pinyin (万象) sessions and reports
+        // nothing; `unknown` is the legitimate "bridge could not confirm" outcome.
+        let variantEffective: String
+        switch getOption("simplification") {
+        case .confirmed(true): variantEffective = "on"
+        case .confirmed(false): variantEffective = "off"
+        case .sessionInvalid, .bridgeError: variantEffective = "unknown"
+        }
+        Logger.shared.info(
+            "SCHEMA variant_effective schema=\(selected ?? "nil") value=\(variantEffective)",
+            category: .engine
+        )
+
         let elapsed = (CACurrentMediaTime() - startTime) * 1000
         let startupPhaseSummary = [
             "setup=\(String(format: "%.1f", setupElapsed))ms",

@@ -1,7 +1,9 @@
 import Foundation
-import KeyboardCore
 import XCTest
 
+import struct os.OSAllocatedUnfairLock
+
+@testable import KeyboardCore
 @testable import RimeBridge
 
 /// PB-017-SHUANGPIN-INPUT-FIX-001：双拼 schema 的部署注册（FIX-1）
@@ -96,6 +98,104 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
         )
         let yaml = try readDefaultCustomYaml(rimeRoot: rimeRoot)
         XCTAssertTrue(yaml.contains("- schema: double_pinyin"), yaml)
+    }
+
+    // MARK: - S1-3 diagnostic lines (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+    func testSyncLogsSchemaListAppendForMaterializedShuangpinBinding() async throws {
+        let (rimeRoot, defaults, suite) = try makeSyncFixture(
+            binding26: "double_pinyin_flypy",
+            materializeVariant: .flypy
+        )
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: rimeRoot.deletingLastPathComponent())
+        }
+
+        try await withCapturedLogger { capture in
+            XCTAssertTrue(
+                RimeConfigManager.syncCustomYamlFiles(defaults: defaults, rimeRoot: rimeRoot)
+            )
+            let lines = await capture.snapshotForTesting().persistedLines
+            let appends = lines.filter {
+                $0.hasSuffix("SCHEMA schema_list_append id=double_pinyin_flypy origin=materialized")
+            }
+            XCTAssertEqual(appends.count, 1, String(describing: lines))
+            XCTAssertTrue(appends[0].contains("[INFO] [CONFIG] "), appends[0])
+        }
+    }
+
+    func testSyncLogsSchemaListAppendWithPendingOriginForPendingSwitch() async throws {
+        let (rimeRoot, defaults, suite) = try makeSyncFixture(
+            binding26: "double_pinyin_flypy",
+            materializeVariant: nil
+        )
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: rimeRoot.deletingLastPathComponent())
+        }
+
+        try await withCapturedLogger { capture in
+            XCTAssertTrue(
+                RimeConfigManager.syncCustomYamlFiles(
+                    defaults: defaults, rimeRoot: rimeRoot, pendingSchemaID: "double_pinyin_flypy"
+                )
+            )
+            let lines = await capture.snapshotForTesting().persistedLines
+            let appends = lines.filter {
+                $0.hasSuffix("SCHEMA schema_list_append id=double_pinyin_flypy origin=pending")
+            }
+            XCTAssertEqual(appends.count, 1, String(describing: lines))
+        }
+    }
+
+    func testSyncLogsSchemaListSkipWhenMaterializedFileMissing() async throws {
+        let (rimeRoot, defaults, suite) = try makeSyncFixture(
+            binding26: "double_pinyin_flypy",
+            materializeVariant: nil
+        )
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: rimeRoot.deletingLastPathComponent())
+        }
+
+        try await withCapturedLogger { capture in
+            XCTAssertTrue(
+                RimeConfigManager.syncCustomYamlFiles(defaults: defaults, rimeRoot: rimeRoot)
+            )
+            let lines = await capture.snapshotForTesting().persistedLines
+            let skips = lines.filter {
+                $0.hasSuffix("SCHEMA schema_list_skip id=double_pinyin_flypy reason=no_materialized_file")
+            }
+            XCTAssertEqual(skips.count, 1, String(describing: lines))
+            XCTAssertTrue(skips[0].contains("[WARN] [CONFIG] "), skips[0])
+            // The binding stays out of schema_list (fail-closed unchanged).
+            XCTAssertFalse(lines.contains { $0.contains("schema_list_append id=double_pinyin_flypy") })
+        }
+    }
+
+    func testSyncLogsSchemaListSkipWithPendingMismatchForConflictingPendingSwitch() async throws {
+        let (rimeRoot, defaults, suite) = try makeSyncFixture(
+            binding26: "double_pinyin_flypy",
+            materializeVariant: nil
+        )
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: rimeRoot.deletingLastPathComponent())
+        }
+
+        try await withCapturedLogger { capture in
+            XCTAssertTrue(
+                RimeConfigManager.syncCustomYamlFiles(
+                    defaults: defaults, rimeRoot: rimeRoot, pendingSchemaID: "double_pinyin"
+                )
+            )
+            let lines = await capture.snapshotForTesting().persistedLines
+            let skips = lines.filter {
+                $0.hasSuffix("SCHEMA schema_list_skip id=double_pinyin_flypy reason=pending_mismatch")
+            }
+            XCTAssertEqual(skips.count, 1, String(describing: lines))
+        }
     }
 
     // MARK: - FIX-2 (c)：启动回退候选解析到 base schema
@@ -230,4 +330,34 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
         // 只尝试请求一次、回退一次；绝不重试 double_pinyin_flypy。
         XCTAssertEqual(attempted, ["double_pinyin_flypy", "luna_pinyin"])
     }
+}
+
+// MARK: - Frozen seam harness (PB-LOG-D3-BLINDSPOT-IMPL-001)
+
+/// In-memory capture logger installed via the frozen test seam. Its persistence
+/// closures never touch the App Group `rime_diag_log` store.
+private func makeCaptureLogger() -> Logger {
+    let lines = OSAllocatedUnfairLock<[String]>(initialState: [])
+    return Logger(
+        configuration: LoggerWriterConfiguration(
+            persistence: LoggerPersistence(
+                isCategoryEnabled: { _ in true },
+                readLines: { lines.withLock { $0 } },
+                persist: { updated, _ in lines.withLock { $0 = updated } },
+                clear: { lines.withLock { $0 = [] } }
+            )
+        )
+    )
+}
+
+/// Swaps `Logger.shared` for a capture logger for the duration of `body`.
+/// Suites using the seam run serialized against the shared instance.
+private func withCapturedLogger<T>(
+    _ body: (Logger) async throws -> T
+) async throws -> T {
+    let capture = makeCaptureLogger()
+    let original = Logger.shared
+    Logger.replaceSharedForTesting(capture)
+    defer { Logger.replaceSharedForTesting(original) }
+    return try await body(capture)
 }
