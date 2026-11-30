@@ -80,14 +80,21 @@ def classify_first_line(text: str):
     return token if token in CHAIN_STATUSES else None
 
 
-def parse_tail_note(text: str):
-    """R5: the tail note must be the report's last non-empty line."""
-    tail = ""
-    for line in reversed(text.splitlines()):
-        if line.strip():
-            tail = line.strip()
-            break
-    return NEXT_HANDOFF_RE.match(tail) if tail.startswith("NEXT-HANDOFF:") else None
+def find_tail_note(text: str):
+    """R5-POSITION (KOS-RELAY-R5-POSITION-LINT-001): return (match, is_last)
+    for the LAST syntactically valid NEXT-HANDOFF line in the report.
+    is_last is True only when that line is the literal last non-empty line.
+    No valid tail anywhere -> (None, False): grandfathered legacy report.
+    A valid tail that is NOT the last non-empty line (e.g. placed before the
+    badge-release closing line) still chains — the caller drafts with a
+    warning instead of silently misclassifying it as grandfathered."""
+    stripped = [l.strip() for l in text.splitlines()]
+    last = next((l for l in reversed(stripped) if l), "")
+    matches = [l for l in stripped
+               if l.startswith("NEXT-HANDOFF:") and NEXT_HANDOFF_RE.match(l)]
+    if not matches:
+        return None, False
+    return NEXT_HANDOFF_RE.match(matches[-1]), matches[-1] == last
 
 
 def load_board_rows(workdir: Path):
@@ -225,9 +232,14 @@ def cmd_draft(args) -> int:
         status = classify_first_line(report.read_text(encoding="utf-8", errors="replace"))
         if status not in CHAIN_STATUSES:
             skip(f"非链上终态首行（{status or '无'}）"); continue
-        m = parse_tail_note(report.read_text(encoding="utf-8", errors="replace"))
+        m, tail_is_last = find_tail_note(
+            report.read_text(encoding="utf-8", errors="replace"))
         if m is None:
             skip("缺 NEXT-HANDOFF 尾注（grandfathered 旧报告，不接力）"); continue
+        if not tail_is_last:
+            print(f"WARNING: {rel} 的 NEXT-HANDOFF 尾注不在报告末行（R5-POSITION 位置不符，"
+                  f"KOS-RELAY-R5-POSITION-LINT-001）——链继续起草，但该报告应修正为以尾注作为"
+                  f"字面最后一非空行，否则 kos-relay 无法按末行识别链")
         role, ptype, in_path, in_sha = m.groups()
         if ptype == "none":
             skip("packet_type=none → 链终止，报告作为 FINAL 回到 PM"); continue

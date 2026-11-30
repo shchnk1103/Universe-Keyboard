@@ -109,7 +109,15 @@ def _r5_grandfathered(report_path, raw_bytes):
 
 if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _r5_grandfathered(path, raw):
     tail = next((l for l in reversed(lines) if l.strip()), "")
-    if not tail.startswith("NEXT-HANDOFF:"):
+    # KOS-RELAY-R5-POSITION-LINT-001（R5-POSITION）：报告里出现过 NEXT-HANDOFF 行
+    # 却不在字面最后一非空行（如写在交牌收尾行之前）→ lint 失败。relay 只认末行
+    # 尾注，位置不符会被误判为 grandfathered 旧报告而漏接力（live incident）。
+    if not tail.startswith("NEXT-HANDOFF:") and any(
+            l.strip().startswith("NEXT-HANDOFF:") for l in lines):
+        bad.append("R5_NEXT_HANDOFF_NOT_LAST（R5-POSITION）：NEXT-HANDOFF 尾注不在报告末行——"
+                   "终态报告的 NEXT-HANDOFF 尾注必须为字面最后一非空行（之后不得再有交牌收尾行、"
+                   "说明文字等；报告本体应先交牌收尾、尾注压轴）")
+    elif not tail.startswith("NEXT-HANDOFF:"):
         bad.append("R5_NEXT_HANDOFF_MISSING：终态报告（" + status + "）缺机器可读 NEXT-HANDOFF 尾注——"
                    "须以一行结尾：NEXT-HANDOFF: next_role=<部门> ; packet_type=<quality-review|publish|fix|none> ; "
                    "input=<report path>+<SHA256>（none = 链终止，报告作为 FINAL 回到 PM；"
