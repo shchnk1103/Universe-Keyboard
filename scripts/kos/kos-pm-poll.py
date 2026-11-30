@@ -70,9 +70,31 @@ KOS-PROPOSAL-CROSSDAY-WATCH-001（Ivy 2026-11-29 意见账：kos_suggest 登记�
   隔离红线：只读台账——绝不改动 SUGGESTIONS.json、REPORT_ACK.json、PM-LOG
   或工作区任何文件；合成条目路径不存在，ack 永远无法命中。纯 stdlib 实现，
   不导入任何 live 工具（import 零副作用，不在工具旁落 pycache）。
+KOS-BADGE-NUDGE-TOOLIZE-001（fix 方向登记 badge-release-late-after-terminal-recurrence，
+2026-11-30：工人报告已终态但牌子仍被持有，系统（而非 Human）要能发现）：
+badge-late 自动催办——
+  检测（scan/poll 全程只读）：看板行牌子「工作中」且带 claim= 时间戳
+  （真正开工，kos-board.py _is_running 同口径；牌子「工作中」但无 claim=
+  按看板状态机属「待转达」，不计入——宁可少报），而其任务目录
+  <task>/reports/ 已有终态报告（复用本模块终态首行分类，含 legacy 尾缀
+  容忍；且报告 mtime 晚于 claim 时刻，规避复牌场景把上一轮旧报告误报）
+  ⇒ badge-late 发现（task id、worker、报告落盘分钟数）。
+  催办输出：默认 status pass 打印单行提醒，点名 worker、已完成任务与
+  「牌子未释放，请收尾交牌」（PM 手工催办同款话术）。只读——绝不改看板、
+  绝不动 REPORT_ACK.json、绝不代替工人交牌（交牌必须工人本人收尾执行）。
+  升级只走既有告警通道：同一 badge-late 持续 >30 分钟（以报告 mtime 锚定，
+  无状态、跨轮自然成立）⇒ `--unacked`（文本+JSON，kos-pm-next.py 消费）
+  注入一条 status=BADGE-LATE 合成告警条目（#486 同款通道与 payload 稳定
+  SHA 语义），≤30 分钟不进入该通道；PM-only 释放规则不变——这是提醒，
+  不是动作。`badge [--json]` 子命令只读列出当前全部 badge-late 发现，
+  干净状态打印 count=0 且退出码 0。
+  看板解析权威来源：import 沙箱/部署布局中与 BOARD_TOOL 同路径的
+  kos-board.py（load/_is_running/_parse_ts）；缺该文件时可见降级
+  （stderr WARNING，badge-late 视为无发现，默认流程不中断）。
 
 测试钩子：环境变量 KOS_PM_POLL_WORK_DIR 可重定向工作目录（默认值不变，
-生产路径行为不受影响），供临时目录回归验证使用。
+生产路径行为不受影响），供临时目录回归验证使用；badge-late 测试另以
+KOS_HOME 重定向 kos-board.py（import 与子进程两侧同沙箱，绝不触碰真实台账）。
 """
 
 from __future__ import annotations
@@ -81,6 +103,7 @@ import argparse
 import fcntl
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -133,6 +156,11 @@ PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", 
 PROPOSAL_SECTION_HEADING = "观察与改进意见"
 PROPOSAL_STALE_STATUS = "PROPOSAL-STALE"
 PROPOSAL_UNLINKED = "未挂"
+# KOS-BADGE-NUDGE-TOOLIZE-001: badge-late escalation tier. Reminder-only:
+# nothing here releases a badge, mutates the board, or touches REPORT_ACK.json.
+BADGE_LATE_STATUS = "BADGE-LATE"
+BADGE_LATE_ESCALATION_MINUTES = 30
+BADGE_LATE_NUDGE = "牌子未释放，请收尾交牌"
 
 
 class DiskProbeError(RuntimeError):
@@ -206,6 +234,170 @@ def disk_alert_entry(tier: str, gi: float, available_bytes: int) -> dict:
 
 def format_gi(gi: float) -> str:
     return f"{gi:.2f}Gi"
+
+
+# ---------------------------------------------------------------------------
+# KOS-BADGE-NUDGE-TOOLIZE-001: badge-late auto-nudge (read-only reminder).
+# ---------------------------------------------------------------------------
+
+_BOARD_MODULE_CACHE: list = []
+
+
+def _load_board_module():
+    """KOS-BADGE-NUDGE-TOOLIZE-001: import the authoritative board parser.
+
+    Loads kos-board.py from BOARD_TOOL (the same path the subprocess calls
+    use), so sandbox tests and the deployed tools/ layout both resolve to the
+    live parser — load/_is_running/_parse_ts stay single-sourced, no parsing
+    drift. Returns None (and prints a visible stderr warning) when the file
+    is missing or not importable; badge detection then degrades to "no
+    findings" instead of crashing the poll.
+    """
+    if _BOARD_MODULE_CACHE:
+        return _BOARD_MODULE_CACHE[0]
+    module = None
+    try:
+        spec = importlib.util.spec_from_file_location("kos_board", BOARD_TOOL)
+        if spec is not None and spec.loader is not None:
+            loaded = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(loaded)
+            # 空壳桩（既有测试沙箱放占位文件）能 import 但缺权威解析函数——
+            # 同样按不可用处理，绝不半解析。
+            for attr in ("load", "names", "_is_running", "_parse_ts",
+                         "CLAIM_RE"):
+                if not hasattr(loaded, attr):
+                    loaded = None
+                    break
+            module = loaded
+    except (OSError, AttributeError, SyntaxError):
+        module = None
+    if module is None:
+        print(f"WARNING: BADGE-SCAN-SKIPPED (board tool not importable at "
+              f"{BOARD_TOOL}; badge-late detection degraded to no findings)",
+              file=sys.stderr)
+        return None
+    _BOARD_MODULE_CACHE.append(module)
+    return module
+
+
+def scan_badge_late(now: float | None = None) -> list[dict]:
+    """KOS-BADGE-NUDGE-TOOLIZE-001: read-only badge-late scan.
+
+    For each roster worker whose board row is truly running（牌子「工作中」
+    且带 claim= 时间戳，kos-board.py _is_running 口径；无 claim= 的
+    「工作中」按状态机属「待转达」，不计入——宁可少报），check the active
+    task's reports/ for terminal-first-line reports（本模块终态分类，含
+    legacy 尾缀容忍）newer than the claim timestamp（复牌场景旧报告不误报）.
+    A finding carries task id, worker, report age in minutes（mtime 锚定，
+    无状态跨轮成立）. Read-only: glob + stat + readline, no writes.
+    """
+    module = _load_board_module()
+    if module is None:
+        return []
+    current = time.time() if now is None else now
+    try:
+        rows = module.load(ROLES_DIR)
+        roster_names = module.names(ROLES_DIR)
+    except (OSError, AttributeError):
+        print(f"WARNING: BADGE-SCAN-SKIPPED (roster unreadable under "
+              f"{ROLES_DIR})", file=sys.stderr)
+        return []
+    findings: list[dict] = []
+    for name in roster_names:
+        row = rows.get(name, [name, "空闲", "", "", ""])
+        if not module._is_running(row):
+            continue
+        task = row[2] if len(row) > 2 else ""
+        if not task:
+            continue
+        claim_match = module.CLAIM_RE.search(row[4] if len(row) > 4 else "")
+        claim_ts = module._parse_ts(claim_match.group(1)) if claim_match else 0.0
+        best: tuple[float, str, str] | None = None
+        for path in glob.glob(os.path.join(KOS_WORK_DIR, task,
+                                           "reports", "*.md")):
+            status = report_status(path)
+            if status is None:
+                continue
+            try:
+                mtime = os.stat(path).st_mtime
+            except OSError:
+                continue
+            if claim_ts and mtime <= claim_ts:
+                continue  # 报告早于本次领牌 → 上一轮旧报告，复牌场景不催
+            if best is None or mtime > best[0]:
+                best = (mtime, path, status)
+        if best is None:
+            continue
+        mtime, path, status = best
+        age_seconds = max(0.0, current - mtime)
+        findings.append({
+            "task": task,
+            "worker": name,
+            "status": status,
+            "report": os.path.basename(path),
+            "mtime": int(mtime),
+            "age_minutes": int(age_seconds // 60),
+            "escalated": age_seconds > BADGE_LATE_ESCALATION_MINUTES * 60,
+        })
+    return findings
+
+
+def badge_alert_entry(finding: dict) -> dict:
+    """Synthetic BADGE-LATE entry for the menu-bar alert channel (>30 min).
+
+    Mirrors disk_alert_entry (#486): rel/sha256 are stable strings so
+    kos-pm-next.py report_keys snapshots treat it like any other alert; the
+    sha256 digests the stable (task, worker) payload, so the same badge-late
+    stays deduped across polls and a new (task, worker) pair re-surfaces.
+    """
+    payload = f"{BADGE_LATE_STATUS}|{finding['task']}|{finding['worker']}"
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return {
+        "path": os.path.join(KOS_WORK_DIR, BADGE_LATE_STATUS, "reports",
+                             "badge-late.md"),
+        "rel": f"{BADGE_LATE_STATUS}/{finding['task']}/reports/badge-late.md",
+        "status": BADGE_LATE_STATUS,
+        "sha256": digest,
+        "mtime": int(time.time()),
+        "task": finding["task"],
+        "badge_late": True,
+        "worker": finding["worker"],
+        "report": finding["report"],
+        "age_minutes": finding["age_minutes"],
+    }
+
+
+def format_badge_line(finding: dict) -> str:
+    """PM 手工催办同款话术的单行提醒（点 worker、点任务、点收尾交牌）。"""
+    line = (f"- {finding['worker']} | 任务 {finding['task']} 的 "
+            f"{finding['report']} 已终态（{finding['status']}），落盘 "
+            f"{finding['age_minutes']} 分钟 → {BADGE_LATE_NUDGE}")
+    if finding["escalated"]:
+        line += (f" | 已超 {BADGE_LATE_ESCALATION_MINUTES} 分钟，"
+                 f"{BADGE_LATE_STATUS} 已入菜单栏告警通道")
+    return line
+
+
+def cmd_badge(as_json: bool) -> int:
+    """KOS-BADGE-NUDGE-TOOLIZE-001: `badge` 子命令，只读列出 badge-late 发现。
+
+    干净状态打印 count=0 且退出码 0；--json 输出
+    {"badge_late":[…],"count":N}。绝不写任何文件。
+    """
+    findings = scan_badge_late()
+    if as_json:
+        print(json.dumps({"badge_late": findings, "count": len(findings)},
+                         ensure_ascii=False))
+        return 0
+    if not findings:
+        print(f"{BADGE_LATE_STATUS} count=0"
+              f"（无「终态报告已落盘而牌子未释放」的席位）")
+        return 0
+    print(f"=== {BADGE_LATE_STATUS} 终态未交牌（{len(findings)} 条，"
+          f"只读提醒，不自动释放） ===")
+    for finding in findings:
+        print(format_badge_line(finding))
+    return 0
 
 
 def find_recent_reports(minutes: int) -> list[tuple[float, str]]:
@@ -611,6 +803,12 @@ def cmd_unacked(as_json: bool) -> int:
     # KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day stale open proposals enter
     # the same menu-bar alert channel (read-only; synthetic paths only).
     entries.extend(proposal_stale_entry(p) for p in scan_stale_proposals())
+    # KOS-BADGE-NUDGE-TOOLIZE-001: only badge-late findings held >30 minutes
+    # enter the menu-bar alert channel (same channel as DISK-LOW). Reminder
+    # only — never an auto-release.
+    for finding in scan_badge_late():
+        if finding["escalated"]:
+            entries.append(badge_alert_entry(finding))
     if as_json:
         print(json.dumps({"unacked": entries, "count": len(entries)},
                          ensure_ascii=False))
@@ -631,6 +829,9 @@ def cmd_unacked(as_json: bool) -> int:
         if entry.get("proposal_stale"):
             line += (f" | 提案 age={entry['age_days']}天 | "
                      f"section={entry['section']} | topic={entry['topic']}")
+        if entry.get("badge_late"):
+            line += (f" | {entry['worker']} 持牌 {entry['age_minutes']} 分钟，"
+                     f"{BADGE_LATE_NUDGE}")
         print(line)
     if disk_warning:
         print(f"WARNING: DISK-PROBE-FAILED {disk_warning}", file=sys.stderr)
@@ -797,12 +998,20 @@ def main() -> int:
              "按 age 降序；终态永不浮出；零个开放提案打印 0、exit 0")
     prop_p.add_argument("--json", dest="as_json", action="store_true",
                         help="输出 {\"proposals\":[…],\"count\":N} JSON")
+    badge_p = sub.add_parser(
+        "badge",
+        help="KOS-BADGE-NUDGE-TOOLIZE-001：只读列出当前 badge-late 发现"
+             "（牌子工作中而任务已有终态报告）；--json 输出机器可读 JSON")
+    badge_p.add_argument("--json", dest="as_json", action="store_true",
+                         help="输出 {\"badge_late\":[…],\"count\":N} JSON")
     args = parser.parse_args()
 
     if args.cmd == "disk":
         return cmd_disk(args.as_json)
     if args.cmd == "proposals":
         return cmd_proposals(args.as_json)
+    if args.cmd == "badge":
+        return cmd_badge(args.as_json)
 
     if args.cmd == "ack":
         if args.ack_all and args.report:
@@ -854,6 +1063,18 @@ def main() -> int:
             legacy_sfx = " legacy" if e["legacy"] else ""
             print(f"- {e['rel']} | ack={e['ack_sha256'][:12]}… | "
                   f"disk={disk}{legacy_sfx} | acked_at={e['acked_at']}")
+
+    # KOS-BADGE-NUDGE-TOOLIZE-001: badge-late nudge on every scan. A single
+    # reminder line per finding naming worker, finished task and the hand-back
+    # phrase; empty board state stays fully silent. Read-only reminder —
+    # never mutates the board, never releases anything.
+    badge_findings = scan_badge_late()
+    if badge_findings:
+        print()
+        print(f"=== {BADGE_LATE_STATUS} 终态未交牌（{len(badge_findings)} 条，"
+              f"只读提醒，不自动释放） ===")
+        for finding in badge_findings:
+            print(format_badge_line(finding))
 
     # KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001: disk check on every scan.
     # Below 20Gi a DISK-LOW line (exact Gi) is appended; OK tier stays fully
