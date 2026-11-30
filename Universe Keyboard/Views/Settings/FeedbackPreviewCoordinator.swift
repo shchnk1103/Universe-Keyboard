@@ -8,6 +8,12 @@ final class FeedbackPreviewCoordinator: ObservableObject {
     private var lastPreviewedIntensity = -1.0
     private var lastHapticPreviewTime = Date.distantPast
     private var pendingHapticPreview: DispatchWorkItem?
+    /// REL-105-D3B: 触觉埋点发射器（可注入 spy；默认 live journal 发射器）。
+    private let hapticDiagnostics: any HapticDiagnosing
+
+    init(diagnostics: (any HapticDiagnosing)? = nil) {
+        self.hapticDiagnostics = diagnostics ?? HapticDiagnostics.live
+    }
 
     func previewHaptic(level: KeyboardFeedbackLevel, force: Bool = false) {
         previewHaptic(intensity: level.hapticIntensity, force: force)
@@ -63,9 +69,16 @@ final class FeedbackPreviewCoordinator: ObservableObject {
 
     private func playHaptic(intensity: Double) {
         let value = KeyboardFeedbackIntensity.clamped(intensity)
-        let generator = UIImpactFeedbackGenerator(style: hapticStyle(for: value))
+        let style = hapticStyle(for: value)
+        let generator = UIImpactFeedbackGenerator(style: style)
         generator.prepare()
         generator.impactOccurred(intensity: CGFloat(value))
+        // REL-105-D3B: impactOccurred 调用埋点（样式序数 + 强度百分比）。
+        // 样式序数使用 KeyboardFeedbackHardwareStyle 的受控映射（与生成器样式
+        // 同源推导），不用 UIKit FeedbackStyle.rawValue（其数值无契约保证）。
+        hapticDiagnostics.recordCompletionImpact(
+            styleOrdinal: KeyboardFeedbackIntensity.hardwareStyle(for: value).diagnosticOrdinal,
+            intensityPercent: FeedbackHapticCommitDiagnoser.percent(from: value))
     }
 
     private func hapticStyle(for intensity: Double) -> UIImpactFeedbackGenerator.FeedbackStyle {

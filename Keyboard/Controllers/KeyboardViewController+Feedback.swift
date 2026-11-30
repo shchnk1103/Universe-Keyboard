@@ -144,6 +144,22 @@ extension KeyboardViewController {
         hapticGenerator.prepare()
         hapticGenerator.impactOccurred(intensity: intensity ?? cachedHapticIntensity)
         hapticGenerator.prepare()
+        // REL-105-D3B: impactOccurred 调用埋点（仅诊断）。样式序数与当前生成器
+        // 的样式来源一致（cachedHapticIntensity 的 hardwareStyle 映射），并携带
+        // 缓存的 haptic 开关快照——全部为受控枚举字段，content-free。
+        diagnosticsJournal.record(
+            code: .hapticExtensionImpact,
+            category: .display,
+            fields: [
+                .count(
+                    .hapticStyleOrdinal,
+                    KeyboardFeedbackIntensity.hardwareStyle(for: Double(cachedHapticIntensity))
+                        .diagnosticOrdinal),
+                .count(
+                    .hapticIntensityPercent,
+                    Int((Double(cachedHapticIntensity) * 100).rounded())),
+                .flag(.hapticEnabledCached, cachedHapticEnabled),
+            ])
     }
 
     func playModeEnterHaptic() {
