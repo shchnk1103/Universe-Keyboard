@@ -454,8 +454,12 @@ class TestDispatchUnchanged(ProposeCase):
         proc = self._run("dispatch", "--help")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         flags = sorted(set(re.findall(r"--[a-z-]+", proc.stdout)) - {"--help"})
+        # KOS-DISPATCH-GUARD-TOOLIZE-001: dispatch gains the seat-guard flags
+        # (--requested N / --force) on top of the pinned O95 surface; still no
+        # worker-facing capability (the guard only refuses full departments).
         self.assertEqual(flags, [
-            "--department", "--members", "--packet", "--role", "--task-name",
+            "--department", "--force", "--members", "--packet", "--requested",
+            "--role", "--task-name",
         ])
 
     def test_dispatch_still_renders_standard_block(self) -> None:

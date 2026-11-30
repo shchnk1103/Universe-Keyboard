@@ -17,6 +17,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
 from clauses_spec import PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, THREE_LINE_FINAL_LABELS
+import kos_seat_guard  # KOS-DISPATCH-GUARD-TOOLIZE-001: dispatch seat guard
 from kos_render import dispatch_block, entry_block, final_block  # noqa: F401
 
 
@@ -913,11 +914,30 @@ def cmd_dispatch(args):
 
     O105: --members attaches the department roster to the role line;
     --department labels it (e.g. `Preflight 部门（Pete / Reed）`).
+
+    KOS-DISPATCH-GUARD-TOOLIZE-001: seat guard before emitting the block
+    (问题账 pm-block-issued-on-full-department-recurrence). The block's
+    canonical department runs the kos-seat-preflight FREE logic via
+    kos_seat_guard: zero free seats refuses (exit 2) unless --force, fewer
+    free seats than --requested warns (free=N requested=M) but allows.
     """
     packet = Path(args.packet)
     if not packet.is_file():
         print(f"STOPPED: packet not found: {args.packet}", file=sys.stderr)
         return 2
+    requested = getattr(args, "requested", 1)
+    if requested < 1:
+        print("STOPPED: --requested 必须 >= 1，收到 %s" % requested, file=sys.stderr)
+        return 2
+    try:
+        department = canonical_department_role(args.role.strip())
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    proceed, code, _forced = kos_seat_guard.check_dispatch_seats(
+        department, requested=requested, force=bool(getattr(args, "force", False)))
+    if not proceed:
+        return code
     packet_sha = hashlib.sha256(packet.read_bytes()).hexdigest()
     task_name = (args.task_name or packet.stem).strip()
     try:
@@ -1473,6 +1493,12 @@ def main(argv=None):
                        help="O105: department name shown with the member list on the role line")
     p_dis.add_argument("--members", default=None,
                        help="O105: comma/slash-separated department members for the role line")
+    p_dis.add_argument("--requested", type=int, default=1, metavar="N",
+                       help="KOS-DISPATCH-GUARD-TOOLIZE-001: number of blocks the PM intends "
+                            "to issue for this department (free<N warns, free=0 refuses)")
+    p_dis.add_argument("--force", action="store_true",
+                       help="KOS-DISPATCH-GUARD-TOOLIZE-001: explicit override when the "
+                            "department has zero free seats (recorded as forced=true)")
 
     p_prop = sub.add_parser(
         "propose",
