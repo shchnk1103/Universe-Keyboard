@@ -155,6 +155,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 -I -B -m unittest discover -s scripts/kos/test
 
 这些脚本原先位于 PM 本机的技能目录（`~/.claude/skills/kos-packet-author/`、`~/.claude/skills/kos-report-check/`）和 `~/.kos-work/Universe-Keyboard/tools/`。仓库内的这一份是权威来源，本机技能目录只应转调这里。测试见 [`../ci/tests/test_kos_tools.py`](../ci/tests/test_kos_tools.py)。
 
+### kos-board.py：岗位牌子（登记→待转达，claim→工作中）
+
+KOS-BOARD-PENDING-TOOLIZE-001（意见账 `board-shows-working-before-human-paste`）：PM 登记派发（`set … busy`）只把牌子置「待转达」，不计入 `lines` 并行线；仅 worker 会话实际执行 `kos-board.py claim` 才翻「工作中」，并在备注列写入机器可读 `claim=` 时间戳作为唯一开工凭证。向后兼容：既有 BOARD.md 条目继续渲染，牌子为「工作中」但无 `claim=` 时间戳的席位一律按「待转达」显示、不计线——宁可少报在岗，不可虚报。`lines --target N` 的空槽与并行线同一占用口径：待转达席位占槽，既不是线也不是空闲槽。`kos-seat-preflight.py` 的 FREE 判定同口径：待转达席位归 OCCUPIED（FREE = 牌已释放 且 无在途任务）。行为测试见 [`tests/test_board_pending_001.py`](tests/test_board_pending_001.py)。
+
 ## PM 侧工具（O13–O20）
 
 六个工具从 PM 外置目录收入本目录。行为不变；仅把写死的 PM 家目录改为遵循 `KOS_HOME` / `KOS_PROJECT`（与上文家目录约定一致）。

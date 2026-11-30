@@ -13,6 +13,9 @@ Item 1 — 部门岗位预检（意见账 pm-dispatch-department-seat-preflight�
   ROLE_ALIASES，经 import 复用，不复制状态机）：牌子已释放（空闲）且
   QUEUE.json 中无已登记但无 DONE/PASS 终态报告的在途任务绑定到该成员。
   牌被领（工作中）或未释放（已预占）即 OCCUPIED，即使看板文本陈旧。
+  KOS-BOARD-PENDING-TOOLIZE-001：待转达席位（PM 已登记派发、工人未 claim，
+  含牌子工作中但无 claim= 时间戳的旧版遗留行）归 OCCUPIED 一侧——牌子未释放
+  （保留给其登记任务），绝不算 free。
 
 Item 2 — 工牌提醒通道（意见账 badge-release-stale-no-nudge-channel）：
   --nudge 检测「worker 绑定任务已存在终态报告但牌子仍未释放」，输出一条
@@ -71,22 +74,42 @@ def department_members(kb, roles_dir: str, dept: str):
     return target_role, members
 
 
+def seat_pending(kb, row) -> bool:
+    """KOS-BOARD-PENDING-TOOLIZE-001：席位是否「待转达」（已登记未开工）。
+
+    复用 kos-board.py 的判定（badge=待转达，或牌子工作中但无 claim= 时间戳的
+    旧版遗留行）；旧版 kos-board.py 无 _is_pending 时按 badge 字面值保守回退。
+    归属决定（冻结包要求写明）：待转达席位在 OCCUPIED 一侧——FREE = 牌已释放
+    且无在途任务，待转达的牌子未释放（保留给其登记任务），不算 free。
+    """
+    if hasattr(kb, "_is_pending"):
+        return bool(kb._is_pending(row))
+    badge = row[1] if len(row) > 1 and row[1] else "空闲"
+    return badge == "待转达"
+
+
 def seat_state(kb, roles_dir: str, name: str):
-    """Return (free, badge, task, queue_task) reusing kos-board state logic."""
+    """Return (free, badge, task, queue_task, pending) reusing kos-board state logic."""
     rows = kb.load(roles_dir)
     row = rows.get(name, [name, "空闲", "", "", ""])
     badge = row[1] if len(row) > 1 and row[1] else "空闲"
     task = row[2] if len(row) > 2 else ""
     queue_task = kb._queue_owners().get(name.lower())
+    pending = seat_pending(kb, row)
     free = badge == "空闲" and not queue_task
-    return free, badge, task, queue_task
+    return free, badge, task, queue_task, pending
 
 
-def occupancy_reasons(badge: str, task: str, queue_task) -> list:
+def occupancy_reasons(badge: str, task: str, queue_task, pending: bool = False) -> list:
     reasons = []
     if badge != "空闲":
-        # 牌被领或未释放即占用，即使看板文本陈旧。
-        reasons.append("badge=%s task=%s（牌子未释放）" % (badge, task or "-"))
+        if pending:
+            # 待转达：已登记、派发块尚待转达/工人未 claim——占用但非在跑。
+            reasons.append("badge=%s task=%s（已登记待转达，未 claim 开工，不算 free）"
+                           % (badge, task or "-"))
+        else:
+            # 牌被领或未释放即占用，即使看板文本陈旧。
+            reasons.append("badge=%s task=%s（牌子未释放）" % (badge, task or "-"))
     if queue_task:
         reasons.append("occupied-by-task-id=%s（QUEUE 在途，无 DONE/PASS 终态报告）" % queue_task)
     return reasons
@@ -135,8 +158,8 @@ def main(argv=None) -> None:
         target_role, members = department_members(kb, roles_dir, args.department)
         results = []
         for name, role in members:
-            free, badge, task, queue_task = seat_state(kb, roles_dir, name)
-            results.append({"name": name, "role": role, "free": free,
+            free, badge, task, queue_task, pending = seat_state(kb, roles_dir, name)
+            results.append({"name": name, "role": role, "free": free, "pending": pending,
                             "badge": badge, "task": task, "queue_task": queue_task})
         free_count = sum(1 for w in results if w["free"])
         if args.json:
@@ -152,7 +175,7 @@ def main(argv=None) -> None:
                 if w["free"]:
                     print("%s  %s  FREE" % (name, role))
                 else:
-                    reasons = occupancy_reasons(w["badge"], w["task"], w["queue_task"])
+                    reasons = occupancy_reasons(w["badge"], w["task"], w["queue_task"], w["pending"])
                     print("%s  %s  OCCUPIED  %s" % (name, role, "；".join(reasons)))
             print("FREE=%d/%d" % (free_count, len(results)))
         if not members:
