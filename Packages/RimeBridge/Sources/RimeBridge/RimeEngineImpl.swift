@@ -55,6 +55,17 @@ public final class RimeEngineImpl: RimeEngine {
     /// REL-105-D3A (G-A3): fail-closed style observable state for
     /// "realized schema ≠ requested schema" (nil = realized as requested).
     public private(set) var realizedSchemaMismatch: RealizedSchemaMismatch?
+
+    /// KeyboardCore consumes this lightweight value so UI state has no compile
+    /// dependency on RimeBridge's diagnostics model.
+    public var realizedSchemaMismatchSummary: RimeSchemaMismatch? {
+        realizedSchemaMismatch.map {
+            RimeSchemaMismatch(
+                requestedSchemaID: $0.requestedSchemaID,
+                realizedSchemaID: $0.realizedSchemaID
+            )
+        }
+    }
     /// Fired whenever the mismatch state transitions, including back to nil.
     public var onRealizedSchemaMismatchChanged: ((RealizedSchemaMismatch?) -> Void)?
     #if DEBUG
@@ -201,17 +212,6 @@ public final class RimeEngineImpl: RimeEngine {
                 category: .engine
             )
         }
-        // REL-105-D3A (G-A3): publish the observable "realized ≠ requested"
-        // state alongside the realized selection. Chrome/diagnostics read this
-        // instead of silently trusting the preferred binding.
-        let mismatch = RealizedSchemaMismatch.evaluate(
-            requestedSchemaID: requested.effectiveSchemaID,
-            actualSchemaID: actualSchemaID
-        )
-        if mismatch != realizedSchemaMismatch {
-            realizedSchemaMismatch = mismatch
-            onRealizedSchemaMismatchChanged?(mismatch)
-        }
     }
 
     /// Publish fail-closed 26-key selection for this runtime lifecycle (no App Group mutation).
@@ -236,6 +236,14 @@ public final class RimeEngineImpl: RimeEngine {
         actualSchemaID: String?,
         requestedSchemaID: String
     ) {
+        let mismatch = RealizedSchemaMismatch.evaluate(
+            requestedSchemaID: requestedSchemaID,
+            actualSchemaID: actualSchemaID
+        )
+        if mismatch != realizedSchemaMismatch {
+            realizedSchemaMismatch = mismatch
+            onRealizedSchemaMismatchChanged?(mismatch)
+        }
         runtimeSelection = realized
         activeSchemaID = actualSchemaID ?? realized.effectiveSchemaID
         Logger.shared.info(

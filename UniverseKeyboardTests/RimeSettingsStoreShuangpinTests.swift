@@ -15,9 +15,10 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
 
     private func makeStore(
         settings values: [String: Any] = [:],
-        archiveInstaller: ShuangpinArchiveInstaller = ShuangpinArchiveInstaller()
+        archiveInstaller: ShuangpinArchiveInstaller = ShuangpinArchiveInstaller(),
+        blockFirstDeployment: Bool = false
     ) -> (store: RimeSettingsStore, deployment: ShuangpinDeploymentService) {
-        let deployment = ShuangpinDeploymentService(succeeded: true)
+        let deployment = ShuangpinDeploymentService(succeeded: true, blockFirst: blockFirstDeployment)
         let store = RimeSettingsStore(
             schemaManager: SchemaManager(
                 settings: ShuangpinSharedSettingsStore(values: values),
@@ -351,6 +352,51 @@ final class RimeSettingsStoreShuangpinTests: XCTestCase {
         XCTAssertEqual(healedRequests.count, 1, "pending switch intent must self-heal a deployment")
     }
 
+    /// A switch armed while a real deployment is running must survive that
+    /// deployment's success cleanup. This exercises the actual completion path
+    /// instead of manually resetting the UI state.
+    func testSwitchArmedDuringRealDeploymentSurvivesSuccessAndSelfHeals() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-shuangpin-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let installer = ShuangpinArchiveInstaller(runtimeRoot: dir)
+        let (store, deployment) = makeStore(archiveInstaller: installer, blockFirstDeployment: true)
+        let settings = try managerSettings(for: store)
+
+        let oldDeployment = Task { await store.triggerDeployment() }
+        await deployment.waitUntilFirstRequest()
+        await store.setSchemeBinding26("double_pinyin_flypy")
+        XCTAssertEqual(
+            settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey),
+            true,
+            "a switch skipped during deployment must persist its intent"
+        )
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), true)
+
+        await deployment.finishFirstRequest()
+        await oldDeployment.value
+        let finalRequests = await deployment.requests
+        XCTAssertEqual(finalRequests.count, 1)
+
+        XCTAssertEqual(
+            settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey),
+            true,
+            "older deployment success must not consume a newer switch intent"
+        )
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), true)
+
+        await store.triggerPendingDeploymentIfNeeded()
+        let healedRequests = await deployment.requests
+        XCTAssertEqual(
+            healedRequests.count,
+            2,
+            "retained newer switch intent must auto-trigger its own deployment"
+        )
+        XCTAssertEqual(settings.bool(forKey: RimeShuangpinDeploymentIntent.pendingDeployKey), false)
+        XCTAssertEqual(settings.bool(forKey: "rime_needs_deploy"), false)
+    }
+
     // MARK: - G-A1/G-A2（REL-105-D3A）：锚点 DiagnosticEvent 进 journal 管道
 
     private final class AnchorCapture: Sendable {
@@ -585,8 +631,8 @@ private final class ShuangpinArchiveInstaller: SchemaArchiveInstalling {
     }
     func deploymentDirectories(pendingSchemaID: String?) throws -> SchemaDeploymentDirectories {
         SchemaDeploymentDirectories(
-            sharedDataURL: URL(fileURLWithPath: "/tmp/shared"),
-            userDataURL: URL(fileURLWithPath: "/tmp/user")
+            sharedDataURL: runtimeRoot ?? URL(fileURLWithPath: "/tmp/shared"),
+            userDataURL: (runtimeRoot ?? URL(fileURLWithPath: "/tmp")).appendingPathComponent("user")
         )
     }
 }
@@ -626,18 +672,37 @@ private func withCapturedLogger<T>(
 private actor ShuangpinDeploymentService: RimeDeploymentServicing {
     let succeeded: Bool
     private(set) var requests: [RimeDeploymentRequest] = []
+    private let blockFirst: Bool
+    private var startedWaiter: CheckedContinuation<Void, Never>?
+    private var finishWaiter: CheckedContinuation<Void, Never>?
 
-    init(succeeded: Bool) {
+    init(succeeded: Bool, blockFirst: Bool = false) {
         self.succeeded = succeeded
+        self.blockFirst = blockFirst
     }
 
     func deploy(_ request: RimeDeploymentRequest) async throws -> RimeDeploymentResult {
         requests.append(request)
+        if blockFirst && requests.count == 1 {
+            startedWaiter?.resume()
+            startedWaiter = nil
+            await withCheckedContinuation { finishWaiter = $0 }
+        }
         return RimeDeploymentResult(
             succeeded: succeeded,
             diagnosticMessage: "test",
             librimeVersion: succeeded ? "test-librime" : nil,
             runtimeSmokePassed: succeeded ? true : nil
         )
+    }
+
+    func waitUntilFirstRequest() async {
+        if !requests.isEmpty { return }
+        await withCheckedContinuation { startedWaiter = $0 }
+    }
+
+    func finishFirstRequest() {
+        finishWaiter?.resume()
+        finishWaiter = nil
     }
 }

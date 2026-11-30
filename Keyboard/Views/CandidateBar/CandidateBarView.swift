@@ -96,6 +96,7 @@ final class CandidateBarView: UIView {
     private weak var pasteContent: UIView?
     private let recoveryLabel = UILabel()
     private var isShowingRecoveryNotice = false
+    private let schemaMismatchLabel = UILabel()
 
     let collectionView: CandidateCollectionView
     let expandButton: UIButton
@@ -204,11 +205,23 @@ final class CandidateBarView: UIView {
         recoveryLabel.isAccessibilityElement = true
         recoveryLabel.accessibilityIdentifier = "t9.input-recovery.notice"
         addSubview(recoveryLabel)
+        schemaMismatchLabel.translatesAutoresizingMaskIntoConstraints = false
+        schemaMismatchLabel.font = .preferredFont(forTextStyle: .caption2)
+        schemaMismatchLabel.textColor = .systemOrange
+        schemaMismatchLabel.text = "!"
+        schemaMismatchLabel.isHidden = true
+        schemaMismatchLabel.isAccessibilityElement = true
+        schemaMismatchLabel.accessibilityLabel = "当前输入方案与设置不一致"
+        schemaMismatchLabel.accessibilityIdentifier = "schema-mismatch.notice"
+        schemaMismatchLabel.isUserInteractionEnabled = false
+        addSubview(schemaMismatchLabel)
         NSLayoutConstraint.activate([
             recoveryLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             recoveryLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             recoveryLabel.topAnchor.constraint(equalTo: topAnchor),
             recoveryLabel.heightAnchor.constraint(equalToConstant: candidateBarHeight),
+            schemaMismatchLabel.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            schemaMismatchLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
         ])
         gestureBridge.collectionPan = collectionView.panGestureRecognizer
         installItemTapGesture()
@@ -460,6 +473,10 @@ final class CandidateBarView: UIView {
         swipeDownRecognizer?.isEnabled = !isShowingRecoveryNotice
         horizontalFallbackRecognizer?.isEnabled = !isShowingRecoveryNotice
         if isShowingRecoveryNotice { bringSubviewToFront(recoveryLabel) }
+    }
+
+    func setSchemaMismatchVisible(_ visible: Bool) {
+        schemaMismatchLabel.isHidden = !visible
     }
 
     func setShortcutContent(_ content: UIView?) {

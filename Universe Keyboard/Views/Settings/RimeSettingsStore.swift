@@ -1046,6 +1046,7 @@ final class RimeSettingsStore {
     /// `SchemaManager` clears post-deploy — so the intent has a single
     /// write/read/clear owner and stays observable in isolated test fixtures.
     private func persistSwitchDeploymentIntent() {
+        schemaManager.settings.set(UUID().uuidString, forKey: RimeShuangpinDeploymentIntent.generationKey)
         schemaManager.settings.set(true, forKey: RimeShuangpinDeploymentIntent.pendingDeployKey)
         schemaManager.settings.set(false, forKey: "rime_deployed")
         schemaManager.settings.set(true, forKey: "rime_needs_deploy")

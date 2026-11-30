@@ -64,6 +64,11 @@ public protocol RimeEngine: AnyObject {
     /// Last realized selection after cold start, resume, recovery, or fail-closed publish.
     var runtimeSelection: RimeRuntimeSelection? { get }
 
+    /// REL-105-D3A rev2: canonical consumer-facing mismatch state. KeyboardCore
+    /// cannot name RimeBridge's richer diagnostics type, so engines expose this
+    /// lightweight summary; concrete engines can retain their own detailed state.
+    var realizedSchemaMismatchSummary: RimeSchemaMismatch? { get }
+
     /// Content-free native session identity for controlled diagnostics.
     var diagnosticSessionSnapshot: RimeSessionDiagnosticSnapshot? { get }
 
@@ -101,7 +106,22 @@ public enum RimeOptionResult: Equatable, Sendable {
     case bridgeError
 }
 
+/// REL-105-D3A rev2: consumer-facing identity for realized-versus-requested
+/// schema drift. Keep this in KeyboardCore so UI state does not depend on
+/// RimeBridge's broader diagnostics payload.
+public struct RimeSchemaMismatch: Equatable, Sendable {
+    public let requestedSchemaID: String
+    /// Nil when nothing was selectable at all (fail-closed selection published).
+    public let realizedSchemaID: String?
+
+    public init(requestedSchemaID: String, realizedSchemaID: String?) {
+        self.requestedSchemaID = requestedSchemaID
+        self.realizedSchemaID = realizedSchemaID
+    }
+}
+
 public extension RimeEngine {
+    var realizedSchemaMismatchSummary: RimeSchemaMismatch? { nil }
     func setOption(_ name: String, value: Bool) -> RimeOptionResult { .bridgeError }
     func getOption(_ name: String) -> RimeOptionResult { .bridgeError }
 

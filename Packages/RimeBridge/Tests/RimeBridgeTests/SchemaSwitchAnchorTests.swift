@@ -196,6 +196,22 @@ final class SchemaSwitchAnchorTests: XCTestCase {
         XCTAssertNil(anchor.realizedSchema)
     }
 
+    func testStartupSelectionAnchorOmitsUnknownIDsInsteadOfInvalidDegradedAnchor() throws {
+        let (payload, level) = RimeStartupSchemaSelector.startupSelectionAnchor(
+            requestedSchemaID: "unknown_requested_schema",
+            selectedSchemaID: "unknown_realized_schema"
+        )
+        XCTAssertEqual(level, .warning)
+        guard case .anchor(let anchor) = payload else {
+            return XCTFail("expected anchor payload")
+        }
+        XCTAssertTrue(anchor.isValid, "unknown IDs must not create an invalid degraded payload")
+        XCTAssertNil(anchor.requestedSchema)
+        XCTAssertNil(anchor.realizedSchema)
+        XCTAssertEqual(anchor.outcome, .failed)
+        XCTAssertEqual(anchor.failure, .noSelectableSchema)
+    }
+
     // MARK: - G-A3：realized ≠ requested 可观察 mismatch 状态
 
     func testFallbackSelectionPublishesMismatchAgainstRequested() throws {

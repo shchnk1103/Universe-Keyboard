@@ -149,6 +149,7 @@ public extension RimeConfigTemplates {
 /// intent here so the next `triggerPendingDeploymentIfNeeded` pass self-heals.
 public enum RimeShuangpinDeploymentIntent {
     public static let pendingDeployKey = "rime_shuangpin_pending_deploy"
+    public static let generationKey = "rime_shuangpin_deploy_generation"
 }
 
 /// PB-017：内置双拼方案变体。schema_id 沿用上游 RIME 命名（自然码为上游默认命名

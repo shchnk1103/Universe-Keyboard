@@ -953,6 +953,8 @@ extension KeyboardViewController {
         let previousLayout = cachedLayoutStyle
         let previousSemantics = controller.usesT9InputSemantics
         let previousShuangpinLegendTable = cachedShuangpinLegendTable
+        controller.applyRealizedSelectionFromEngine()
+        (candidateBar as? CandidateBarView)?.setSchemaMismatchVisible(controller.realizedSchemaMismatch != nil)
         controller.usesT9InputSemantics = realized.usesT9InputSemantics
         let surface = realized.surface
         cachedT9ReadinessMatched = surface.t9ReadinessMatched

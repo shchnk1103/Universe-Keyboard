@@ -129,12 +129,30 @@ enum RimeStartupSchemaSelector {
             )
             level = .info
         case .some(let selected):
+            // Unknown IDs stay outside the closed anchor vocabulary. A degraded
+            // outcome without both fields would violate the wire contract, so
+            // emit a failed no-selectable-schema diagnostic instead.
+            guard requestedSchema != nil,
+                let realizedSchema = DiagnosticEvent.SchemaSwitchSchema(
+                    schemaID: selected
+                )
+            else {
+                anchor = DiagnosticEvent.SchemaSwitchAnchor(
+                    operationID: UUID(),
+                    stage: .startupSelection,
+                    outcome: .failed,
+                    requestedSchema: requestedSchema,
+                    failure: .noSelectableSchema
+                )
+                level = .warning
+                break
+            }
             anchor = DiagnosticEvent.SchemaSwitchAnchor(
                 operationID: UUID(),
                 stage: .startupSelection,
                 outcome: .degraded,
                 requestedSchema: requestedSchema,
-                realizedSchema: DiagnosticEvent.SchemaSwitchSchema(schemaID: selected)
+                realizedSchema: realizedSchema
             )
             level = .warning
         case nil:
