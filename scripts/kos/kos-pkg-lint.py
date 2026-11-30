@@ -723,7 +723,21 @@ def main():
                     missing = required.get(sub, set()) - flags
                     if unknown or missing:
                         err.append(f'E10 {base} {sub} 参数错误：未知 {sorted(unknown)}，缺少 {sorted(missing)}')
-            if re.search(r'复核重点', content) and not re.search(r'\*\*复核重点\*\*[：:]\s*\n((?:\s{2,}.*\n?)+)', content):
+            # KOS-REVIEW-FOCUS-HEADER-TOLERANCE-001: 共享解析器，与 kos_handoff.py 同源
+            _kos_dir = os.path.dirname(os.path.abspath(__file__))
+            if _kos_dir not in sys.path:
+                sys.path.insert(0, _kos_dir)
+            try:
+                from kos_review_focus import parse_review_focus, _contains_review_focus_keyword
+                _rf_ok = True
+            except ImportError:
+                _rf_ok = False
+            if _rf_ok:
+                _rf_bad = _contains_review_focus_keyword(content) and not parse_review_focus(content)
+            else:
+                # 回退到旧正则（沙箱测试只拷 kos-pkg-lint.py 单文件时）
+                _rf_bad = bool(re.search(r'复核重点', content)) and not re.search(r'\*\*复核重点\*\*[：:]\s*\n((?:\s{2,}.*\n?)+)', content)
+            if _rf_bad:
                 err.append(f'E10 {base} 复核重点格式不符合交接脚本要求')
 
     _check_o99_o100()

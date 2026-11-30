@@ -21,6 +21,7 @@ from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING,
 import kos_seat_guard  # KOS-DISPATCH-GUARD-TOOLIZE-001: dispatch seat guard
 import kos_roles  # KOS-ROLE-VOCAB-ONE-SOURCE-001: the single role vocabulary
 from kos_render import dispatch_block, entry_block, final_block  # noqa: F401
+from kos_review_focus import parse_review_focus  # KOS-REVIEW-FOCUS-HEADER-TOLERANCE-001
 
 
 def _sha256(path):
@@ -730,10 +731,8 @@ def cmd_relay_quality(args):
         reason = _check_feature_arch_gate(packet_text)
         if reason:
             return back(f"feature arch gate failed: {reason}")
-    review_focus = _extract_review_focus(packet_text)
-    if review_focus is None:
-        # message text kept verbatim: test_handoff_board_sync asserts it and
-        # the alias acceptance is observable by NOT reaching this stop.
+    review_focus = parse_review_focus(packet_text)
+    if not review_focus:
         return back("packet has no 复核重点 section")
 
     report = Path(args.report)
