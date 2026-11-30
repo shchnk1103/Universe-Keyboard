@@ -166,8 +166,11 @@ class BoardPendingTests(unittest.TestCase):
         self.assertNotIn("⚠", r.stdout)
 
     def test_show_warns_only_for_claimed_seat_with_terminal_report(self) -> None:
+        # 更新时间相对当前本地时间生成：_parse_ts 走 time.mktime 本地时区解析，
+        # 硬编码时刻在 UTC CI 上会落到未来，报告过滤条件 (mtime > ts) 恒假。
+        updated = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 7200))
         write_board(self.home, [
-            "| Ivy | 工作中 | KOS-STALE-001 | 2026-11-30 08:00 | claim=2026-11-30 08:00 |",
+            "| Ivy | 工作中 | KOS-STALE-001 | %s | claim=%s |" % (updated, updated),
         ])
         add_report(self.home, "KOS-STALE-001", "code-r1.md", "DONE")
         r = board(self.home, "show")
