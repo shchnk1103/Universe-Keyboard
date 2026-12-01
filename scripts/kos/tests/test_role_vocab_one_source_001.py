@@ -163,12 +163,12 @@ class RoleVocabularyUnitTests(unittest.TestCase):
             self.kos_roles.check_role("Lucie", self.roster)
 
     def test_without_roster_unverifiable_passes_but_alias_still_refused(self) -> None:
-        # CI has no ~/.kos-work roster: a person name cannot be recognised, so
+        # CI has no KOS roster directory: a person name cannot be recognised, so
         # refusing it would break every legacy `--role Lucy` fixture. The gate
         # therefore stays silent on unverifiable text ...
         # (Clear the env first: another test module in the same run may have
         # exported KOS_ROSTER, and roster lookup is env-driven by design. The
-        # paths point nowhere so the developer's own ~/.kos-work roster cannot
+        # paths point nowhere so the developer's own KOS roster cannot
         # leak in — CI simply has no such directory at all.)
         with mock.patch.dict(os.environ, {
                 "KOS_ROSTER": str(Path(self._tmp.name) / "no-ROSTER.md"),
@@ -286,7 +286,7 @@ class ReportLintRoleTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_no_roster_leaves_person_next_role_alone(self) -> None:
-        """CI has no ~/.kos-work roster; `next_role=Jack` must still pass.
+        """CI has no KOS roster directory; `next_role=Jack` must still pass.
 
         With no roster a person name is indistinguishable from a typo, so R7
         stays silent instead of rejecting the ordinary hand-back (this exact
