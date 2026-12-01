@@ -112,6 +112,74 @@ def _load_seat_guard():
     return kos_seat_guard
 
 
+def _registration_scan_root(task_dir):
+    """Return the KOS work root whose immediate children are task dirs.
+
+    Prefer an environment root that actually contains this task dir
+    (KOS_WORK_ROOT, then KOS_HOME, both used elsewhere in KOS); otherwise fall
+    back to the task dir's parent. The containment test keeps isolated /tmp
+    fixtures from scanning the live ledger, and live task dirs from scanning
+    an unrelated root.
+    """
+    real_task = os.path.realpath(task_dir)
+    for env_name in ("KOS_WORK_ROOT", "KOS_HOME"):
+        root = os.environ.get(env_name)
+        if not root:
+            continue
+        real_root = os.path.realpath(root)
+        if real_task == real_root or real_task.startswith(real_root + os.sep):
+            return real_root
+    return os.path.dirname(real_task)
+
+
+def _find_duplicate_registration(task_id, task_dir):
+    """KOS-DISPATCH-DEDUP-001: find another task dir already holding task_id.
+
+    Duplicate = the same task id registered in a *different* task dir while
+    that entry is live: READY_TO_DISPATCH (waiting for a worker), or any entry
+    carrying claimed_by (actively claimed, or terminal states that keep the
+    claimant recorded — either way the task was already handed out).
+
+    Re-registering inside the same task dir is the deliberate supersede /
+    recovery path and stays a state-machine decision guarded by --expect-rev,
+    so that dir is skipped here.
+
+    Returns (current_path, entry) for the first duplicate, or None. The scan
+    is not atomic with the write across directories (each task dir keeps its
+    own lock); it is a PM-facing guard against repeated manual dispatch, not
+    a distributed transaction.
+    """
+    scan_root = _registration_scan_root(task_dir)
+    own_dir = os.path.realpath(task_dir)
+    try:
+        names = sorted(os.listdir(scan_root))
+    except OSError:
+        return None
+    for name in names:
+        entry_dir = os.path.join(scan_root, name)
+        if not os.path.isdir(entry_dir) or os.path.realpath(entry_dir) == own_dir:
+            continue
+        current_path = os.path.join(entry_dir, "CURRENT.json")
+        if not os.path.isfile(current_path):
+            continue
+        try:
+            with open(current_path, "r", encoding="utf-8") as f:
+                entry = json.load(f)
+        except (OSError, ValueError) as exc:
+            # An unreadable sibling cannot be matched by task id. Warn rather
+            # than block every dispatch in the work root, and keep scanning.
+            print(
+                f"WARNING: unreadable sibling entry {current_path}: {exc}",
+                file=sys.stderr,
+            )
+            continue
+        if not isinstance(entry, dict) or entry.get("task_id") != task_id:
+            continue
+        if entry.get("state") == "READY_TO_DISPATCH" or entry.get("claimed_by"):
+            return current_path, entry
+    return None
+
+
 def cmd_dispatch(args):
     for label, p in (
         ("authorization_path", args.authorization_path),
@@ -121,6 +189,22 @@ def cmd_dispatch(args):
         if not os.path.isfile(p):
             print(f"STOPPED: missing {label}: {p}", file=sys.stderr)
             return 2
+
+    # KOS-DISPATCH-DEDUP-001: refuse a second registration of a task id that
+    # is already live in another task dir. The message names the existing
+    # entry and its state so the caller can reuse that dir or pick a new id.
+    duplicate = _find_duplicate_registration(args.task_id, args.task_dir)
+    if duplicate is not None:
+        dup_path, dup_entry = duplicate
+        print(
+            f"DENIED: duplicate dispatch for {args.task_id}: already registered at "
+            f"{dup_path} (state={dup_entry.get('state')}, "
+            f"revision={dup_entry.get('revision')}, "
+            f"claimed_by={dup_entry.get('claimed_by')}). "
+            "Refusing to register it again; dispatch into that task dir or use a new task id.",
+            file=sys.stderr,
+        )
+        return 10
 
     # KOS-DISPATCH-GUARD-TOOLIZE-001: seat guard before registration
     # (问题账 pm-block-issued-on-full-department-recurrence). Zero free seats
