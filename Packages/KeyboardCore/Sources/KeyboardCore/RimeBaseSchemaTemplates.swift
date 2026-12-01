@@ -365,6 +365,7 @@ public extension RimeConfigTemplates {
             "",
             "translator:",
             "  dictionary: \(baseSchemaID)",
+            "  prism: \(variant.schemaID)",
         ]
         if !isIceHost {
             lines += [
