@@ -242,6 +242,27 @@ class R6ExemptionBoundaryTests(unittest.TestCase):
         r = _run_lint(p)
         self.assertNotIn(R6_ERR, r.stdout + r.stderr)
 
+    def test_badge_release_separators_preserve_english_only(self) -> None:
+        for token in ("已交卸", "已交牌", "本人交牌", "立即交牌", "先交牌"):
+            for separator in ("：", ":", " "):
+                for text, blocked in (("Cole releases the badge.", False),
+                                      ("仍有中文正文", True)):
+                    with self.subTest(token=token, separator=separator, blocked=blocked):
+                        body = _ascii_done_report().replace(
+                            "Badge released: set Lucy idle KOS-REPORT-ENGLISH-LINT-001",
+                            token + separator + text)
+                        p = self._write("badge-separator.md", body)
+                        r = _run_lint(p)
+                        self.assertEqual(R6_ERR in r.stdout + r.stderr, blocked,
+                                         r.stdout + r.stderr)
+
+    def test_unrelated_fullwidth_colon_is_still_blocked(self) -> None:
+        body = _ascii_done_report().replace(
+            "Implemented the lint rule with red-first tests.", "Note：English text.")
+        p = self._write("unrelated-colon.md", body)
+        r = _run_lint(p)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
     def test_relay_section_heading_is_exempt(self) -> None:
         """The fixed relay heading ``## 下一站接力（O41）`` is exempt."""
         body = (
