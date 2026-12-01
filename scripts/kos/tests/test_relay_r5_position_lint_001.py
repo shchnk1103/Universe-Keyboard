@@ -174,7 +174,9 @@ class LintR5PositionTests(RelayFixtureBase):
 
     def test_tail_as_literal_last_line_passes(self) -> None:
         p = self.write_report("P4", "code-r1.md", report_text())
-        proc = run_lint(p)
+        # R6 (English-only) is enforced independently of R5-POSITION; this
+        # fixture exercises tail position, not the English policy.
+        proc = run_lint(p, "--no-english-only")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_no_next_handoff_line_keeps_missing_semantics(self) -> None:
@@ -189,20 +191,20 @@ class LintR5PositionTests(RelayFixtureBase):
             status="PARTIAL",
             trailing=("NEXT-HANDOFF: next_role=Jack ; packet_type=fix ; "
                       f"input=/tmp/kos-relay-fixture/{VALID_INPUT_REL}+{VALID_SHA}",)))
-        proc = run_lint(p)
+        proc = run_lint(p, "--no-english-only")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_suffix_tail_as_last_line_passes(self) -> None:
         # 「(no spaces in path)」是派发格式模板的一部分，作末行时不得判 MALFORMED
         p = self.write_report("P8", "code-r1.md",
                               report_text(tail=tail_note() + " (no spaces in path)"))
-        proc = run_lint(p)
+        proc = run_lint(p, "--no-english-only")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_disable_flag_skips_position_rule(self) -> None:
         p = self.write_report("P7", "code-r1.md", report_text(
             trailing=("终态即本人交牌，转复核也不留牌——已交牌",)))
-        proc = run_lint(p, "--no-next-handoff")
+        proc = run_lint(p, "--no-next-handoff", "--no-english-only")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
