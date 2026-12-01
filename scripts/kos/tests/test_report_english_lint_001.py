@@ -699,6 +699,154 @@ class R6ProtocolMarkerCompatibilityTests(unittest.TestCase):
         self.assertIn(R6_ERR, r.stdout + r.stderr)
 
 
+class R6FencedCodeExemptionTests(unittest.TestCase):
+    """CJK inside a *closed* fenced code block is evidence, not prose.
+
+    A worker report must embed raw machine output (compiler errors, test
+    logs) verbatim as evidence; that output is frequently Chinese. The
+    agreed wording: fenced code blocks are exempt from R6, but everything
+    outside a fence is still English-only.
+
+    Fence pairing is deliberate: an opening fence with no matching closing
+    fence grants NO exemption, so a dangling ``` cannot be used to swallow
+    the rest of the report's Chinese.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="kos-r6-fence-")
+        self.root = Path(self._tmp.name)
+        _seed_empty_ack(self.root)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, name: str, body_lines: list[str]) -> Path:
+        """A valid DONE report whose body sits between the header and the
+        badge-release/tail-note closing lines."""
+        text = "\n".join(
+            [
+                "DONE",
+                "Lucy, Executor (code) department; runtime identity: Codex.",
+                "",
+                "## Summary",
+                "",
+                "Implemented the lint rule with red-first tests.",
+                "",
+            ] + body_lines + [
+                "",
+                "Badge released: set Lucy idle KOS-R6-FENCED-001",
+                _TAIL,
+            ]
+        ) + "\n"
+        p = self.root / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def _assert_r6_clean(self, name: str, body_lines: list[str]) -> None:
+        r = _run_lint(self._write(name, body_lines))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn(R6_ERR, r.stdout + r.stderr)
+
+    def _assert_r6_blocked(self, name: str, body_lines: list[str]) -> None:
+        r = _run_lint(self._write(name, body_lines))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(R6_ERR, r.stdout + r.stderr)
+
+    # --- must PASS: closed fenced blocks are evidence ---
+
+    def test_chinese_inside_fenced_block_passes(self) -> None:
+        """Red-first: Chinese machine output inside a closed fence is exempt."""
+        self._assert_r6_clean("fenced-cjk.md", [
+            "```text",
+            "编译失败：找不到模块 Foo",
+            "error: 未定义的符号 bar",
+            "```",
+        ])
+
+    def test_chinese_inside_plain_fence_without_info_string_passes(self) -> None:
+        """A fence without an info string is still a fence."""
+        self._assert_r6_clean("fenced-noinfo.md", [
+            "```",
+            "错误：文件不存在",
+            "```",
+        ])
+
+    def test_fence_may_be_indented_up_to_three_spaces(self) -> None:
+        """CommonMark allows an opening fence indented up to three spaces."""
+        self._assert_r6_clean("fenced-indented.md", [
+            "   ```text",
+            "错误：文件不存在",
+            "   ```",
+        ])
+
+    def test_multiple_closed_fences_are_exempt(self) -> None:
+        """Every properly closed fence is exempt, not just the first one."""
+        self._assert_r6_clean("fenced-multiple.md", [
+            "```text",
+            "错误一",
+            "```",
+            "",
+            "```text",
+            "错误二",
+            "```",
+        ])
+
+    # --- must FAIL: the rule is only narrowed, never switched off ---
+
+    def test_chinese_outside_fenced_block_is_blocked(self) -> None:
+        """Reverse case: Chinese prose before a fence is still blocked."""
+        self._assert_r6_blocked("fenced-outside-before.md", [
+            "这是围栏外的中文正文。",
+            "```text",
+            "error: not found",
+            "```",
+        ])
+
+    def test_chinese_after_a_closed_fence_is_blocked(self) -> None:
+        """Reverse case: the exemption ends at the closing fence."""
+        self._assert_r6_blocked("fenced-outside-after.md", [
+            "```text",
+            "error: not found",
+            "```",
+            "这是围栏外的中文正文。",
+        ])
+
+    def test_chinese_between_two_closed_fences_is_blocked(self) -> None:
+        """Reverse case: text between two fences is outside both."""
+        self._assert_r6_blocked("fenced-between.md", [
+            "```text",
+            "错误一",
+            "```",
+            "围栏之间的中文",
+            "```text",
+            "错误二",
+            "```",
+        ])
+
+    def test_unclosed_fence_does_not_grant_exemption(self) -> None:
+        """Security case: an opening fence with no closing fence exempts
+        nothing — otherwise one dangling ``` would swallow the report."""
+        self._assert_r6_blocked("fenced-unclosed.md", [
+            "```text",
+            "编译失败：找不到模块 Foo",
+        ])
+
+    def test_inline_code_does_not_grant_exemption(self) -> None:
+        """Only fenced blocks are exempt; single-backtick inline code is not."""
+        self._assert_r6_blocked("inline-code.md", [
+            "Inline sample: `错误` is still prose.",
+        ])
+
+    def test_tilde_fence_does_not_grant_exemption(self) -> None:
+        """Scope guard: per the agreed wording only backtick fences are
+        exempt. A tilde fence is ordinary text."""
+        self._assert_r6_blocked("tilde-fence.md", [
+            "~~~text",
+            "错误：文件不存在",
+            "~~~",
+        ])
+
+
 class R6DisableFlagTests(unittest.TestCase):
     """--no-english-only disables R6 entirely."""
 

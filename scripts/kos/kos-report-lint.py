@@ -307,12 +307,50 @@ def _r6_line_exempt(l):
     return not _CJK_RE.search(_r6_strip_fixed_tokens(l))
 
 
-if CHECK_ENGLISH_ONLY and not _grandfathered(path, raw, R6_CUTOVER_ACKED_AT):
+# KOS-R6-FENCED-CODE-EXEMPT-001: CJK inside a fenced code block is evidence
+# (raw compiler/test output embedded verbatim), not report prose, so R6 skips
+# it. Only backtick fences are recognised (the agreed wording); a tilde fence
+# or single-backtick inline code stays ordinary text.
+#
+# Pairing is deliberate: a closing fence is a backtick run alone on its line
+# (CommonMark allows trailing whitespace), and only a *closed* pair grants the
+# exemption. An opening fence with no matching close exempts nothing — a
+# dangling ``` must not swallow the rest of the report's Chinese.
+_FENCE_OPEN_RE = re.compile(r'^ {0,3}`{3,}')
+_FENCE_CLOSE_RE = re.compile(r'^ {0,3}`{3,}[ \t]*$')
+
+
+def _r6_fenced_line_flags(lines):
+    """Return a per-line bool: True when the line sits inside a closed fence.
+
+    Fence delimiters themselves are marked True as part of their block (they
+    carry machine-output context, e.g. an info string). Lines in an unclosed
+    trailing fence are left False, so they remain subject to R6.
+    """
+    flags = [False] * len(lines)
+    open_idx = None
     for i, l in enumerate(lines):
+        if open_idx is None:
+            if _FENCE_OPEN_RE.match(l):
+                open_idx = i
+        elif _FENCE_CLOSE_RE.match(l):
+            # Mark the whole block, delimiters included.
+            for j in range(open_idx, i + 1):
+                flags[j] = True
+            open_idx = None
+    return flags
+
+
+if CHECK_ENGLISH_ONLY and not _grandfathered(path, raw, R6_CUTOVER_ACKED_AT):
+    fenced = _r6_fenced_line_flags(lines)
+    for i, l in enumerate(lines):
+        if fenced[i]:
+            continue
         if _CJK_RE.search(l) and not _r6_line_exempt(l):
             bad.append(f"R6_ENGLISH_ONLY：第 {i+1} 行含 CJK 字符——AGENTS.md 要求 KOS 员工报告一律用英文"
                        "（固定协议标记行除外：交牌行、协议标签行、接力节标题、"
-                       "看板角色行、观察与改进意见标题、部门角色名）；"
+                       "看板角色行、观察与改进意见标题、部门角色名；"
+                       "围栏代码块内的机器输出豁免）；"
                        "可用 --no-english-only 关闭本规则")
             break
 if CHECK_IDENTITY_LINE and (len(lines) < 2 or not lines[1].strip()):
