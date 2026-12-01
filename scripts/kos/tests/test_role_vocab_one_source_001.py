@@ -37,6 +37,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 KOS = REPO / "scripts" / "kos"
@@ -142,13 +143,45 @@ class RoleVocabularyUnitTests(unittest.TestCase):
         res = self.kos_roles.resolve("Quinn", self.roster)
         self.assertEqual(res.canonical, "Quality")
         self.assertEqual(res.via, "member")
-        # A person is not a role: the role slot refuses it and names the fix.
-        with self.assertRaises(self.kos_roles.RoleError):
-            self.kos_roles.check_role("Quinn", self.roster)
-        # ...but the report tail may hand back to a person (O41 next_role).
+        # A badge holder's own name is a legitimate value in the role slot:
+        # `kos-block.sh --role Lucy` is the long-standing usage and every
+        # KOS test fixture (tools/ included) relies on it.
+        self.assertEqual(self.kos_roles.check_role("Quinn", self.roster), "Quality")
+        # `allow_member` is a no-op kept for call-site compatibility.
         self.assertEqual(
             self.kos_roles.check_role("Quinn", self.roster, allow_member=True),
             "Quality")
+
+    def test_member_names_come_from_the_roster_not_a_literal(self) -> None:
+        # `Rex` only exists in the fixture roster (role `Turbo` only there too),
+        # so a hardcoded name list in the module could not resolve it.
+        self.assertEqual(self.kos_roles.check_role("Rex", self.roster), "Turbo")
+
+    def test_true_unknown_still_refused_when_roster_present(self) -> None:
+        # The leniency above must not swallow typos when the roster IS readable.
+        with self.assertRaises(self.kos_roles.RoleError):
+            self.kos_roles.check_role("Lucie", self.roster)
+
+    def test_without_roster_unverifiable_passes_but_alias_still_refused(self) -> None:
+        # CI has no ~/.kos-work roster: a person name cannot be recognised, so
+        # refusing it would break every legacy `--role Lucy` fixture. The gate
+        # therefore stays silent on unverifiable text ...
+        # (Clear the env first: another test module in the same run may have
+        # exported KOS_ROSTER, and roster lookup is env-driven by design. The
+        # paths point nowhere so the developer's own ~/.kos-work roster cannot
+        # leak in — CI simply has no such directory at all.)
+        with mock.patch.dict(os.environ, {
+                "KOS_ROSTER": str(Path(self._tmp.name) / "no-ROSTER.md"),
+                "KOS_HOME": str(Path(self._tmp.name) / "no-kos-home")}):
+            self.assertIsNone(self.kos_roles.load_roster())
+            self.assertEqual(self.kos_roles.check_role("Lucy", None), "Lucy")
+        # ... while what the module KNOWS is wrong (a department-pool alias) is
+        # still refused without a roster — that is the drift class this task
+        # exists for, and it does not need the roster to detect.
+        with self.assertRaises(self.kos_roles.RoleError):
+            self.kos_roles.check_role("Quality 部门", None)
+        with self.assertRaises(self.kos_roles.RoleError):
+            self.kos_roles.check_role("Executor（代码）部门", None)
 
     def test_composite_name_and_role(self) -> None:
         self.assertEqual(
@@ -252,6 +285,24 @@ class ReportLintRoleTests(unittest.TestCase):
         r = self._run(self._report("Jack（PM）"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_no_roster_leaves_person_next_role_alone(self) -> None:
+        """CI has no ~/.kos-work roster; `next_role=Jack` must still pass.
+
+        With no roster a person name is indistinguishable from a typo, so R7
+        stays silent instead of rejecting the ordinary hand-back (this exact
+        case failed CI on PR #526: test_relay_r5_position_lint_001).
+        """
+        report = self._report("Jack")
+        env = os.environ.copy()
+        env["KOS_ROSTER"] = str(self.root / "missing-ROSTER.md")
+        env["KOS_HOME"] = str(self.root / "missing-kos-home")
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        r = subprocess.run([PY, "-B", str(LINT), str(report), "--require-o41"],
+                           capture_output=True, text=True, env=env, timeout=120)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        self.assertNotIn("R7_ROLE_VOCAB", out)
+
 
 class BlockGenerationRoleTests(unittest.TestCase):
     """kos-block.sh refuses a non-canonical role at generation time."""
@@ -304,6 +355,36 @@ class BlockGenerationRoleTests(unittest.TestCase):
         self.assertIn("正名", r.stderr)
         # Warning-only mode never rewrites the user's string on disk.
         self.assertIn("角色：Quality 部门\n", block.read_text(encoding="utf-8"))
+
+    def test_badge_holder_name_accepted(self) -> None:
+        """`--role <worker name>` is the historical usage; it must keep working."""
+        r = self._run("Cole", "member")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("角色：Cole\n", (self.root / "member.block.txt").read_text(encoding="utf-8"))
+
+    def test_without_roster_name_passes_but_department_suffix_refused(self) -> None:
+        """The gate must not need a roster to catch the drift it exists for."""
+        env = os.environ.copy()
+        env["KOS_ROSTER"] = str(self.root / "missing-ROSTER.md")
+        env["KOS_HOME"] = str(self.root / "missing-kos-home")
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+
+        def run(role: str, name: str) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                ["bash", str(BLOCK), "Quinn（Quality）", "step", str(self.pkg),
+                 str(self.root / (name + ".params.txt")),
+                 str(self.root / (name + ".block.txt")),
+                 "--task-id", "TASK-1", "--role", role],
+                capture_output=True, text=True, env=env, timeout=120)
+
+        ok = run("Cole", "no-roster-member")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        for role, name in (("Quality 部门", "no-roster-dept"),
+                           ("Executor（代码）部门", "no-roster-exec")):
+            bad = run(role, name)
+            self.assertNotEqual(bad.returncode, 0, bad.stderr)
+            self.assertIn("正名", bad.stderr)
+            self.assertFalse((self.root / (name + ".block.txt")).exists())
 
 
 class SingleSourceGuardTests(unittest.TestCase):

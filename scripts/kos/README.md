@@ -170,8 +170,8 @@ python3 -B scripts/kos/kos_roles.py list                      # 名册正名
 python3 -B scripts/kos/kos_roles.py pattern                   # 部门名匹配正则
 ```
 
-- **唯一源：** 正名取 `KOS-ROLES-001/roles/ROSTER.md` 成员表「角色」列（`PM`、`架构 / 设计`、`Executor（代码）`、`Executor（记录/文档）`、`Preflight`、`Quality`）；部门池名与历史职务名（`publish`、`executor（文档）` 等）由本模块显式列为别名并给出映射。名册缺失（如 CI）时退回模块内同值正名表，不报错。
-- **消费方：** `kos-block.sh`（出块即校验，正名之外拒绝写入块；`KOS_ROLE_VOCAB_WARN=1` 降级为告警）、`kos-report-lint.py`（`R7_ROLE_VOCAB` 只拒绝词表不认识的串；别名串放行，因为交接工具印出的派发块本身就是部门池名）、`kos_handoff.py` / `kos-board.py` / `kos_seat_guard.py`（别名表与部门池键口径改为导入本模块，输出仍是部门池名）。
+- **唯一源：** 正名取 `KOS-ROLES-001/roles/ROSTER.md` 成员表「角色」列（`PM`、`架构 / 设计`、`Executor（代码）`、`Executor（记录/文档）`、`Preflight`、`Quality`）；部门池名与历史职务名（`publish`、`executor（文档）` 等）由本模块显式列为别名并给出映射。**成员本名（`Lucy`、`Cole`、`Quinn`、`Jack` 等）也是合法取值**，一律从 ROSTER.md 实测解析，不硬编码。名册缺失（如 CI）时退回模块内同值正名表：此时无法核验的串放行（不误杀本名），别名仍拒绝。
+- **消费方：** `kos-block.sh`（出块即校验，正名与本名放行、别名拒绝写入块；`KOS_ROLE_VOCAB_WARN=1` 降级为告警）、`kos-report-lint.py`（`R7_ROLE_VOCAB` 只拒绝词表不认识的串；别名串放行，因为交接工具印出的派发块本身就是部门池名；无名册时不判定）、`kos_handoff.py` / `kos-board.py` / `kos_seat_guard.py`（别名表与部门池键口径改为导入本模块，输出仍是部门池名）。
 - **错误即改法：** 拒绝文案给出正名原话并附名册行；未知串则列出合法角色。**从不静默改写**调用方给出的字符串。
 - **退出码：** 0 通过；1 不是正名 / 未知角色（`KOS_ROLE_VOCAB_WARN=1` 时打印 `WARN:` 并退出 0）。
 - **环境变量：** `KOS_ROSTER`（显式名册路径）、`KOS_HOME`（缺省名册 `<KOS_HOME>/KOS-ROLES-001/roles/ROSTER.md`）、`KOS_ROLE_VOCAB_WARN`。

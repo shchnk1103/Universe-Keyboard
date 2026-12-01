@@ -246,7 +246,13 @@ if not _grandfathered(path, raw, ROLE_VOCAB_CUTOVER_ACKED_AT):
             # string is refused — with the valid list, and, when it is a known
             # alias, with the canonical form plus the roster line.
             # The strict gate lives at generation time (kos-block.sh).
-            resolve(value, _ROSTER)
+            #
+            # No roster on this machine (CI, a bare checkout)? Then a person
+            # name such as `Jack` is indistinguishable from a typo, and refusing
+            # it would reject the ordinary `next_role=Jack` hand-back. R7 stays
+            # silent rather than guessing: it can only judge what it can parse.
+            if _ROSTER is not None:
+                resolve(value, _ROSTER)
         except RoleError as exc:
             bad.append("R7_ROLE_VOCAB：%s —— %s（角色词表唯一源：scripts/kos/kos_roles.py）"
                        % (where, exc))

@@ -418,29 +418,38 @@ def resolve(text, roster=None):
 def check_role(text, roster=None, allow_member=False):
     """Return the canonical role, or raise RoleError with the fix message.
 
-    Default policy: only the canonical spelling is accepted.  Aliases are
-    known but refused (never silently rewritten in a generated artifact).
-    ``allow_member`` additionally accepts a person name / ``Name（Role）``
-    composite — used for O41 ``next_role`` hand-backs.
+    Accepted (in this slot): the canonical spelling, a roster member's own name
+    (``Lucy``, ``Cole``, ``Quinn`` — the badge holder, the historical
+    ``--role <name>`` usage) and the ``Name（Duty）`` composite.
+
+    Refused: an ALIAS — department-pool names and historical duty names
+    (``Quality 部门``, ``Executor（代码）部门``, ``publish``).  That refusal is the
+    whole point of this module: the pool-name spelling is what failed to match
+    a roster member at claim time and what the English-only lint read as a
+    Chinese leak.  The caller's string is never rewritten.
+
+    Unverifiable: without a roster (CI, single-file deployments) member names
+    cannot be recognised, so an unknown string is let through rather than
+    refused — the fallback refuses only what it knows is wrong (the aliases).
+
+    ``allow_member`` is kept for call-site compatibility and is now a no-op:
+    a person name is accepted whether or not the caller asks for it.
     """
-    res = resolve(text, roster)
-    if res.via == "canonical":
-        return res.canonical
-    if allow_member and res.via in ("member", "composite"):
-        return res.canonical
-    # Known alias / person name, but not acceptable in this slot.
-    if res.via == "member":
-        roster = roster if roster is not None else load_roster()
-        line = roster.member_line(text) if roster else None
-        if not line and roster:
-            line = roster.line_for_role(res.canonical)
-        raise RoleError(text, res.canonical, line,
+    roster = roster if roster is not None else load_roster()
+    try:
+        res = resolve(text, roster)
+    except RoleError:
+        if roster is None:
+            # No roster → membership unverifiable; refuse only known-bad text.
+            if ALIASES.get(_norm(text)):
+                raise
+            return (text or "").strip()
+        raise
+    if res.via == "alias":
+        raise RoleError(text, res.canonical, res.roster_line,
                         valid=_canonical_set(roster),
                         roster_path=roster.path if roster else None)
-    roster = roster if roster is not None else load_roster()
-    raise RoleError(text, res.canonical, res.roster_line,
-                    valid=_canonical_set(roster),
-                    roster_path=roster.path if roster else None)
+    return res.canonical
 
 
 def is_known_role_text(text, roster=None):
@@ -497,9 +506,11 @@ def main(argv):
         print("unknown command: %s" % cmd, file=sys.stderr)
         return 2
     text = " ".join(tok for tok in args if not tok.startswith("--"))
-    # The five-line block keeps its long-standing leniency for a worker's own
-    # name (``--role Cole``); a department-pool name or duty alias is still
-    # refused, which is the drift class that broke seat matching.
+    # Accepted in the role slot: a canonical role, a roster member's own name
+    # (``--role Cole``, the historical usage) or ``Name（Role）``.  Refused: a
+    # department-pool / duty alias (``Quality 部门``, ``Executor（代码）部门``) —
+    # that drift class broke seat matching.  ``--allow-member`` is still parsed
+    # so existing callers keep working; it no longer changes the verdict.
     allow_member = "--allow-member" in args
     if cmd == "resolve":
         try:
