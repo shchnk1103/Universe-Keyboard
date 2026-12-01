@@ -52,7 +52,7 @@ class DispatchDedupTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         # KOS_HOME doubles as the work root the gate scans; task dirs are its
-        # immediate children, mirroring the real ~/.kos-work/<project>/ layout.
+        # immediate children, mirroring the real KOS work root layout.
         self.home = self.root / "kos-home"
         self.home.mkdir()
         self._saved_env = {k: os.environ.get(k) for k in ("KOS_HOME", "KOS_WORK_ROOT")}
