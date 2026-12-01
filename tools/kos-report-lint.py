@@ -138,7 +138,7 @@ try:
             print("问题：请填写本轮遇到的问题，或明确写‘无。’；可用 kos-report-template.py 生成标准骨架", file=sys.stderr)
             if rc == 0:
                 rc = 1
-        if any(re.match(r"^ {0,3}##[ \t]+观察与改进意见(?:[ \t]+#+)?[ \t]*$", line) for line in lines):
+        if any(re.match(r"^ {0,3}##[ \t]+(?:观察与改进意见|Observations\s*&\s*Suggestions)(?:[ \t]+#+)?[ \t]*$", line, re.IGNORECASE) for line in lines):
             # KOS-REPORT-LINT-SUGGEST-PATH-FIX-001: the delegated repo ships the
             # suggest tool as scripts/kos/kos_suggest.py (underscore) next to
             # TARGET; if that is absent, fall back to an alongside-self
