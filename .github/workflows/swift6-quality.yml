@@ -15,8 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: swift6-quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # 按事件类型分组建：workflow_dispatch（封版）与 push / pull_request 各自独立成组，
+  # 避免同一 ref 上 push 的 run 把正在排队/运行的封版 job 直接 cancel。
+  group: swift6-quality-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # push 与 PR 保持「新到取消旧」；封版 run 不取消进行中的 run，
+  # 这样补跑（gh run rerun）不会被并发组顺手砍掉。
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   classify_change:
