@@ -252,6 +252,19 @@ KOS_HOME=/path/to/home KOS_PROJECT=Proj bash scripts/kos/kos-cleanup.sh --apply 
 - **退出码：** 干跑（不加 `--apply`）与成功演示均为 0；2 用法错误。
 - **环境变量：** 读 `KOS_HOME` / `KOS_PROJECT`。有可执行位。
 
+### kos-reaper.py：合并后分支 / worktree 的安全回收
+
+```bash
+python3 -B scripts/kos/kos-reaper.py --repo <仓库> [--main-ref origin/main] [--pr-mode auto|off] [--json] [--dry-run]
+python3 -B scripts/kos/kos-reaper.py --repo <仓库> --apply
+```
+
+- **作用：** 枚举 worktree 与本地分支，各分 REMOVE / KEEP / UNKNOWN 三类。REMOVE 必须有证据：分支包含在 `--main-ref`（默认 `origin/main`）里，或它的 PR 已 squash 合并并关闭（`--pr-mode auto` 会调 `gh`，`off` 则不查 PR、未合并一律 KEEP）。
+- **补的是既有脚本的缺口：** `kos-cleanup.sh` 与 `kos-disk-clean.py` 都显式保护 worktree、从不删 worktree 和分支，它们清的是任务目录里的可重建产物。本工具只做 worktree / 分支回收，复用它们的 protected 段名（`_archive` / `.rime-vendor-cache` / `instructions` / `reports` / `evidence-*`，`worktree` 段是回收目标本身而非盾）、fail-closed 风格、`--apply` 语义与 `PLAN / DELETED / KEEP / ERROR` 报告格式，不改动它们的默认行为。
+- **安全约束（写死在代码里）：** 默认 dry-run，`--apply` 才删除；worktree 只用 `git worktree remove`，绝不 `--force`；分支只用 `git branch -d`，绝不用 `-D`，`-d` 拒绝就报 UNKNOWN；受保护段永不匹配，带 `reports/` 的任务目录不删，主 checkout 永不修改。
+- **退出码：** 0 正常（含 dry-run）；1 执行阶段有失败条目（见 `ERROR` 段）；2 仓库或 `--main-ref` 无效。
+- **环境变量：** 不读 `KOS_HOME` / `KOS_PROJECT`；`KOS_REAPER_GH` 可指定 `gh` 路径（默认 `gh`）。
+
 ## PM 侧提速工具（O24/O25/O29）
 
 三个只读或只写指定日志的工具。不读 `KOS_HOME` / `KOS_PROJECT`。
