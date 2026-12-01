@@ -274,9 +274,18 @@ KOS_HOME=/path/to/home KOS_PROJECT=Proj bash scripts/kos/kos-cleanup.sh --apply 
 ```bash
 python3 -B scripts/kos/kos-reaper.py --repo <仓库> [--main-ref origin/main] [--pr-mode auto|off] [--json] [--dry-run]
 python3 -B scripts/kos/kos-reaper.py --repo <仓库> --apply
+python3 -B scripts/kos/kos-reaper.py --repo <仓库> --apply --archive-untracked --archive-root <归档根>
 ```
 
 - **作用：** 枚举 worktree 与本地分支，各分 REMOVE / KEEP / UNKNOWN 三类。REMOVE 必须有证据：分支包含在 `--main-ref`（默认 `origin/main`）里，或它的 PR 已 squash 合并并关闭（`--pr-mode auto` 会调 `gh`，`off` 则不查 PR、未合并一律 KEEP）。
+- **`--archive-untracked`（KOS-REAPER-ARCHIVE-VERIFY-001）：** 处理「脏，但脏的恰好全是未跟踪文件」且分支可证明已合并的 worktree——这类 worktree 以前永远回收不掉，只能等人手动打包，而 2026-12-01 21:45 的事故正是手动打包：包被循环覆盖、5 个未跟踪文件在归档校验之前就被删掉，不可恢复。该开关把「归档-校验-删除」做成一个原子动作，顺序写死，任一步不符立即中止且**不删任何东西**：
+  1. 每个 worktree 一个独立包 `<归档根>/<YYYYMMDD>/<worktree-slug>-<head12>.tgz`；路径已存在就拒绝（绝不覆盖、不追加）
+  2. 打包内容 = `git status --porcelain -uall` 里的未跟踪文件，显式路径清单传给 `tar -C <worktree> -- <文件...>`，不用 `tar -c .`
+  3. `tar -tzf` 列成员，数量与集合必须与第 2 步清单**完全相等**
+  4. 每个成员解出字节算 sha256，与磁盘原文件逐一比对（「包里真的是那些字节」的唯一证据）
+  5. 再确认未跟踪清单没变，只删第 4 步校验过的文件（逐文件 unlink，不做整目录删除），worktree 变干净后才 `git worktree remove`
+  6. 删完再 `tar -xOzf` 解一次，确认包仍可解压且字节未变
+  被跟踪文件的改动不在归档范围，这类 worktree 保持 KEEP。不加该开关时行为与以前完全一致（脏 worktree 一律 KEEP）。`--archive-root` 随该开关必填，没有默认值；不带 `--apply` 时只预览（ARCHIVE 行出现在 PLAN，不写包、不删东西）。
 - **补的是既有脚本的缺口：** `kos-cleanup.sh` 与 `kos-disk-clean.py` 都显式保护 worktree、从不删 worktree 和分支，它们清的是任务目录里的可重建产物。本工具只做 worktree / 分支回收，复用它们的 protected 段名（`_archive` / `.rime-vendor-cache` / `instructions` / `reports` / `evidence-*`，`worktree` 段是回收目标本身而非盾）、fail-closed 风格、`--apply` 语义与 `PLAN / DELETED / KEEP / ERROR` 报告格式，不改动它们的默认行为。
 - **安全约束（写死在代码里）：** 默认 dry-run，`--apply` 才删除；worktree 只用 `git worktree remove`，绝不 `--force`；分支只用 `git branch -d`，绝不用 `-D`，`-d` 拒绝就报 UNKNOWN；受保护段永不匹配，带 `reports/` 的任务目录不删，主 checkout 永不修改。
 - **退出码：** 0 正常（含 dry-run）；1 执行阶段有失败条目（见 `ERROR` 段）；2 仓库或 `--main-ref` 无效。
