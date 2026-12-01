@@ -159,6 +159,23 @@ PYTHONDONTWRITEBYTECODE=1 python3 -I -B -m unittest discover -s scripts/kos/test
 
 KOS-BOARD-PENDING-TOOLIZE-001（意见账 `board-shows-working-before-human-paste`）：PM 登记派发（`set … busy`）只把牌子置「待转达」，不计入 `lines` 并行线；仅 worker 会话实际执行 `kos-board.py claim` 才翻「工作中」，并在备注列写入机器可读 `claim=` 时间戳作为唯一开工凭证。向后兼容：既有 BOARD.md 条目继续渲染，牌子为「工作中」但无 `claim=` 时间戳的席位一律按「待转达」显示、不计线——宁可少报在岗，不可虚报。`lines --target N` 的空槽与并行线同一占用口径：待转达席位占槽，既不是线也不是空闲槽。`kos-seat-preflight.py` 的 FREE 判定同口径：待转达席位归 OCCUPIED（FREE = 牌已释放 且 无在途任务）。行为测试见 [`tests/test_board_pending_001.py`](tests/test_board_pending_001.py)。
 
+## 角色词表（KOS-ROLE-VOCAB-ONE-SOURCE-001）
+
+### kos_roles.py：角色词表唯一源
+
+```bash
+python3 -B scripts/kos/kos_roles.py validate "Quality 部门"   # 非正名即拒绝
+python3 -B scripts/kos/kos_roles.py resolve "Executor（代码）" # 给正名与命中途径
+python3 -B scripts/kos/kos_roles.py list                      # 名册正名
+python3 -B scripts/kos/kos_roles.py pattern                   # 部门名匹配正则
+```
+
+- **唯一源：** 正名取 `KOS-ROLES-001/roles/ROSTER.md` 成员表「角色」列（`PM`、`架构 / 设计`、`Executor（代码）`、`Executor（记录/文档）`、`Preflight`、`Quality`）；部门池名与历史职务名（`publish`、`executor（文档）` 等）由本模块显式列为别名并给出映射。名册缺失（如 CI）时退回模块内同值正名表，不报错。
+- **消费方：** `kos-block.sh`（出块即校验，正名之外拒绝写入块；`KOS_ROLE_VOCAB_WARN=1` 降级为告警）、`kos-report-lint.py`（`R7_ROLE_VOCAB` 只拒绝词表不认识的串；别名串放行，因为交接工具印出的派发块本身就是部门池名）、`kos_handoff.py` / `kos-board.py` / `kos_seat_guard.py`（别名表与部门池键口径改为导入本模块，输出仍是部门池名）。
+- **错误即改法：** 拒绝文案给出正名原话并附名册行；未知串则列出合法角色。**从不静默改写**调用方给出的字符串。
+- **退出码：** 0 通过；1 不是正名 / 未知角色（`KOS_ROLE_VOCAB_WARN=1` 时打印 `WARN:` 并退出 0）。
+- **环境变量：** `KOS_ROSTER`（显式名册路径）、`KOS_HOME`（缺省名册 `<KOS_HOME>/KOS-ROLES-001/roles/ROSTER.md`）、`KOS_ROLE_VOCAB_WARN`。
+
 ## PM 侧工具（O13–O20）
 
 六个工具从 PM 外置目录收入本目录。行为不变；仅把写死的 PM 家目录改为遵循 `KOS_HOME` / `KOS_PROJECT`（与上文家目录约定一致）。
@@ -169,7 +186,7 @@ KOS-BOARD-PENDING-TOOLIZE-001（意见账 `board-shows-working-before-human-past
 python3 -B scripts/kos/kos-report-lint.py /path/to/reports/executor-report-impl.md
 ```
 
-- **作用：** 检查报告大小、首行状态词、疑似整段内嵌的机器输出前缀、引用日志的 SHA-256 是否与文件实测一致。接受的状态词含 `DONE`/`PARTIAL`/`BLOCKED`/`STOPPED`/`PASS`/`CHANGES_REQUESTED`/`FAIL`/`APPROVE`/`CONDITIONAL`。默认上限按文件名分层：`design-*.md` 与 `arch-review-*.md` 为 24 KB（16 KB 提醒），其余报告为 12 KB（8 KB 提醒）；显式 `--max-bytes` / `--warn-bytes` 始终优先。
+- **作用：** 检查报告大小、首行状态词、疑似整段内嵌的机器输出前缀、引用日志的 SHA-256 是否与文件实测一致。接受的状态词含 `DONE`/`PARTIAL`/`BLOCKED`/`STOPPED`/`PASS`/`CHANGES_REQUESTED`/`FAIL`/`APPROVE`/`CONDITIONAL`。默认上限按文件名分层：`design-*.md` 与 `arch-review-*.md` 为 24 KB（16 KB 提醒），其余报告为 12 KB（8 KB 提醒）；显式 `--max-bytes` / `--warn-bytes` 始终优先。R6（英文正文）对角色词表覆盖的写法整体豁免（`next_role=Quality 部门`、`交回：Executor（代码）部门（…）`），R7（`R7_ROLE_VOCAB`）只拒绝角色词表（上文 `kos_roles.py`）不认识的 `next_role`；两处都用 `REPORT_ACK.json` 的 `acked_at` 做切割日豁免。
 - **退出码：** 0 合规并打印 `OK`；1 有问题（逐条打印）。
 - **环境变量：** 不读 `KOS_HOME` / `KOS_PROJECT`。
 
@@ -199,9 +216,9 @@ python3 -B scripts/kos/kos-pkg-lint.py --start <40位起点SHA> --prev /path/to/
 bash scripts/kos/kos-block.sh "角色名" "步骤说明" /path/to/task-package.md /path/to/params.txt /path/to/next-block.txt --next "下一步：…" key=value
 ```
 
-- **作用：** 实测 SHA-256，写出参数文件与三行块；`*_path` 键自动带哈希。默认拒绝覆盖已存在输出；`KOS_BLOCK_FORCE=1` 才允许。可选 `--queue-id <ID>` 与 `--queue-why <REASON>` 在写出文件前调用 `kos-q.py gate`；`KOS_Q_GATE=1` 且传了 `--task-id`、未显式传 `--queue-id` 时，用任务 ID 做同一校验。校验失败按 gate 的原退出码退出，不写输出文件。可重复 `--resource sim|main`，可选 `--session <会话>`。未传 `--resource` 时不访问锁目录，行为与原来一致。传入任一 `--resource` 时，queue 门禁通过后、调用 `acquire` 之前，先确认包文件和所有非空 `*_path` 都存在；任一缺失则退出 2，不调用 `acquire`，也不写派发文件。然后 `--task-id` 为空则退出 2；否则调用 `kos-lock.py acquire --task "$task_id" --session "$session_val"`，资源名跟在后面。`$session_val` 优先用 `--session`，否则 `--role`，再否则 `block`。`acquire` 非零（非法资源退出 2，冲突退出 4）时原样退出，不写派发文件。多资源在同一次 acquire 里处理，任一冲突不留半把锁。
-- **退出码：** 0 成功；2 包/路径不存在、队列未登记、资源非法，或启用 `--resource` 但缺 `--task-id`；3 输出已存在且未设 force，或队列越序且未给理由；4 资源被其他任务占用。
-- **环境变量：** 读 `KOS_BLOCK_FORCE` 与 `KOS_Q_GATE`；队列与锁目录由 `kos-q.py` / `kos-lock.py` 按 `KOS_QUEUE_ROOT` / `KOS_HOME` / `KOS_PROJECT` 解析。有可执行位。
+- **作用：** 实测 SHA-256，写出参数文件与三行块；`*_path` 键自动带哈希。**角色先过词表**（`kos_roles.py validate --allow-member`）：正名（`Quality`、`Executor（代码）`）与执行人本名放行，部门池名、职务别名、`Quality 部门` 这类串在写任何文件之前就退出 2，文案给出正名与名册行；`KOS_ROLE_VOCAB_WARN=1` 时降级为告警继续。默认拒绝覆盖已存在输出；`KOS_BLOCK_FORCE=1` 才允许。可选 `--queue-id <ID>` 与 `--queue-why <REASON>` 在写出文件前调用 `kos-q.py gate`；`KOS_Q_GATE=1` 且传了 `--task-id`、未显式传 `--queue-id` 时，用任务 ID 做同一校验。校验失败按 gate 的原退出码退出，不写输出文件。可重复 `--resource sim|main`，可选 `--session <会话>`。未传 `--resource` 时不访问锁目录，行为与原来一致。传入任一 `--resource` 时，queue 门禁通过后、调用 `acquire` 之前，先确认包文件和所有非空 `*_path` 都存在；任一缺失则退出 2，不调用 `acquire`，也不写派发文件。然后 `--task-id` 为空则退出 2；否则调用 `kos-lock.py acquire --task "$task_id" --session "$session_val"`，资源名跟在后面。`$session_val` 优先用 `--session`，否则 `--role`，再否则 `block`。`acquire` 非零（非法资源退出 2，冲突退出 4）时原样退出，不写派发文件。多资源在同一次 acquire 里处理，任一冲突不留半把锁。
+- **退出码：** 0 成功；2 角色不是名册正名、包/路径不存在、队列未登记、资源非法，或启用 `--resource` 但缺 `--task-id`；3 输出已存在且未设 force，或队列越序且未给理由；4 资源被其他任务占用。
+- **环境变量：** 读 `KOS_BLOCK_FORCE`、`KOS_Q_GATE` 与 `KOS_ROLE_VOCAB_WARN`；队列与锁目录由 `kos-q.py` / `kos-lock.py` 按 `KOS_QUEUE_ROOT` / `KOS_HOME` / `KOS_PROJECT` 解析，名册由 `KOS_ROSTER` / `KOS_HOME` 解析。有可执行位。
 
 ### kos-lock.py：物理资源锁
 
