@@ -1,51 +1,68 @@
-# Seal Run — derived base and executed-job verification
+# Seal Run
 
-`scripts/ci/seal_run.py` is the release seal entry point for the hosted
-`swift6-quality.yml` workflow. It exists because a hand-typed `base_sha` can
-silently shrink the compared version: on 2026-12-01 a seal was dispatched with
-`base_sha=c69c346` for a version that started at `91ec0d7`. `classify-change`
-saw two files, typed the run `rimebridge_only`, skipped `test-keyboardcore`
-with `steps=0`, and the green check looked complete.
+A release seal must prove that the jobs the release *needs* actually executed.
+The 2026-12-01 v1.0.5 seal typed the version's first commit (`91ec0d7`) into
+`base_sha` while the run used `c69c346`, the classification was narrow, and the
+job summary looked green without the tests that version required.
 
-## What the tool enforces
+Typing a wider base to make a classifier look like a full change is guessing at
+an intent. `force_full` states the intent directly:
 
-1. **The base is derived, never typed.** The only base input is the previous
-   sealed commit recorded in `.kos/seal-ledger.json` (override with `--ledger`).
-   A missing ledger, a ledger from a foreign/rewritten history, or a tip that is
-   already sealed all refuse.
-2. **Preflight table before dispatch.** For every changed path the tool maps the
-   module to the heavy jobs its tier requires and prints
-   `module -> required job -> will run`. If a required job is not in the run set
-   that `classify_changes.py` will select, it exits `2` and does not dispatch.
-3. **Executed-job verification after the run.** Every required job and every
-   always-on job (`classify-change`, `lightweight-checks`,
-   `final-quality-gate`) must be present, have `steps > 0` and conclude
-   `success`. `steps=0` (job never acquired by a Runner) fails the seal and
-   prints a `gh run rerun` command. The run's `headSha` must equal the seal tip.
-4. **Machine-readable verdict.** `docs/releases/seals/<tip12>-<run>.json`
-   records run id, tip, base, per-job step counts and the pass/fail reason. The
-   ledger only advances after a passing seal.
+- `classify-change` selects every job and never reads a diff;
+- `base_sha` stays optional and can only narrow the range the downstream diff
+  jobs (`lightweight-checks`, `format-swift`) look at — never the job set.
 
-## Commands
+## Usage
 
 ```bash
-# One-time: seed the ledger from an already passing workflow_dispatch run.
-python3 scripts/ci/seal_run.py bootstrap --from-run <run-id>
-
-# Print the preflight table without dispatching.
+# Preview the module → required job table (no dispatch)
 python3 scripts/ci/seal_run.py plan --tip <sha-or-ref>
 
-# Full seal: derive base, preflight, dispatch, wait, verify, record, advance ledger.
-python3 scripts/ci/seal_run.py run --tip <sha-or-ref> --ref main
+# Dispatch force_full=true, wait, verify, tag only on green
+python3 scripts/ci/seal_run.py run --tip <sha> --tag seal-v1.0.6
 ```
 
-## What is still manual
+`run` refuses to start when the tag already exists locally or on `origin`, and
+prints the plan table before anything leaves the machine.
 
-- `gh` must be authenticated and the repository must be resolvable; pass
-  `--repo owner/name` when detection fails.
-- `--ref` (default `main`) must be a branch that contains the seal tip; GitHub
-  rejects a raw SHA as a `workflow_dispatch` ref.
-- The updated `.kos/seal-ledger.json` and the JSON record must be committed by
-  the seal operator; the tool writes files, it does not commit.
-- The first seal in a fresh clone needs `bootstrap` from a run whose
-  `headSha`/`conclusion` are already known to be good.
+## What It Guarantees
+
+| Guarantee | How |
+|---|---|
+| The job set cannot shrink | `force_full=true`; the classifier never touches the diff |
+| A job that never ran is a failure | every required job must have `steps > 0`; `steps=0` means no Runner acquired it |
+| A red job is a failure | conclusion must be `success`, run must be `completed` |
+| The run is for the sealed commit | `headSha` must equal the tip |
+| A red seal tags nothing | the annotated tag is created only after the verdict passes |
+| The verdict is auditable | JSON record with run id, tip, base, per-job steps and conclusion |
+
+Required jobs: `format-swift`, `test-keyboardcore`, `test-rimebridge`,
+`test-app-keyboard`, `test-rime-sync-keychain`, `build-release`, plus the
+always-on `classify-change`, `lightweight-checks`, `final-quality-gate`.
+
+## The Table
+
+Before the run the plan lists, per changed module, which jobs that module needs
+— under `force_full` all of them will run, so the column is a reminder of what
+the module demands. After the run the same rows carry the real step count and
+verdict, and any job that never executed shows `STEPS=0` or `MISSING`.
+
+## The Tag
+
+The seal creates an **annotated** tag locally (it is not pushed — publishing the
+tag stays a release-operator step). Its message records the run id, run URL,
+tip sha, `force_full: true`, the downstream diff base, and every required job's
+step count and conclusion.
+
+## The Record
+
+`docs/releases/seals/<tip12>-<run-id>.json` is written on every seal attempt,
+pass or fail: run id, tip, base, classification, per-job `required/present/steps/
+conclusion/status`, `verdict` (`pass`/`fail`) and the failure reason.
+
+## What Is Still Manual
+
+- `gh` authentication and a checkout containing the tip.
+- Running `seal_run.py` from the release workstation; nothing dispatches it.
+- Pushing the seal tag and publishing release notes.
+- `base_sha` for ordinary (non-seal) manual runs still has to be supplied.

@@ -6,9 +6,14 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      force_full:
+        description: Seal run — select every job without reading a diff
+        required: false
+        default: false
+        type: boolean
       base_sha:
-        description: Exact base commit for the branch-wide comparison
-        required: true
+        description: Exact base commit for the branch-wide comparison (optional when force_full is true)
+        required: false
         type: string
 
 permissions:
@@ -44,28 +49,39 @@ jobs:
         env:
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           MANUAL_BASE_SHA: ${{ inputs.base_sha }}
+          FORCE_FULL: ${{ inputs.force_full }}
         run: |
+          force_full="false"
           case "$GITHUB_EVENT_NAME" in
             pull_request|push)
               base_sha="$EVENT_BASE_SHA"
               ;;
             workflow_dispatch)
               base_sha="$MANUAL_BASE_SHA"
+              force_full="${FORCE_FULL:-false}"
               ;;
             *)
               echo "Unsupported event for exact change classification: $GITHUB_EVENT_NAME" >&2
               exit 2
               ;;
           esac
-          if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]]; then
-            echo "Exact base commit is required; refusing a partial comparison." >&2
-            exit 2
+          args=(--head "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY")
+          if [[ "$force_full" == "true" ]]; then
+            # Seal run: the job set is full by explicit intent and no diff is
+            # read. base_sha is optional here and can only narrow the range the
+            # downstream diff jobs look at, never the set of jobs.
+            args+=(--force-full)
+            if [[ -n "$base_sha" && ! "$base_sha" =~ ^0+$ ]]; then
+              args+=(--base "$base_sha")
+            fi
+          else
+            if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]]; then
+              echo "Exact base commit is required; refusing a partial comparison." >&2
+              exit 2
+            fi
+            args+=(--base "$base_sha")
           fi
-          python3 scripts/ci/classify_changes.py \
-            --base "$base_sha" \
-            --head "$GITHUB_SHA" \
-            --github-output "$GITHUB_OUTPUT" \
-            --summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/classify_changes.py "${args[@]}"
 
   lightweight_checks:
     name: lightweight-checks
