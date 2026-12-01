@@ -13,6 +13,13 @@
 - D3 真机发现 UX 修复（PR #479 `42753ead`，2026-11-30 合入，晚于 build 4 封版）：触感滑块落定完成触觉改为 0.25 起步线性强度（最低档不再无声）、快捷菜单成功切换行自动收起（失败 / 回滚保持展开）、文案「触感反馈」改名「按键震动」（内部标识不变）；随 build 5 重封进入构建，真机复测随 D3 re-test。
 - 版本号递增：`MARKETING_VERSION 1.0.5`、`CURRENT_PROJECT_VERSION 4`（REL-105-C4，PR #473 `5c955aaa`），版本档案见 [docs/releases/v1.0.5.md](docs/releases/v1.0.5.md)。
 
+## 2026-12-01 — KOS-ROLE-VOCAB-ONE-SOURCE-001 角色词表唯一源
+
+- 新增 `scripts/kos/kos_roles.py`：角色正名取自 `KOS-ROLES-001/roles/ROSTER.md` 成员表，部门池名与历史职务名作为显式别名；拒绝时给出正名与名册行，从不静默改写调用方字符串。`kos-block.sh`、`kos-report-lint.py`、`kos_handoff.py`、`kos-board.py`、`kos_seat_guard.py` 五处消费方改为导入同一份词表，各自的别名表与池键启发式删除。
+- 出块（`kos-block.sh`）在写任何文件前校验角色：`Quality 部门` 这类串当场退出 2 并给改法，`KOS_ROLE_VOCAB_WARN=1` 降级为告警；执行人本名仍放行。
+- 报告 lint：R6 对角色词表覆盖的写法整体豁免（此前 `next_role=Quality 部门` 被当成中文泄漏），新增 `R7_ROLE_VOCAB` 只拒绝词表不认识的 `next_role`；两处都按 `REPORT_ACK.json` 的 `acked_at` 做切割日豁免。
+- 全量 KOS 测试 978 例在 3.9.6 与 3.15.2 双解释器通过（新包用例 18 例，含「消费方不得再出现第二份角色表」的守卫用例）。文档见 [scripts/kos/README.md](scripts/kos/README.md)。
+
 ## [1.0.4] - 2026-11-26（候选封版）
 
 - `1.0.4` 已于 2026-11-27 在 App Store 正式上线，状态为 `Released`。

@@ -165,26 +165,21 @@ def _queue_owners():
         pass
     return owners
 
-ROLE_ALIASES = {
-    "code": "Executor（代码）",
-    "impl": "Executor（代码）",
-    "executor（代码）": "Executor（代码）",
-    "doc": "Executor（记录/文档）",
-    "docs": "Executor（记录/文档）",
-    "executor（文档）": "Executor（记录/文档）",
-    "merge": "Executor（记录/文档）",
-    "release": "Executor（记录/文档）",
-    "publish": "Executor（记录/文档）",
-    "preflight": "Preflight",
-    "precheck": "Preflight",
-    "quality": "Quality",
-    "architect": "架构 / 设计",
-    "design": "架构 / 设计",
-    "arch": "架构 / 设计",
-    "架构": "架构 / 设计",
-    "设计": "架构 / 设计",
-    "arch-review": "架构 / 设计",
-}
+# KOS-ROLE-VOCAB-ONE-SOURCE-001：别名表改为从 kos_roles 导入，本文件不再
+# 内联一份（出块/报告 lint/看板此前各留一份，正是「部门」串在出块时被漏过
+# 的原因）。单文件部署（沙箱只复制 kos-board.py）时同级模块缺失：退化为空
+# 别名表并告警——宁可只认正名，也不再长出一份会与权威源 drift 的副本。
+try:
+    from kos_roles import ROLE_ALIASES  # noqa: E402  (sys.path 已在上方补齐)
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_roles.py not found next to kos-board.py — role aliases are "
+        "unavailable (canonical role names only). Deploy the sibling module.",
+        RuntimeWarning,
+        stacklevel=2,
+    )
+    ROLE_ALIASES = {}
 
 def board_path(r): return os.path.join(r, "BOARD.md")
 

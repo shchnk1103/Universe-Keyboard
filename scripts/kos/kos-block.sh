@@ -95,17 +95,6 @@ if [ -z "$task_id" ]; then
   fi
   task_id="$_derived"
 fi
-{
-  echo "参数文件（由 kos-block.sh 生成；SHA-256 均为生成时对文件实测）"
-  echo "- package_path: ${pkg}（SHA-256 $(h "$pkg")）"
-  for p in "${kv[@]+"${kv[@]}"}"; do
-    k="${p%%=*}"; v="${p#*=}"
-    case "$k" in
-      *_path) [ -f "$v" ] || { echo "文件不存在：$k=$v" >&2; exit 2; }; echo "- $k: ${v}（SHA-256 $(h "$v")）";;
-      *) echo "- $k: $v";;
-    esac
-  done
-} > "$params"
 # 派发块固定五行：任务/角色/包路径/SHA-256/授权。--next 仅向后兼容保留，不再改写块首行。
 # 角色：--role 优先；否则取 who 括号内容（部门），去掉括号外的实名部分；无括号时用 who 整体。
 if [ -n "$role" ]; then
@@ -127,6 +116,28 @@ else
   esac
   [ -z "$_role" ] && _role="$who"
 fi
+# KOS-ROLE-VOCAB-ONE-SOURCE-001: validate the role against the single role
+# vocabulary (scripts/kos/kos_roles.py, which parses ROSTER.md). The block is
+# the artifact a worker acts on, so a non-canonical role is refused BEFORE any
+# file is written — a department-pool name would reach the report tail as a
+# string no roster row matches (the incident this task fixes).
+# KOS_ROLE_VOCAB_WARN=1 keeps the old behaviour for one release: warn on stderr
+# and still write the caller's exact string. It never rewrites the string.
+if ! python3 -I -B "${SCRIPT_DIR}/kos_roles.py" validate --allow-member "$_role" >/dev/null; then
+  echo "（如确需暂时放过，设 KOS_ROLE_VOCAB_WARN=1；角色词表唯一源：scripts/kos/kos_roles.py）" >&2
+  exit 2
+fi
+{
+  echo "参数文件（由 kos-block.sh 生成；SHA-256 均为生成时对文件实测）"
+  echo "- package_path: ${pkg}（SHA-256 $(h "$pkg")）"
+  for p in "${kv[@]+"${kv[@]}"}"; do
+    k="${p%%=*}"; v="${p#*=}"
+    case "$k" in
+      *_path) [ -f "$v" ] || { echo "文件不存在：$k=$v" >&2; exit 2; }; echo "- $k: ${v}（SHA-256 $(h "$v")）";;
+      *) echo "- $k: $v";;
+    esac
+  done
+} > "$params"
 {
   echo "任务：${task_id}"
   echo "角色：${_role}"

@@ -19,6 +19,7 @@ sys.path.insert(0, SCRIPT_DIR)
 from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING,
                           SUGGEST_SECTION_HEADINGS, THREE_LINE_FINAL_LABELS)
 import kos_seat_guard  # KOS-DISPATCH-GUARD-TOOLIZE-001: dispatch seat guard
+import kos_roles  # KOS-ROLE-VOCAB-ONE-SOURCE-001: the single role vocabulary
 from kos_render import dispatch_block, entry_block, final_block  # noqa: F401
 
 
@@ -95,59 +96,13 @@ def _norm_role(text):
     return re.sub(r"\s+", "", (text or "").strip())
 
 
-# 旧别名 / 职务名 → 部门池键。ROSTER.md 部门池表是唯一权威，键只用于把
-# 历史别名与 GENERIC_BOARD_ROLES 职务名归一到标准部门池。
-_DEPARTMENT_ALIASES = {
-    "preflight": "preflight",
-    "preflightdepartment": "preflight",
-    "preflightreviewer": "preflight",
-    "quality": "quality",
-    "qualitydepartment": "quality",
-    "qualityreviewer": "quality",
-    "code": "code",
-    "代码": "code",
-    "executor（代码）": "code",
-    "executor(代码)": "code",
-    "executor（代码）部门": "code",
-    "executor(代码)部门": "code",
-    "doc": "doc",
-    "文档": "doc",
-    "executor（文档）": "doc",
-    "executor(文档)": "doc",
-    "executor（文档）部门": "doc",
-    "executor(文档)部门": "doc",
-    "executor（记录/文档）": "doc",
-    "executor(记录/文档)": "doc",
-    "publish": "publish",
-    "publishdepartment": "publish",
-    "arch": "arch",
-    "architect": "arch",
-    "architecturereviewer": "arch",
-    "architecture": "arch",
-    "arch-review": "arch",
-    "架构": "arch",
-    "设计": "arch",
-    "架构/设计": "arch",
-    "架构/设计部门": "arch",
-    "独立architecture审查": "arch",
-}
-
-
+# KOS-ROLE-VOCAB-ONE-SOURCE-001：旧别名表与池键启发式搬到
+# scripts/kos/kos_roles.py，本文件只转发。ROSTER.md 部门池表仍是唯一权威，
+# 键只用于把历史别名与 GENERIC_BOARD_ROLES 职务名归一到标准部门池——
+# 但「哪些写法算别名」从此只有一份，出块、报告 lint、看板、席位守卫共用。
 def _pool_key(pool_name):
-    norm = _norm_role(pool_name).lower()
-    if norm.startswith("preflight"):
-        return "preflight"
-    if norm.startswith("quality"):
-        return "quality"
-    if norm.startswith("publish"):
-        return "publish"
-    if "代码" in norm:
-        return "code"
-    if "文档" in norm:
-        return "doc"
-    if "架构" in norm or "设计" in norm:
-        return "arch"
-    return None
+    """部门池键；口径见 kos_roles.pool_key（本函数保留为薄转发，语义不变）。"""
+    return kos_roles.pool_key(pool_name)
 
 
 def canonical_department_role(role, pools=None):
@@ -169,7 +124,7 @@ def canonical_department_role(role, pools=None):
     norm = _norm_role(text)
     if norm in by_norm:
         return by_norm[norm]
-    key = _DEPARTMENT_ALIASES.get(norm.lower())
+    key = kos_roles.alias_pool_key(text)
     if key:
         for name in pools:
             if _pool_key(name) == key:

@@ -32,6 +32,14 @@ import os
 import re
 import sys
 
+# KOS-ROLE-VOCAB-ONE-SOURCE-001：池键口径统一从 kos_roles 取，本模块不再
+# 自带一份启发式。脚本目录可能不在 sys.path（被 kos_current.py 以 importlib
+# 装载时），显式补一次，与 kos_current.py 同一写法。
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+import kos_roles  # noqa: E402  (import after the sys.path fix above)
+
 DEFAULT_SEATS_HOME = os.path.expanduser("~/.kos-work/Universe-Keyboard")
 
 _PREFLIGHT_MODULE = None
@@ -40,29 +48,14 @@ _PREFLIGHT_MODULE = None
 def resolve_pool_key(text: str) -> "str | None":
     """把角色/部门文本归一到部门池键，无法归一返回 None。
 
-    与 kos_handoff._pool_key / kos-board ROLE_ALIASES 的池域一致
-    （preflight/quality/publish/code/doc/arch）。这里按「英文词头 /
-    中文词素」匹配：``Maya（Quality Reviewer）`` 之类个人组合不命中
-    （quality 不在词头），``Quality 部门``、``Executor（代码）``、
-    ``架构 / 设计`` 命中。刻意不复用 kos_handoff._pool_key——本模块被
-    kos_current.py（不经 kos_handoff）复用，保持单向依赖。
+    KOS-ROLE-VOCAB-ONE-SOURCE-001：口径搬到 scripts/kos/kos_roles.py，本函数
+    只做转发——守卫与派发块/报告 lint 共用同一份角色词表，不再各留一份
+    前缀/中文词素启发式（那正是「部门」串在出块时被漏过的原因）。
+
+    语义保持原样：``Maya（Quality Reviewer）`` 之类个人组合不命中，
+    ``Quality 部门``、``Executor（代码）``、``架构 / 设计`` 命中。
     """
-    norm = re.sub(r"\s+", "", (text or "").strip()).lower()
-    if not norm:
-        return None
-    if norm.startswith(("preflight", "precheck")) or "预检" in norm:
-        return "preflight"
-    if norm.startswith("quality") or "质量" in norm or "质检" in norm:
-        return "quality"
-    if norm.startswith("publish") or "发布" in norm:
-        return "publish"
-    if "代码" in norm or norm.startswith(("code", "impl")):
-        return "code"
-    if "文档" in norm or norm.startswith(("doc", "docs", "merge", "release")):
-        return "doc"
-    if norm.startswith(("arch", "design")) or "架构" in norm or "设计" in norm:
-        return "arch"
-    return None
+    return kos_roles.pool_key(text)
 
 
 def seats_home() -> str:

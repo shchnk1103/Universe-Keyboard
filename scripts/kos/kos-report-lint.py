@@ -8,6 +8,13 @@ import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE,
                          SUGGEST_SECTION_HEADING, THREE_LINE_FINAL_LABELS)
+# KOS-ROLE-VOCAB-ONE-SOURCE-001：角色词表只有一个源。正名、别名（部门池名、
+# 旧职责名）与部门名正则都来自 kos_roles；本文件不再自带第二份角色清单。
+from kos_roles import (RoleError, department_name_pattern,
+                       is_known_role_text, load_roster, resolve)
+# The roster is read once; every role check below (R7 and the R6 vocabulary)
+# uses this same object.
+_ROSTER = load_roster()
 # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词表改为从唯一权威源导入。
 # APPROVE / CONDITIONAL 是 lint 专用的状态词（质检结论），不属于终态词汇表，
 # 故单列为局部常量，与 TERMINAL_STATUSES 合并后作为 lint 的合法首行集合。
@@ -198,6 +205,58 @@ if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _grandfathe
         if os.path.isfile(in_path):
             a = hashlib.sha256(open(in_path, 'rb').read()).hexdigest()
             if a != m5.group(4): bad.append(f"R5_NEXT_HANDOFF_INPUT_SHA_MISMATCH：尾注 input 文件 SHA 与实测不符：{in_path}")
+# KOS-ROLE-VOCAB-ONE-SOURCE-001（R7_ROLE_VOCAB）：接力目标角色必须是名册正名。
+# Incident (2026-12-01): three reports in a row were rejected for the same
+# cause — the role string used at dispatch time and the role string accepted at
+# lint time came from different places. The roster spells `Quality`; a worker
+# wrote `Quality 部门` in NEXT-HANDOFF and the English-only rule (R6) fired.
+# This rule validates next_role against the single role vocabulary: a value
+# the vocabulary knows passes (and is exempt from R6), an unknown value is
+# refused with the valid list — an actionable fix, instead of making the
+# worker guess from a "contains CJK" error. The strict "canonical only" gate
+# belongs at generation time (kos-block.sh), before a packet goes out.
+# Note: tool messages are Chinese, like every other lint message; code comments
+# follow AGENTS.md (English).
+# Grandfathering: same mechanism as R5/R6 (REPORT_ACK.json acked_at); the
+# cutover is the end of this task's landing day, which only ever over-covers
+# old acks taken before the new rule propagated.
+ROLE_VOCAB_CUTOVER_ACKED_AT = "2026-12-01T23:59:59+0800"
+if not _grandfathered(path, raw, ROLE_VOCAB_CUTOVER_ACKED_AT):
+    # Two next_role slots: the machine tail note (format already checked by R5)
+    # and the relay-section body. Both must agree with the roster — either one
+    # drifting leaves the next worker unable to recognise their own role.
+    role_slots = []
+    tail_check = next((l for l in reversed(lines) if l.strip()), "")
+    tail_m = NEXT_HANDOFF_RE.match(tail_check.strip()) if tail_check else None
+    if tail_m:
+        role_slots.append((tail_m.group(1).strip(), "NEXT-HANDOFF 尾注 next_role"))
+    if has_relay:
+        relay_check = txt.split(RELAY_SECTION_HEADING, 1)[1]
+        relay_m = re.search(r"next_role[^\n:：]*[:：]\s*`?([^\n`]+)", relay_check)
+        if relay_m:
+            role_slots.append((relay_m.group(1).strip(), "接力节 next_role"))
+    for value, where in role_slots:
+        try:
+            # Tolerant on purpose: this rule judges reports that are already
+            # written, and the relay toolchain itself renders pool names
+            # (`角色：Quality 部门`) into the five-line block it embeds. Banning
+            # them here would reject the toolchain's own output. So everything
+            # the vocabulary KNOWS is accepted (canonical role, alias, pool
+            # name, person name, `Name（Role）` composite) and only an unknown
+            # string is refused — with the valid list, and, when it is a known
+            # alias, with the canonical form plus the roster line.
+            # The strict gate lives at generation time (kos-block.sh).
+            #
+            # No roster on this machine (CI, a bare checkout)? Then a person
+            # name such as `Jack` is indistinguishable from a typo, and refusing
+            # it would reject the ordinary `next_role=Jack` hand-back. R7 stays
+            # silent rather than guessing: it can only judge what it can parse.
+            if _ROSTER is not None:
+                resolve(value, _ROSTER)
+        except RoleError as exc:
+            bad.append("R7_ROLE_VOCAB：%s —— %s（角色词表唯一源：scripts/kos/kos_roles.py）"
+                       % (where, exc))
+
 # KOS-REPORT-ENGLISH-LINT-001（R6）：report body must be English (AGENTS.md
 # 2026-11-28). CJK characters are blocked outside exempt protocol-marker lines.
 #
@@ -242,10 +301,19 @@ _PROTOCOL_LABEL_RE = re.compile(
 # line, Chinese form only) — widening the R6 exemption is a separate change.
 _SUGGEST_HEADING_RE = re.compile(r'^\s*#{1,6}\s*' + re.escape(SUGGEST_SECTION_HEADING))
 # Fixed department-pool names used as protocol vocabulary (role slots).
-_DEPT_NAME_RE = re.compile(
-    r'(?:Quality|Executor|Publish|Preflight|架构[／/]设计|文档|代码)'
-    r'[（(][^\n（）()]*[)）]\s*部门|'
-    r'(?:Quality|Executor|Publish|Preflight)\s*部门')
+# KOS-ROLE-VOCAB-ONE-SOURCE-001: the pattern is built from the shared role
+# vocabulary (kos_roles.DEPARTMENT_ROOTS + canonical roles + the pool names in
+# ROSTER.md), so a new pool name in the roster is exempt without touching this
+# file. A missing roster falls back to kos_roles' shipped vocabulary.
+_DEPT_NAME_RE = department_name_pattern(_ROSTER)
+# Shape of a hand-back / entry block head: ``交回：<name>（<duty>）``. The two
+# slots are validated against kos_roles (see _r6_strip_fixed_tokens).
+# The protocol label is stripped before this pattern is applied, so it is
+# optional here: it still has to hold when a caller passes the raw line.
+_HANDOFF_HEAD_RE = re.compile(
+    r'^\s*(?:(?:交回：|派给：)\s*)?([^（）()\n]*)（([^（）()\n]*)）')
+# Relay-section role line: same key the relay check reads (R5/R7).
+_RELAY_NEXT_ROLE_RE = re.compile(r'^\s*next_role[^\n:：]*[:：]\s*`?([^\n`]+)$')
 
 
 def _r6_strip_fixed_tokens(line):
@@ -255,15 +323,25 @@ def _r6_strip_fixed_tokens(line):
     CJK, the line carries free-text Chinese and is not exempt.
     """
     rest = line
-    # Recognize only the role vocabulary emitted by handoff renderers.
-    rest = re.sub(
-        r'^\s*(?:交回：|派给：)\s*(?:[A-Za-z][A-Za-z0-9_-]*|Quality\s+部门)'
-        r'（(?:[A-Za-z ]+|Executor·代码|Preflight 独立预检)）', '', rest, count=1)
     # Whole-line markers: the line IS the fixed marker.
     if rest.strip() == RELAY_SECTION_HEADING:
         return ""
     # Fixed protocol label (hand-back / entry / three-line final message).
     rest = _PROTOCOL_LABEL_RE.sub("", rest, count=1)
+    # KOS-ROLE-VOCAB-ONE-SOURCE-001: the role/duty slots are checked against
+    # the shared vocabulary (a hand-back line reads 交回：<name>（<duty>）).
+    # A whole department name (``Executor（代码）部门``) is vocabulary too, and
+    # must be recognised as one token before its inner ``（代码）`` is mistaken
+    # for a duty slot.
+    if is_known_role_text(rest.strip(), _ROSTER):
+        return ""
+    head = _HANDOFF_HEAD_RE.match(rest)
+    if head:
+        name_slot, duty_slot = head.group(1).strip(), head.group(2).strip()
+        if ((re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', name_slot)
+             or is_known_role_text(name_slot, _ROSTER))
+                and is_known_role_text(duty_slot, _ROSTER)):
+            rest = rest[head.end():]
     # Suggestions-section heading.
     rest = _SUGGEST_HEADING_RE.sub("", rest, count=1)
     # Badge-role protocol prefix and the badge-release tokens.
@@ -292,9 +370,20 @@ def _r6_strip_fixed_tokens(line):
     # reject every tail note the toolchain actually produces.
     if rest.lstrip().startswith("NEXT-HANDOFF:"):
         match = NEXT_HANDOFF_RE.match(rest.strip())
-        if match and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*(?:（[ -~]+）)?', match.group(1).strip()):
+        # KOS-ROLE-VOCAB-ONE-SOURCE-001: the next_role slot is validated by the
+        # role rule (R7) with a fix message; R6 must not double-report the same
+        # string. So any role the shared vocabulary knows (canonical, alias,
+        # person name or Name（Role） composite) is protocol here.
+        if match and (re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*(?:（[ -~]+）)?', match.group(1).strip())
+                      or is_known_role_text(match.group(1).strip(), _ROSTER)):
             return ""
         return rest
+    # Relay-section ``next_role`` line whose value is role vocabulary
+    # (``next_role：Quinn（Quality）``). R7 owns the role verdict and prints an
+    # actionable fix, so R6 must not double-report the same CJK.
+    relay_role = _RELAY_NEXT_ROLE_RE.match(rest)
+    if relay_role and is_known_role_text(relay_role.group(1).strip(), _ROSTER):
+        return ""
     # Fixed department role names.
     rest = _DEPT_NAME_RE.sub("", rest)
     return rest
