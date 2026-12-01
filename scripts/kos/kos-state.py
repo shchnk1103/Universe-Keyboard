@@ -243,14 +243,30 @@ def latest_report(task_dir):
 
 
 def _parse_handoff(lines):
-    """NEXT-HANDOFF 行：`NEXT-HANDOFF: next_role=PM ; packet_type=none ; input=...`。"""
+    """NEXT-HANDOFF 行：`NEXT-HANDOFF: next_role=PM ; packet_type=none ; input=...`。
+
+    next_role 的值不再是「ASCII 字母开头的一串」——真实交接会写成
+    `next_role=Jack（PM）`（全角括号、中文/人名），旧正则在这里匹配失败，
+    于是 PM 交接被读成 STALE。这里取分号前的原文，括号归一交给 _is_pm_handoff()。
+    """
     for line in reversed(lines[-15:]):
         if "NEXT-HANDOFF" not in line:
             continue
-        m_next = re.search(r"next_role=([A-Za-z][\w\-/ ]*?)\s*(?:;|$)", line)
+        m_next = re.search(r"next_role=([^;]+?)\s*(?:;|$)", line)
         m_pkt = re.search(r"packet_type=([\w\-]+)", line)
         return (m_pkt.group(1) if m_pkt else None), (m_next.group(1).strip() if m_next else None)
     return None, None
+
+
+def _is_pm_handoff(value):
+    """判断 next_role 是否交回 PM/Human：`PM`、`Jack(PM)` 或全角括号写法都算。
+
+    先把 U+FF08/U+FF09（全角括号）归一成 ASCII 再比较，别的规则只调这一个函数，
+    不再各自写正则。`交给 Ivy` 这类不是 PM 交接，返回 False。
+    """
+    text = (value or "").translate({0xFF08: "(", 0xFF09: ")"})
+    m = re.search(r"\(([^)]+)\)", text)
+    return ((m.group(1) if m else text).strip().upper() == "PM")
 
 
 def newest_mtime(task_dir):
@@ -269,11 +285,16 @@ def newest_mtime(task_dir):
 # ---------------------------------------------------------------- 分支与 PR 门
 
 def worktree_branches(repo, task_id):
-    """git worktree 列表里按任务 id（分支名或目录名）认领候选分支。"""
+    """git worktree 列表里按任务 id（分支名或目录名）认领候选分支。
+
+    返回 `(branch_info, error)`，两种「没有分支」必须区分：
+      - `(None, None)`   git 正常、确实没有这个任务的分支 → 门禁 NONE（可信的「无分支」）；
+      - `(None, "…")`    外部 git 命令失败 → 证据拿不到，门禁 UNKNOWN（不能当成 NONE）。
+    """
     pat = _task_token(task_id)
-    code, out, _ = _run(["git", "-C", repo, "worktree", "list", "--porcelain"], timeout=20)
+    code, out, err = _run(["git", "-C", repo, "worktree", "list", "--porcelain"], timeout=20)
     if code != 0:
-        return None
+        return None, (err or out or "git worktree list failed").strip().splitlines()[0][:200]
     candidates = []
     current = {}
     for line in out.splitlines() + [""]:
@@ -293,14 +314,15 @@ def worktree_branches(repo, task_id):
         # 分支名常常省掉 KOS- 前缀（ci/seal-concurrency-isolation-001），
         # 而 worktree 目录名总是完整任务 id，所以按整条路径匹配而不是 basename
         if pat.search(c["branch"]) or pat.search(c["path"]):
-            return c
+            return c, None
     # 分支存在但没挂 worktree 的情况
-    code, out, _ = _run(["git", "-C", repo, "branch", "--format=%(refname:short)"], timeout=20)
-    if code == 0:
-        for branch in out.splitlines():
-            if pat.search(branch):
-                return {"branch": branch, "path": None, "head": None}
-    return None
+    code, out, err = _run(["git", "-C", repo, "branch", "--format=%(refname:short)"], timeout=20)
+    if code != 0:
+        return None, (err or out or "git branch failed").strip().splitlines()[0][:200]
+    for branch in out.splitlines():
+        if pat.search(branch):
+            return {"branch": branch, "path": None, "head": None}, None
+    return None, None
 
 
 def pr_map(repo):
@@ -354,19 +376,32 @@ def classify_checks(rollup):
     return passed, failed, pending
 
 
-def gate_for(branch_info, prs, gh_error=None):
-    """判门：MERGED / PR_OPEN_RED / PR_OPEN_RUNNING / PR_OPEN_GREEN / BRANCH_ONLY / NONE。"""
+def gate_for(branch_info, prs, gh_error=None, branch_error=None):
+    """判门：MERGED / PR_OPEN_RED / PR_OPEN_RUNNING / PR_OPEN_GREEN / BRANCH_ONLY / NONE / UNKNOWN。
+
+    UNKNOWN 表示「外部证据拿不到」（git/gh 失败），不是「没有门禁」。它被排除在
+    DONE 判据之外，只能降低置信度，绝不能升级成完成。
+    """
     gate = {"kind": "NONE", "branch": None, "pr": None, "checks": None, "note": ""}
+    if branch_error:
+        # git 失败：连「有没有这个任务的分支」都不知道，门禁未知
+        gate["kind"] = "UNKNOWN"
+        gate["note"] = f"git unavailable: {branch_error}"
+        return gate
     if not branch_info:
+        # git 正常且确实没有分支：这是可信的 NONE，DONE 规则 3 可以接受
         return gate
     branch = branch_info.get("branch")
     gate["branch"] = branch
     gate["head"] = branch_info.get("head")
     pr = prs.get(branch)
     if pr is None:
-        gate["kind"] = "BRANCH_ONLY"
         if gh_error:
+            # gh 失败：PR 列表不可信，不能把「查不到 PR」当成「没有 PR」
+            gate["kind"] = "UNKNOWN"
             gate["note"] = f"gh unavailable: {gh_error}"
+        else:
+            gate["kind"] = "BRANCH_ONLY"
         return gate
     passed, failed, pending = classify_checks(pr.get("statusCheckRollup"))
     gate["pr"] = {
@@ -439,6 +474,8 @@ def derive(task_id, cur, cur_note, board, chat, report, gate, newest):
     if gate_kind == "MERGED":
         evidence.append(f"PR #{gate['pr']['number']} MERGED")
         return "DONE", "merged", _confidence(confidence_low), evidence
+    # 规则 3 只接受「可信的没有门禁」（NONE / BRANCH_ONLY）；UNKNOWN（外部命令失败）
+    # 不在判据里——拿不到证据不等于没有门禁，缺证据只能降置信度。
     if (_report_is_success(report)
             and report.get("packet_type") == "none"
             and gate_kind in ("NONE", "BRANCH_ONLY")):
@@ -476,7 +513,7 @@ def derive(task_id, cur, cur_note, board, chat, report, gate, newest):
         return "WAITING", "merge", _confidence(confidence_low), evidence
     if current_state == "UPGRADED_TO_PM" or (
             report and report.get("status") in ("BLOCKED", "STOPPED")
-            and (report.get("next_role") or "").upper() == "PM"):
+            and _is_pm_handoff(report.get("next_role"))):
         evidence.append("waiting on a PM/Human decision")
         return "WAITING", "human", _confidence(confidence_low), evidence
     if _report_is_success(report) and report.get("packet_type") in NEXT_STAGE_PACKET_TYPES:
@@ -487,6 +524,11 @@ def derive(task_id, cur, cur_note, board, chat, report, gate, newest):
         return "WAITING", "dispatch", _confidence(confidence_low), evidence
 
     # ---- STALE：兜底。无 CURRENT 时明确说 no-current，绝不渲染成安静空闲
+    # 门禁未知时优先报 gate-unknown：原因要说「哪条外部命令失败了」，
+    # 而不是含糊的 dispatch-expired / no-liveness。
+    if gate_kind == "UNKNOWN":
+        evidence.append(gate.get("note") or "external evidence unavailable; gate is UNKNOWN")
+        return "STALE", "gate-unknown", _confidence(confidence_low), evidence
     if cur is None:
         evidence.append("no CURRENT entry for this task")
         return "STALE", "no-current", "low", evidence
@@ -526,10 +568,10 @@ def inspect_task(task_id, home, repo, chats=None, prs=None, gh_error=None):
         chats = herdr_chats()
     chat = herdr_for_task(chats, task_id)
     report = latest_report(task_dir)
-    branch_info = worktree_branches(repo, task_id)
+    branch_info, branch_error = worktree_branches(repo, task_id)
     if prs is None:
         prs, gh_error = pr_map(repo)
-    gate = gate_for(branch_info, prs, gh_error)
+    gate = gate_for(branch_info, prs, gh_error, branch_error)
     newest = newest_mtime(task_dir)
     state, reason, confidence, evidence = derive(task_id, cur, cur_note, board, chat, report, gate, newest)
     if _board_conflicts(state, board):
