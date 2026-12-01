@@ -387,6 +387,63 @@ final class ShuangpinSchemaRegistrationTests: XCTestCase {
         }
         XCTAssertEqual(output.candidates.first?.text, "你好")
     }
+
+    func testFlypyShuangpinSimplifiesTraditionalCandidatesAfterDeploy() async throws {
+        var repository = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { repository.deleteLastPathComponent() }
+        let builtin = repository.appendingPathComponent("Universe Keyboard/RimeBuiltin", isDirectory: true)
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uk-flypy-simp-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let shared = root.appendingPathComponent("shared", isDirectory: true)
+        let user = root.appendingPathComponent("user", isDirectory: true)
+        try FileManager.default.copyItem(at: builtin, to: shared)
+        try FileManager.default.createDirectory(at: user, withIntermediateDirectories: true)
+
+        _ = try RimeConfigTemplates.materializeShuangpinSchema(
+            variant: .flypy,
+            baseSchemaID: "luna_pinyin",
+            into: shared
+        )
+
+        let defaultsURL = shared.appendingPathComponent("default.yaml")
+        var defaultText = try String(contentsOf: defaultsURL, encoding: .utf8)
+        let start = try XCTUnwrap(defaultText.range(of: "schema_list:\n"))
+        let end = try XCTUnwrap(defaultText.range(of: "\nswitcher:"))
+        defaultText.replaceSubrange(
+            start.lowerBound..<end.lowerBound,
+            with: "schema_list:\n  - schema: double_pinyin_flypy\n  - schema: luna_pinyin\n"
+        )
+        try defaultText.write(to: defaultsURL, atomically: false, encoding: .utf8)
+
+        let deployment = try await RimeDeploymentService().deploy(
+            RimeDeploymentRequest(
+                mode: .testFixtureMaintenanceOnly,
+                sharedDataURL: shared,
+                userDataURL: user,
+                runtimeSmokeSchemaID: nil
+            )
+        )
+        XCTAssertTrue(deployment.succeeded, deployment.diagnosticMessage)
+
+        let engine = RimeEngineImpl(sharedDataDir: shared.path, userDataDir: user.path)
+        defer {
+            engine.bridge.clearComposition()
+            engine.bridge.finalize()
+        }
+        XCTAssertTrue(engine.bridge.selectSchema("double_pinyin_flypy"))
+        XCTAssertEqual(engine.bridge.currentSchemaID(), "double_pinyin_flypy")
+
+        engine.resetSession()
+        var output = RimeOutput()
+        for ch in "ge" {
+            output = engine.processKey(String(ch))
+        }
+        XCTAssertEqual(output.candidates.first?.text, "个")
+    }
 }
 
 // MARK: - Frozen seam harness (PB-LOG-D3-BLINDSPOT-IMPL-001)

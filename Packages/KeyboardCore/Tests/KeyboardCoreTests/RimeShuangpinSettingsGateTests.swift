@@ -131,6 +131,8 @@ final class RimeShuangpinSettingsGateTests: XCTestCase {
         XCTAssertTrue(flypyYAML.contains("schema_id: double_pinyin_flypy"))
         XCTAssertTrue(flypyYAML.contains("dictionary: luna_pinyin"))
         XCTAssertTrue(flypyYAML.contains("prism: double_pinyin_flypy"))
+        XCTAssertTrue(flypyYAML.contains("opencc_config: t2s.json"))
+        XCTAssertFalse(flypyYAML.contains("opencc_config: opencc/t2s.json"))
 
         let zrmURL = try RimeConfigTemplates.materializeShuangpinSchema(
             variant: .zrm, baseSchemaID: "rime_ice", into: dir)
