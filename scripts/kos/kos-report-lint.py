@@ -263,8 +263,16 @@ def _r6_strip_fixed_tokens(line):
     rest = _SUGGEST_HEADING_RE.sub("", rest, count=1)
     # Badge-role protocol prefix and the badge-release tokens.
     rest = _EXEMPT_PREFIX_RE.sub("", rest, count=1)
+    # KOS-R6-BADGE-LINE-COLON-FIX-001: the separator introducing a
+    # badge-release line's free text is part of the badge-release grammar,
+    # and the usual separator is the FULL-WIDTH colon (U+FF1A), which lies
+    # inside _CJK_RE. Stripping the token alone left that orphan colon behind,
+    # so a legal English-only line was reported as R6_ENGLISH_ONLY.
+    # Consume at most one attached separator (plus optional spaces) right
+    # after the token: that keeps the exemption inside the badge-release
+    # grammar — free-text Chinese after the separator is still blocked.
     for pat in BADGE_RELEASE_PATTERNS:
-        rest = pat.sub("", rest)
+        rest = re.sub(r'(?:' + pat.pattern + r')[ \t]*[：:]?', '', rest)
     # NEXT-HANDOFF tail note (machine-readable, pure protocol).
     #
     # Defect 2 (KOS-REPORT-ENGLISH-LINT-001-REV2): the exemption is
