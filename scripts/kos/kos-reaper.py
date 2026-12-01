@@ -31,8 +31,11 @@
 from __future__ import annotations
 
 import argparse
+import datetime
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +44,10 @@ from pathlib import Path
 REMOVE = "REMOVE"
 KEEP = "KEEP"
 UNKNOWN = "UNKNOWN"
+# ARCHIVE 只在 --archive-untracked 下出现：worktree 只剩未跟踪文件，且分支可证明
+# 已合并。这类 worktree 先「建档 → 校验 → 删文件 → 删 worktree」，见
+# archive_and_remove_worktree()。不带该开关时永远不会出现这个状态。
+ARCHIVE = "ARCHIVE"
 
 DEFAULT_MAIN_REF = "origin/main"
 
@@ -152,6 +159,194 @@ def is_clean(worktree_path):
     return r.stdout.strip() == ""
 
 
+# ---- 未跟踪文件清单（归档路径的唯一来源） ------------------------------------
+def untracked_only(worktree_path):
+    """返回 (files, problem)。
+
+    files 是 worktree 里**全部**未跟踪文件（`??`）的相对路径，problem 为 None；
+    只要出现任何被跟踪文件的改动、路径无法安全表达、或 git 查询失败，就返回
+    (None, 原因)：归档只覆盖未跟踪文件，别的改动一律不碰，也就不能回收。
+    用 -uall 展开未跟踪目录，避免 `?? dir/` 这种折叠条目让「文件数」失真。
+    """
+    r = _run(["git", "-C", str(worktree_path), "status", "--porcelain", "-uall"])
+    if r.returncode != 0:
+        return None, "git status failed in worktree"
+
+    files = []
+    for line in r.stdout.splitlines():
+        if len(line) < 4:
+            return None, "unparsable status line: %r" % line
+        code, name = line[:2], line[3:]
+        if code != "??":
+            return None, "tracked change present (%s): %s" % (code, name)
+        if name.endswith("/"):
+            return None, "untracked directory not expanded: %s" % name
+        if name.startswith('"'):
+            # git 对含特殊字符的路径会加引号转义；为免路径语义出错，直接拒绝。
+            return None, "quoted path unsupported: %s" % name
+        full = Path(worktree_path) / name
+        if full.is_symlink() or not full.is_file():
+            return None, "not a regular file: %s" % name
+        files.append(name)
+    return files, None
+
+
+# ---- 归档-校验-删除：原子六步 ------------------------------------------------
+def _run_bytes(cmd, cwd=None):
+    """需要原始字节（sha256 比对）时用这个；不解码、不抛异常。"""
+    return subprocess.run(cmd, cwd=cwd, capture_output=True)
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def archive_path_for(archive_root, worktree_path, head):
+    """<archive-root>/<YYYYMMDD>/<worktree-slug>-<head12>.tgz。
+
+    位点由内容决定（日期 + 目录名 + HEAD），同一 worktree 同一天同一 HEAD
+    必然算出同一个包路径——第二次归档只能因「路径已存在」被拒绝，绝不覆盖。
+    """
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(worktree_path).name).strip("-.")
+    slug = slug or "worktree"
+    day = datetime.date.today().strftime("%Y%m%d")
+    return Path(archive_root) / day / ("%s-%s.tgz" % (slug, (head or "nohead")[:12]))
+
+
+def _refused(step, detail, **extra):
+    out = {"result": "refused", "step": step, "detail": detail}
+    out.update(extra)
+    return out
+
+
+def archive_and_remove_worktree(repo, row, archive_root):
+    """对一个 ARCHIVE 分类的 worktree 执行六步；任一步不符立即中止、不删东西。
+
+    顺序写死（KOS-REAPER-ARCHIVE-VERIFY-001，对应 2026-12-01 21:45 清理事故）：
+      1) 独立包路径；已存在就拒绝
+      2) tar -czf <包> -C <worktree> -- <未跟踪文件清单>
+      3) tar -tzf 列清单，成员集合必须与第 2 步清单**完全相等**
+      4) 每个成员解出字节算 sha256，与磁盘原文件逐一比对
+      5) 再确认未跟踪清单没变，rm 只删第 4 步校验过的文件，然后 worktree remove
+      6) 删完再 tar -xO 解一次，确认包仍可解压且字节未变
+
+    返回 {"result": "removed" | "refused" | "error", ...}；只有 removed 才删过东西，
+    refused 表示一步都没删。
+    """
+    wt = Path(row["path"])
+    files = list(row.get("untracked") or [])
+    if not files:
+        return _refused(1, "no untracked files to archive")
+
+    # ---- 第 1 步：一个 worktree 一个包，路径已存在就拒绝 ----------------
+    pkg = archive_path_for(archive_root, wt, row.get("head"))
+    try:
+        pkg.resolve().relative_to(wt.resolve())
+    except ValueError:
+        pass
+    else:
+        return _refused(1, "archive path %s is inside the worktree being removed" % pkg)
+    if pkg.exists():
+        return _refused(1, "archive path already exists (refusing to overwrite): %s" % pkg)
+    try:
+        pkg.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return _refused(1, "cannot create archive dir %s: %s" % (pkg.parent, exc))
+
+    # ---- 第 2 步：显式路径打包（不用 tar -c .） -------------------------
+    r = _run(["tar", "-czf", str(pkg), "-C", str(wt), "--", *files])
+    if r.returncode != 0:
+        return _refused(2, "tar create failed: %s"
+                        % (r.stderr or r.stdout or "exit %d" % r.returncode).strip())
+    if not pkg.exists() or pkg.stat().st_size == 0:
+        return _refused(2, "tar produced no package bytes")
+
+    # ---- 第 3 步：清单比对（数量 + 集合） -------------------------------
+    r = _run(["tar", "-tzf", str(pkg)])
+    if r.returncode != 0:
+        return _refused(3, "tar list failed: %s" % (r.stderr or "").strip())
+    members = [m for m in r.stdout.splitlines() if m.strip()]
+    wanted = set(files)
+    got = set(members)
+    if len(members) != len(files) or got != wanted:
+        missing = sorted(wanted - got)
+        extra = sorted(got - wanted)
+        return _refused(
+            3, "member set mismatch: expected %d, got %d (missing=%r extra=%r)"
+               % (len(files), len(members), missing[:3], extra[:3]),
+            package=str(pkg))
+
+    # ---- 第 4 步：逐成员 sha256 vs 磁盘原文件 ---------------------------
+    disk_sha = {}
+    for name in files:
+        try:
+            disk_sha[name] = sha256_file(wt / name)
+        except OSError as exc:
+            return _refused(4, "cannot hash %s: %s" % (name, exc), package=str(pkg))
+    for name in files:
+        # `--` 之后的才是成员名：文件名以 - 开头时不会被当成选项。
+        r = _run_bytes(["tar", "-xOzf", str(pkg), "--", name])
+        if r.returncode != 0:
+            return _refused(4, "cannot extract member %s: %s"
+                            % (name, r.stderr.decode("utf-8", "replace").strip()),
+                            package=str(pkg))
+        if sha256_bytes(r.stdout) != disk_sha[name]:
+            return _refused(4, "member %s bytes differ from disk (archive sha256=%s disk sha256=%s)"
+                            % (name, sha256_bytes(r.stdout), disk_sha[name]),
+                            package=str(pkg))
+
+    # ---- 第 5 步：清单未变 → 只删已校验文件 → worktree remove ----------
+    # 删之前再确认一次：此刻 worktree 的未跟踪清单仍与校验过的完全一致，
+    # 且没有任何被跟踪文件的改动（否则 rm 之外还有东西会丢）。
+    now, problem = untracked_only(wt)
+    if problem is not None or now is None or set(now) != wanted:
+        return _refused(5, "working tree changed since archive verification (%s)"
+                        % (problem or "untracked set differs"), package=str(pkg))
+
+    deleted = []
+    for name in files:
+        try:
+            os.unlink(wt / name)
+        except OSError as exc:
+            return {"result": "error", "step": 5, "package": str(pkg),
+                    "deleted": deleted,
+                    "detail": "failed to delete %s after verified archive: %s" % (name, exc)}
+        deleted.append(name)
+
+    # 删完后 worktree 必须完全干净，`git worktree remove`（不带 --force）才肯删。
+    check = _run(["git", "-C", str(wt), "status", "--porcelain"])
+    if check.returncode != 0 or check.stdout.strip():
+        return {"result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
+                "detail": "worktree not clean after deleting verified files; "
+                          "worktree remove skipped (archive kept): %s"
+                          % (check.stdout.strip() or check.stderr.strip())}
+
+    r = git(repo, "worktree", "remove", str(wt))
+    if r.returncode != 0:
+        return {"result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
+                "detail": "worktree remove refused after archive verification: %s"
+                          % (r.stderr or r.stdout or "").strip()}
+
+    # ---- 第 6 步：删完再解一次包，确认仍可解压且字节未变 ---------------
+    for name in files:
+        r = _run_bytes(["tar", "-xOzf", str(pkg), "--", name])
+        if r.returncode != 0 or sha256_bytes(r.stdout) != disk_sha[name]:
+            return {"result": "error", "step": 6, "package": str(pkg), "deleted": deleted,
+                    "detail": "post-delete verification failed for %s "
+                              "(package may be corrupt)" % name}
+
+    return {"result": "removed", "step": 6, "package": str(pkg),
+            "deleted": deleted, "files": len(files)}
+
+
 # ---- PR 状态（squash merge 的分支在祖先关系上看不出来，要问 gh） ---------------
 def pr_state(repo, branch, gh_bin):
     """返回 (kind, evidence)。kind ∈ merged/open/none/unavailable。
@@ -218,8 +413,13 @@ def excluded_reason(path):
 
 
 # ---- 分类 --------------------------------------------------------------------
-def classify(repo, main_ref, pr_mode, gh_bin):
-    """返回结果字典（worktrees / branches / summary）。只读，不动任何东西。"""
+def classify(repo, main_ref, pr_mode, gh_bin, archive_untracked=False):
+    """返回结果字典（worktrees / branches / summary）。只读，不动任何东西。
+
+    archive_untracked 为 False（默认）时行为与以前完全一致：脏 worktree 一律 KEEP。
+    为 True 时，只有「脏的来源恰好全是未跟踪文件」且分支可证明已合并的 worktree
+    才升级为 ARCHIVE（先归档校验、再删除）；其余脏 worktree 仍是 KEEP。
+    """
     worktrees = list_worktrees(repo)
     branches = list_branches(repo)
 
@@ -278,7 +478,8 @@ def classify(repo, main_ref, pr_mode, gh_bin):
     # ---- 分类每个 worktree ----
     wt_rows = []
     for wt in worktrees:
-        row = {"kind": "worktree", "path": wt["path"], "branch": wt["branch"]}
+        row = {"kind": "worktree", "path": wt["path"], "branch": wt["branch"],
+               "head": wt["head"]}
 
         # 主 checkout 永远是 KEEP，任何情况下都不动。
         if wt["is_main"]:
@@ -310,6 +511,24 @@ def classify(repo, main_ref, pr_mode, gh_bin):
             wt_rows.append(row)
             continue
         if not clean:
+            # 只有 --archive-untracked 打开时，才考虑「归档后删除」这条路。
+            # 前提：脏的全部是未跟踪文件，且所在分支本身已被判 REMOVE。
+            if archive_untracked and wt["branch"]:
+                br = branch_state.get(wt["branch"])
+                files, problem = untracked_only(wt["path"])
+                if br is not None and br["state"] == REMOVE and problem is None:
+                    row.update(state=ARCHIVE,
+                               reason="untracked files (%d) will be archived, verified, "
+                                      "then removed" % len(files),
+                               untracked=files)
+                    wt_rows.append(row)
+                    continue
+                if problem is not None:
+                    row.update(state=KEEP,
+                               reason="worktree has changes that cannot be archived: %s"
+                                      % problem)
+                    wt_rows.append(row)
+                    continue
             row.update(state=KEEP, reason="worktree has uncommitted changes")
             wt_rows.append(row)
             continue
@@ -336,9 +555,10 @@ def classify(repo, main_ref, pr_mode, gh_bin):
                 row.update(state=KEEP, reason="detached HEAD not provably merged")
         wt_rows.append(row)
 
-    summary = {REMOVE: 0, KEEP: 0, UNKNOWN: 0}
-    for r in wt_rows + branch_rows:
-        summary[r["state"]] += 1
+    summary = recount({"worktrees": wt_rows, "branches": branch_rows})
+    if not summary[ARCHIVE]:
+        # 默认行为保持原样：没有 ARCHIVE 时 JSON 不多出一个全 0 的键。
+        summary.pop(ARCHIVE)
 
     return {
         "repo": str(repo),
@@ -356,8 +576,9 @@ def apply_removals(repo, result):
     errors 只收集「执行时真的失败」的条目；被 -d / remove 拒绝的已经降级为
     UNKNOWN，会如实出现在 unknown 段，不会伪装成成功。
     """
-    applied = []
-    errors = []
+    # 归档步骤可能已经先跑过，往同一份 applied / errors 里追加，不能覆盖。
+    applied = result.setdefault("applied", [])
+    errors = result.setdefault("errors", [])
 
     # 1) worktree：只用 worktree remove，绝不 --force。
     for wt in result["worktrees"]:
@@ -407,10 +628,53 @@ def apply_removals(repo, result):
     result["applied"] = applied
     result["errors"] = errors
     # 汇总在 apply 后可能变化，重算一次。
-    summary = {REMOVE: 0, KEEP: 0, UNKNOWN: 0}
+    result["summary_after_apply"] = recount(result)
+    return result
+
+
+def recount(result):
+    summary = {REMOVE: 0, KEEP: 0, UNKNOWN: 0, ARCHIVE: 0}
     for r in result["worktrees"] + result["branches"]:
         summary[r["state"]] += 1
-    result["summary_after_apply"] = summary
+    return summary
+
+
+def apply_archives(repo, result, archive_root):
+    """对 ARCHIVE 行逐个执行 archive_and_remove_worktree()。
+
+    每个 worktree 各自原子：某个失败只影响它自己，其余照常；但一旦失败就记进
+    errors，整次运行的退出码为 1，提醒人去看报告。
+    """
+    if archive_root is None:
+        return result
+    result.setdefault("applied", [])
+    result.setdefault("errors", [])
+    for wt in result["worktrees"]:
+        if wt["state"] != ARCHIVE:
+            continue
+        outcome = archive_and_remove_worktree(repo, wt, archive_root)
+        entry = {"target": wt["path"], "action": "archive+worktree-remove",
+                 "package": outcome.get("package"), "detail": outcome.get("detail")}
+        if outcome["result"] == "removed":
+            entry["result"] = "removed"
+            # 状态保持 ARCHIVE：worktree 已经走完归档-删除，apply_removals 不能再
+            # 对它执行一次 `git worktree remove`；但它占用的分支此刻已经释放，
+            # 后面的分支回收会正常 -d 掉。
+            wt["evidence"] = "archived %d file(s) to %s" % (
+                outcome.get("files", 0), outcome["package"])
+            # 归档里的文件已删除、worktree 已移除，相关分支随之可 -d。
+            result["applied"].append(entry)
+        else:
+            # refused：一步都没删；error：可能删了已校验文件。两者都不能谎报成功。
+            entry["result"] = outcome["result"]
+            entry["step"] = outcome.get("step")
+            wt["state"] = KEEP if outcome["result"] == "refused" else UNKNOWN
+            wt["reason"] = "%s at step %s: %s" % (
+                "archive refused" if outcome["result"] == "refused" else "archive error",
+                outcome.get("step"), outcome.get("detail"))
+            result["applied"].append(entry)
+            result["errors"].append({"target": wt["path"], "detail": wt["reason"]})
+    result["summary_after_apply"] = recount(result)
     return result
 
 
@@ -437,7 +701,9 @@ def print_text(result, planned, dry_run):
                if a["result"] in ("removed", "deleted")]
     print("deleted: %d item(s)" % len(deleted))
     for a in deleted:
-        print("  DELETED %s %s" % (a["action"], a["target"]))
+        # 归档类动作把包路径一起印出来，事后要能凭这一行找回文件。
+        extra = "  (%s)" % a["package"] if a.get("package") else ""
+        print("  DELETED %s %s%s" % (a["action"], a["target"], extra))
 
     rows = result["worktrees"] + result["branches"]
     kept = [r for r in rows if r["state"] == KEEP]
@@ -473,7 +739,24 @@ def main(argv=None):
                     help="auto: ask gh for PR state; off: never call gh")
     ap.add_argument("--gh", default=os.environ.get("KOS_REAPER_GH", "gh"),
                     help="path to the gh binary (default: gh on PATH)")
+    ap.add_argument("--archive-untracked", action="store_true",
+                    help="for dirty worktrees whose only changes are untracked files "
+                         "and whose branch is merged: archive -> verify -> delete "
+                         "(needs --archive-root; deletes only with --apply)")
+    ap.add_argument("--archive-root",
+                    help="directory under which <YYYYMMDD>/<slug>-<head12>.tgz is "
+                         "created; required with --archive-untracked")
     args = ap.parse_args(argv)
+
+    # --archive-untracked 必须有明确的归档根目录：没有默认值，避免把包悄悄写进
+    # 某个「恰好存在」的目录。删除仍然遵守既有规则——只有 --apply 才动手；
+    # 不带 --apply 时它只是把 ARCHIVE 行放进 PLAN，供人先看一眼。
+    if args.archive_untracked and not args.archive_root:
+        sys.stderr.write("--archive-untracked requires --archive-root\n")
+        return 2
+    if args.archive_root and not args.archive_untracked:
+        sys.stderr.write("--archive-root only applies with --archive-untracked\n")
+        return 2
 
     repo = resolve_repo(args.repo)
 
@@ -481,11 +764,18 @@ def main(argv=None):
         sys.stderr.write("main ref not found: %s\n" % args.main_ref)
         return 2
 
-    result = classify(repo, args.main_ref, args.pr_mode, args.gh)
-    # 先按只读分类结果记下「计划删什么」，apply 之后行状态会被改写。
-    planned = [r for r in result["worktrees"] + result["branches"]
-               if r["state"] == REMOVE]
+    result = classify(repo, args.main_ref, args.pr_mode, args.gh,
+                      archive_untracked=args.archive_untracked)
+    # 先按只读分类结果记下「计划删什么」。这里存的是**快照拷贝**：apply 阶段会把
+    # 行的 state / reason 改写成执行结果（比如归档被拒绝），PLAN 段必须仍然显示
+    # 当初的计划，不能跟着变成事后结论。
+    planned = [dict(r) for r in result["worktrees"] + result["branches"]
+               if r["state"] in (REMOVE, ARCHIVE)]
     if args.apply:
+        # 归档先做：它的原子步骤会自己删掉 worktree 和已校验文件；做完之后
+        # 该 worktree 占用的分支就释放了，apply_removals 才能正常 -d。
+        if args.archive_untracked:
+            result = apply_archives(repo, result, Path(args.archive_root))
         result = apply_removals(repo, result)
     result["dry_run"] = not args.apply
     result["planned"] = planned
