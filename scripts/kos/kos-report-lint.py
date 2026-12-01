@@ -238,7 +238,7 @@ _PROTOCOL_LABEL_RE = re.compile(
 _SUGGEST_HEADING_RE = re.compile(r'^\s*#{1,6}\s*观察与改进意见')
 # Fixed department-pool names used as protocol vocabulary (role slots).
 _DEPT_NAME_RE = re.compile(
-    r'(?:Quality|Executor|Publish|Preflight|架构[／/]设计|文档|代码)?'
+    r'(?:Quality|Executor|Publish|Preflight|架构[／/]设计|文档|代码)'
     r'[（(][^\n（）()]*[)）]\s*部门|'
     r'(?:Quality|Executor|Publish|Preflight)\s*部门')
 
@@ -250,6 +250,10 @@ def _r6_strip_fixed_tokens(line):
     CJK, the line carries free-text Chinese and is not exempt.
     """
     rest = line
+    # Recognize only the role vocabulary emitted by handoff renderers.
+    rest = re.sub(
+        r'^\s*(?:交回：|派给：)\s*(?:[A-Za-z][A-Za-z0-9_-]*|Quality\s+部门)'
+        r'（(?:[A-Za-z ]+|Executor·代码|Preflight 独立预检)）', '', rest, count=1)
     # Whole-line markers: the line IS the fixed marker.
     if rest.strip() == RELAY_SECTION_HEADING:
         return ""
@@ -274,7 +278,10 @@ def _r6_strip_fixed_tokens(line):
     # "Jack（PM）" (full-width parentheses), so an ASCII-only rule would
     # reject every tail note the toolchain actually produces.
     if rest.lstrip().startswith("NEXT-HANDOFF:"):
-        return "" if NEXT_HANDOFF_RE.match(rest.strip()) else rest
+        match = NEXT_HANDOFF_RE.match(rest.strip())
+        if match and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*(?:（[ -~]+）)?', match.group(1).strip()):
+            return ""
+        return rest
     # Fixed department role names.
     rest = _DEPT_NAME_RE.sub("", rest)
     return rest

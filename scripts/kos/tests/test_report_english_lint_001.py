@@ -766,5 +766,63 @@ class R6GrandfatherTests(unittest.TestCase):
         self.assertIn(R6_ERR, r.stdout + r.stderr)
 
 
+class R6Rev5FixtureTests(unittest.TestCase):
+    PASS_LINES = [
+        "交回：Jack（PM）",
+        "交回：Quality 部门（Quality Reviewer）",
+        "派给：Lucy（Executor·代码）",
+        "派给：Pete（Preflight 独立预检）",
+        "看板角色：Ivy 已交卸",
+    ]
+    FAIL_LINES = [
+        "交回：麻烦帮我复核一下这个包，重点看边界（PM）",
+        "派给：这个任务交给他来跟进一下比较好",
+    ]
+
+    def assert_lines(self, lines, blocked):
+        with tempfile.TemporaryDirectory(prefix="kos-r6-rev5-") as tmp:
+            root = Path(tmp)
+            _seed_empty_ack(root)
+            for line in lines:
+                with self.subTest(line=line):
+                    report = root / "report.md"
+                    report.write_text("DONE\nLucy, Executor.\n" + line + "\n" + _TAIL + "\n", encoding="utf-8")
+                    result = _run_lint(report)
+                    self.assertEqual(R6_ERR in result.stdout, blocked, result.stdout)
+
+    def test_protocol_lines_pass(self):
+        self.assert_lines(self.PASS_LINES, False)
+
+    def test_prose_lines_fail(self):
+        self.assert_lines(self.FAIL_LINES, True)
+
+
+class R6Rev3BoundaryTests(unittest.TestCase):
+    def test_protocol_and_prose_boundaries(self) -> None:
+        cases = {
+            "交回：Jack（PM）": False,
+            "交回：Quality 部门（Quality Reviewer）": False,
+            "派给：Lucy（Executor·代码）": False,
+            "派给：Pete（Preflight 独立预检）": False,
+            "交回：这是一段中文（PM）": True,
+            "（这是一整段自由中文散文）部门": True,
+            "结论：（这是一整段自由中文散文）部门": True,
+            "交回：Executor（代码）部门": False,
+            "结论：Quality 部门": False,
+            f"NEXT-HANDOFF: next_role=这是中文散文 ; packet_type=none ; input=/tmp/x.md+{SHA64}": True,
+            f"NEXT-HANDOFF: next_role=Jack（PM） ; packet_type=none ; input=/tmp/x.md+{SHA64}": False,
+            f"NEXT-HANDOFF: next_role=Jack（中文） ; packet_type=none ; input=/tmp/x.md+{SHA64}": True,
+        }
+        with tempfile.TemporaryDirectory(prefix="kos-r6-rev3-") as tmp:
+            root = Path(tmp)
+            _seed_empty_ack(root)
+            for line, blocked in cases.items():
+                with self.subTest(line=line):
+                    report = root / "report.md"
+                    report.write_text("DONE\nLucy, Executor.\n" + line + "\n" + _TAIL + "\n", encoding="utf-8")
+                    result = _run_lint(report)
+                    self.assertEqual(R6_ERR in result.stdout, blocked, result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
