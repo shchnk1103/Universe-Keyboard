@@ -92,7 +92,13 @@ python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
 python3 scripts/ci/classify_changes.py --base <base-sha> --head <head-sha>
 KOS_AGENT_KIT_ROOT=/path/to/kos-agent-kit \
   bash scripts/ci/run_lightweight_checks.sh <base-sha> <head-sha>
+python3 scripts/ci/seal_run.py plan --tip <sha-or-ref>   # derived base + job table
 ```
+
+Release seals must go through [`scripts/ci/seal_run.py`](kos/seal-run.md), which
+derives the base from the recorded seal, refuses when a changed module's job
+would be skipped, and verifies executed jobs (`steps > 0`, success) after the
+run.
 
 Workflow changes, classifier/checker scripts and unknown paths classify as `full`, so
 this implementation must pass the full local/hosted suite before it is merge-ready.

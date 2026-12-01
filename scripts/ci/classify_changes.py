@@ -69,6 +69,51 @@ _SYNC_TIERS = {
     "app_only": "app_sync_only",
 }
 
+# The tier matrix is shared with scripts/ci/seal_run.py, which refuses a seal
+# when a changed module's job would not run. Keep this as the single source of
+# truth for what each tier selects.
+JOB_KEYS = (
+    "format",
+    "keyboardcore",
+    "rimebridge",
+    "app_keyboard",
+    "keychain",
+    "build_release",
+)
+
+JOB_NAMES = {
+    "format": "format-swift",
+    "keyboardcore": "test-keyboardcore",
+    "rimebridge": "test-rimebridge",
+    "app_keyboard": "test-app-keyboard",
+    "keychain": "test-rime-sync-keychain",
+    "build_release": "build-release",
+}
+
+JOB_MATRIX = {
+    "full": (1, 1, 1, 1, 1, 1),
+    "docs_only": (0, 0, 0, 0, 0, 0),
+    "kos_tools_only": (0, 0, 0, 0, 0, 0),
+    "keyboard_ui_only": (1, 0, 0, 1, 0, 1),
+    "rimebridge_only": (1, 0, 1, 1, 0, 1),
+    "rimebridge_sync_only": (1, 0, 1, 1, 1, 1),
+    "app_only": (1, 0, 0, 1, 0, 1),
+    "app_sync_only": (1, 0, 0, 1, 1, 1),
+    # Package-only tiers that skip the heavy app/keychain/release jobs.
+    "keyboardcore_only": (1, 1, 0, 0, 0, 0),
+    "keyboardcore_rimebridge": (1, 1, 1, 0, 0, 0),
+}
+
+
+def selected_jobs(classification_name: str) -> dict[str, bool]:
+    """Map a classification tier to whether each heavy job is selected."""
+
+    try:
+        row = JOB_MATRIX[classification_name]
+    except KeyError as error:
+        raise ValueError(f"unknown classification: {classification_name}") from error
+    return {key: bool(value) for key, value in zip(JOB_KEYS, row)}
+
 
 def _family(raw_path: str) -> str:
     """Return the code family a single path belongs to, or a fail-closed token."""
@@ -226,20 +271,6 @@ def main() -> int:
         print(f"FAIL closed: unable to classify change: {error}", file=sys.stderr)
         return 2
 
-    matrix = {
-        "full": (1, 1, 1, 1, 1, 1),
-        "docs_only": (0, 0, 0, 0, 0, 0),
-        "kos_tools_only": (0, 0, 0, 0, 0, 0),
-        "keyboard_ui_only": (1, 0, 0, 1, 0, 1),
-        "rimebridge_only": (1, 0, 1, 1, 0, 1),
-        "rimebridge_sync_only": (1, 0, 1, 1, 1, 1),
-        "app_only": (1, 0, 0, 1, 0, 1),
-        "app_sync_only": (1, 0, 0, 1, 1, 1),
-        # Package-only tiers that skip the heavy app/keychain/release jobs.
-        "keyboardcore_only": (1, 1, 0, 0, 0, 0),
-        "keyboardcore_rimebridge": (1, 1, 1, 0, 0, 0),
-    }
-    jobs = ("format", "keyboardcore", "rimebridge", "app_keyboard", "keychain", "build_release")
     payload = {
         "classification": result.name,
         "requires_full": str(result.requires_full).lower(),
@@ -248,7 +279,9 @@ def main() -> int:
         "base_sha": args.base,
         "head_sha": args.head,
     }
-    payload.update({f"run_{job}": str(bool(value)).lower() for job, value in zip(jobs, matrix[result.name])})
+    payload.update(
+        {f"run_{job}": str(value).lower() for job, value in selected_jobs(result.name).items()}
+    )
     print(json.dumps({**payload, "full_required_paths": result.full_required_paths}, ensure_ascii=False))
     if args.github_output:
         append_github_output(args.github_output, payload)
