@@ -6,6 +6,7 @@ Log    QUEUE-LOG.md    append-only history; not read by default
 View   PRIORITY.md     generated, do not hand-edit
 
   digest                          ~10 lines: read at the start of a PM turn
+  init                            create QUEUE.json here (the only way a missing queue is created)
   add ID --title T [--zone Z] [--rank N] [--next X] [--owner O] [--hold H]
   set ID [--state S] [--next X] [--owner O] [--hold H] [--zone Z] [--title T] [-m NOTE]
   rank ID N                       move ID to position N in the queue
@@ -27,6 +28,30 @@ def queue_root():
 
 ROOT = queue_root()
 DATA, LOG, VIEW = (os.path.join(ROOT, n) for n in ('QUEUE.json', 'QUEUE-LOG.md', 'PRIORITY.md'))
+
+# 第二份副本（~/.kos-work/Universe-Keyboard/tools/kos-q.py）解析根目录的规则不同，
+# 旧行为会在错误目录静默建出空表、从此两份历史分家。失败时点名，让人立刻发现。
+LEGACY_HINT = '此脚本必须从仓库内 scripts/kos/kos-q.py 运行；tools/ 下的旧副本已退役。'
+
+
+def require_queue(cmd):
+    """fail-closed：QUEUE.json 不存在时（init 除外）拒绝运行，绝不落一份空表。
+
+    KOS-QUEUE-ROOT-FAILCLOSED-001：以前 save() 会 makedirs 出解析到的根目录，
+    于是 KOS_HOME 一错就悄悄分叉。现在缺文件一律退出 2，并打印完整诊断。
+    """
+    if cmd == 'init' or os.path.exists(DATA):
+        return
+    env = os.environ
+    die('\n'.join([
+        f'找不到队列文件：{os.path.abspath(DATA)}',
+        f'  KOS_QUEUE_ROOT={env.get("KOS_QUEUE_ROOT", "(未设)")}',
+        f'  KOS_HOME={env.get("KOS_HOME", "(未设，默认 ~/.kos-work)")}',
+        f'  KOS_PROJECT={env.get("KOS_PROJECT", "(未设，默认 Universe-Keyboard)")}',
+        '修法：export KOS_QUEUE_ROOT=<正确的数据目录>，'
+        '或显式初始化 python3 -I -B scripts/kos/kos-q.py init',
+        LEGACY_HINT,
+    ]), 2)
 ZONES = ['queue', 'human', 'parked', 'inbox', 'done']
 LIMITS = {'title': 60, 'state': 60, 'next': 80, 'owner': 20, 'hold': 60}
 IDLE_DAYS = 2
@@ -182,7 +207,7 @@ def render(db):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(dest='cmd', required=True)
-    s.add_parser('digest'); s.add_parser('render')
+    s.add_parser('digest'); s.add_parser('render'); s.add_parser('init')
     for name in ('add', 'set'):
         a = s.add_parser(name); a.add_argument('id')
         for k in ('title', 'state', 'next', 'owner', 'hold'):
@@ -196,9 +221,16 @@ def main():
     a = s.add_parser('list'); a.add_argument('zone', nargs='?', choices=ZONES)
     a = s.add_parser('focus'); a.add_argument('text')
     a = p.parse_args()
+    require_queue(a.cmd)
     db = load()
 
-    if a.cmd == 'digest':
+    if a.cmd == 'init':
+        if os.path.exists(DATA):
+            die(f'已存在：{os.path.abspath(DATA)}，init 不覆盖已有的队列。', 1)
+        os.makedirs(ROOT, exist_ok=True)
+        save({'focus': '', 'items': []}, 'init')
+        print(f'initialized: {os.path.abspath(DATA)}')
+    elif a.cmd == 'digest':
         digest(db)
     elif a.cmd == 'render':
         render(db)

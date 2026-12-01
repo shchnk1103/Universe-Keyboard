@@ -63,6 +63,11 @@ class QueueTests(unittest.TestCase):
         self.root = Path(self.tmp.name) / "root"
         (self.home / "Proj").mkdir(parents=True)
         self.root.mkdir()
+        # KOS-QUEUE-ROOT-FAILCLOSED-001：缺 QUEUE.json 已不再自动建，显式 init。
+        for env in ({"KOS_HOME": str(self.home), "KOS_PROJECT": "Proj"},
+                    {"KOS_QUEUE_ROOT": str(self.root)}):
+            self.assertEqual(run(["python3", "-I", "-B", str(QUEUE), "init"],
+                                 env=env).returncode, 0)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -99,10 +104,15 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(why.returncode, 0, why.stderr)
         self.assertEqual(self.q("done", "FIRST", "-m", "finished", env=env).returncode, 0)
 
-    def test_add_creates_missing_queue_root(self):
+    def test_missing_queue_root_requires_explicit_init(self):
+        # 旧行为是 add 自动建空表，这正是静默分身的来源；现在必须先 init。
         nested = Path(self.tmp.name) / "deep" / "root"
-        result = self.q("add", "TASK-C", "--title", "three", env={"KOS_QUEUE_ROOT": str(nested)})
-        self.assertEqual(result.returncode, 0, result.stderr)
+        env = {"KOS_QUEUE_ROOT": str(nested)}
+        refused = self.q("add", "TASK-C", "--title", "three", env=env)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertFalse(nested.exists())
+        self.assertEqual(self.q("init", env=env).returncode, 0)
+        self.assertEqual(self.q("add", "TASK-C", "--title", "three", env=env).returncode, 0)
         self.assertTrue((nested / "QUEUE.json").is_file())
 
     def test_same_day_jump_is_blocked_without_reason(self):
@@ -186,6 +196,8 @@ class BlockGateTests(unittest.TestCase):
 
     def seed(self, root: Path):
         env = {"KOS_QUEUE_ROOT": str(root)}
+        # 缺 QUEUE.json 不再自动建（KOS-QUEUE-ROOT-FAILCLOSED-001），先显式 init。
+        self.assertEqual(run(["python3", "-I", "-B", str(QUEUE), "init"], env=env).returncode, 0)
         self.assertEqual(run(["python3", "-I", "-B", str(QUEUE), "add", "HEAD", "--title", "head", "--rank", "1"], env=env).returncode, 0)
         self.assertEqual(run(["python3", "-I", "-B", str(QUEUE), "add", "LATER", "--title", "later", "--rank", "2"], env=env).returncode, 0)
         data = json.loads((root / "QUEUE.json").read_text(encoding="utf-8"))
