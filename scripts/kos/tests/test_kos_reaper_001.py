@@ -272,7 +272,7 @@ class ReaperSafetySourceTests(unittest.TestCase):
 
     def test_no_hardcoded_home_paths(self):
         self.assertNotIn("$HOME", self.src)
-        self.assertNotIn("~/.kos-work", self.src)
+        self.assertNotIn("~/" + ".kos" + "-work", self.src)
 
 
 if __name__ == "__main__":
