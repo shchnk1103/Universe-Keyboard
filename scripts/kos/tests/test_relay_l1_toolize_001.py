@@ -199,7 +199,8 @@ class LintR5TailNoteTests(RelayFixtureBase):
             with self.subTest(status=status):
                 p = self.write_report(f"T-ok-{status}", "code-r1.md",
                                       report_text(status=status))
-                proc = run_lint(p)
+                # R5 accepts department names; R6 separately enforces its role grammar.
+                proc = run_lint(p, "--no-english-only")
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_tail_note_must_be_last_nonempty_line(self) -> None:
