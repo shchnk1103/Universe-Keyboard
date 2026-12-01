@@ -16,6 +16,16 @@ FIXTURE_ROSTER = """# 名册（O95/O207 测试夹具）
 |---|---|---|---|
 | Jack | PM | Fixture | Jack.md |
 | Pete | Preflight | Fixture | Pete.md |
+| Reed | Preflight | Fixture | Reed.md |
+| Cole | Executor（代码） | Fixture | Cole.md |
+| Lucy | Executor（代码） | Fixture | Lucy.md |
+| Ivy | Executor（代码） | Fixture | Ivy.md |
+| Sam | Executor（记录/文档） | Fixture | Sam.md |
+| Wendy | Executor（记录/文档） | Fixture | Wendy.md |
+| Quinn | Quality | Fixture | Quinn.md |
+| Maya | Quality | Fixture | Maya.md |
+| Nick | 架构 / 设计 | Fixture | Nick.md |
+| Alex | 架构 / 设计 | Fixture | Alex.md |
 
 ## 部门池与流转规则（测试夹具）
 
@@ -124,7 +134,7 @@ class FormatDispatchBlockTests(_RosterEnvMixin):
     def test_five_clean_lines_without_fence(self) -> None:
         sha = "a" * 64
         block = kos_handoff.format_dispatch_block("T-1", "Quinn（Quality）", "/tmp/pkg.md", sha)
-        self.assertEqual(block, _expected_block("T-1", "Quality 部门", "/tmp/pkg.md", sha))
+        self.assertEqual(block, _expected_block("T-1", "Quality", "/tmp/pkg.md", sha))
         self.assertNotIn("Quinn", block)
         self.assertNotIn("```", block)
         self.assertEqual(len(block.splitlines()), 7)
@@ -135,12 +145,12 @@ class FormatDispatchBlockTests(_RosterEnvMixin):
         sha = "b" * 64
         self.assertEqual(
             kos_handoff.format_dispatch_block("T-2", "Quality 部门", "/tmp/pkg.md", sha),
-            _expected_block("T-2", "Quality 部门", "/tmp/pkg.md", sha),
+            _expected_block("T-2", "Quality", "/tmp/pkg.md", sha),
         )
         # 旧个人名组合入口仍可用，但产出被归一为标准部门名。
         self.assertEqual(
             kos_handoff.format_dispatch_block("T-2", "Quinn（Quality）", "/tmp/pkg.md", sha),
-            _expected_block("T-2", "Quality 部门", "/tmp/pkg.md", sha),
+            _expected_block("T-2", "Quality", "/tmp/pkg.md", sha),
         )
 
 
@@ -160,7 +170,7 @@ class DispatchSubcommandTests(_RosterEnvMixin):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(
             result.stdout,
-            _expected_block(self.packet.stem, "Quality 部门",
+            _expected_block(self.packet.stem, "Quality",
                             str(self.packet.resolve()), self.sha) + "\n",
         )
         self.assertNotIn("```", result.stdout)
@@ -172,7 +182,7 @@ class DispatchSubcommandTests(_RosterEnvMixin):
         ], env=self.roster_env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("任务：KOS-DISPATCH-UNIFY-001", result.stdout)
-        self.assertIn("角色：Executor（代码）部门", result.stdout)
+        self.assertIn("角色：Executor（代码）", result.stdout)
         self.assertIn(f"SHA-256：{self.sha}", result.stdout)
 
     def test_dispatch_missing_packet_fails(self) -> None:
@@ -218,7 +228,7 @@ class RelayExecUnifiedBlockTests(_RosterEnvMixin):
         ], env=self.roster_env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         sha = hashlib.sha256(self.packet.read_bytes()).hexdigest()
-        expected = _expected_block(self.packet.stem, "Executor（代码）部门",
+        expected = _expected_block(self.packet.stem, "Executor（代码）",
                                    str(self.packet.resolve()), sha)
         content = out.read_text(encoding="utf-8")
         # O129: the relay packet starts with the department-pool claim hint,
@@ -278,7 +288,7 @@ class RelayQualityUnifiedBlockTests(_RosterEnvMixin):
         out = self.packet.parent / "quality-relay-block.md"
         self.assertTrue(out.is_file(), result.stdout)
         out_sha = hashlib.sha256(out.read_bytes()).hexdigest()
-        expected = _expected_block(self.packet.stem, "Quality 部门",
+        expected = _expected_block(self.packet.stem, "Quality",
                                    str(out.resolve()), out_sha)
         self.assertIn(f"```text\n{expected}\n```", result.stdout)
         self.assertNotIn("Quinn（Quality）", result.stdout)

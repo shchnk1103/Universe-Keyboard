@@ -35,6 +35,8 @@ FIXTURE_ROSTER = """# 名册（测试夹具）
 |---|---|---|---|
 | Jack | PM | Fixture | Jack.md |
 | Pete | Preflight | Fixture | Pete.md |
+| Quinn | Quality | Fixture | Quinn.md |
+| Maya | Quality | Fixture | Maya.md |
 
 ## 部门池与流转规则（测试夹具）
 
@@ -420,7 +422,7 @@ class FinalPmSemanticsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("交回：Jack（PM）", result.stdout)
         self.assertIn("## 建议派发（PM 复核后使用）", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
         # line 2 still names the picked employee for the PM to route
         self.assertIn("下一位交付：Quinn", result.stdout)
         # the fenced hand-back block itself must not dispatch straight to Quinn

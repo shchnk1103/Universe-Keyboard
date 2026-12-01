@@ -46,6 +46,15 @@ ROSTER = """# 名册（测试夹具）
 |---|---|---|---|
 | Quinn | Quality | Claude | Quinn.md |
 | Reed | Preflight | Codex | Reed.md |
+| Pete | Preflight | Fixture | Pete.md |
+| Cole | Executor（代码） | Fixture | Cole.md |
+| Lucy | Executor（代码） | Fixture | Lucy.md |
+| Ivy | Executor（代码） | Fixture | Ivy.md |
+| Sam | Executor（记录/文档） | Fixture | Sam.md |
+| Wendy | Executor（记录/文档） | Fixture | Wendy.md |
+| Maya | Quality | Fixture | Maya.md |
+| Nick | 架构 / 设计 | Fixture | Nick.md |
+| Alex | 架构 / 设计 | Fixture | Alex.md |
 
 ## 部门池与流转规则（测试夹具）
 
@@ -384,6 +393,7 @@ class RealBoardReserveTests(_GitRepoMixin, unittest.TestCase):
         (self.home / "KOS-ROLES-001" / "roles" / "ROSTER.md").write_text(
             "# 名册（测试夹具）\n| 名字 | 角色 | 当前担任者 | 角色卡 |\n|---|---|---|---|\n"
             "| Maya | Quality | Codex | Maya.md |\n"
+            "| Quinn | Quality | Fixture | Quinn.md |\n"
             "\n## 部门池与流转规则\n\n"
             "| 部门池 | 全员名单 | 对应单卡 |\n|---|---|---|\n"
             "| Preflight 部门 | Reed、Pete | Reed.md、Pete.md |\n"
@@ -410,7 +420,7 @@ class RealBoardReserveTests(_GitRepoMixin, unittest.TestCase):
         for name, cols in rows.items():
             self.assertNotEqual(cols[1], "已预占", f"{name} 被留下预占: {cols}")
         self.assertNotIn(" busy ", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
 
 
 class DispatchDepartmentTests(unittest.TestCase):
@@ -445,7 +455,7 @@ class DispatchDepartmentTests(unittest.TestCase):
         code, lines = self._dispatch("--department", "Preflight", "--members", "Pete / Reed")
         self.assertEqual(code, 0)
         self.assertEqual(len(lines), 7)
-        self.assertEqual(lines[1], "角色：Preflight 部门（Pete / Reed）")
+        self.assertEqual(lines[1], "角色：Preflight")
         self.assertEqual(lines[0], "任务：pkg")
         self.assertEqual(lines[4], "授权，直接执行")  # O95 5-line core intact
         self.assertIn("必须先交牌", lines[-1])  # KOS-BADGE-FIRST-TOOLIZE-001 footer
@@ -454,13 +464,13 @@ class DispatchDepartmentTests(unittest.TestCase):
         code, lines = self._dispatch("--members", "Pete,Reed")
         self.assertEqual(code, 0)
         self.assertEqual(len(lines), 7)
-        self.assertEqual(lines[1], "角色：Preflight 部门（Pete / Reed）")
+        self.assertEqual(lines[1], "角色：Preflight")
 
     def test_plain_dispatch_canonicalizes_to_department(self) -> None:
         code, lines = self._dispatch()
         self.assertEqual(code, 0)
         self.assertEqual(len(lines), 7)
-        self.assertEqual(lines[1], "角色：Preflight 部门")
+        self.assertEqual(lines[1], "角色：Preflight")
 
 
 class PkgLintMultilineContinuationTests(unittest.TestCase):

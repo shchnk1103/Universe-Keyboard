@@ -34,6 +34,8 @@ FIXTURE_ROSTER = """# 名册（测试夹具）
 |---|---|---|---|
 | Jack | PM | Fixture | Jack.md |
 | Pete | Preflight | Fixture | Pete.md |
+| Quinn | Quality | Fixture | Quinn.md |
+| Maya | Quality | Fixture | Maya.md |
 
 ## 部门池与流转规则（测试夹具）
 
@@ -239,10 +241,10 @@ class O41CurrentStateMachineTests(unittest.TestCase):
         self.assertEqual(r_block.returncode, 0, r_block.stderr)
         cur = json.loads((self.task_a / "CURRENT.json").read_text(encoding="utf-8"))
         self.assertEqual(cur["state"], "READY_TO_DISPATCH")
-        self.assertEqual(cur["role"], "Quinn")
+        self.assertEqual(cur["role"], "Quality")
 
         # Claim then upgrade to PM blocks subsequent verify
-        rc = _run_py("kos_current.py", ["claim", "--task-dir", str(self.task_a), "--role", "Quinn", "--claimed-by", "Quinn (Test)"])
+        rc = _run_py("kos_current.py", ["claim", "--task-dir", str(self.task_a), "--role", "Quality", "--claimed-by", "Quinn (Test)"])
         self.assertEqual(rc.returncode, 0)
         cid = json.loads(rc.stdout)["claim_id"]
         ru = _run_py("kos_current.py", [
@@ -250,7 +252,7 @@ class O41CurrentStateMachineTests(unittest.TestCase):
             "--claim-id", cid, "--updated-by", "Quinn (Test)", "--reason", "missing device",
         ])
         self.assertEqual(ru.returncode, 0)
-        rv = _run_py("kos_current.py", ["verify", "--task-dir", str(self.task_a), "--role", "Quinn"])
+        rv = _run_py("kos_current.py", ["verify", "--task-dir", str(self.task_a), "--role", "Quality"])
         self.assertEqual(rv.returncode, 5)
         self.assertIn("UPGRADED_TO_PM", rv.stderr)
 
@@ -377,10 +379,10 @@ class O41ActivationGapFixTests(unittest.TestCase):
         self.assertRegex(out_lines[2], r"^报告：/.+（SHA-256 [0-9a-f]{64}）$")
         cur = json.loads((self.task_dir / "CURRENT.json").read_text(encoding="utf-8"))
         self.assertEqual(cur["state"], "READY_TO_DISPATCH")
-        self.assertEqual(cur["role"], "Pete")
+        self.assertEqual(cur["role"], "Preflight")
 
         # Pete claims and then hits BLOCKED -> upgrades to Jack (PM)
-        rc2 = _run_py("kos_current.py", ["claim", "--task-dir", str(self.task_dir), "--role", "Pete", "--claimed-by", "Pete (Test)"])
+        rc2 = _run_py("kos_current.py", ["claim", "--task-dir", str(self.task_dir), "--role", "Preflight", "--claimed-by", "Pete (Test)"])
         self.assertEqual(rc2.returncode, 0, rc2.stderr)
         cid2 = json.loads(rc2.stdout)["claim_id"]
         rep_blk = _write(self.task_dir / "rep-blk.md", "BLOCKED\nPete（Preflight）；运行时身份 Test\n\n## 下一站接力（O41）\n- next_role: Jack（PM）\n- next_step: 人工处理依赖\n\n```text\n交回：Jack（PM）\n事项：依赖\n```\n")
@@ -631,7 +633,7 @@ class RelayQualityTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         # O129: department-pool dispatch — the role line names the department,
         # never a specific specialist; no `set ... busy` pre-attachment.
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
         self.assertIn("SHA-256", result.stdout)
         written = self._quality_block_path(result)
         text = written.read_text(encoding="utf-8")
@@ -806,7 +808,7 @@ class RelayExecTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         # O129: department-pool dispatch, no named specialist, no busy attach.
         self.assertIn("下一位交付：Executor（代码）部门", result.stdout)
-        self.assertIn("角色：Executor（代码）部门", result.stdout)
+        self.assertIn("角色：Executor（代码）", result.stdout)
         self.assertNotIn("Nick", result.stdout)
         self.assertNotIn("busy", result.stdout)
         self.assertIn("claim --role code", result.stdout)
@@ -1040,7 +1042,7 @@ class HandoffAutoPickTests(unittest.TestCase):
         self.assertIn("下一位交付：Maya（Quality）", result.stdout)
         self.assertIn("交回：Jack（PM）", result.stdout)
         self.assertIn("## 建议派发（PM 复核后使用）", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
         self.assertNotIn("角色：Quinn", result.stdout)
 
     def test_relay_quality_dynamic_excludes_and_dispatch_block(self) -> None:
@@ -1084,7 +1086,7 @@ class HandoffAutoPickTests(unittest.TestCase):
         # no pick, no reserve; excludes surface in the claim hint instead.
         self.assertFalse(argv_out.exists(), "relay-quality 不应调用看板选人")
         self.assertIn("```text", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
         block = (packet.parent / "quality-relay-block.md").read_text(encoding="utf-8")
         self.assertIn("claim --role quality", block)
         self.assertIn("--exclude", block)

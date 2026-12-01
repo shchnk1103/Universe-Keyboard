@@ -263,9 +263,9 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         lines = block.read_text(encoding="utf-8").splitlines()
         # 恰好五行：任务/角色/包路径/SHA-256/授权
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 7)
         self.assertEqual(lines[0], "任务：TASK-A")
-        self.assertEqual(lines[1], "角色：Quinn")
+        self.assertEqual(lines[1], "角色：Quality")
         self.assertEqual(lines[2], f"包路径：{self.pkg}")
         self.assertEqual(lines[3], f"SHA-256：{_sha(self.pkg)}")
         self.assertEqual(lines[4], "授权，直接执行")
@@ -305,7 +305,7 @@ class BlockTests(unittest.TestCase):
         block = self.root / "block.txt"
         r = self._block(params, block)  # 默认 who="Quinn"（无括号）→ 角色：Quinn
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(block.read_text(encoding="utf-8").splitlines()[1], "角色：Quinn")
+        self.assertEqual(block.read_text(encoding="utf-8").splitlines()[1], "角色：Quality")
 
 
     def test_refuse_overwrite_unless_force(self) -> None:

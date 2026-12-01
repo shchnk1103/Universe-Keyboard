@@ -86,6 +86,16 @@ FIXTURE_ROSTER = """# 名册（测试夹具）
 |---|---|---|---|
 | Jack | PM | Fixture | Jack.md |
 | Pete | Preflight | Fixture | Pete.md |
+| Reed | Preflight | Fixture | Reed.md |
+| Cole | Executor（代码） | Fixture | Cole.md |
+| Lucy | Executor（代码） | Fixture | Lucy.md |
+| Ivy | Executor（代码） | Fixture | Ivy.md |
+| Sam | Executor（记录/文档） | Fixture | Sam.md |
+| Wendy | Executor（记录/文档） | Fixture | Wendy.md |
+| Quinn | Quality | Fixture | Quinn.md |
+| Maya | Quality | Fixture | Maya.md |
+| Nick | 架构 / 设计 | Fixture | Nick.md |
+| Alex | 架构 / 设计 | Fixture | Alex.md |
 
 ## 部门池与流转规则（测试夹具）
 

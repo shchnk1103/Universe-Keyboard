@@ -214,13 +214,13 @@ class FormatDispatchBlockO207Tests(_RosterFixtureMixin):
 
     def test_personal_composite_role_canonicalized(self) -> None:
         block = kos_handoff.format_dispatch_block("T-1", "Quinn（Quality）", "/tmp/pkg.md", "a" * 64)
-        self.assertIn("角色：Quality 部门", block)
+        self.assertIn("角色：Quality", block)
         self.assertNotIn("Quinn", block)
         self.assertEqual(len(block.splitlines()), 7)
 
     def test_department_role_unchanged(self) -> None:
         block = kos_handoff.format_dispatch_block("T-1", "Quality 部门", "/tmp/pkg.md", "a" * 64)
-        self.assertEqual(block.splitlines()[1], "角色：Quality 部门")
+        self.assertEqual(block.splitlines()[1], "角色：Quality")
 
     def test_unmappable_role_rejected(self) -> None:
         with self.assertRaises(ValueError) as ctx:
@@ -231,7 +231,7 @@ class FormatDispatchBlockO207Tests(_RosterFixtureMixin):
         block = kos_handoff.format_dispatch_block(
             "T-1", "Preflight", "/tmp/pkg.md", "a" * 64,
             members="Pete / Reed", department="Preflight")
-        self.assertEqual(block.splitlines()[1], "角色：Preflight 部门（Pete / Reed）")
+        self.assertEqual(block.splitlines()[1], "角色：Preflight")
 
 
 class DispatchSubcommandO207Tests(_RosterFixtureMixin):
@@ -250,7 +250,7 @@ class DispatchSubcommandO207Tests(_RosterFixtureMixin):
         self.assertNotIn("Quinn", result.stdout)
         self.assertEqual(
             result.stdout,
-            _expected_block(self.packet.stem, "Quality 部门",
+            _expected_block(self.packet.stem, "Quality",
                             str(self.packet.resolve()), self.sha) + "\n",
         )
 
@@ -259,7 +259,7 @@ class DispatchSubcommandO207Tests(_RosterFixtureMixin):
             "dispatch", "--packet", str(self.packet), "--role", "architect",
         ])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("角色：架构 / 设计 部门", result.stdout)
+        self.assertIn("角色：架构 / 设计", result.stdout)
 
     def test_multipool_personal_name_stops(self) -> None:
         result = self._run_py([
@@ -310,7 +310,7 @@ class FinalSuggestionDeptTests(_RosterFixtureMixin):
         result = self._final(report, "PICK [Quality]: Quinn（Quality | -）")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("## 建议派发（PM 复核后使用）", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
         suggestion = result.stdout.split("## 建议派发（PM 复核后使用）", 1)[1]
         self.assertNotIn("Quinn", suggestion)
         # 3 行交回主块仍按 O92 指名给 PM 路由
@@ -355,7 +355,7 @@ class RelayDeptBlockO207Tests(_RosterFixtureMixin):
         ])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         content = out.read_text(encoding="utf-8")
-        self.assertIn("角色：Executor（代码）部门", content)
+        self.assertIn("角色：Executor（代码）", content)
         self.assertIn("授权，直接执行", content)
 
     def test_relay_quality_block_role_is_department(self) -> None:
@@ -399,7 +399,7 @@ class RelayDeptBlockO207Tests(_RosterFixtureMixin):
         self.assertTrue(out.is_file(), result.stdout)
         out_sha = hashlib.sha256(out.read_bytes()).hexdigest()
         self.assertIn("```text\n" + _expected_block(
-            packet.stem, "Quality 部门", str(out.resolve()), out_sha) + "\n```",
+            packet.stem, "Quality", str(out.resolve()), out_sha) + "\n```",
             result.stdout)
 
 

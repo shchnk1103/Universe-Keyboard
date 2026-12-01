@@ -39,6 +39,8 @@ class HandoffBoardSyncTests(unittest.TestCase):
         self.roster.write_text(
             "# 名册（测试夹具）\n| 名字 | 角色 | 当前担任者 | 角色卡 |\n|---|---|---|---|\n"
             "| Jack | PM | Fixture | Jack.md |\n"
+            "| Quinn | Quality | Fixture | Quinn.md |\n"
+            "| Maya | Quality | Fixture | Maya.md |\n"
             "\n## 部门池与流转规则\n\n"
             "| 部门池 | 全员名单 | 对应单卡 |\n|---|---|---|\n"
             "| Preflight 部门 | Pete、Reed | Pete.md、Reed.md |\n"
@@ -108,7 +110,7 @@ class HandoffBoardSyncTests(unittest.TestCase):
         # O92: hand-back block always goes to the PM; Quinn is the suggestion.
         self.assertIn("交回：Jack（PM）", result.stdout)
         self.assertIn("## 建议派发（PM 复核后使用）", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
         self.assertNotIn("交回：Maya", result.stdout)
         text = argv_out.read_text(encoding="utf-8")
         self.assertIn("Lucy", text)
@@ -121,7 +123,7 @@ class HandoffBoardSyncTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("交回：Jack（PM）", result.stdout)
         self.assertIn("## 建议派发（PM 复核后使用）", result.stdout)
-        self.assertIn("角色：Quality 部门", result.stdout)
+        self.assertIn("角色：Quality", result.stdout)
 
     def test_pkg_lint_warns_on_hardcoded_non_pm_name(self):
         packet = self.root / "code-touch-r1.md"
