@@ -11,11 +11,20 @@
   UNKNOWN —— 无法判断（例如 gh 不可用、git 查询出错、-d 拒绝删除）。
 
 安全约束（写死在代码里，不靠文档提醒）：
-  * 默认 dry-run；删除必须显式 --apply。
+  * 默认 dry-run；--dry-run / --apply 二选一，删除必须显式 --apply。
   * worktree 只用 `git worktree remove`，绝不加 --force。
   * 分支只用 `git branch -d`，绝不用 -D；-d 拒绝就报 UNKNOWN。
-  * 硬排除：路径里出现 _archive/ 的一律不匹配；任务目录（带 reports/）不删；
-    主 checkout 永不修改。
+  * protected 段名与 kos-disk-clean.py（O137）同一份：路径里出现
+    _archive / .rime-vendor-cache / instructions / reports / evidence-*
+    的一律不碰；任务目录（带 reports/）不删；主 checkout 永不修改。
+    "worktree" 段是唯一例外——那是本工具要回收的目标本身，不是要绕开的盾。
+
+与既有清理脚本的分工（KOS-CLEANUP-REAPER-TOOLIZE-001 addendum）：
+  * scripts/kos/kos-cleanup.sh 清任务目录里的可重建产物，从不删 worktree/分支；
+  * tools/kos-disk-clean.py 回收 build 垃圾，同样显式保护 worktree；
+  * 本工具补的正是「80 个 worktree 从没被回收」这个缺口，复用二者的
+    protected 名单、fail-closed 风格、--apply 语义和报告格式（PLAN / DELETED /
+    KEEP / ERROR）。不改动它们现有的默认行为。
 
 输出不假设任何特定机器的路径：所有路径都来自 git 自身。
 """
@@ -34,6 +43,24 @@ KEEP = "KEEP"
 UNKNOWN = "UNKNOWN"
 
 DEFAULT_MAIN_REF = "origin/main"
+
+# ---- 与 kos-disk-clean.py 共用的 protected 名单 -------------------------------
+# 这组名字来自 tools/kos-disk-clean.py（O137）里 protected_candidate() 和
+# clean_kos_work() 反复内联的同一组 protected 段名，以及 kos-cleanup.sh 里
+# `-not -path '*/worktree*'` 的意图。本工具不复制判定逻辑，只复用这份名单。
+# 那份脚本是 live 工具（不在本仓库），所以这里保留一份镜像；tests 里有一条
+# parity 测试会直接读 live 脚本，断言两边的名字完全一致，防止悄悄漂移。
+PROTECTED_SEGMENTS = frozenset({
+    "_archive",
+    ".rime-vendor-cache",
+    "instructions",
+    "reports",
+    "worktree",
+    ".git",
+})
+EVIDENCE_PREFIX = "evidence-"
+# "worktree" 是回收目标本身，不是要绕开的盾；其余名字原样继承。
+SHIELD_SEGMENTS = PROTECTED_SEGMENTS - {"worktree"}
 
 
 # ---- git 调用 ----------------------------------------------------------------
@@ -167,18 +194,24 @@ def pr_state(repo, branch, gh_bin):
     return "none", "no merged/open PR"
 
 
-# ---- 硬排除 ------------------------------------------------------------------
+# ---- 硬排除（与 protected 名单同源） -----------------------------------------
 def excluded_reason(path):
-    """返回硬排除原因；不在排除范围则返回 None。"""
+    """返回硬排除原因；不在排除范围则返回 None。
+
+    与 kos-disk-clean.py 一样按「路径段」判断，而不是按子串匹配：
+    /x/task-notes 不会被误判成 worktree。
+    """
     p = Path(path)
-    parts = set(p.parts)
-    # _archive/ 下的东西永远不碰。
-    if "_archive" in parts:
-        return "under _archive/ (hard exclusion)"
+    parts = p.parts
+    for seg in parts:
+        if seg in SHIELD_SEGMENTS:
+            return "protected segment %r (reuses kos-disk-clean.py list)" % seg
+        if seg.startswith(EVIDENCE_PREFIX):
+            return "protected segment %r (evidence is never reclaimed)" % seg
     # 任务目录带 reports/：worktree 本身或其父目录有 reports/，视为任务目录，不删。
     try:
         if (p / "reports").exists() or (p.parent / "reports").exists():
-            return "task dir with reports/ (hard exclusion)"
+            return "task dir with reports/ (protection list)"
     except OSError:
         pass
     return None
@@ -318,8 +351,13 @@ def classify(repo, main_ref, pr_mode, gh_bin):
 
 # ---- 执行删除（只在 --apply 且分类为 REMOVE 时） -------------------------------
 def apply_removals(repo, result):
-    """先删 worktree（不带 --force），再 -d 分支（不用 -D）。返回动过的清单。"""
+    """先删 worktree（不带 --force），再 -d 分支（不用 -D）。返回动过的清单。
+
+    errors 只收集「执行时真的失败」的条目；被 -d / remove 拒绝的已经降级为
+    UNKNOWN，会如实出现在 unknown 段，不会伪装成成功。
+    """
     applied = []
+    errors = []
 
     # 1) worktree：只用 worktree remove，绝不 --force。
     for wt in result["worktrees"]:
@@ -331,12 +369,12 @@ def apply_removals(repo, result):
                             "result": "removed"})
         else:
             detail = (r.stderr or r.stdout or "").strip().splitlines()
+            first = detail[0] if detail else "exit %d" % r.returncode
             applied.append({"target": wt["path"], "action": "worktree-remove",
-                            "result": UNKNOWN,
-                            "detail": detail[0] if detail else "exit %d" % r.returncode})
+                            "result": UNKNOWN, "detail": first})
+            errors.append({"target": wt["path"], "detail": first})
             wt["state"] = UNKNOWN
-            wt["reason"] = "worktree remove refused: %s" % (
-                detail[0] if detail else "exit %d" % r.returncode)
+            wt["reason"] = "worktree remove refused: %s" % first
 
     # 2) 分支：只用 branch -d；如果它还被任何 worktree 占用就先跳过（避免误判）。
     in_use = {w["branch"] for w in list_worktrees(repo) if w["branch"]}
@@ -349,6 +387,8 @@ def apply_removals(repo, result):
             applied.append({"target": br["name"], "action": "branch-delete",
                             "result": UNKNOWN,
                             "detail": "still checked out in a worktree"})
+            errors.append({"target": br["name"],
+                           "detail": "still checked out in a worktree"})
             continue
         r = git(repo, "branch", "-d", br["name"])
         if r.returncode == 0:
@@ -357,14 +397,15 @@ def apply_removals(repo, result):
         else:
             # -d 拒绝：绝不升级为 -D，如实报 UNKNOWN。
             detail = (r.stderr or r.stdout or "").strip().splitlines()
+            first = detail[0] if detail else "exit %d" % r.returncode
             applied.append({"target": br["name"], "action": "branch-delete",
-                            "result": UNKNOWN,
-                            "detail": detail[0] if detail else "exit %d" % r.returncode})
+                            "result": UNKNOWN, "detail": first})
+            errors.append({"target": br["name"], "detail": first})
             br["state"] = UNKNOWN
-            br["reason"] = "branch -d refused (never -D): %s" % (
-                detail[0] if detail else "exit %d" % r.returncode)
+            br["reason"] = "branch -d refused (never -D): %s" % first
 
     result["applied"] = applied
+    result["errors"] = errors
     # 汇总在 apply 后可能变化，重算一次。
     summary = {REMOVE: 0, KEEP: 0, UNKNOWN: 0}
     for r in result["worktrees"] + result["branches"]:
@@ -373,49 +414,58 @@ def apply_removals(repo, result):
     return result
 
 
-# ---- 输出 --------------------------------------------------------------------
-def print_text(result, dry_run):
-    if dry_run:
-        print("DRY RUN — no changes made. Re-run with --apply to remove.")
+# ---- 输出（与 kos-disk-clean.py 同一套报告格式） -------------------------------
+def _target(row):
+    return row["path"] if row["kind"] == "worktree" else row["name"]
+
+
+def _detail(row):
+    return row.get("evidence") or row.get("reason") or ""
+
+
+def print_text(result, planned, dry_run):
+    """PLAN / DELETED / KEEP / UNKNOWN / ERROR 五段，与 kos-disk-clean.py 对齐。"""
+    print("== kos-reaper %s ==" % ("DRY-RUN" if dry_run else "APPLY"))
     print("repo: %s" % result["repo"])
     print("main-ref: %s" % result["main_ref"])
-    print()
-    for wt in result["worktrees"]:
-        label = wt.get("branch") or ("detached" if wt["path"] else "-")
-        print("%-7s worktree  %s  (%s)" % (wt["state"], wt["path"], label))
-        _print_detail(wt)
-    for br in result["branches"]:
-        print("%-7s branch    %s" % (br["state"], br["name"]))
-        _print_detail(br)
-    s = result["summary"]
-    print()
-    print("summary: REMOVE=%d KEEP=%d UNKNOWN=%d"
-          % (s[REMOVE], s[KEEP], s[UNKNOWN]))
-    if "applied" in result:
-        print()
-        for a in result["applied"]:
-            line = "%-9s %-16s %s" % (a["result"], a["action"], a["target"])
-            if a.get("detail"):
-                line += "  (%s)" % a["detail"]
-            print(line)
-        s2 = result["summary_after_apply"]
-        print("after apply: REMOVE=%d KEEP=%d UNKNOWN=%d"
-              % (s2[REMOVE], s2[KEEP], s2[UNKNOWN]))
 
+    print("would delete: %d item(s)" % len(planned))
+    for row in planned:
+        print("  PLAN %s %s  (%s)" % (row["kind"], _target(row), _detail(row)))
 
-def _print_detail(row):
-    if row.get("evidence"):
-        print("        evidence: %s" % row["evidence"])
-    if row.get("reason"):
-        print("        reason: %s" % row["reason"])
+    deleted = [a for a in result.get("applied", [])
+               if a["result"] in ("removed", "deleted")]
+    print("deleted: %d item(s)" % len(deleted))
+    for a in deleted:
+        print("  DELETED %s %s" % (a["action"], a["target"]))
+
+    rows = result["worktrees"] + result["branches"]
+    kept = [r for r in rows if r["state"] == KEEP]
+    print("protected: %d item(s)" % len(kept))
+    for row in kept:
+        print("  KEEP %s %s  (%s)" % (row["kind"], _target(row), _detail(row)))
+
+    unknown = [r for r in rows if r["state"] == UNKNOWN]
+    print("unknown: %d item(s)" % len(unknown))
+    for row in unknown:
+        print("  UNKNOWN %s %s  (%s)" % (row["kind"], _target(row), _detail(row)))
+
+    errors = result.get("errors", [])
+    if errors:
+        print("errors: %d" % len(errors))
+        for e in errors:
+            print("  ERROR %s  (%s)" % (e["target"], e["detail"]))
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Safely reap merged worktrees/branches. Dry run by default.")
     ap.add_argument("--repo", help="repository to inspect (default: cwd's repo)")
-    ap.add_argument("--apply", action="store_true",
-                    help="actually remove REMOVE-classified worktrees and branches")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true",
+                      help="actually remove REMOVE-classified worktrees and branches")
+    mode.add_argument("--dry-run", action="store_true",
+                      help="preview only (default; explicit flag is a no-op)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--main-ref", default=DEFAULT_MAIN_REF,
                     help="ref that proves merge (default: origin/main)")
@@ -432,15 +482,19 @@ def main(argv=None):
         return 2
 
     result = classify(repo, args.main_ref, args.pr_mode, args.gh)
+    # 先按只读分类结果记下「计划删什么」，apply 之后行状态会被改写。
+    planned = [r for r in result["worktrees"] + result["branches"]
+               if r["state"] == REMOVE]
     if args.apply:
         result = apply_removals(repo, result)
     result["dry_run"] = not args.apply
+    result["planned"] = planned
 
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
     else:
-        print_text(result, dry_run=not args.apply)
-    return 0
+        print_text(result, planned, dry_run=not args.apply)
+    return 1 if result.get("errors") else 0
 
 
 if __name__ == "__main__":

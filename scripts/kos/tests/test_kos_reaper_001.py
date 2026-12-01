@@ -12,7 +12,9 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -89,6 +91,13 @@ class Fixture:
         self.wt_task = self.task_dir / "worktree"
         run_git(self.repo, "worktree", "add", str(self.wt_task), "rep-br")
 
+        # worktree：放在 evidence-*/ 下 → 与 kos-disk-clean.py 同样的保护（KEEP）。
+        run_git(self.repo, "branch", "ev-br", self.main_sha)
+        self.ev_dir = root / "evidence-run"
+        self.ev_dir.mkdir(parents=True, exist_ok=True)
+        self.wt_evidence = self.ev_dir / "worktree"
+        run_git(self.repo, "worktree", "add", str(self.wt_evidence), "ev-br")
+
     def reaper(self, *extra, env_extra=None):
         env = dict(os.environ)
         if env_extra:
@@ -152,6 +161,22 @@ class ReaperClassificationTests(unittest.TestCase):
         row = find_row(data["worktrees"], "path", str(self.fx.wt_task))
         self.assertEqual(row["state"], "KEEP")
         self.assertIn("reports", row["reason"])
+
+    def test_evidence_worktree_is_excluded(self):
+        # 与 kos-disk-clean.py 一致：evidence-* 段及其内容永不回收。
+        data = self.classify()
+        row = find_row(data["worktrees"], "path", str(self.fx.wt_evidence))
+        self.assertIsNotNone(row)
+        self.assertEqual(row["state"], "KEEP")
+        self.assertIn("evidence-", row["reason"])
+
+    def test_protected_segment_matches_whole_segment_not_substring(self):
+        # 按段匹配：名字里含 "worktree" 的普通目录不是 protected 段，
+        # 所以 /tmp/.../wt-merged 这种路径不会被误判成受保护。
+        data = self.classify()
+        row = find_row(data["worktrees"], "path", str(self.fx.wt_merged))
+        self.assertEqual(row["state"], "REMOVE")
+        self.assertNotIn("protected segment", row.get("reason") or "")
 
     def test_main_checkout_is_never_remove(self):
         data = self.classify()
@@ -230,10 +255,25 @@ class ReaperApplyTests(unittest.TestCase):
         before = len(run_git(self.fx.repo, "worktree", "list", "--porcelain").stdout.split())
         r = self.fx.reaper("--pr-mode", "off")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("DRY RUN", r.stdout)
+        self.assertIn("DRY-RUN", r.stdout)
         self.assertTrue(self.fx.wt_merged.exists())
         after = len(run_git(self.fx.repo, "worktree", "list", "--porcelain").stdout.split())
         self.assertEqual(before, after)
+
+    def test_dry_run_report_uses_disk_clean_sections(self):
+        # 报告格式与 kos-disk-clean.py 对齐：PLAN / DELETED / KEEP 三段标题。
+        r = self.fx.reaper("--pr-mode", "off")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for section in ("== kos-reaper DRY-RUN ==", "would delete:", "  PLAN ",
+                        "deleted:", "protected:", "  KEEP "):
+            self.assertIn(section, r.stdout)
+
+    def test_apply_report_lists_deleted_items(self):
+        r = self.fx.reaper("--apply", "--pr-mode", "off")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("== kos-reaper APPLY ==", r.stdout)
+        self.assertIn("  DELETED worktree-remove", r.stdout)
+        self.assertIn("  DELETED branch-delete", r.stdout)
 
     def test_apply_removes_merged_worktree_and_branch(self):
         r = self.fx.reaper("--apply", "--pr-mode", "off")
@@ -254,6 +294,7 @@ class ReaperApplyTests(unittest.TestCase):
         self.fx.reaper("--apply", "--pr-mode", "off")
         self.assertTrue(self.fx.wt_archive.exists(), "_archive worktree must survive")
         self.assertTrue(self.fx.wt_task.exists(), "task dir worktree must survive")
+        self.assertTrue(self.fx.wt_evidence.exists(), "evidence worktree must survive")
         self.assertTrue((self.fx.repo / "seed.txt").exists(), "main checkout untouched")
 
 
@@ -273,6 +314,39 @@ class ReaperSafetySourceTests(unittest.TestCase):
     def test_no_hardcoded_home_paths(self):
         self.assertNotIn("$HOME", self.src)
         self.assertNotIn("~/" + ".kos" + "-work", self.src)
+
+
+# live 工具（不在本仓库）：存在时做名单 parity 校验，不存在就跳过。
+LIVE_DISK_CLEAN = Path(os.environ.get(
+    "KOS_TEST_DISK_CLEAN_TOOL",
+    str(Path.home() / (".kos" + "-work") / "Universe-Keyboard" / "tools" / "kos-disk-clean.py")))
+
+
+@unittest.skipUnless(LIVE_DISK_CLEAN.exists(),
+                     "live kos-disk-clean.py not present; parity guard skipped")
+class ProtectedListParityTests(unittest.TestCase):
+    """protected 名单只有一个真相源：kos-disk-clean.py。防止两边悄悄漂移。"""
+
+    def load_reaper(self):
+        spec = importlib.util.spec_from_file_location("kos_reaper_under_test", TOOL)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_protected_names_match_disk_clean(self):
+        src = LIVE_DISK_CLEAN.read_text(encoding="utf-8")
+        declared = set()
+        for line in src.splitlines():
+            if "_archive" in line:
+                declared.update(re.findall(r'"([A-Za-z_.-]+)"', line))
+        declared.discard("evidence-")
+        self.assertTrue(declared, "could not parse protected names out of kos-disk-clean.py")
+        self.assertEqual(declared, set(self.load_reaper().PROTECTED_SEGMENTS))
+
+    def test_evidence_prefix_matches_disk_clean(self):
+        src = LIVE_DISK_CLEAN.read_text(encoding="utf-8")
+        self.assertIn("evidence-", src)
+        self.assertEqual(self.load_reaper().EVIDENCE_PREFIX, "evidence-")
 
 
 if __name__ == "__main__":
