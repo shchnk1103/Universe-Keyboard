@@ -259,7 +259,14 @@ SUGGESTIONS_FILE = os.path.join(KOS_WORK_DIR, "SUGGESTIONS.json")
 # 与 kos_suggest.py 的 CLOSED / HEADING 常量只读对齐（不导入 live 工具，
 # import 侧零副作用）；kos_suggest 变更时这里须同步。
 PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", "关闭")
-PROPOSAL_SECTION_HEADING = "观察与改进意见"
+# KOS-PROPOSAL-HEADING-BILINGUAL-001：建议段标题中英双语，与 kos_suggest.py 的
+# HEADINGS / tools/kos-report-lint.py 同口径（小写 substring，大小写不敏感）。
+# 这里没有「读报告找建议段」的路径——提案来自 SUGGESTIONS.json，section 只是
+# 输出标签；把词表放开是为了让标签与识别口径不再分叉，也让后续按标题匹配的
+# 代码只有一份真相源。
+PROPOSAL_SECTION_HEADINGS = ("观察与改进意见", "observations & suggestions")
+# 输出用的规范标签：始终中文，保持下游（format_proposal_line / --json）不变。
+PROPOSAL_SECTION_HEADING = PROPOSAL_SECTION_HEADINGS[0]
 PROPOSAL_STALE_STATUS = "PROPOSAL-STALE"
 PROPOSAL_UNLINKED = "未挂"
 # KOS-BADGE-NUDGE-TOOLIZE-001: badge-late escalation tier. Reminder-only:

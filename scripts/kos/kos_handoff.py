@@ -1718,17 +1718,36 @@ def _parse_report_fields(report: Path) -> tuple[str, str, str]:
     return status, next_role, next_step
 
 
+# KOS-PROPOSAL-HEADING-BILINGUAL-001: 建议段标题中英双语。
+# 中文标题沿用旧写法；英文模板（tools/kos-report-template.py template_en）
+# 用 "Observations & Suggestions"。判定口径与 kos_suggest.py 的 HEADINGS、
+# tools/kos-report-lint.py 的正则一致：小写 substring，大小写不敏感。
+SUGGEST_SECTION_HEADINGS = ("观察与改进意见", "observations & suggestions")
+
+
+def has_suggest_section(text: str) -> bool:
+    """报告文本是否含建议段标题（中/英任一形态）。
+
+    只做标题存在性判断，不解析条目——条目解析仍交给 kos_suggest.py，
+    避免两处实现分叉。英文标题的报告此前一律被当作「没有建议段」跳过，
+    这正是本单要修的那个缺口。
+    """
+    lowered = text.lower()
+    return any(heading in lowered for heading in SUGGEST_SECTION_HEADINGS)
+
+
 def _suggest_pending_warning(report_path: str, force: bool = False) -> str:
     """O88: safe read-only call to kos_suggest.py pending.
 
-    Returns a ⚠ warning string when the report has unregistered 观察与改进意见
+    Returns a ⚠ warning string when the report has unregistered suggestion
     items, or an empty string when the section is missing, empty, or all
     registered.  Never writes to SUGGESTIONS.json (kos_suggest.py pending is
     read-only) and never blocks the handoff exit code.
 
     When *force* is False (the caller passed --skip-lint), the call is only
-    made if the report actually contains the 观察与改进意见 heading — this
-    avoids running pending on reports that have no suggestions section at all.
+    made if the report actually contains a suggestion-section heading (Chinese
+    or English) — this avoids running pending on reports that have no
+    suggestions section at all.
     """
     suggest_script = os.path.join(SCRIPT_DIR, "kos_suggest.py")
     if not force:
@@ -1736,7 +1755,7 @@ def _suggest_pending_warning(report_path: str, force: bool = False) -> str:
             text = open(report_path, encoding="utf-8").read()
         except OSError:
             return ""
-        if "观察与改进意见" not in text:
+        if not has_suggest_section(text):
             return ""
     try:
         result = subprocess.run(
