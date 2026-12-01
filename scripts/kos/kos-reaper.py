@@ -7,7 +7,8 @@
 分类规则（每个 worktree / 每个本地分支各给一个结论）：
   REMOVE  —— 可证明已合并：分支包含在 origin/main 里，或它的 PR 已 squash 合并并关闭；
              且对应 worktree 干净。证据写进输出。
-  KEEP    —— 未合并 / worktree 有改动 / 被未关闭 PR 引用 / 命中硬排除。
+  KEEP    —— 未合并 / worktree 有改动 / 被未关闭 PR 引用 / 命中硬排除 /
+             结构性分支（main、release/* 等骨架分支永不回收，见 STRUCTURAL_BRANCH_PATTERNS）。
   UNKNOWN —— 无法判断（例如 gh 不可用、git 查询出错、-d 拒绝删除）。
 
 安全约束（写死在代码里，不靠文档提醒）：
@@ -32,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fnmatch
 import hashlib
 import json
 import os
@@ -50,6 +52,22 @@ UNKNOWN = "UNKNOWN"
 ARCHIVE = "ARCHIVE"
 
 DEFAULT_MAIN_REF = "origin/main"
+
+# ---- 结构性分支白名单 ---------------------------------------------------------
+# 这些分支是仓库骨架（默认线 / 开发线 / 发布线 / 热修线 / 商店线），永远不回收。
+# 判据不看「是否已并入 origin/main」——主线指针和发布线指针本来就该是祖先，
+# 用祖先判据会把它们判成 REMOVE（KOS-REAPER-STRUCTURAL-BRANCH-001 的病灶）。
+# 名字用 fnmatch 通配；origin/HEAD 指向的默认分支另由 resolve_default_branch()
+# 按仓库事实补齐（覆盖默认分支不叫 main 的仓库）。测试直接引用本常量。
+STRUCTURAL_BRANCH_PATTERNS = (
+    "main",
+    "master",
+    "develop",
+    "release/*",
+    "hotfix/*",
+    "appstore/*",
+)
+STRUCTURAL_REASON = "structural branch (never reclaimed)"
 
 # ---- 与 kos-disk-clean.py 共用的 protected 名单 -------------------------------
 # 这组名字来自 tools/kos-disk-clean.py（O137）里 protected_candidate() 和
@@ -149,6 +167,35 @@ def is_ancestor(repo, ref, of_ref):
     if r.returncode == 1:
         return False
     return None
+
+
+def resolve_default_branch(repo):
+    """用仓库事实找出默认分支短名；拿不到返回 None。
+
+    `git symbolic-ref refs/remotes/origin/HEAD` 形如
+    `refs/remotes/origin/main`。没有 origin/HEAD（很多本地克隆不设）时返回
+    None，由 STRUCTURAL_BRANCH_PATTERNS 兜底。
+    """
+    r = git(repo, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    if r.returncode != 0:
+        return None
+    ref = r.stdout.strip()
+    prefix = "refs/remotes/origin/"
+    if not ref.startswith(prefix):
+        return None
+    name = ref[len(prefix):]
+    return name or None
+
+
+def is_structural_branch(name, default_branch=None):
+    """该分支是否结构性分支（永不回收）。
+
+    命中条件：名字匹配 STRUCTURAL_BRANCH_PATTERNS，或等于 origin/HEAD 指出的
+    默认分支。后者让「默认分支不叫 main」的仓库同样受保护。
+    """
+    if default_branch and name == default_branch:
+        return True
+    return any(fnmatch.fnmatchcase(name, pat) for pat in STRUCTURAL_BRANCH_PATTERNS)
 
 
 def is_clean(worktree_path):
@@ -413,7 +460,8 @@ def excluded_reason(path):
 
 
 # ---- 分类 --------------------------------------------------------------------
-def classify(repo, main_ref, pr_mode, gh_bin, archive_untracked=False):
+def classify(repo, main_ref, pr_mode, gh_bin, archive_untracked=False,
+             default_branch=None):
     """返回结果字典（worktrees / branches / summary）。只读，不动任何东西。
 
     archive_untracked 为 False（默认）时行为与以前完全一致：脏 worktree 一律 KEEP。
@@ -446,6 +494,13 @@ def classify(repo, main_ref, pr_mode, gh_bin, archive_untracked=False):
         if name in kept_branch_names:
             row.update(state=KEEP,
                        reason="checked out in a kept worktree (main / locked / excluded)")
+            branch_rows.append(row)
+            continue
+
+        # 结构性分支（含 origin/HEAD 指出的默认分支）：无论是否已并入 main 都
+        # 永不回收。必须放在祖先判据之前——否则 main / release/* 会被判 REMOVE。
+        if is_structural_branch(name, default_branch):
+            row.update(state=KEEP, reason=STRUCTURAL_REASON)
             branch_rows.append(row)
             continue
 
@@ -765,7 +820,8 @@ def main(argv=None):
         return 2
 
     result = classify(repo, args.main_ref, args.pr_mode, args.gh,
-                      archive_untracked=args.archive_untracked)
+                      archive_untracked=args.archive_untracked,
+                      default_branch=resolve_default_branch(repo))
     # 先按只读分类结果记下「计划删什么」。这里存的是**快照拷贝**：apply 阶段会把
     # 行的 state / reason 改写成执行结果（比如归档被拒绝），PLAN 段必须仍然显示
     # 当初的计划，不能跟着变成事后结论。
