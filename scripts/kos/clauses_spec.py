@@ -23,9 +23,14 @@ PM_HANDOFF_ROLE = "Jack"
 NEXT_HANDOFF_PACKET_TYPES = ("quality-review", "publish", "fix", "none")
 # next_role may contain spaces（如 "Quality 部门"）——captured lazily up to the
 # " ; packet_type=" separator; input must be a whitespace-free path token.
+# KOS-RELAY-R5-POSITION-LINT-001: the dispatch template renders the tail as
+# "… input=<path>+<sha256> (no spaces in path)" — the "(no spaces in path)"
+# annotation is part of the template, so the optional suffix is tolerated
+# (otherwise real reports like REL-105-D3B-HAPTIC-DIAG-FIX-001 parse as
+# malformed and their chains are silently dropped).
 NEXT_HANDOFF_RE = re.compile(
     r"^NEXT-HANDOFF: next_role=(.+?) ; packet_type=(quality-review|publish|fix|none)"
-    r" ; input=(\S+)\+([0-9a-f]{64})$")
+    r" ; input=(\S+)\+([0-9a-f]{64})(?:\s+\(no spaces in path\))?\s*$")
 
 # Specifications describe packet content; they do not certify execution or CI results.
 COMMON_REQUIRED_CHECKS = frozenset({
