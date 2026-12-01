@@ -452,9 +452,14 @@ enum DiagnosticsEventDisplayFormatter {
     /// 这样证据页能直接看出「请求的方案」与「引擎实际采纳的方案」是否一致。
     ///
     /// 内容零风险的依据：四个字段全部是闭合枚举的 raw value（`SchemaSwitchSchema`
-    /// 对外部 schema id 返回 nil，不会把任意字符串带进来），缺失的 id 用 `-` 占位
-    /// （与 formatter 既有约定一致）。`skip_reason` / `failure` 只在存在时追加，
-    /// 避免为不适用的事件凭空造出字段。
+    /// 对外部 schema id 返回 nil，不会把任意字符串带进来）。`skip_reason` / `failure`
+    /// 只在存在时追加，避免为不适用的事件凭空造出字段。
+    ///
+    /// 缺席的 schema id 渲染成 `-`，这是**有意偏离**：本 formatter 对缺席可选字段的
+    /// 既有写法是整段省略（`?? ""`），而不是留占位符。这里不省略，是因为
+    /// `requested` / `realized` 必须成对出现——两个都留在场上，读者才能区分
+    /// 「字段缺席」（两侧都是 `-`）与「不适用」。`-` 不会被误读成数据，因为
+    /// `SchemaSwitchSchema` 是闭合白名单，本身不含 `-`。
     private nonisolated static func schemaSwitchDescription(
         _ payload: DiagnosticEvent.SchemaSwitchPayload
     ) -> String {
