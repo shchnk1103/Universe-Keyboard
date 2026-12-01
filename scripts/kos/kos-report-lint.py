@@ -7,6 +7,41 @@
 import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clauses_spec import PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE
+# KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词表改为从唯一权威源导入。
+# APPROVE / CONDITIONAL 是 lint 专用的状态词（质检结论），不属于终态词汇表，
+# 故单列为局部常量，与 TERMINAL_STATUSES 合并后作为 lint 的合法首行集合。
+#
+# 同级模块缺失时回退到与权威源同值的内嵌副本（单文件部署场景）。
+try:
+    from kos_terminal_status import TERMINAL_STATUSES, is_terminal_first_line
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_terminal_status.py not found next to kos-report-lint.py — using "
+        "the embedded fallback vocabulary (same values).",
+        RuntimeWarning, stacklevel=2)
+    TERMINAL_STATUSES = (
+        "CHANGES_REQUESTED", "WAITING_CI", "DONE", "PASS",
+        "FAIL", "STOPPED", "BLOCKED", "PARTIAL",
+    )
+
+    def is_terminal_first_line(first: str) -> tuple:
+        """Fallback classifier — same semantics as the shared module."""
+        if not first:
+            return None, False
+        first = first.strip()
+        if first in TERMINAL_STATUSES:
+            return first, False
+        for token in ("DONE", "STOPPED", "PASS", "FAIL", "CHANGES_REQUESTED"):
+            if first.startswith(token):
+                rest = first[len(token):]
+                if rest and not (rest[0].isalnum() or rest[0] == "_"):
+                    return token, True
+                break
+        return None, False
+
+LINT_EXTRA_STATUSES = ("APPROVE", "CONDITIONAL")
+LINT_STATUSES = tuple(TERMINAL_STATUSES) + LINT_EXTRA_STATUSES
 
 args = sys.argv[1:]
 require_o41 = "--require-o41" in args or os.environ.get("KOS_REQUIRE_O41") == "1"
@@ -33,7 +68,18 @@ bad = []
 if len(raw) > mx: bad.append(f"报告 {len(raw)} 字节，超过上限 {mx}：把机器输出移到日志/附录文件，只在摘要里写路径、SHA-256、计数")
 elif len(raw) > wn: print(f"提示：报告 {len(raw)} 字节，接近上限 {mx}")
 status = lines[0].strip().split()[0] if lines and lines[0].strip() else ""
-if status not in ('DONE','PARTIAL','BLOCKED','STOPPED','PASS','CHANGES_REQUESTED','FAIL','APPROVE','CONDITIONAL'):
+# KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：首行状态词判定改用共享分类器
+# is_terminal_first_line（唯一权威源），与 kos-pm-poll.py / kos-board.py 等
+# 完全一致——否则「终态 PASS — 说明」这类首行会被本 linter 判成「不是状态
+# 词」，而 pm-poll 却认它是终态，正是本包要消灭的 drift 类别。
+#
+# LINT_EXTRA_STATUSES（APPROVE / CONDITIONAL）是 lint 专用状态词，不属于
+# 终态词汇表，因此不走终态分类，只按首词直接接受。
+_first_line = lines[0].strip() if lines else ""
+_status_token, _status_legacy = is_terminal_first_line(_first_line)
+if _status_token:
+    status = _status_token
+elif status not in LINT_STATUSES:
     bad.append("第一行不是状态词")
 pre = collections.Counter()
 for l in lines:
