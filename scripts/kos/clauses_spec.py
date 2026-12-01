@@ -15,6 +15,28 @@ RELAY_SECTION_HEADING = "## 下一站接力（O41）"
 UN_DISPATCHED_MARKER = "未派发"
 PM_HANDOFF_ROLE = "Jack"
 
+# KOS-PROPOSAL-HEADING-BILINGUAL-001-REV2 (centralised here on review): the
+# suggestion-section heading vocabulary. ONE definition — every KOS tool that
+# has to recognise a report's observations/suggestions section takes it from
+# here instead of carrying its own literal.
+#
+# Index 0 is the Chinese form on purpose: it is the canonical label emitted
+# downstream (kos-pm-poll's proposals ``section=`` field, and the R6 exemption
+# label), so reordering this tuple is a contract change, not a cosmetic one.
+#
+# What is shared is the VOCABULARY, not the matching rule — the matchers
+# genuinely differ and each one is deliberate:
+#   * kos_handoff.has_suggest_section() — case-insensitive substring, anywhere
+#     in the document. Errs open: a false positive costs one read-only
+#     ``kos_suggest.py pending`` subprocess, a false negative silently drops
+#     the unregistered-item warning the gate exists to preserve.
+#   * kos_suggest.py:215, scripts/kos/kos-report-lint.py, kos/check_report.py
+#     and tools/kos-report-lint.py — anchored heading-line matchers, Chinese
+#     form only. Widening those is a separate change: they also delimit and
+#     parse the section body.
+SUGGEST_SECTION_HEADINGS = ("观察与改进意见", "Observations & Suggestions")
+SUGGEST_SECTION_HEADING = SUGGEST_SECTION_HEADINGS[0]
+
 # KOS-RELAY-L1-TOOLIZE-001 (R5, Human decision 2026-11-30 15:47): every
 # terminal report (DONE/PASS/FAIL) must END with one machine-readable handoff
 # tail note. `none` = chain ends, the report returns to PM as FINAL. Shared

@@ -16,7 +16,8 @@ from typing import Optional
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
-from clauses_spec import PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, THREE_LINE_FINAL_LABELS
+from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING,
+                          SUGGEST_SECTION_HEADINGS, THREE_LINE_FINAL_LABELS)
 import kos_seat_guard  # KOS-DISPATCH-GUARD-TOOLIZE-001: dispatch seat guard
 from kos_render import dispatch_block, entry_block, final_block  # noqa: F401
 
@@ -1718,22 +1719,39 @@ def _parse_report_fields(report: Path) -> tuple[str, str, str]:
     return status, next_role, next_step
 
 
-# KOS-PROPOSAL-HEADING-BILINGUAL-001: 建议段标题中英双语。
-# 中文标题沿用旧写法；英文模板（tools/kos-report-template.py template_en）
-# 用 "Observations & Suggestions"。判定口径与 kos_suggest.py 的 HEADINGS、
-# tools/kos-report-lint.py 的正则一致：小写 substring，大小写不敏感。
-SUGGEST_SECTION_HEADINGS = ("观察与改进意见", "observations & suggestions")
+# KOS-PROPOSAL-HEADING-BILINGUAL-001-REV2：词表在 clauses_spec（唯一一份），
+# 本文件只保留判定，不再自带副本。
+#
+# 撤回上一轮的说法：这里原先写「判定口径与 kos_suggest.py 的 HEADINGS、
+# tools/kos-report-lint.py 的正则一致：小写 substring，大小写不敏感」。实测
+# 冻结基线 b99e40b 上并没有那条共享规则——四处既有匹配器全是「锚定标题行、
+# 只认中文」：
+#   kos_suggest.py:215          l.startswith('#') and HEADING in l
+#   scripts/kos/kos-report-lint.py:238   ^\s*#{1,6}\s*观察与改进意见
+#   tools/kos-report-lint.py:141         ^ {0,3}##[ \t]+观察与改进意见...[ \t]*$
+#   check_report.py:155                  ^#{1,3}\s*观察与改进意见
+# 没有一处是小写 substring 匹配，也没有一处认英文形态。共享的是词表，不是规则。
 
 
 def has_suggest_section(text: str) -> bool:
     """报告文本是否含建议段标题（中/英任一形态）。
 
-    只做标题存在性判断，不解析条目——条目解析仍交给 kos_suggest.py，
-    避免两处实现分叉。英文标题的报告此前一律被当作「没有建议段」跳过，
-    这正是本单要修的那个缺口。
+    可接受集合（每一条都有 tests/test_proposal_heading_bilingual_001.py 的
+    对应用例钉住，见 SuggestGateAcceptanceSetTests）：
+      1. 中文标题行，如 "## 观察与改进意见"；
+      2. 英文标题行，如 "## Observations & Suggestions"；
+      3. 上述两者的任意大小写变体；
+      4. 不带 "#" 的写法（加粗或纯文本一行）——本判定不做锚定；
+      5. 正文或代码块里提到的同一短语——**故意接受**。
+    不接受：完全不出现该短语的文档；近似措辞（"Observations and Suggestions"、
+    "观察与建议"）。
+
+    第 4、5 条比上面那四个锚定匹配器宽松，这是有意的取舍：两个错误方向的代价
+    不对称。误判为「有」只多跑一次只读的 kos_suggest.py pending；误判为「没有」
+    就静默丢掉未登记意见的 ⚠ 提醒——正是本判定要修的那个缺陷。故宁可放宽。
     """
     lowered = text.lower()
-    return any(heading in lowered for heading in SUGGEST_SECTION_HEADINGS)
+    return any(heading.lower() in lowered for heading in SUGGEST_SECTION_HEADINGS)
 
 
 def _suggest_pending_warning(report_path: str, force: bool = False) -> str:
