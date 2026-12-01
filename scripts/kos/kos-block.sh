@@ -38,6 +38,14 @@ while [ $# -gt 0 ]; do
     *) kv+=("$1"); shift;;
   esac
 done
+# KOS-TASK-STATE-VIEW-001：派发形态（传了 --task-id / --active-step / --auth-path 任一）
+# 必须显式给 --task-dir，否则下面那段 O41 更新会被静默跳过——这正是 274 份 CURRENT 里
+# 192 份停在 READY 的原因之一。fail-closed：宁可不生成块，也不发一个不登记 CURRENT 的派发块。
+# 不带任何派发参数的纯块生成（老用法）不受影响。
+if [ -z "$task_dir" ] && { [ -n "$task_id" ] || [ -n "$active_step" ] || [ -n "$auth_path" ]; }; then
+  echo "STOPPED: dispatch requires --task-dir (<任务目录>)；否则 CURRENT 不会被写" >&2
+  exit 2
+fi
 if [ -z "${KOS_BLOCK_FORCE:-}" ]; then
   for f in "$params" "$block"; do [ ! -e "$f" ] || { echo "输出文件已存在，拒绝覆盖（冻结输入可能同名）：${f}；换名，或明知故犯时设 KOS_BLOCK_FORCE=1" >&2; exit 3; }; done
 fi

@@ -229,14 +229,17 @@ class BlockTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.pkg = _write(self.root / "pkg.md", "# package\n")
+        # 包路径带 .../Universe-Keyboard/<TASK-ID>/... 段，任务 ID 由路径推导；
+        # KOS-TASK-STATE-VIEW-001：带 --task-id 的块必须同时给 --task-dir，故这里不再传。
+        pkg_dir = self.root / "Universe-Keyboard" / "TASK-A"
+        pkg_dir.mkdir(parents=True)
+        self.pkg = _write(pkg_dir / "pkg.md", "# package\n")
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
     def _block(self, params: Path, block: Path, *, env: dict | None = None, extra: list[str] | None = None,
                pkg: Path | None = None, no_task_id: bool = False):
-        # 默认补 --task-id：self.pkg 路径无 Universe-Keyboard 段，无法推导。
         args = [
             "Quinn",
             "步骤甲",
@@ -244,8 +247,6 @@ class BlockTests(unittest.TestCase):
             str(params),
             str(block),
         ]
-        if not no_task_id:
-            args += ["--task-id", "TASK-A"]
         args += [
             "--next",
             "下一步：贴给 Quinn",
@@ -292,7 +293,8 @@ class BlockTests(unittest.TestCase):
         # 包路径无 Universe-Keyboard 段且未传 --task-id：报错退出，不落盘
         params = self.root / "params.txt"
         block = self.root / "block.txt"
-        r = self._block(params, block, no_task_id=True)
+        plain_pkg = _write(self.root / "plain-pkg.md", "# package\n")
+        r = self._block(params, block, pkg=plain_pkg, no_task_id=True)
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("无法从包路径推导任务 ID", r.stderr)
         self.assertFalse(params.exists() or block.exists())
