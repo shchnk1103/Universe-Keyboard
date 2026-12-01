@@ -208,8 +208,25 @@ final class SchemaSwitchAnchorTests: XCTestCase {
         XCTAssertTrue(anchor.isValid, "unknown IDs must not create an invalid degraded payload")
         XCTAssertNil(anchor.requestedSchema)
         XCTAssertNil(anchor.realizedSchema)
-        XCTAssertEqual(anchor.outcome, .failed)
-        XCTAssertEqual(anchor.failure, .noSelectableSchema)
+        XCTAssertEqual(anchor.outcome, .succeeded)
+        XCTAssertNil(anchor.failure)
+    }
+
+    func testStartupSelectionLineCannotNameAnUnrepresentableRealizedSchema() throws {
+        let (payload, level) = RimeStartupSchemaSelector.startupSelectionAnchor(
+            requestedSchemaID: "double_pinyin_flypy",
+            selectedSchemaID: "custom_unlisted_schema"
+        )
+        XCTAssertEqual(level, .warning)
+        guard case .anchor(let anchor) = payload else {
+            return XCTFail("expected anchor payload")
+        }
+        XCTAssertTrue(anchor.isValid)
+        XCTAssertEqual(anchor.stage, .startupSelection)
+        XCTAssertEqual(anchor.outcome, .succeeded)
+        XCTAssertEqual(anchor.requestedSchema, .doublePinyinFlypy)
+        XCTAssertNil(anchor.realizedSchema)
+        XCTAssertNil(anchor.failure)
     }
 
     // MARK: - G-A3：realized ≠ requested 可观察 mismatch 状态
