@@ -41,6 +41,10 @@ case "$requires_full" in
   app_sync_only) expected=(success skipped skipped success success success) ;;
   rimebridge_only) expected=(success skipped success success skipped success) ;;
   rimebridge_sync_only) expected=(success skipped success success success success) ;;
+  # Package-only tiers run just the package checks; the heavy app/keychain/
+  # release jobs are intentionally skipped and left to the full gate.
+  keyboardcore_only) expected=(success success skipped skipped skipped skipped) ;;
+  keyboardcore_rimebridge) expected=(success success success skipped skipped skipped) ;;
   *) echo "Missing or unknown classification." >&2; exit 1 ;;
 esac
 

@@ -365,6 +365,7 @@ public extension RimeConfigTemplates {
             "",
             "translator:",
             "  dictionary: \(baseSchemaID)",
+            "  prism: \(variant.schemaID)",
         ]
         if !isIceHost {
             lines += [
@@ -380,7 +381,7 @@ public extension RimeConfigTemplates {
                 "",
                 "simplifier:",
                 "  option_name: simplification",
-                "  opencc_config: opencc/t2s.json",
+                "  opencc_config: t2s.json",
                 "  tips: none",
             ]
         }

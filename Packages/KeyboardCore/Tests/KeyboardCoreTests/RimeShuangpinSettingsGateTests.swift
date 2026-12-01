@@ -130,6 +130,9 @@ final class RimeShuangpinSettingsGateTests: XCTestCase {
         let flypyYAML = try String(contentsOf: flypyURL, encoding: .utf8)
         XCTAssertTrue(flypyYAML.contains("schema_id: double_pinyin_flypy"))
         XCTAssertTrue(flypyYAML.contains("dictionary: luna_pinyin"))
+        XCTAssertTrue(flypyYAML.contains("prism: double_pinyin_flypy"))
+        XCTAssertTrue(flypyYAML.contains("opencc_config: t2s.json"))
+        XCTAssertFalse(flypyYAML.contains("opencc_config: opencc/t2s.json"))
 
         let zrmURL = try RimeConfigTemplates.materializeShuangpinSchema(
             variant: .zrm, baseSchemaID: "rime_ice", into: dir)
@@ -137,6 +140,7 @@ final class RimeShuangpinSettingsGateTests: XCTestCase {
         let zrmYAML = try String(contentsOf: zrmURL, encoding: .utf8)
         XCTAssertTrue(zrmYAML.contains("schema_id: double_pinyin"))
         XCTAssertTrue(zrmYAML.contains("dictionary: rime_ice"))
+        XCTAssertTrue(zrmYAML.contains("prism: double_pinyin"))
     }
 
     func testMaterializeCreatesMissingSharedDirectoryAndSkipsIdenticalRewrite() throws {
