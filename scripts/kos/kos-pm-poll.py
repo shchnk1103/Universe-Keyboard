@@ -771,14 +771,27 @@ def save_ack_book(book: dict) -> None:
     os.replace(tmp, REPORT_ACK_FILE)
 
 
-def _ack_record(digest: str, legacy: bool) -> dict:
-    """销账记录：裸首行报告与历史版本完全一致；legacy 尾缀首行额外标记。"""
+# KOS-ACK-LINT-GATE-001-REV2：冻结记录里的门禁状态，让后来的人一眼分清
+# 「这份冻结是过了 lint 的」还是「绕过/跳过的」。
+LINT_GATE_PASSED = "passed"
+LINT_GATE_SKIPPED_BYPASS = "skipped:no-lint-gate"
+LINT_GATE_SKIPPED_REACK = "skipped:reack"
+
+
+def _ack_record(digest: str, legacy: bool, lint_gate: str | None = None) -> dict:
+    """销账记录：裸首行报告与历史版本完全一致；legacy 尾缀首行额外标记。
+
+    lint_gate 为 None 时不写该键（--all 批量路径保持旧结构），其余路径显式记录
+    门禁结果，便于事后区分已 lint 与未 lint 的冻结。
+    """
     record = {
         "sha256": digest,
         "acked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
     if legacy:
         record["legacy"] = True
+    if lint_gate is not None:
+        record["lint_gate"] = lint_gate
     return record
 
 
@@ -1130,20 +1143,46 @@ def cmd_drift(as_json: bool) -> int:
     return 0
 
 
+def _lint_env_suppressing_release() -> dict:
+    """KOS-ACK-LINT-GATE-001-REV2：给 lint 子进程一份「绝不动看板」的环境。
+
+    live 的 tools/kos-report-lint.py 是转发器，末尾会调 kos-role-release.sh 把
+    作者牌子改回空闲——而规矩是「归牌是工人自己的收尾动作，PM 绝不代还」。
+    销账路径不该触发它。
+
+    两道保险，不是一道：
+    * argv 上追加 `--no-release`（转发器据此整段跳过）；
+    * 环境里显式写 KOS_NO_RELEASE=1。转发器用的是
+      `not os.environ.get("KOS_NO_RELEASE")`，`"0"` 在 Python 里是真值（会抑制）、
+      未设置却是假值（不抑制）——只看环境变量的行为取决于谁 export 过什么，
+      所以这里写死 "1"，让结果与调用方环境无关。
+    """
+    env = dict(os.environ)
+    env["KOS_NO_RELEASE"] = "1"
+    return env
+
+
 def _lint_gate_report(report_path: str) -> int:
     """KOS-ACK-LINT-GATE-001：销账前对报告跑 kos-report-lint.py。
 
-    返回 0 = 通过（或 lint 工具缺失时跳过并告警）；1 = lint 失败
-    （已逐行打印 `LINT-GATE:` 前缀的问题，并以 ERROR 行收尾）。
+    返回 0 = 通过；1 = 拦截（lint 失败，或 lint 工具缺失）。
+
+    REV2 改动两处：
+    * 工具缺失改为 fail closed。以前只打印 WARN 然后照常销账，于是「半个部署的
+      tools/」会把门禁变成隐形失效；现在拦住，留 `--no-lint-gate`（PM 例外，
+      且会在 REPORT_ACK.json 里留痕）作为唯一出口。
+    * 「工具缺失」与「报告不合格」用不同文案——前者是安装问题，不该让报告背锅。
     """
     if not os.path.isfile(REPORT_LINT_TOOL):
-        print(f"WARN: lint 工具缺失，跳过销账 lint 门禁：{REPORT_LINT_TOOL}",
-              file=sys.stderr)
-        return 0
+        print(f"ERROR: report lint tool missing — cannot verify report lint "
+              f"({REPORT_LINT_TOOL}); deploy the lint tool, or re-run with "
+              f"--no-lint-gate (PM only; the skip is recorded)", file=sys.stderr)
+        return 1
     proc = subprocess.run(
-        [sys.executable, REPORT_LINT_TOOL, report_path],
+        [sys.executable, REPORT_LINT_TOOL, report_path, "--no-release"],
         cwd=os.path.dirname(REPORT_LINT_TOOL),
-        capture_output=True, text=True)
+        capture_output=True, text=True,
+        env=_lint_env_suppressing_release())
     if proc.returncode == 0:
         return 0
     problems = [ln for ln in (proc.stdout + proc.stderr).splitlines() if ln.strip()]
@@ -1192,9 +1231,17 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
     # KOS-ACK-LINT-GATE-001：终态通过后、冻结（计算 digest）前跑 lint 门禁。
     # --reack（PM 授权重冻结，可能 grandfather 旧报告）与 --no-lint-gate
     # （PM 显式例外）皆豁免；--all 走独立批量路径，不在本门禁范围。
-    if not reack and not no_lint_gate:
+    # REV2：每条路径都算出 lint_gate 状态并写进冻结记录——绕过不再无声无息。
+    if reack:
+        lint_gate = LINT_GATE_SKIPPED_REACK
+    elif no_lint_gate:
+        lint_gate = LINT_GATE_SKIPPED_BYPASS
+        print(f"WARN: --no-lint-gate 生效：本次销账未做 lint，"
+              f"冻结记录标记 lint_gate={lint_gate}", file=sys.stderr)
+    else:
         if _lint_gate_report(report_path) != 0:
             return 1
+        lint_gate = LINT_GATE_PASSED
     digest = sha256_of(report_path)
     os.makedirs(os.path.dirname(REPORT_ACK_LOCK), exist_ok=True)
     with open(REPORT_ACK_LOCK, "w") as lock:
@@ -1214,13 +1261,13 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
                       f"（报告在 ack 后被修改；绝不静默重冻结，PM 授权修正后"
                       f"用 ack <report> --reack 重冻结）", file=sys.stderr)
                 return 1
-            book["acked"][rel] = _ack_record(digest, legacy)
+            book["acked"][rel] = _ack_record(digest, legacy, lint_gate)
             save_ack_book(book)
             suffix = " legacy" if legacy else ""
             print(f"REACKED {rel} status={status} sha256={digest} "
                   f"(was {old}){suffix}")
             return 0
-        book["acked"][rel] = _ack_record(digest, legacy)
+        book["acked"][rel] = _ack_record(digest, legacy, lint_gate)
         save_ack_book(book)
     suffix = " legacy" if legacy else ""
     print(f"ACKED {rel} status={status} sha256={digest}{suffix}")

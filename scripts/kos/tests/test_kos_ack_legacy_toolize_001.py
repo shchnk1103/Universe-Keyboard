@@ -117,7 +117,9 @@ class LegacyAckTests(unittest.TestCase):
         self.assertIn("ACKED", proc.stdout)
         self.assertNotIn(" legacy", proc.stdout)
         entry = self.ack_book()["acked"]["TASK-BARE/reports/code-r1.md"]
-        self.assertEqual(sorted(entry), ["acked_at", "sha256"])
+        # KOS-ACK-LINT-GATE-001-REV2：裸首行记录现在还会带一个门禁状态键
+        # （此处是 --no-lint-gate 绕过的 skip 标记），legacy 键仍然不得出现。
+        self.assertEqual(sorted(entry), ["acked_at", "lint_gate", "sha256"])
         self.assertNotIn("legacy", entry)
 
     def test_bare_and_suffixed_same_token_yield_distinct_records(self) -> None:
