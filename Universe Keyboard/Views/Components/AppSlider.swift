@@ -67,12 +67,19 @@ struct AppSlider: UIViewRepresentable {
         slider.addTarget(
             context.coordinator, action: #selector(Coordinator.valueChanged),
             for: .valueChanged)
+        // 拖动开始/结束必须接触摸事件族：`.editingDidBegin` / `.editingDidEnd`
+        // / `.editingDidEndOnExit` 是 `UITextField` 的编辑生命周期事件，
+        // `UISlider` 从不发送（PB-FIX-SLIDER-HAPTIC-001 根因）。旧注册导致
+        // `onEditingChanged(false)` 永不触发 —— 松手后的强度落定与完成震动
+        // 全部丢失。`UISlider` 的触摸交互走 `beginTracking`/`endTracking`，
+        // 对应 `.touchDown` 与 `.touchUpInside`/`.touchUpOutside`/`.touchCancel`。
+        // 这三条触摸结束事件与「值有没有变化」无关，故值未变的抬指也会落定一次。
         slider.addTarget(
             context.coordinator, action: #selector(Coordinator.editingBegan),
-            for: .editingDidBegin)
+            for: .touchDown)
         slider.addTarget(
             context.coordinator, action: #selector(Coordinator.editingEnded),
-            for: [.editingDidEnd, .editingDidEndOnExit])
+            for: [.touchUpInside, .touchUpOutside, .touchCancel])
         return host
     }
 
@@ -114,6 +121,8 @@ struct AppSlider: UIViewRepresentable {
         @objc func editingEnded(_ sender: UISlider) {
             // 结束时把停留位置按 step 收整并写回，保持与原生 Slider 相同的
             // 「结束才落定」手感（反馈强度即依赖此时机 commit）。
+            // `.touchCancel`（系统打断手势）同样走这里：触点已离开拇指、交互
+            // 已经结束，把已变更的值按 step 落定并通知调用方是正确行为。
             parent.value = AppSlider.mappedValue(
                 fromNormalized: Double(sender.value),
                 in: parent.range, step: parent.step)
