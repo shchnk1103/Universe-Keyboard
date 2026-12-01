@@ -466,6 +466,11 @@ extension RimeConfigManager {
             // Same dictionary as luna_pinyin. schema_list registration stays outside this planner.
             ("luna_pinyin_t9", "luna_pinyin", false),
             ("rime_ice", "rime_ice", false),
+            // Built-in double-pinyin templates: no dictionary of their own, they reuse the
+            // host dictionary (luna_pinyin by default). Listing them here is what makes the
+            // simplification switch reach their `{schema}.custom.yaml` at all.
+            ("double_pinyin_flypy", "luna_pinyin", false),
+            ("double_pinyin", "luna_pinyin", false),
         ]
         if includeWanxiang {
             specs.append(("wanxiang", "rime_ice", true))
@@ -475,13 +480,36 @@ extension RimeConfigManager {
             specs.append(("t9", "rime_ice", false))
         }
         return specs.map { schemaID, dictionaryID, wanxiangFamily in
-            SchemaSwitchTarget(
+            let sourceText = schemaSourceText(schemaID, rimeRoot: rimeRoot)
+            // 双拼词库跟随宿主（模板里 `translator/dictionary` 就是宿主 id），
+            // 用户词库开关也必须按宿主记，不能一律写 luna_pinyin。
+            let userDictionarySchemaID =
+                RimeShuangpinVariant.isDoublePinyinSchemaID(schemaID)
+                ? doublePinyinHostSchemaID(sourceText: sourceText, fallback: dictionaryID)
+                : dictionaryID
+            return SchemaSwitchTarget(
                 schemaID: schemaID,
-                userDictionarySchemaID: dictionaryID,
-                sourceText: schemaSourceText(schemaID, rimeRoot: rimeRoot),
+                userDictionarySchemaID: userDictionarySchemaID,
+                sourceText: sourceText,
                 wanxiangFamily: wanxiangFamily
             )
         }
+    }
+
+    /// 从双拼模板正文读宿主词库 id（`dictionary: luna_pinyin` / `dictionary: rime_ice`）。
+    /// 只接受 `RimeConfigTemplates.shuangpinHostBaseSchemaIDs` 里的值；读不到就按兜底值。
+    private static func doublePinyinHostSchemaID(sourceText: String?, fallback: String) -> String {
+        guard let sourceText else { return fallback }
+        for line in sourceText.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("dictionary:") else { continue }
+            let value = trimmed.dropFirst("dictionary:".count)
+                .trimmingCharacters(in: .whitespaces)
+            if RimeConfigTemplates.shuangpinHostBaseSchemaIDs.contains(value) {
+                return value
+            }
+        }
+        return fallback
     }
 
     private static func schemaSourceText(_ schemaID: String, rimeRoot: URL) -> String? {
@@ -550,6 +578,15 @@ extension RimeConfigManager {
                 advancedDisabledComponents: advancedDisabledComponents
             )
         }
+        if RimeShuangpinVariant.isDoublePinyinSchemaID(target.schemaID) {
+            return shuangpinSwitchPatches(
+                schemaID: target.schemaID,
+                source: source,
+                simplificationEnabled: simplificationEnabled,
+                fuzzyPinyinSettings: fuzzyPinyinSettings,
+                advancedDisabledComponents: advancedDisabledComponents
+            )
+        }
         if !postProcessKeepsSwitches(
             schemaID: target.schemaID,
             source: source,
@@ -595,6 +632,61 @@ extension RimeConfigManager {
             logSwitchOmission(schemaID: target.schemaID, setting: "emoji", reason: failure.rawValue)
         }
         return patches
+    }
+
+    /// 双拼 schema 的简繁开关。
+    ///
+    /// 双拼 schema 由本仓库内置模板生成（`RimeConfigTemplates.shuangpinSchema`），开关写成
+    /// `- name: simplification / states: [ 漢字, 汉字 ]`。`SchemaSwitchResolver` 只认上游的
+    /// `繁/简` 与 opencc 组两种写法，认不出这对标签，会以 `directionUnproven` 跳过，
+    /// 于是双拼的 custom.yaml 里就没有简繁键（用户切简繁时双拼不跟着变）。
+    ///
+    /// 模板是本仓库自己生成的、标签含义无歧义（漢字 = 繁体、汉字 = 简体），所以这里按开关在
+    /// `states` 里的实际下标写 reset；标签或结构一变就退回「省略」，绝不猜方向。
+    private static func shuangpinSwitchPatches(
+        schemaID: String,
+        source: String,
+        simplificationEnabled: Bool,
+        fuzzyPinyinSettings: RimeFuzzyPinyinSettings,
+        advancedDisabledComponents: Set<String>
+    ) -> [(key: String, value: String)] {
+        guard
+            postProcessKeepsSwitches(
+                schemaID: schemaID,
+                source: source,
+                fuzzyPinyinSettings: fuzzyPinyinSettings,
+                advancedDisabledComponents: advancedDisabledComponents
+            )
+        else {
+            logSwitchOmission(schemaID: schemaID, setting: "simplification", reason: "compileInputUnproven")
+            return []
+        }
+        let items: [SchemaSwitchResolver.Item]
+        switch SchemaSwitchResolver.recognize(source) {
+        case .success(let value):
+            items = value
+        case .failure(let failure):
+            logSwitchOmission(schemaID: schemaID, setting: "simplification", reason: failure.rawValue)
+            return []
+        }
+        // 只接受「唯一一个叫 simplification、且 states 恰好是 漢字→汉字」的开关。
+        let candidates = items.filter { $0.name == "simplification" }
+        guard candidates.count == 1 else {
+            logSwitchOmission(schemaID: schemaID, setting: "simplification", reason: "notUniqueCandidate")
+            return []
+        }
+        let item = candidates[0]
+        guard
+            let states = item.states,
+            states == ["漢字", "汉字"],
+            let traditionalIndex = states.firstIndex(of: "漢字"),
+            let simplifiedIndex = states.firstIndex(of: "汉字")
+        else {
+            logSwitchOmission(schemaID: schemaID, setting: "simplification", reason: "directionUnproven")
+            return []
+        }
+        let reset = simplificationEnabled ? simplifiedIndex : traditionalIndex
+        return [("switches/@\(item.index)/reset", String(reset))]
     }
 
     /// Replays the pure post-processors that run after custom YAML is written.
