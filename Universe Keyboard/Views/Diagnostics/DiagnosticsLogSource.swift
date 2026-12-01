@@ -435,13 +435,50 @@ enum DiagnosticsEventDisplayFormatter {
         let rimeResume = event.rimeResumePayload.map(rimeResumeDescription)
         let textProxy = event.textProxyPayload.map(textProxyDescription)
         let t9 = event.t9Payload.map { t9Description($0, processInstanceID: event.processInstanceID) }
+        let schemaSwitch = event.schemaSwitchPayload.map(schemaSwitchDescription)
         let details =
-            ([action, delivery, rimeSync, runtimeRoute, keyboardLifecycle, rimeResume, textProxy, t9]
+            ([
+                action, delivery, rimeSync, runtimeRoute, keyboardLifecycle, rimeResume, textProxy,
+                t9, schemaSwitch,
+            ]
             .compactMap { $0 }
             + (fields.isEmpty ? [] : [fields]))
             .joined(separator: " ")
         let suffix = details.isEmpty ? "" : " \(details)"
         return "[\(timestamp)] [\(event.level.rawValue)] [\(event.category.rawValue)] \(event.code.rawValue)\(suffix)"
+    }
+
+    /// REL-105 schema-switch：把锚点展开成 `stage / outcome / requested / realized`，
+    /// 这样证据页能直接看出「请求的方案」与「引擎实际采纳的方案」是否一致。
+    ///
+    /// 内容零风险的依据：四个字段全部是闭合枚举的 raw value（`SchemaSwitchSchema`
+    /// 对外部 schema id 返回 nil，不会把任意字符串带进来）。`skip_reason` / `failure`
+    /// 只在存在时追加，避免为不适用的事件凭空造出字段。
+    ///
+    /// 缺席的 schema id 渲染成 `-`，这是**有意偏离**：本 formatter 对缺席可选字段的
+    /// 既有写法是整段省略（`?? ""`），而不是留占位符。这里不省略，是因为
+    /// `requested` / `realized` 必须成对出现——两个都留在场上，读者才能区分
+    /// 「字段缺席」（两侧都是 `-`）与「不适用」。`-` 不会被误读成数据，因为
+    /// `SchemaSwitchSchema` 是闭合白名单，本身不含 `-`。
+    private nonisolated static func schemaSwitchDescription(
+        _ payload: DiagnosticEvent.SchemaSwitchPayload
+    ) -> String {
+        switch payload {
+        case .anchor(let anchor):
+            var parts = [
+                "stage=\(anchor.stage.rawValue)",
+                "outcome=\(anchor.outcome.rawValue)",
+                "requested=\(anchor.requestedSchema?.rawValue ?? "-")",
+                "realized=\(anchor.realizedSchema?.rawValue ?? "-")",
+            ]
+            if let skipReason = anchor.skipReason {
+                parts.append("skip_reason=\(skipReason.rawValue)")
+            }
+            if let failure = anchor.failure {
+                parts.append("failure=\(failure.rawValue)")
+            }
+            return parts.joined(separator: " ")
+        }
     }
 
     /// 009 S1c §5.6: typed T9 payload keeps process id, admission sequence, prior drops
