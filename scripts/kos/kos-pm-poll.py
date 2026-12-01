@@ -259,7 +259,26 @@ SUGGESTIONS_FILE = os.path.join(KOS_WORK_DIR, "SUGGESTIONS.json")
 # 与 kos_suggest.py 的 CLOSED / HEADING 常量只读对齐（不导入 live 工具，
 # import 侧零副作用）；kos_suggest 变更时这里须同步。
 PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", "关闭")
-PROPOSAL_SECTION_HEADING = "观察与改进意见"
+# KOS-PROPOSAL-HEADING-BILINGUAL-001-REV2：建议段标题词表在 clauses_spec（唯一
+# 一份）。撤回上一轮的说法——这里原先写「与 kos_suggest.py 的 HEADINGS /
+# tools/kos-report-lint.py 同口径（小写 substring）」，实测那几处都是锚定标题行、
+# 只认中文（逐条见 clauses_spec.SUGGEST_SECTION_HEADINGS 的说明）。共享的是词表，
+# 不是匹配规则。
+#
+# 本模块没有「读报告找建议段」的路径——提案来自 SUGGESTIONS.json，section 只是
+# 输出标签；引用同一份词表是为了让标签与识别口径不再各自成文。
+#
+# 同级模块缺失时回退到同值内嵌副本（单文件部署形态，与本文件 kos_terminal_status
+# 的既有约定一致）；tests/test_proposal_heading_bilingual_001.py 在隔离部署形态下
+# 逐值比对该副本与 clauses_spec，两份不允许静默分叉。
+try:
+    from clauses_spec import SUGGEST_SECTION_HEADINGS, SUGGEST_SECTION_HEADING
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    SUGGEST_SECTION_HEADINGS = ("观察与改进意见", "Observations & Suggestions")
+    SUGGEST_SECTION_HEADING = SUGGEST_SECTION_HEADINGS[0]
+# 输出用的规范标签：始终中文，保持下游（format_proposal_line / --json）不变。
+PROPOSAL_SECTION_HEADINGS = SUGGEST_SECTION_HEADINGS
+PROPOSAL_SECTION_HEADING = SUGGEST_SECTION_HEADING
 PROPOSAL_STALE_STATUS = "PROPOSAL-STALE"
 PROPOSAL_UNLINKED = "未挂"
 # KOS-BADGE-NUDGE-TOOLIZE-001: badge-late escalation tier. Reminder-only:

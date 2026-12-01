@@ -7,7 +7,7 @@
 import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE,
-                         THREE_LINE_FINAL_LABELS)
+                         SUGGEST_SECTION_HEADING, THREE_LINE_FINAL_LABELS)
 # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词表改为从唯一权威源导入。
 # APPROVE / CONDITIONAL 是 lint 专用的状态词（质检结论），不属于终态词汇表，
 # 故单列为局部常量，与 TERMINAL_STATUSES 合并后作为 lint 的合法首行集合。
@@ -220,7 +220,9 @@ if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _grandfathe
 #     enforce these blocks, so their labels MUST be exempt;
 # (d) the ``看板角色：`` badge-role protocol prefix;
 # (e) ``NEXT-HANDOFF:`` machine-readable tail-note lines;
-# (f) the ``观察与改进意见`` suggestions-section heading (kos_suggest.py);
+# (f) the suggestions-section heading — the Chinese form comes from
+#     clauses_spec (SUGGEST_SECTION_HEADING), the one place the vocabulary is
+#     defined; kos_suggest.py and this regex are the two matchers that read it;
 # (g) department role names (``Quality 部门``, ``Executor（代码）部门`` …),
 #     which appear as fixed protocol vocabulary inside relay/final blocks.
 # Historical reports grandfathered via REPORT_ACK.json acked_at (same as R5).
@@ -235,7 +237,10 @@ _RENDER_BLOCK_LABELS = ("交回：", "事项：", "派给：", "任务：", "包
 _PROTOCOL_LABELS = tuple(THREE_LINE_FINAL_LABELS) + _RENDER_BLOCK_LABELS
 _PROTOCOL_LABEL_RE = re.compile(
     r'^\s*(?:' + '|'.join(re.escape(lbl) for lbl in _PROTOCOL_LABELS) + r')')
-_SUGGEST_HEADING_RE = re.compile(r'^\s*#{1,6}\s*观察与改进意见')
+# KOS-PROPOSAL-HEADING-BILINGUAL-001-REV2: vocabulary from clauses_spec, not a
+# second literal. The match SHAPE stays exactly what it was (anchored heading
+# line, Chinese form only) — widening the R6 exemption is a separate change.
+_SUGGEST_HEADING_RE = re.compile(r'^\s*#{1,6}\s*' + re.escape(SUGGEST_SECTION_HEADING))
 # Fixed department-pool names used as protocol vocabulary (role slots).
 _DEPT_NAME_RE = re.compile(
     r'(?:Quality|Executor|Publish|Preflight|架构[／/]设计|文档|代码)'
