@@ -43,7 +43,9 @@ for row in \
   'app_only success skipped skipped success skipped success' \
   'app_sync_only success skipped skipped success success success' \
   'rimebridge_only success skipped success success skipped success' \
-  'rimebridge_sync_only success skipped success success success success'; do
+  'rimebridge_sync_only success skipped success success success success' \
+  'keyboardcore_only success success skipped skipped skipped skipped' \
+  'keyboardcore_rimebridge success success success skipped skipped skipped'; do
   read -r -a fields <<< "$row"
   bash "$script" success success "${fields[@]}" >/dev/null
   for i in {1..6}; do

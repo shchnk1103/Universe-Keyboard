@@ -263,9 +263,43 @@ class ControlledTierTests(unittest.TestCase):
             ('Packages/RimeBridge/Sources/Sync.swift', 'rimebridge_sync_only'),
             ('Universe Keyboard/A.swift', 'app_only'),
             ('UniverseKeyboardTests/KeychainTests.swift', 'app_sync_only'),
+            ('Packages/KeyboardCore/Sources/X/A.swift', 'keyboardcore_only'),
+            ('Packages/KeyboardCore/Tests/X/A.swift', 'keyboardcore_only'),
         ]:
             with self.subTest(path=path):
                 self.assertEqual(MODULE.classify_paths([path]).name, expected)
+
+    def test_keyboardcore_with_rimebridge_runs_only_packages(self):
+        result = MODULE.classify_paths([
+            'Packages/KeyboardCore/Sources/X/A.swift',
+            'Packages/RimeBridge/Tests/Y/B.swift',
+        ])
+        self.assertEqual(result.name, 'keyboardcore_rimebridge')
+        self.assertFalse(result.requires_full)
+
+    def test_keyboardcore_with_rimebridge_and_ci_tooling_stays_targeted(self):
+        # The CI change files ride along with package-only changes without
+        # forcing the full gate.
+        result = MODULE.classify_paths([
+            'Packages/KeyboardCore/Sources/X/A.swift',
+            'Packages/RimeBridge/Tests/Y/B.swift',
+            'scripts/ci/classify_changes.py',
+            'scripts/ci/tests/test_classify_changes.py',
+        ])
+        self.assertEqual(result.name, 'keyboardcore_rimebridge')
+        self.assertFalse(result.requires_full)
+
+    def test_keyboardcore_sync_fails_closed(self):
+        # No lighter sync tier exists for KeyboardCore, so it must not skip the
+        # signed Keychain integration job.
+        result = MODULE.classify_paths(['Packages/KeyboardCore/Sources/X/Sync.swift'])
+        self.assertEqual(result.name, 'full')
+        self.assertTrue(result.requires_full)
+
+    def test_ci_tooling_alone_fails_closed(self):
+        result = MODULE.classify_paths(['scripts/ci/classify_changes.py'])
+        self.assertEqual(result.name, 'full')
+        self.assertTrue(result.requires_full)
 
     def test_fail_closed(self):
         for paths in [[], ['Packages/KeyboardCore/A.swift'], ['Keyboard/P.xcodeproj/project.pbxproj'],

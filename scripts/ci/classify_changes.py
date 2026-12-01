@@ -45,6 +45,66 @@ def is_kos_tools_path(raw_path: str) -> bool:
     return len(path.parts) >= 3 and path.parts[0] == "scripts" and path.parts[1] == "kos"
 
 
+# Family tokens identify the single code area a path belongs to. A diff whose
+# paths all fall inside one known combination of families can skip the
+# heavyweight jobs and run only the package-level checks it actually touches.
+_CONTROLLED_TIERS = {
+    frozenset({"keyboard_ui"}): "keyboard_ui_only",
+    frozenset({"rimebridge"}): "rimebridge_only",
+    frozenset({"app"}): "app_only",
+    frozenset({"keyboardcore"}): "keyboardcore_only",
+    frozenset({"keyboardcore", "rimebridge"}): "keyboardcore_rimebridge",
+    # scripts/ci tooling may ride along with a package-only change without
+    # forcing the full gate; on its own it still falls through to fail closed.
+    frozenset({"keyboardcore", "ci_tooling"}): "keyboardcore_only",
+    frozenset({"rimebridge", "ci_tooling"}): "rimebridge_only",
+    frozenset({"keyboardcore", "rimebridge", "ci_tooling"}): "keyboardcore_rimebridge",
+}
+
+# Sync/Keychain changes need the signed integration job. Only the areas that
+# have a lighter sync tier may stay off the full gate; everything else fails
+# closed when a sync/keychain path shows up.
+_SYNC_TIERS = {
+    "rimebridge_only": "rimebridge_sync_only",
+    "app_only": "app_sync_only",
+}
+
+
+def _family(raw_path: str) -> str:
+    """Return the code family a single path belongs to, or a fail-closed token."""
+
+    path = PurePosixPath(raw_path)
+    if (
+        path.is_absolute()
+        or ".." in path.parts
+        or path.suffix.lower() == ".pbxproj"
+        or not path.parts
+    ):
+        return "full"
+    if path.parts[0] in {
+        "Keyboard",
+        "KeyboardTests",
+        "KeyboardExtensionTests",
+        "KeyboardLayoutIntegrationTests",
+    } and len(path.parts) > 1:
+        return "keyboard_ui"
+    if len(path.parts) > 2 and path.parts[:2] == ("Packages", "RimeBridge"):
+        return "rimebridge"
+    # Only KeyboardCore sources and tests are package-local. Its manifest and
+    # loose files stay on the unknown path so they still require the full gate.
+    if (
+        len(path.parts) > 3
+        and path.parts[:2] == ("Packages", "KeyboardCore")
+        and path.parts[2] in {"Sources", "Tests"}
+    ):
+        return "keyboardcore"
+    if path.parts[0] in {"Universe Keyboard", "UniverseKeyboardTests"} and len(path.parts) > 1:
+        return "app"
+    if len(path.parts) >= 2 and path.parts[:2] == ("scripts", "ci"):
+        return "ci_tooling"
+    return "other"
+
+
 def classify_paths(paths: list[str]) -> Classification:
     normalized = tuple(sorted(set(paths)))
     if not normalized:
@@ -56,26 +116,21 @@ def classify_paths(paths: list[str]) -> Classification:
             reason="empty_diff_fails_closed",
         )
 
-    # Code tiers apply only when every path belongs to one controlled family.
-    families = []
-    for raw in normalized:
-        path = PurePosixPath(raw)
-        if path.is_absolute() or ".." in path.parts or path.suffix.lower() == ".pbxproj":
-            families.append("full")
-        elif path.parts[0] in {"Keyboard", "KeyboardTests", "KeyboardExtensionTests", "KeyboardLayoutIntegrationTests"} and len(path.parts) > 1:
-            families.append("keyboard_ui_only")
-        elif len(path.parts) > 2 and path.parts[:2] == ("Packages", "RimeBridge"):
-            families.append("rimebridge_only")
-        elif path.parts[0] in {"Universe Keyboard", "UniverseKeyboardTests"} and len(path.parts) > 1:
-            families.append("app_only")
-        else:
-            families.append("other")
-    if len(set(families)) == 1 and families[0] in {"keyboard_ui_only", "rimebridge_only", "app_only"}:
-        name = families[0]
-        # Sync/Keychain changes need the signed integration job.
-        if name != "keyboard_ui_only" and any("sync" in path.lower() or "keychain" in path.lower() for path in normalized):
-            name = name.replace("_only", "_sync_only")
-        return Classification(name, False, normalized, (), "controlled_code_tier")
+    # A controlled tier applies only when every path stays inside one known
+    # combination of families and none of them is fail-closed ("full").
+    family_set = frozenset(_family(raw) for raw in normalized)
+    if "full" not in family_set:
+        tier = _CONTROLLED_TIERS.get(family_set)
+        if tier is not None:
+            if any(
+                "sync" in path.lower() or "keychain" in path.lower()
+                for path in normalized
+            ):
+                tier = _SYNC_TIERS.get(tier)
+            if tier is not None:
+                return Classification(
+                    tier, False, normalized, (), "controlled_code_tier"
+                )
 
     full_required = tuple(path for path in normalized if not is_lightweight_path(path))
     if full_required:
@@ -180,6 +235,9 @@ def main() -> int:
         "rimebridge_sync_only": (1, 0, 1, 1, 1, 1),
         "app_only": (1, 0, 0, 1, 0, 1),
         "app_sync_only": (1, 0, 0, 1, 1, 1),
+        # Package-only tiers that skip the heavy app/keychain/release jobs.
+        "keyboardcore_only": (1, 1, 0, 0, 0, 0),
+        "keyboardcore_rimebridge": (1, 1, 1, 0, 0, 0),
     }
     jobs = ("format", "keyboardcore", "rimebridge", "app_keyboard", "keychain", "build_release")
     payload = {
