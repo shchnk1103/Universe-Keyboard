@@ -142,6 +142,10 @@ BOARD_TOOL = os.path.join(KOS_WORK_DIR, "tools", "kos-board.py")
 DEFAULT_REPO = "/Users/doubleshy0n/Dev/Universe Keyboard"
 REPORT_ACK_FILE = os.path.join(KOS_WORK_DIR, "REPORT_ACK.json")
 REPORT_ACK_LOCK = os.path.join(KOS_WORK_DIR, "REPORT_ACK.lock")
+# KOS-ACK-LINT-GATE-001：销账前的报告 lint 门禁。lint 工具与本脚本同目录，
+# 不依赖 --repo（--repo 有时指向沙箱桩仓库），永远指向随包发布的权威 lint。
+REPORT_LINT_TOOL = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "kos-report-lint.py")
 # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词汇表改为从唯一权威源导入。
 # 本文件此前是权威源（8 token），但 kos-board.py / kos-seat-preflight.py /
 # kos_watch.py / kos-report-lint.py 各写各的，导致 drift。现在统一到
@@ -1126,8 +1130,32 @@ def cmd_drift(as_json: bool) -> int:
     return 0
 
 
+def _lint_gate_report(report_path: str) -> int:
+    """KOS-ACK-LINT-GATE-001：销账前对报告跑 kos-report-lint.py。
+
+    返回 0 = 通过（或 lint 工具缺失时跳过并告警）；1 = lint 失败
+    （已逐行打印 `LINT-GATE:` 前缀的问题，并以 ERROR 行收尾）。
+    """
+    if not os.path.isfile(REPORT_LINT_TOOL):
+        print(f"WARN: lint 工具缺失，跳过销账 lint 门禁：{REPORT_LINT_TOOL}",
+              file=sys.stderr)
+        return 0
+    proc = subprocess.run(
+        [sys.executable, REPORT_LINT_TOOL, report_path],
+        cwd=os.path.dirname(REPORT_LINT_TOOL),
+        capture_output=True, text=True)
+    if proc.returncode == 0:
+        return 0
+    problems = [ln for ln in (proc.stdout + proc.stderr).splitlines() if ln.strip()]
+    for ln in problems:
+        print(f"LINT-GATE: {ln}", file=sys.stderr)
+    print("ERROR: report fails lint — fix before ack; use --no-lint-gate "
+          "to bypass (PM only)", file=sys.stderr)
+    return 1
+
+
 def cmd_ack(report_arg: str | None, ack_all: bool = False,
-            reack: bool = False) -> int:
+            reack: bool = False, no_lint_gate: bool = False) -> int:
     if ack_all:
         return _cmd_ack_all()
     if report_arg is None:
@@ -1161,6 +1189,12 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
               file=sys.stderr)
         print(f"HINT: {non_terminal_hint(first_line)}", file=sys.stderr)
         return 1
+    # KOS-ACK-LINT-GATE-001：终态通过后、冻结（计算 digest）前跑 lint 门禁。
+    # --reack（PM 授权重冻结，可能 grandfather 旧报告）与 --no-lint-gate
+    # （PM 显式例外）皆豁免；--all 走独立批量路径，不在本门禁范围。
+    if not reack and not no_lint_gate:
+        if _lint_gate_report(report_path) != 0:
+            return 1
     digest = sha256_of(report_path)
     os.makedirs(os.path.dirname(REPORT_ACK_LOCK), exist_ok=True)
     with open(REPORT_ACK_LOCK, "w") as lock:
@@ -1258,6 +1292,9 @@ def main() -> int:
                        help="KOS-FROZEN-HASH-GUARD-TOOLIZE-001：显式重冻结——仅当报告在 "
                             "ack 后被修改（HASH-DRIFT）且 PM 已授权该修正时使用，"
                             "用新哈希覆盖销账记录并清漂移标志；无此旗标遇漂移即拒绝")
+    ack_p.add_argument("--no-lint-gate", dest="no_lint_gate", action="store_true",
+                       help="KOS-ACK-LINT-GATE-001：跳过销账前的报告 lint 门禁"
+                            "（仅 PM 在 grandfather/例外时使用）")
     drift_p = sub.add_parser("drift",
                              help="KOS-FROZEN-HASH-GUARD-TOOLIZE-001：只读列出全部冻结哈希"
                                   "漂移条目（旧/新 SHA）；--json 输出机器可读 JSON")
@@ -1297,7 +1334,8 @@ def main() -> int:
         if args.reack and args.ack_all:
             print("ERROR: --reack 与 --all 互斥（重冻结须逐份显式授权）", file=sys.stderr)
             return 2
-        return cmd_ack(args.report, ack_all=args.ack_all, reack=args.reack)
+        return cmd_ack(args.report, ack_all=args.ack_all, reack=args.reack,
+                       no_lint_gate=args.no_lint_gate)
     if args.cmd == "drift":
         return cmd_drift(args.as_json)
     if args.unacked:

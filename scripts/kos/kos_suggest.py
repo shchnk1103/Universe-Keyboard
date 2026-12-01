@@ -160,7 +160,10 @@ def lint_precheck(report):
 
 STATUSES = ('新', '已采纳', '已拒绝', '不采纳', '已完成', '已关闭', '关闭', '需 Human 决定')
 CLOSED = ('已拒绝', '不采纳', '已完成', '已关闭', '关闭')
-HEADING = '观察与改进意见'
+# KOS-ACK-LINT-GATE-001：建议段标题中英双语。中文沿用旧标题，英文模板
+# （tools/kos-report-template.py template_en）用 "Observations & Suggestions"，
+# 大小写不敏感匹配。用 substring 判定，兼容带括号后缀的中文标题。
+HEADINGS = ('观察与改进意见', 'observations & suggestions')
 NONE_WORDS = ('没有', '没有。', '无', '无。', 'None', 'none')
 # KOS-LINT-SUGGEST-REGRESSION-FIX-001: 报告纪律 R3 要求终态报告收尾交卸行，该行常落在
 # 观察节之后，不是意见条目。三形态与 tools/kos-report-lint.py 的 BADGE_RELEASE_PATTERNS
@@ -212,7 +215,8 @@ def section_items(path):
     """
     with open(path, encoding='utf-8') as f:
         lines = f.read().split('\n')
-    starts = [i for i, l in enumerate(lines) if l.startswith('#') and HEADING in l]
+    starts = [i for i, l in enumerate(lines)
+              if l.startswith('#') and any(h in l.lower() for h in HEADINGS)]
     if not starts:
         return None
     body = []

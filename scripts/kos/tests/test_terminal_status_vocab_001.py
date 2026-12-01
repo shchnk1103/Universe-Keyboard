@@ -611,7 +611,7 @@ class PollAckEndToEndTests(unittest.TestCase):
             report.write_text(
                 "终态 PASS — 已按冻结输入完成测试\n\nBody.\n", encoding="utf-8")
 
-            r = self._run_poll("ack", str(report), work_dir=work)
+            r = self._run_poll("ack", str(report), "--no-lint-gate", work_dir=work)
             out = r.stdout + r.stderr
             self.assertNotIn("not a terminal-state report", out)
             self.assertEqual(r.returncode, 0, out)
@@ -626,7 +626,7 @@ class PollAckEndToEndTests(unittest.TestCase):
             report.write_text("IN-PROGRESS\n\nStill working.\n",
                               encoding="utf-8")
 
-            r = self._run_poll("ack", str(report), work_dir=work)
+            r = self._run_poll("ack", str(report), "--no-lint-gate", work_dir=work)
             out = r.stdout + r.stderr
             self.assertIn("not a terminal-state report", out)
             self.assertNotEqual(r.returncode, 0)

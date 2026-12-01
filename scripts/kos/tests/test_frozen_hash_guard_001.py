@@ -16,6 +16,10 @@ SUGGESTIONS-LOG 尾注编辑使报告 SHA 在 ack 后漂移，靠人手才发现
 
 全部用例在临时 KOS_PM_POLL_WORK_DIR 里跑，绝不触碰真实台账/告警。
 TOOL 可用 KOS_TEST_PM_POLL_TOOL 覆盖，仅用于对照修复前行为。
+
+KOS-ACK-LINT-GATE-001：本套用例聚焦「漂移/冻结」语义，单份 ack 统一带
+--no-lint-gate 以隔离新增的 lint 门禁（门禁本身由 test_ack_lint_gate_001.py
+覆盖，那里才测 lint 通过/失败/豁免三种路径）。
 """
 from __future__ import annotations
 
@@ -89,7 +93,7 @@ class FrozenHashGuardTests(unittest.TestCase):
 
     def test_mutated_acked_report_flagged_hash_drift(self) -> None:
         report = self.write_report("TASK-DRIFT", "code-r1.md", BARE_FIRST)
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         old_sha = self.acked_record("TASK-DRIFT/reports/code-r1.md")["sha256"]
         self.mutate_report(report)
         new_sha = subprocess.run(
@@ -122,7 +126,7 @@ class FrozenHashGuardTests(unittest.TestCase):
 
     def test_unmutated_acked_report_is_clean(self) -> None:
         report = self.write_report("TASK-CLEAN", "code-r1.md", BARE_FIRST)
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         unacked = json.loads(self.run_poll("--unacked", "--json").stdout)
         self.assertEqual(unacked["count"], 0)
         drift = self.drift_json()
@@ -133,7 +137,7 @@ class FrozenHashGuardTests(unittest.TestCase):
 
     def test_drift_subcommand_lists_old_and_new_sha_readonly(self) -> None:
         report = self.write_report("TASK-LIST", "code-r1.md", BARE_FIRST)
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         old_sha = self.acked_record("TASK-LIST/reports/code-r1.md")["sha256"]
         self.mutate_report(report)
         new_sha = subprocess.run(
@@ -163,7 +167,7 @@ class FrozenHashGuardTests(unittest.TestCase):
 
     def test_reack_refreezes_new_hash_and_clears_flag(self) -> None:
         report = self.write_report("TASK-REACK", "code-r1.md", BARE_FIRST)
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         old_sha = self.acked_record("TASK-REACK/reports/code-r1.md")["sha256"]
         self.mutate_report(report)
         new_sha = subprocess.run(
@@ -184,7 +188,7 @@ class FrozenHashGuardTests(unittest.TestCase):
         unacked = json.loads(self.run_poll("--unacked", "--json").stdout)
         self.assertEqual(unacked["count"], 0)
         # 重冻结后普通 ack 幂等 no-op
-        proc2 = self.run_poll("ack", str(report))
+        proc2 = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertEqual(proc2.returncode, 0, proc2.stderr)
         self.assertIn("ACK-NOOP", proc2.stdout)
 
@@ -192,11 +196,11 @@ class FrozenHashGuardTests(unittest.TestCase):
 
     def test_plain_ack_refuses_drift_and_does_not_silently_clear(self) -> None:
         report = self.write_report("TASK-NO-SILENT", "code-r1.md", BARE_FIRST)
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         old_sha = self.acked_record("TASK-NO-SILENT/reports/code-r1.md")["sha256"]
         self.mutate_report(report)
 
-        proc = self.run_poll("ack", str(report))
+        proc = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("HASH-DRIFT", proc.stderr)
         self.assertIn("--reack", proc.stderr)
@@ -215,7 +219,7 @@ class FrozenHashGuardTests(unittest.TestCase):
     def test_legacy_acked_report_drift_detected_and_reack_keeps_legacy(self) -> None:
         report = self.write_report("TASK-LEGACY-DRIFT", "code-r1.md",
                                    LEGACY_FIRST)
-        proc = self.run_poll("ack", str(report))
+        proc = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         rel = "TASK-LEGACY-DRIFT/reports/code-r1.md"
         self.assertEqual(self.acked_record(rel).get("legacy"), True)
@@ -250,7 +254,7 @@ class FrozenHashGuardTests(unittest.TestCase):
 
     def test_default_status_pass_surfaces_drift(self) -> None:
         report = self.write_report("TASK-STATUS", "code-r1.md", BARE_FIRST)
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         old_sha = self.acked_record("TASK-STATUS/reports/code-r1.md")["sha256"]
         self.mutate_report(report)
         proc = self.run_poll("--minutes", "60", "--repo", str(REPO))

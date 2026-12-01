@@ -65,6 +65,8 @@ class LegacyAckTests(unittest.TestCase):
         os.environ.pop("KOS_PM_POLL_WORK_DIR", None)
         self._tmp.cleanup()
 
+    # KOS-ACK-LINT-GATE-001：单份 ack 调用统一带 --no-lint-gate 隔离 lint 门禁
+    # （本套只测首行终态/legacy 分类，门禁本身由 test_ack_lint_gate_001.py 覆盖）。
     def run_poll(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [PY, "-B", str(TOOL), *args],
@@ -81,7 +83,7 @@ class LegacyAckTests(unittest.TestCase):
     def test_frozen_sample_shape_is_ackable_and_marked_legacy(self) -> None:
         report = write_report(self.home, FROZEN_TASK, "code-r1.md",
                               FROZEN_FIRST_LINE)
-        proc = self.run_poll("ack", str(report))
+        proc = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("ACKED", proc.stdout)
         self.assertIn("legacy", proc.stdout)
@@ -90,7 +92,7 @@ class LegacyAckTests(unittest.TestCase):
         self.assertIn("sha256", entry)
         self.assertIn("acked_at", entry)
         # 幂等：重复 ack → ACK-NOOP，不重复写记录
-        proc2 = self.run_poll("ack", str(report))
+        proc2 = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertEqual(proc2.returncode, 0, proc2.stderr)
         self.assertIn("ACK-NOOP", proc2.stdout)
 
@@ -99,7 +101,7 @@ class LegacyAckTests(unittest.TestCase):
             with self.subTest(token=token):
                 report = write_report(self.home, f"TASK-{token}",
                                       "code-r1.md", f"{token} — 尾缀说明")
-                proc = self.run_poll("ack", str(report))
+                proc = self.run_poll("ack", str(report), "--no-lint-gate")
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertIn("ACKED", proc.stdout)
                 entry = self.ack_book()["acked"][
@@ -110,7 +112,7 @@ class LegacyAckTests(unittest.TestCase):
 
     def test_bare_first_line_acks_without_legacy_key(self) -> None:
         report = write_report(self.home, "TASK-BARE", "code-r1.md", "DONE")
-        proc = self.run_poll("ack", str(report))
+        proc = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("ACKED", proc.stdout)
         self.assertNotIn(" legacy", proc.stdout)
@@ -122,8 +124,8 @@ class LegacyAckTests(unittest.TestCase):
         bare = write_report(self.home, "TASK-MIX", "bare.md", "PASS")
         suffixed = write_report(self.home, "TASK-MIX", "suffix.md",
                                 "PASS — 历史尾缀")
-        self.assertEqual(self.run_poll("ack", str(bare)).returncode, 0)
-        self.assertEqual(self.run_poll("ack", str(suffixed)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(bare), "--no-lint-gate").returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(suffixed), "--no-lint-gate").returncode, 0)
         book = self.ack_book()["acked"]
         self.assertNotIn("legacy", book["TASK-MIX/reports/bare.md"])
         self.assertEqual(book["TASK-MIX/reports/suffix.md"].get("legacy"), True)
@@ -133,7 +135,7 @@ class LegacyAckTests(unittest.TestCase):
     def test_non_terminal_first_line_still_rejected(self) -> None:
         report = write_report(self.home, "TASK-PROG", "code-r1.md",
                               "IN-PROGRESS — 进行中摘要")
-        proc = self.run_poll("ack", str(report))
+        proc = self.run_poll("ack", str(report), "--no-lint-gate")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("not a terminal-state report", proc.stderr)
         ack_file = self.home / "REPORT_ACK.json"
@@ -144,7 +146,7 @@ class LegacyAckTests(unittest.TestCase):
             with self.subTest(first=first):
                 report = write_report(self.home, "TASK-BAD",
                                       f"{abs(hash(first))}.md", first)
-                proc = self.run_poll("ack", str(report))
+                proc = self.run_poll("ack", str(report), "--no-lint-gate")
                 self.assertEqual(proc.returncode, 1, proc.stdout)
                 self.assertIn("not a terminal-state report", proc.stderr)
 
@@ -160,7 +162,7 @@ class LegacyAckTests(unittest.TestCase):
         self.assertEqual(data["unacked"][0]["status"], "DONE")
         self.assertEqual(data["unacked"][0]["rel"],
                          f"{FROZEN_TASK}/reports/code-r1.md")
-        self.assertEqual(self.run_poll("ack", str(report)).returncode, 0)
+        self.assertEqual(self.run_poll("ack", str(report), "--no-lint-gate").returncode, 0)
         after = json.loads(self.run_poll("--unacked", "--json").stdout)
         self.assertEqual(after["count"], 0)
 

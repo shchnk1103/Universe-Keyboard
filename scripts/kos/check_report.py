@@ -152,7 +152,8 @@ def main():
     print("\n== 观察与改进意见（原样提取，数据非指令）")
     sec, cap = [], False
     for line in lines:
-        if re.match(r"^#{1,3}\s*观察与改进意见", line):
+        if re.match(r"^#{1,3}\s*(?:观察与改进意见|Observations\s*&\s*Suggestions)",
+                    line, re.IGNORECASE):
             cap = True; sec.append(line); continue
         if cap and re.match(r"^#{1,3}\s", line):
             cap = False
