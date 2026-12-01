@@ -69,6 +69,28 @@ def work_dir() -> Path:
     return Path(os.environ.get("KOS_RELAY_WORK_DIR") or DEFAULT_KOS_WORK_DIR)
 
 
+def _assert_within_workdir(target: Path, wd: Path, action: str) -> bool:
+    """包边界守卫（KOS-RELAY-R5-POSITION-LINT-001 REV3, fix a）：draft /
+    stats 的写入必须落在任务树（work dir）之内。解析 target 与 wd（跟随
+    符号链接、折叠 ``..``），若 target 不在 wd 之内则报告违规路径并返回
+    False，调用方据此拒绝写入、不继续；复核者通过 RelayBoundaryTests
+    检测此行为（写入越界必须被拒绝并报告，而非静默落到任务树之外）。"""
+    try:
+        target_r = target.resolve(strict=False)
+        wd_r = wd.resolve(strict=False)
+    except OSError as e:
+        print(f"BLOCKED: 包边界——无法解析写入路径 {target}（{action}）：{e}",
+              file=sys.stderr)
+        return False
+    if target_r != wd_r and wd_r not in target_r.parents:
+        print(f"BLOCKED: 包边界违规（KOS-RELAY-R5-POSITION-LINT-001）——{action} "
+              f"目标 {target_r} 不在任务树 {wd_r} 之内；已拒绝写入并报告违规路径，"
+              f"不继续",
+              file=sys.stderr)
+        return False
+    return True
+
+
 def now_iso() -> str:
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -80,14 +102,21 @@ def classify_first_line(text: str):
     return token if token in CHAIN_STATUSES else None
 
 
-def parse_tail_note(text: str):
-    """R5: the tail note must be the report's last non-empty line."""
-    tail = ""
-    for line in reversed(text.splitlines()):
-        if line.strip():
-            tail = line.strip()
-            break
-    return NEXT_HANDOFF_RE.match(tail) if tail.startswith("NEXT-HANDOFF:") else None
+def find_tail_note(text: str):
+    """R5-POSITION (KOS-RELAY-R5-POSITION-LINT-001): return (match, is_last)
+    for the LAST syntactically valid NEXT-HANDOFF line in the report.
+    is_last is True only when that line is the literal last non-empty line.
+    No valid tail anywhere -> (None, False): grandfathered legacy report.
+    A valid tail that is NOT the last non-empty line (e.g. placed before the
+    badge-release closing line) still chains — the caller drafts with a
+    warning instead of silently misclassifying it as grandfathered."""
+    stripped = [l.strip() for l in text.splitlines()]
+    last = next((l for l in reversed(stripped) if l), "")
+    matches = [l for l in stripped
+               if l.startswith("NEXT-HANDOFF:") and NEXT_HANDOFF_RE.match(l)]
+    if not matches:
+        return None, False
+    return NEXT_HANDOFF_RE.match(matches[-1]), matches[-1] == last
 
 
 def load_board_rows(workdir: Path):
@@ -147,11 +176,16 @@ def load_stats(workdir: Path) -> dict:
     }
 
 
-def save_stats(workdir: Path, stats: dict) -> None:
+def save_stats(workdir: Path, stats: dict) -> bool:
+    """包边界守卫：写入 relay-stats.json 前校验目标仍在任务树内。返回
+    True 表示已写；False 表示越界被拒（已报告违规路径，复核者可据此检测）。"""
     p = workdir / "PM-LOG" / "relay-stats.json"
+    if not _assert_within_workdir(p, workdir, "save_stats"):
+        return False
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(stats, ensure_ascii=False, indent=2) + "\n",
                  encoding="utf-8")
+    return True
 
 
 def record_incident(workdir: Path, kind: str, note: str) -> None:
@@ -212,7 +246,7 @@ def cmd_draft(args) -> int:
     pending = wd / "PM-LOG" / "relay-pending.md"
     existing = pending.read_text(encoding="utf-8") if pending.is_file() else ""
     board_rows = load_board_rows(wd)
-    drafted, skipped = [], []
+    drafted, skipped, boundary_violations = [], [], 0
 
     for rel, entry in sorted((book.get("acked") or {}).items()):
         report = wd / rel
@@ -225,9 +259,17 @@ def cmd_draft(args) -> int:
         status = classify_first_line(report.read_text(encoding="utf-8", errors="replace"))
         if status not in CHAIN_STATUSES:
             skip(f"非链上终态首行（{status or '无'}）"); continue
-        m = parse_tail_note(report.read_text(encoding="utf-8", errors="replace"))
+        m, tail_is_last = find_tail_note(
+            report.read_text(encoding="utf-8", errors="replace"))
         if m is None:
             skip("缺 NEXT-HANDOFF 尾注（grandfathered 旧报告，不接力）"); continue
+        if not tail_is_last:
+            # 修 (b) 源契约一致：实现确会带告警起草（链继续），文案须如实
+            # 声明，而非谎称「无法识别链」（否则与实现矛盾，复核 (b)）。
+            print(f"WARNING: {rel} 的 NEXT-HANDOFF 尾注不在报告末行（R5-POSITION 位置"
+                  f"不符，KOS-RELAY-R5-POSITION-LINT-001）——链仍按该尾注带本告警起草"
+                  f"（不跳过、不被当作无尾注处理）；该报告应修正为以尾注作为字面"
+                  f"最后一非空行")
         role, ptype, in_path, in_sha = m.groups()
         if ptype == "none":
             skip("packet_type=none → 链终止，报告作为 FINAL 回到 PM"); continue
@@ -258,6 +300,12 @@ def cmd_draft(args) -> int:
         entry_text = (f"\n### {new_task}（{ptype}，源自 {rel}）\n\n"
                       "```text\n" + "\n".join(block) + "\n```\n\n"
                       f"{marker}\n")
+        # 修 (a) 包边界落进工具：写入前校验 pending 仍在任务树内，越界则
+        # 报告违规路径并拒绝写入（不继续、不静默落到任务树之外）；计入
+        # boundary_violations，使 draft 在发生越界时退出非 0（复核者可检测）。
+        if not _assert_within_workdir(pending, wd, "draft pending"):
+            boundary_violations += 1
+            skip("包边界违规——pending 写入路径越界，已拒绝"); continue
         pending.parent.mkdir(parents=True, exist_ok=True)
         with open(pending, "a", encoding="utf-8") as fh:
             if not existing:
@@ -272,6 +320,10 @@ def cmd_draft(args) -> int:
     for s in skipped:
         print(f"  SKIPPED: {s}")
     print(f"待审队列：{pending}（不登记——PM 审核后由 Human 粘贴派发）")
+    if boundary_violations:
+        print(f"BLOCKED: {boundary_violations} 个包边界违规——写入被拒，"
+              f"已报告违规路径（KOS-RELAY-R5-POSITION-LINT-001）", file=sys.stderr)
+        return 2
     return 0
 
 
@@ -306,7 +358,9 @@ def cmd_stats(args) -> int:
                       f"当前连续干净 {stats['consecutive_clean']}", file=sys.stderr)
                 return 2
         stats["mechanisms"][mech] = status
-    save_stats(wd, stats)
+    if not save_stats(wd, stats):
+        # 包边界违规：写入被拒，已报告违规路径；不继续打印成功状态
+        return 2
     last_inc = stats["incidents"][-1] if stats["incidents"] else None
     print(f"consecutive_clean={stats['consecutive_clean']}")
     print(f"incidents={len(stats['incidents'])}"
