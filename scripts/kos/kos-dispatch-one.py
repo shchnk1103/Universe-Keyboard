@@ -1,34 +1,42 @@
 #!/usr/bin/env python3
 """KOS-DISPATCH-ONE-COMMAND-001: single-command dispatch orchestrator.
 
-将 PM 每次派发必须手动执行的五个步骤合成一条命令：
-  1. 写入（或校验已存在的）包文件
-  2. 渲染带实测 SHA-256 的派发块（先出块，后注册，避免残缺目录）
-  3. 写 params.txt（SHA-256 实测）
-  4. 写 authorization receipt
-  5. 注册 CURRENT.json（经 kos_current.py dispatch）
-  6. 落盘 dispatch-block.txt 并打印块
+Collapses the manual steps every PM dispatch used to run by hand into one
+command:
+  1. Write (or verify an existing) packet file
+  2. Render the dispatch block with a measured SHA-256 (block first, then
+     registration, so a failed run cannot leave a half-dispatched dir)
+  3. Write params.txt (SHA-256 measured, never copied by hand)
+  4. Write the authorization receipt
+  5. Register CURRENT.json (through kos_current.py dispatch)
+  6. Persist dispatch-block.txt and print the block
 
-Fail-closed：任何步骤失败 → 非零退出 + 打印失败步骤名 + 回滚本次派发
-创建的全部文件，任务目录不留半写状态。绝不打印未实测的哈希。
+Fail-closed: any failing step exits non-zero, names the failed step, and
+rolls back every file this dispatch created, so the task dir never keeps a
+half-written state. A hash that was not measured is never printed.
 
-REV2 修订（对应 KOS-DISPATCH-ONE-COMMAND-001-QC 六条阻断项）：
-  * 本次派发实际创建的文件由 `_Rollback` 逐一登记，任一步失败即逆序撤销；
-    本次运行**改写**的既有文件先存快照再恢复——因此失败的重复派发不会
-    删掉已在册的 params/authorization/块，也不会留下指向已删文件的
-    CURRENT.json。
-  * 块渲染前移到注册 CURRENT 之前：渲染失败时目录里只有已被回滚的包副本，
-    不会出现「看起来已派发完」的目录。
-  * `--task` 必须等于任务目录名，否则在**任何写操作之前**拒绝
-    （step=task_dir_mismatch）。
-  * live 写授权按子进程传环境（`--allow-live` + 目标目录确在 live root 之
-    下才给 kos_current.py 设 KOS_ALLOW_LIVE_WRITE=1），绝不全局 export，
-    也不继承会话级开关。
+REV2 revision (addresses the six blocking findings of
+KOS-DISPATCH-ONE-COMMAND-001-QC):
+  * `_Rollback` records each file this run actually created and undoes them
+    in reverse order on any failure; pre-existing files that this run
+    overwrites are snapshotted first and restored afterwards, so a failed
+    re-dispatch neither deletes registered params/authorization/block files
+    nor leaves a CURRENT.json pointing at deleted files.
+  * Block rendering moves ahead of CURRENT registration: when rendering
+    fails, the directory holds only packet copies that were rolled back,
+    never a directory that merely looks dispatched.
+  * `--task` must equal the task directory name, otherwise the run refuses
+    BEFORE any write (step=task_dir_mismatch).
+  * live-write authorization is granted per child process (`--allow-live`
+    plus a target under the live root sets KOS_ALLOW_LIVE_WRITE=1 for that
+    kos_current.py call only); it is never exported globally and never
+    inherited from the ambient session.
 
-设计选择：独立脚本而非给 kos-block.sh 加 --one-shot，因为 bash 的异常
-处理和原子清理不如 Python 干净；kos_handoff.py 的 dispatch 只打印块不
-写文件；kos_current.py 是状态机不是编排器。Python 包装层能复用全部
-三个组件而保持单一职责。
+Design choice: a standalone script instead of adding --one-shot to
+kos-block.sh, because bash exception handling and atomic cleanup are not as
+clean as Python's; kos_handoff.py's dispatch only prints a block and writes
+no files; kos_current.py is a state machine, not an orchestrator. A Python
+wrapper reuses all three components and keeps a single responsibility.
 """
 from __future__ import annotations
 
@@ -48,7 +56,7 @@ LIVE_WRITE_FLAG = "KOS_ALLOW_LIVE_WRITE"
 
 
 def _sha256(path) -> str:
-    """对文件实测 SHA-256，绝不手抄。"""
+    """Measure the file's SHA-256 for real; never copy a hash by hand."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
@@ -57,7 +65,7 @@ def _sha256(path) -> str:
 
 
 def _fail(step: str, msg: str) -> int:
-    """统一失败输出：非零退出 + 步骤名 + 原因。"""
+    """Uniform failure output: non-zero exit, step name, and reason."""
     print(f"STOPPED: step={step}: {msg}", file=sys.stderr)
     return 1
 
@@ -144,19 +152,20 @@ class _Rollback:
 
 def _write_packet(task_dir: Path, packet_path: str, force: bool,
                   tx: _Rollback) -> Path:
-    """步骤 1：校验包文件存在。若 packet_path 指向 task_dir 内则就地使用；
-    否则拷入 task_dir/instructions/ 并返回目标路径。"""
+    """Step 1: verify the packet exists. When packet_path already points inside
+    task_dir it is used in place; otherwise it is copied into
+    task_dir/instructions/ and the target path is returned."""
     src = Path(packet_path)
     if not src.is_file():
         raise FileNotFoundError(f"packet not found: {packet_path}")
-    # 如果包文件已在 task_dir 内，直接使用（不复制、不覆盖）
+    # Packet already inside task_dir: use it as-is (no copy, no overwrite).
     try:
         src.resolve().relative_to(task_dir.resolve())
     except ValueError:
         pass
     else:
         return src
-    # 拷入 instructions/
+    # Copy into instructions/.
     dest = task_dir / "instructions" / src.name
     tx.track_dir(dest.parent)
     if dest.exists() and not force:
@@ -170,12 +179,13 @@ def _write_packet(task_dir: Path, packet_path: str, force: bool,
 
 
 def _write_params(task_dir: Path, packet_path: Path, tx: _Rollback) -> Path:
-    """步骤 3：写 params.txt，SHA-256 实测。"""
+    """Step 3: write params.txt with a measured SHA-256."""
     params = task_dir / "params.txt"
     pkg_sha = _sha256(packet_path)
     lines = [
-        "参数文件（由 kos-dispatch-one.py 生成；SHA-256 均为生成时对文件实测）",
-        f"- package_path: {packet_path}（SHA-256 {pkg_sha}）",
+        "params file generated by kos-dispatch-one.py; every SHA-256 below"
+        " was measured at generation time",
+        f"- package_path: {packet_path} (SHA-256 {pkg_sha})",
     ]
     tx.track_write(params)
     params.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -183,7 +193,7 @@ def _write_params(task_dir: Path, packet_path: Path, tx: _Rollback) -> Path:
 
 
 def _write_auth(task_dir: Path, auth_text: str, tx: _Rollback) -> Path:
-    """步骤 4：写 authorization receipt。"""
+    """Step 4: write the authorization receipt."""
     if not auth_text or not auth_text.strip():
         raise ValueError("authorization text is empty")
     auth = task_dir / "authorization.txt"
@@ -196,7 +206,7 @@ def _register_current(task_dir: Path, task_id: str, active_step: str,
                       role: str, packet_path: Path, params_path: Path,
                       auth_path: Path, updated_by: str,
                       expect_rev: int, force: bool, allow_live: bool) -> dict:
-    """步骤 5：调用 kos_current.py dispatch 注册 CURRENT.json。
+    """Step 5: register CURRENT.json through kos_current.py dispatch.
 
     The live-write authorization is handed to the child process only, and
     only when --allow-live was given AND the target really sits under the
@@ -238,8 +248,8 @@ def _register_current(task_dir: Path, task_id: str, active_step: str,
 
 
 def _generate_block(task_id: str, role: str, packet_path: Path) -> str:
-    """步骤 2：复用 kos_handoff.format_dispatch_block 生成派发块。
-    SHA-256 由本函数实测，不手抄。"""
+    """Step 2: reuse kos_handoff.format_dispatch_block to render the block.
+    The SHA-256 is measured here, never copied by hand."""
     sys.path.insert(0, str(SCRIPT_DIR))
     import kos_handoff  # noqa: E402
     packet_sha = _sha256(packet_path)
@@ -248,7 +258,7 @@ def _generate_block(task_id: str, role: str, packet_path: Path) -> str:
 
 
 def _write_block_file(task_dir: Path, block: str, tx: _Rollback) -> Path:
-    """步骤 6：落盘 dispatch-block.txt。"""
+    """Step 6: persist dispatch-block.txt."""
     block_path = task_dir / "dispatch-block.txt"
     tx.track_write(block_path)
     block_path.write_text(block + "\n", encoding="utf-8")
@@ -256,7 +266,8 @@ def _write_block_file(task_dir: Path, block: str, tx: _Rollback) -> Path:
 
 
 def run_dispatch(args) -> int:
-    """主流程：按序执行，任一步失败即回滚到本次运行前的状态（fail-closed）。"""
+    """Main flow: run the steps in order; any failure rolls back to the state
+    from before this run (fail-closed)."""
     task_dir = Path(args.task_dir)
     # A CURRENT.json whose task_id disagrees with its directory name is
     # unverifiable, so refuse before the first write of any kind.
@@ -302,7 +313,7 @@ def run_dispatch(args) -> int:
         tx.rollback()
         return _fail(step, str(exc))
 
-    # 打印块到 stdout
+    # Print the block to stdout.
     print(block)
     return 0
 
@@ -310,23 +321,32 @@ def run_dispatch(args) -> int:
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="KOS-DISPATCH-ONE-COMMAND-001: single-command dispatch orchestrator")
-    parser.add_argument("--task", required=True, help="任务 ID")
-    parser.add_argument("--department", required=True,
-                        help="部门池名（如 Executor（代码）部门）")
-    parser.add_argument("--packet", required=True, help="包文件路径")
+    parser.add_argument("--task", required=True, help="task ID")
+    parser.add_argument(
+        "--department", required=True,
+        help="ROSTER member-table role, e.g. Executor（代码） or Quality;"
+             " a department-pool label with the 部门 suffix is refused by"
+             " kos_roles.py validate --allow-member")
+    parser.add_argument("--packet", required=True, help="packet file path")
     parser.add_argument("--authorization", required=True,
-                        help="授权文本（如「授权，直接执行」）")
-    parser.add_argument("--task-dir", required=True, help="任务目录路径")
-    parser.add_argument("--updated-by", required=True, help="操作者署名")
+                        help="authorization text, exactly as given in the"
+                             " dispatch block")
+    parser.add_argument("--task-dir", required=True,
+                        help="task directory path")
+    parser.add_argument("--updated-by", required=True,
+                        help="operator signature")
     parser.add_argument("--active-step", default="code-r1",
-                        help="当前步骤标识")
+                        help="current step identifier")
     parser.add_argument("--expect-rev", type=int, default=0,
-                        help="期望的 CURRENT.json revision（默认 0=新建）")
+                        help="expected CURRENT.json revision"
+                             " (default 0 = new task)")
     parser.add_argument("--force", action="store_true",
-                        help="强制覆盖已存在的包文件 / 跳过 seat guard")
+                        help="overwrite an existing packet file / skip the"
+                             " seat guard")
     parser.add_argument("--allow-live", action="store_true", default=False,
-                        help="允许写入 live KOS 根目录下的任务目录"
-                             "（仅对该目录的子进程授权，非全局开关）")
+                        help="allow writing to a task dir under the live KOS"
+                             " root (authorizes that directory for the child"
+                             " process only; not a global switch)")
     return run_dispatch(parser.parse_args(argv))
 
 
