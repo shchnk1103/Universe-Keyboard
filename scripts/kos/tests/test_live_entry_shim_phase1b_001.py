@@ -73,5 +73,28 @@ class LiveForwarderSmokeTests(unittest.TestCase):
                 self.assertNotIn("ImportError", proc.stdout + proc.stderr)
 
 
+class DefaultLiveInvocationRegressionTests(unittest.TestCase):
+    """Default live callers must reach live authority while main is behind."""
+
+    def test_default_invocation_does_not_require_uk_repo(self) -> None:
+        if not LIVE_ROOT.is_dir():
+            self.skipTest("live tools tree unavailable")
+        for script in FORWARDER_TARGETS:
+            with self.subTest(script=script):
+                merged = dict(os.environ)
+                merged["PYTHONDONTWRITEBYTECODE"] = "1"
+                merged.pop("UK_REPO", None)
+                merged.pop("KOS_HOME", None)
+                proc = subprocess.run(
+                    ["/usr/bin/env", "python3", "-I", "-B",
+                     str(LIVE_ROOT / script), *FORWARDER_COMMANDS[script]],
+                    capture_output=True,
+                    text=True,
+                    env=merged,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertNotIn("usage: kos-board.py", proc.stdout + proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
