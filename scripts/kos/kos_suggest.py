@@ -412,7 +412,7 @@ def cmd_pending(a, db):
             return 0
         print(f'open 意见 {len(opens)} 条（按优先级 → 重复次数 → 年龄排序）：')
         for k, t in opens:
-            print(f'  {t.get("priority", DEFAULT_PRIORITY)}｜{k}｜{t["count"]} 次｜{t["status"]}｜挂 {t.get("link") or "未挂"}｜{t["sources"][-1][2][:60]}')
+            print(f'  {t.get("priority", DEFAULT_PRIORITY)}｜{k}｜{t["count"]} 次｜{status_of(t)}｜挂 {t.get("link") or "未挂"}｜{t["sources"][-1][2][:60]}')
         return 0
     items = section_items(a.report)
     if items is None:
@@ -464,7 +464,7 @@ def cmd_digest(db):
         if is_closed(t):
             continue
         if t['count'] >= 2:
-            out.append(f'意见重复 {t["count"]} 次：{k}（{t["status"]}，挂 {t.get("link") or "未挂"}）')
+            out.append(f'意见重复 {t["count"]} 次：{k}（{status_of(t)}，挂 {t.get("link") or "未挂"}）')
     for l in out[:6]:
         print('! ' + l)
     if len(out) > 6:
@@ -546,6 +546,11 @@ def _parse_ledger_row(line):
     }
 
 
+# 否定标记：出现任何一个，这条状态就不是「已完成」。
+# 只看子串「完成」会把「未完成」「待完成」一起吃掉，所以先判否定、再判关键词。
+NEGATION_MARKERS = ('未', '没', '待', '尚未', 'not yet', 'to be', 'pending')
+
+
 def _map_old_status(raw):
     """Map a free-form historical status string to a canonical status."""
     raw_l = raw.strip()
@@ -553,14 +558,52 @@ def _map_old_status(raw):
         return 'open'
     if raw_l in STATUS_ALIAS:
         return STATUS_ALIAS[raw_l]
+    # 明确表态的关闭方向先判：「不采纳」带「不」但它不是否定式完成状态。
+    for keyword, canon in [('已拒绝', 'rejected'), ('不采纳', 'rejected'), ('拒绝', 'rejected'),
+                           ('需 Human', 'needs-Human'), ('需Human', 'needs-Human')]:
+        if keyword in raw_l:
+            return canon
+    if any(m in raw_l.lower() for m in NEGATION_MARKERS):
+        return 'open'
     for keyword, canon in [('已完成', 'done'), ('已关闭', 'done'), ('关闭', 'done'),
                            ('完成', 'done'), ('已处理', 'done'), ('已答', 'done'),
-                           ('已拒绝', 'rejected'), ('不采纳', 'rejected'), ('拒绝', 'rejected'),
-                           ('需 Human', 'needs-Human'), ('需Human', 'needs-Human'),
                            ('已采纳', 'open'), ('采纳', 'open'), ('新', 'open')]:
         if keyword in raw_l:
             return canon
     return 'open'
+
+
+# `render` 生成的台账第一段都带这句；看到它就说明这张表已经不再是旧平表。
+LEDGER_GENERATED_MARK = '工具维护：kos-suggest.py render 生成'
+
+
+def _ledger_is_generated(lines):
+    """True when the ledger looks like `render` output rather than the old flat table."""
+    return any(LEDGER_GENERATED_MARK in l for l in lines[:5])
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(65536), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _archive_path(db):
+    """This tree's archive: the one recorded by migrate, else the default path."""
+    return db.get('_meta', {}).get('archive_path') or ARCHIVE
+
+
+def status_of(t):
+    """Status for display/export: always the canonical token.
+
+    Stored records may still carry legacy aliases (rows written before the
+    canonical model, or hand-edited data). Read-only surfaces canonicalise on the
+    way out so the tool never re-emits the vocabulary this task retired; stored
+    data is not rewritten here (that is `migrate`/`status`' job).
+    """
+    return canon_status(t.get('status', '')) or 'open'
 
 
 def cmd_migrate(a, db):
@@ -573,7 +616,29 @@ def cmd_migrate(a, db):
     if not os.path.exists(LEDGER):
         die(f'台账不存在：{LEDGER}')
     with open(LEDGER, encoding='utf-8') as f:
-        lines = f.read().split('\n')
+        original = f.read()
+    lines = original.split('\n')
+
+    force = getattr(a, 'force', False)
+    # 一次性迁移只能跑一次。live 树已经是迁移后的状态，再跑一次会把 render
+    # 生成的 9 列表格当成旧平表再解析（r1 实测：917 条 derived 垃圾主题），
+    # 顺便把归档就地覆盖掉。两个判据各自独立 —— 就算 _meta 丢了，台账的
+    # 生成头也还在，所以两条都查。
+    if not force:
+        migrated_at = db.get('_meta', {}).get('migrated')
+        if migrated_at:
+            die(f'已经迁移过（_meta.migrated={migrated_at}）；确需重跑请加 --force')
+        if _ledger_is_generated(lines):
+            die('台账已是 render 生成格式，不能再按旧平表迁移；确需重跑请加 --force')
+
+    # 归档是迁移前历史的唯一副本，绝不就地覆盖：已有就要求 --force，
+    # 且 --force 也只是另写一个带时间戳的归档文件。
+    if os.path.exists(ARCHIVE):
+        if not force:
+            die(f'归档已存在：{ARCHIVE}；先移走，或加 --force（会另写带时间戳的归档，不覆盖它）')
+        archive = ARCHIVE[:-len('.md')] + time.strftime('.%Y%m%dT%H%M%S') + '.md'
+    else:
+        archive = ARCHIVE
 
     pre_rows = [l for l in lines if _parse_ledger_row(l) is not None]
     pre_count = len(pre_rows)
@@ -614,9 +679,7 @@ def cmd_migrate(a, db):
             t['link'] = row['link']
         migrated_rows.append((line, topic, 'parsed' if row['topic'] else 'derived'))
 
-    with open(LEDGER, encoding='utf-8') as f:
-        original = f.read()
-    with open(ARCHIVE, 'w', encoding='utf-8') as f:
+    with open(archive, 'w', encoding='utf-8') as f:
         f.write(original)
         if not original.endswith('\n'):
             f.write('\n')
@@ -624,13 +687,19 @@ def cmd_migrate(a, db):
     # KOS-SUGGESTION-BACKLOG-SPLIT-001: record the pre-migration row count so the
     # verify command can assert archive rows == migrated rows without depending on
     # source-entry counts (which include pre-existing tool-registered sources).
-    db['_meta'] = {'archive_row_count': pre_count, 'migrated': TODAY}
+    # 只记行数等于让 verify 自己确认自己：改一条建议正文行数不变，篡改就看不见。
+    db['_meta'] = {
+        'archive_row_count': pre_count,
+        'archive_path': archive,
+        'archive_sha256': _sha256_file(archive),
+        'migrated': TODAY,
+    }
     save(db)
     _render_ledger(db)
 
     print(f'migrated={len(migrated_rows)} parsed={parsed} derived={derived} '
           f'pre_rows={pre_count} topics={len(db["topics"])}')
-    print(f'archive={ARCHIVE}')
+    print(f'archive={archive}')
     v = _verify(db, pre_count)
     if v:
         print(f'verify=PASS archived_rows={pre_count}')
@@ -653,7 +722,7 @@ def _render_ledger(db):
     for k, t in opens:
         pr = t.get('priority', DEFAULT_PRIORITY)
         summary = t['sources'][-1][2][:80].replace('|', '／') if t.get('sources') else ''
-        lines.append(f'| {pr} | {k} | {t["count"]} | {t["status"]} | {t.get("link") or "未挂"} | {t.get("layer", "")} | {t.get("first", "")} | {t.get("last", "")} | {summary} |')
+        lines.append(f'| {pr} | {k} | {t["count"]} | {status_of(t)} | {t.get("link") or "未挂"} | {t.get("layer", "")} | {t.get("first", "")} | {t.get("last", "")} | {summary} |')
     if not opens:
         lines.append('| — | 无 open 条目 | — | — | — | — | — | — | — |')
     with open(LEDGER, 'w', encoding='utf-8') as f:
@@ -668,10 +737,20 @@ def cmd_render(a, db):
 
 
 def _verify(db, pre_count=None):
-    """Assert archived-row count == pre-migration row count. Return True/False."""
-    if not os.path.exists(ARCHIVE):
+    """Assert archive integrity: recorded SHA-256 matches, and row count holds.
+
+    Return True/False. The SHA check is what makes this an integrity check rather
+    than a self-confirmation: row counts survive an edit to a suggestion's text.
+    """
+    path = _archive_path(db)
+    if not os.path.exists(path):
         return False
-    with open(ARCHIVE, encoding='utf-8') as f:
+    recorded_sha = db.get('_meta', {}).get('archive_sha256')
+    if recorded_sha and _sha256_file(path) != recorded_sha:
+        print(f'verify FAIL: archive SHA-256 differs from _meta.archive_sha256 ({path})',
+              file=sys.stderr)
+        return False
+    with open(path, encoding='utf-8') as f:
         lines = f.read().split('\n')
     arch_rows = [l for l in lines if _parse_ledger_row(l) is not None]
     arch_count = len(arch_rows)
@@ -688,9 +767,15 @@ def cmd_verify(a, db):
     and (b) the archive data-row count == the pre-migration row count stored in
     _meta during migrate (so a missing archive row is detected).
     """
-    if not os.path.exists(ARCHIVE):
-        die(f'archive 不存在：{ARCHIVE}')
-    with open(ARCHIVE, encoding='utf-8') as f:
+    archive = _archive_path(db)
+    if not os.path.exists(archive):
+        die(f'archive 不存在：{archive}')
+    recorded_sha = db.get('_meta', {}).get('archive_sha256')
+    if recorded_sha and _sha256_file(archive) != recorded_sha:
+        print(f'verify FAIL: archive SHA-256 differs from _meta.archive_sha256 ({archive})',
+              file=sys.stderr)
+        sys.exit(1)
+    with open(archive, encoding='utf-8') as f:
         lines = f.read().split('\n')
     arch_rows = [l for l in lines if _parse_ledger_row(l) is not None]
     arch_count = len(arch_rows)
@@ -743,7 +828,9 @@ def main():
     s.add_parser('digest')
     a = s.add_parser('priority'); a.add_argument('topic'); a.add_argument('priority')
     s.add_parser('render')
-    s.add_parser('migrate')
+    a = s.add_parser('migrate')
+    a.add_argument('--force', action='store_true',
+                   help='已迁移/归档已存在时仍然重跑（会另写带时间戳的归档）')
     s.add_parser('verify')
     a = p.parse_args()
     db = load()
@@ -755,14 +842,14 @@ def main():
         hits = {k: t for k, t in sorted(db['topics'].items())
                 if a.word in k or any(a.word in src[2] for src in t['sources'])}
         if getattr(a, 'as_json', False):
-            payload = {k: {'count': t['count'], 'status': t['status'], 'link': t.get('link', ''),
+            payload = {k: {'count': t['count'], 'status': status_of(t), 'link': t.get('link', ''),
                            'priority': t.get('priority', DEFAULT_PRIORITY),
                            'lint': t.get('lint'), 'lint_rules': t.get('lint_rules', [])}
                        for k, t in hits.items()}
             print(json.dumps(payload, ensure_ascii=False))
         else:
             for k, t in hits.items():
-                line = f'{k}｜{t["count"]} 次｜{t.get("priority", DEFAULT_PRIORITY)}｜{t["status"]}｜挂 {t["link"] or "未挂"}｜{t["sources"][-1][2][:50]}'
+                line = f'{k}｜{t["count"]} 次｜{t.get("priority", DEFAULT_PRIORITY)}｜{status_of(t)}｜挂 {t["link"] or "未挂"}｜{t["sources"][-1][2][:50]}'
                 if t.get('lint'):
                     line += f'｜{t["lint"]}'
                 print(line)
