@@ -31,7 +31,7 @@ INDEX = KOS / "TOOLS.json"
 ENTRY = KOS / "kos"
 SNAPSHOT = ROOT / "docs" / "kos" / "tool-drift-2026-12-02.json"
 
-EXPECTED_SCRIPTS = 38
+EXPECTED_SCRIPTS = 39
 # 设计 §2.2 实测：18 个同名文件 = 11 个 forwarder + 2 个 identical + 5 个 divergent。
 EXPECTED_LIVE_SPLIT = {"forwarder": 11, "identical": 2, "divergent": 5}
 EXPECTED_ABSENT = EXPECTED_SCRIPTS - 18

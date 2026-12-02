@@ -162,10 +162,11 @@ class RelayPublishGateTests(unittest.TestCase):
         result = self._run("--focus", focus)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("STOPPED", result.stdout + result.stderr)
-        # 5-line dispatch block rendered through format_dispatch_block
+        # Dispatch block rendered through format_dispatch_block: a pool name is
+        # canonicalised to the claimable member-table role.
         self.assertIn("```text", result.stdout)
         self.assertIn("任务：%s" % PUBLISH_TASK, result.stdout)
-        self.assertIn("角色：Publish 部门", result.stdout)
+        self.assertIn("角色：Executor（记录/文档）", result.stdout)
         self.assertIn("授权，直接执行", result.stdout)
         # packet written once, hashed, sha printed matches file bytes
         self.assertTrue(self.packet_path.is_file())
