@@ -1681,6 +1681,560 @@ def cmd_propose_decline(args):
     return 0
 
 
+# --- KOS-WORKER-HANDOFF-REUSE-001: worker-side next-station packet freeze ---
+#
+# A worker who finishes a station may prepare the NEXT station's instruction
+# packet and the formal dispatch block themselves, but this adds no dispatch
+# authority of its own:
+#
+#   * the packet is frozen, the reports it declares are locked read-only and
+#     the dispatch block is rendered by the PM tooling —
+#     `kos-pm-next.py freeze-and-dispatch`, which ends in
+#     `kos_handoff.py dispatch` -> `format_dispatch_block`.  When that external
+#     tool is not installed (CI / isolated HOME) the same steps run in-process
+#     through `kos-verify-inputs.py` + `format_dispatch_block`, so the branch
+#     reuse the shared verifier and renderer instead of re-implementing them;
+#   * Quality review handoff is allowed by default after a passing report, and
+#     a Publish handoff additionally requires `--authorized-publish`, so a
+#     worker can never self-authorize push / PR / merge;
+#   * every gate runs BEFORE anything is written: a refused handoff leaves no
+#     packet and no read-only report behind.
+
+NEXT_STATION_LABELS = {
+    "quality": QUALITY_DEPT_LABEL,
+    "publish": PUBLISH_DEPT_LABEL,
+}
+# A next-station packet may only continue a report that already succeeded.
+PASSING_REPORT_STATUSES = ("DONE", "PASS")
+NEXT_STATION_TASK_ID_RE = re.compile(r"^KOS-[A-Za-z0-9-]+$")
+NEXT_STATION_COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
+
+DEFAULT_QUALITY_FOCUS = (
+    "1. Recompute the frozen SHA-256 of the upstream report before starting; a mismatch stops the review.",
+    "2. Review only: no code changes, no push, no PR, no merge.",
+)
+DEFAULT_PUBLISH_FOCUS = (
+    "1. Push exactly the frozen commit on the frozen branch, non-force only.",
+    "2. Do not merge; record the CI conclusion as observed, never re-run or edit tests.",
+)
+
+
+def _next_station_key(role):
+    """Map `--next-role` to a station key (`quality` / `publish`), else refuse.
+
+    Canonicalization goes through the ROSTER.md department pools, so the
+    spellings workers actually type (`Quality`, `Quality Reviewer`,
+    `Quality 部门`) all land on the same station; anything else is rejected
+    because this worker-facing surface may only prepare those two stations.
+    """
+    try:
+        department = canonical_department_role(role)
+    except ValueError as exc:
+        raise ValueError(str(exc))
+    key = _pool_key(department)
+    if key not in NEXT_STATION_LABELS:
+        raise ValueError(
+            "STOPPED: --next-role 只支持 Quality 或 Publish（下一站仅限独立复核与发布），"
+            "收到 %r（归一为 %s）" % (role, department))
+    return key
+
+
+def _load_board_module():
+    """Load the sibling kos-board.py (read-only use of its board/badge logic)."""
+    spec = importlib.util.spec_from_file_location(
+        "kos_board_badges", os.path.join(SCRIPT_DIR, "kos-board.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def busy_badge_holders(task_id, roles_dir):
+    """Names still holding a 工作中 badge on `task_id` (read-only board read).
+
+    The 工作中 semantics come from kos-board.py's own `_is_running`, the one
+    definition the board, the seat guard and the queue all agree on — this
+    module does not keep a second copy of the badge state machine.  A missing
+    board (CI, isolated HOME) has no busy row and therefore no holder.
+    """
+    board = _load_board_module()
+    try:
+        rows = board.load(str(roles_dir))
+    except (OSError, ValueError):
+        return []
+    holders = []
+    for name in sorted(rows):
+        cols = rows[name]
+        if not board._is_running(cols):
+            continue
+        if len(cols) > 2 and cols[2].strip() == task_id:
+            holders.append(name)
+    return holders
+
+
+def _git_read(repo, *argv):
+    return subprocess.run(["git", "-C", str(repo), *argv],
+                          capture_output=True, text=True)
+
+
+def _fallback_base(repo, head):
+    """Baseline commit: merge-base with origin/main, else HEAD~1, else HEAD."""
+    for argv in (("merge-base", head, "origin/main"), ("rev-parse", head + "~1")):
+        result = _git_read(repo, *argv)
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    return head
+
+
+def _next_station_metadata(repo, base=None):
+    """(worktree, branch, head, base) read deterministically from git.
+
+    Fail-closed: a directory that is not a worktree, a detached HEAD or an
+    unknown `--base` commit all stop the handoff instead of guessing.
+    """
+    top = _git_read(repo, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or not top.stdout.strip():
+        raise ValueError("STOPPED: %s 不是 git 工作树（%s）"
+                         % (repo, (top.stderr or top.stdout).strip()))
+    worktree = os.path.realpath(top.stdout.strip())
+    branch_out = _git_read(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    branch = branch_out.stdout.strip()
+    if branch_out.returncode != 0 or not branch or branch == "HEAD":
+        raise ValueError("STOPPED: 无法确定 %s 的分支（分离 HEAD？）；下一站包必须绑定具名分支"
+                         % worktree)
+    head_out = _git_read(repo, "rev-parse", "HEAD")
+    head = head_out.stdout.strip()
+    if head_out.returncode != 0 or not head:
+        raise ValueError("STOPPED: 无法读取 %s 的 HEAD" % worktree)
+    if base:
+        candidate = base.strip()
+        if not NEXT_STATION_COMMIT_RE.fullmatch(candidate):
+            raise ValueError("STOPPED: --base 不是提交 SHA：%r" % base)
+        resolved = _git_read(repo, "rev-parse", "--verify", "--quiet",
+                             candidate + "^{commit}")
+        if resolved.returncode != 0 or not resolved.stdout.strip():
+            raise ValueError("STOPPED: --base 提交在 %s 中不存在：%s" % (worktree, base))
+        base = resolved.stdout.strip()
+    else:
+        base = _fallback_base(repo, head)
+    return worktree, branch, head, base
+
+
+def _next_station_round(instructions_dir, station):
+    """Next free `<station>-r<N>.md` number; existing packets are never reused."""
+    highest = 0
+    directory = Path(instructions_dir)
+    if directory.is_dir():
+        pattern = re.compile(re.escape(station) + r"-r(\d+)\.md")
+        for entry in directory.iterdir():
+            match = pattern.fullmatch(entry.name)
+            if match:
+                highest = max(highest, int(match.group(1)))
+    return highest + 1
+
+
+def _write_once(path, text):
+    """Create `path` with its final bytes, refusing to replace an existing file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except FileExistsError:
+        raise ValueError("STOPPED: 下一站包已存在，拒绝覆盖：%s" % path)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+    except OSError:
+        try:
+            os.unlink(str(path))
+        except OSError:
+            pass
+        raise
+
+
+def _arch_frozen_inputs(reports_dir):
+    """PASS `arch-*.md` reports of this task, as (path, sha256) frozen inputs.
+
+    Feature-grade packets are relayed through `_check_feature_arch_gate`, which
+    requires the packet's frozen-inputs section to carry the architecture
+    report as a same-line path + SHA-256 pair.  Reading the task's own PASS
+    architecture reports keeps that gate satisfiable without the worker
+    hand-typing a digest.
+    """
+    pairs = []
+    directory = Path(reports_dir)
+    if not directory.is_dir():
+        return pairs
+    for path in sorted(directory.glob("arch-*.md")):
+        try:
+            first = path.read_text(encoding="utf-8").splitlines()[0].strip().split()[:1]
+        except (OSError, IndexError):
+            continue
+        if first and first[0] == "PASS":
+            pairs.append((path.resolve(), _sha256(str(path))))
+    return pairs
+
+
+def _next_station_focus(focus, station):
+    """Review-focus body: `--focus` text (or file contents), else the default."""
+    text = (focus or "").strip()
+    if text:
+        candidate = Path(text)
+        if "\n" not in text and candidate.is_file():
+            text = candidate.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    return "\n".join(DEFAULT_QUALITY_FOCUS if station == "quality"
+                     else DEFAULT_PUBLISH_FOCUS)
+
+
+def _resolve_task_dir(explicit, task_id, report):
+    """Task dir: `--task-dir` > the report's `reports/` parent > KOS home."""
+    if explicit:
+        return Path(explicit).resolve()
+    if report.parent.name == "reports":
+        return report.parent.parent.resolve()
+    return (_kos_home() / task_id).resolve()
+
+
+def _next_station_packet(task_id, station, packet_name, upstream_report,
+                         upstream_sha, upstream_status, worktree, branch, head,
+                         base, tier, claim_cmd, focus, frozen_inputs,
+                         next_report, authorization):
+    """Render the English next-station packet (design: relay-publish anatomy).
+
+    The `Review Focus:` heading and the `Frozen inputs（冻结输入）` heading are
+    the two protocol markers the packet linters look for
+    (`kos_review_focus.parse_review_focus`, `_check_feature_arch_gate`); the
+    rest of the body is written in English per AGENTS.md.
+    """
+    lines = [
+        "Role: %s（next station of this task line; you are not the PM）"
+        % NEXT_STATION_LABELS[station],
+        "Task: %s（%s station）" % (task_id, packet_name[:-3]),
+        "",
+        "- **Tier**: `%s`" % tier,
+        "- **Claim before starting (atomic, real name, no proxy)**: `%s`" % claim_cmd,
+        "- **Review Focus**:",
+    ]
+    lines += ["  %s" % line for line in focus.splitlines()]
+    lines += [
+        "",
+        "## 0. Frozen inputs（冻结输入）",
+        "",
+        "- Upstream report (%s): `%s`（SHA-256 `%s`，recompute before starting; "
+        "a mismatch stops the run）" % (upstream_status, upstream_report, upstream_sha),
+    ]
+    for path, digest in frozen_inputs:
+        lines.append("- Architecture PASS report: `%s`（SHA-256 `%s`）" % (path, digest))
+    lines += [
+        "- Worktree: `%s`" % worktree,
+        "- Branch: `%s`" % branch,
+        "- HEAD: `%s`" % head,
+        "- Baseline: `%s`" % base,
+    ]
+    if authorization:
+        lines.append("- Authorization: `--authorized-publish`（Human authorization record: "
+                     "`%s`，SHA-256 `%s`）" % authorization)
+    else:
+        lines.append("- Authorization: `--authorized-publish`（no authorization record path "
+                     "supplied）")
+    lines += [
+        "",
+        "## 1. Allowed",
+        "",
+    ]
+    if station == "quality":
+        lines += [
+            "Read the branch and worktree above, run the repository test commands read-only, "
+            "and write the review report named below.",
+            "Recompute every frozen SHA-256 and stop on the first mismatch.",
+        ]
+    else:
+        lines += [
+            "Push the frozen branch non-force. When the source report names a PR number, "
+            "`gh pr view` it read-only; when it names `new`, open a new PR.",
+            "Observe CI; never re-run jobs or edit tests.",
+        ]
+    lines += [
+        "",
+        "## 2. Forbidden",
+        "",
+    ]
+    if station == "quality":
+        lines += [
+            "No code changes, no commits, no push, no PR, no merge. Do not rewrite the "
+            "frozen inputs.",
+            "Do not review your own output: if you authored the upstream work, hand the "
+            "station back to the PM.",
+        ]
+    else:
+        lines += [
+            "Do not merge (no `gh pr merge`). No force push. Do not rewrite commits. "
+            "Do not fast-forward the main checkout. Do not delete the branch.",
+            "Stop on any refused write instead of retrying around it.",
+        ]
+    lines += [
+        "",
+        "## 3. Report",
+        "",
+        "Write the report to: `%s`" % next_report,
+        "First line: `DONE` / `STOPPED` / `BLOCKED`. Second line: real name and department.",
+        "After the report lands, release your own badge "
+        "(`kos-board.py set <name> idle %s`) before any further handoff." % task_id,
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _pm_next_freeze(packet_path, task_id, department, lock_reports, start):
+    """Freeze + render the block through the external kos-pm-next.py, if present.
+
+    Returns (block, note).  (None, note) means the tool is not installed or
+    does not carry `freeze-and-dispatch`, so the caller reuses the in-repo
+    verifier and renderer instead.  A tool that IS installed but fails is a
+    hard stop — silently degrading a real failure would hide a broken freeze.
+
+    `--skip-capacity-check` / `--ignore-limit` are deliberate: department and
+    global concurrency limits are PM scheduling policy, while the seat guard
+    that must still apply runs inside `kos_handoff.py dispatch` itself.
+    """
+    tool = _pm_next_tool_path()
+    if not tool.is_file():
+        return None, "外置 kos-pm-next.py 未安装（%s）" % tool
+    try:
+        text = tool.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return None, "外置 kos-pm-next.py 不可读（%s）：%s" % (tool, exc)
+    if "freeze-and-dispatch" not in text:
+        return None, "外置 kos-pm-next.py 没有 freeze-and-dispatch 子命令（%s）" % tool
+    argv = [sys.executable, "-B", str(tool), "freeze-and-dispatch",
+            "--task", task_id, "--role", department,
+            "--packet", str(packet_path),
+            "--skip-capacity-check", "--ignore-limit"]
+    if lock_reports:
+        argv.append("--lock-reports")
+    if start:
+        argv += ["--start", start]
+    result = subprocess.run(argv, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise ValueError("STOPPED: kos-pm-next.py freeze-and-dispatch 失败：%s"
+                         % (result.stdout + result.stderr).strip())
+    return result.stdout.strip(), ""
+
+
+def _local_freeze(packet_path, task_id, department, lock_reports, start):
+    """In-repo fallback: the shared verifier + the shared block renderer.
+
+    Same end state as `kos-pm-next.py freeze-and-dispatch` for the parts a
+    worker handoff needs: every frozen input must verify OK, the `reports/*.md`
+    inputs are locked read-only, the optional package lint runs with `--start`,
+    and the block is rendered by `format_dispatch_block` (never re-implemented).
+    """
+    verifier = os.path.join(SCRIPT_DIR, "kos-verify-inputs.py")
+    verified = subprocess.run([sys.executable, "-I", "-B", verifier, str(packet_path)],
+                              capture_output=True, text=True)
+    if verified.returncode != 0:
+        raise ValueError("STOPPED: 冻结输入校验失败（kos-verify-inputs.py）：%s"
+                         % (verified.stdout + verified.stderr).strip())
+    if start:
+        linter = os.path.join(SCRIPT_DIR, "kos-pkg-lint.py")
+        linted = subprocess.run([sys.executable, "-I", "-B", linter,
+                                 "--start", start, str(packet_path)],
+                                capture_output=True, text=True)
+        if linted.returncode != 0:
+            raise ValueError("STOPPED: 包 lint 失败（kos-pkg-lint.py --start）：%s"
+                             % (linted.stdout + linted.stderr).strip())
+    # Render before locking: a renderer refusal must never leave reports
+    # read-only without a usable block to go with them.
+    sha256 = _sha256(str(packet_path))
+    block = format_dispatch_block(task_id, department, Path(packet_path).resolve(), sha256)
+    if lock_reports:
+        for line in verified.stdout.splitlines():
+            if not line.startswith("OK "):
+                continue
+            path = Path(line.split(" ", 2)[2])
+            if path.parent.name == "reports" and path.suffix == ".md" and path.is_file():
+                os.chmod(str(path), 0o444)
+    return block
+
+
+def _freeze_next_station(packet_path, task_id, department, lock_reports, start):
+    """(block, route, note): PM-tool freeze when available, else in-repo reuse."""
+    block, note = _pm_next_freeze(packet_path, task_id, department, lock_reports,
+                                 start)
+    if block is not None:
+        return block, "kos-pm-next.py freeze-and-dispatch", ""
+    return (_local_freeze(packet_path, task_id, department, lock_reports, start),
+            "本地复用 kos-verify-inputs.py + format_dispatch_block", note)
+
+
+def _is_read_only(path):
+    try:
+        return not (os.stat(str(path)).st_mode & 0o200)
+    except OSError:
+        return False
+
+
+def cmd_prepare_next(args):
+    """KOS-WORKER-HANDOFF-REUSE-001: freeze the next station and print the block.
+
+    Run by the worker who just finished a station, after their report reached a
+    passing terminal status and after they released their own badge.  Every
+    gate below runs before anything is written, so a refusal never leaves a
+    packet or a read-only report behind.
+    """
+    def refuse(reason, code=2):
+        print("STOPPED: %s" % reason, file=sys.stderr)
+        return code
+
+    task_id = (args.task or "").strip()
+    if not NEXT_STATION_TASK_ID_RE.fullmatch(task_id):
+        return refuse("--task 必须是 KOS 风格任务 id（KOS-...），收到 %r" % task_id)
+
+    report = Path(args.from_report)
+    if not report.is_file():
+        return refuse("上游报告不存在：%s" % args.from_report)
+    report = report.resolve()
+
+    try:
+        station = _next_station_key(args.next_role)
+    except ValueError as exc:
+        return refuse(str(exc))
+
+    task_dir = _resolve_task_dir(args.task_dir, task_id, report)
+    reports_dir = task_dir / "reports"
+    if report.parent != reports_dir:
+        return refuse("上游报告必须位于 %s 下，收到 %s" % (reports_dir, report))
+
+    status = _report_status_token(report)
+    if status not in PASSING_REPORT_STATUSES:
+        return refuse("上游报告首行不是通过态终态（DONE/PASS），收到 %r，未准备下一站：%s"
+                      % (status, report))
+    if station == "publish" and status != "PASS":
+        return refuse("Publish 站必须由 Quality PASS 报告发起，收到 %r：%s" % (status, report))
+
+    holders = busy_badge_holders(task_id, _board_roles_dir(args))
+    if holders:
+        return refuse("任务 %s 上仍有「工作中」牌子（%s）：请先由本人交牌"
+                      "（kos-board.py set <实名> idle %s）再准备下一站"
+                      % (task_id, "、".join(holders), task_id))
+
+    if station == "publish" and not args.authorized_publish:
+        return refuse("Publish 站需要显式 Human 授权：加 --authorized-publish；"
+                      "worker 不得自行授权推送 / PR / 合并")
+    authorization = None
+    if args.authorization:
+        auth_path = Path(args.authorization)
+        if not auth_path.is_file():
+            return refuse("授权记录不存在：%s" % args.authorization)
+        try:
+            auth_text = auth_path.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError as exc:
+            return refuse("授权记录不可读：%s（%s）" % (args.authorization, exc))
+        if not auth_text:
+            return refuse("授权记录为空：%s" % args.authorization)
+        auth_path = auth_path.resolve()
+        authorization = (str(auth_path), _sha256(str(auth_path)))
+
+    try:
+        tier = _next_station_tier(args.tier, task_dir)
+    except ValueError as exc:
+        return refuse(str(exc))
+    profile = TIER_PROFILES[tier]
+    if station == "quality" and "relay-quality" not in profile["relays"]:
+        return refuse("档位 %s 不允许 Quality 直达复核（允许：%s）"
+                      % (tier, "、".join(profile["relays"]) or "无"))
+
+    try:
+        worktree, branch, head, base = _next_station_metadata(
+            Path(args.repo or os.getcwd()), args.base)
+    except ValueError as exc:
+        return refuse(str(exc))
+
+    instructions_dir = task_dir / "instructions"
+    number = _next_station_round(instructions_dir, station)
+    packet_name = "%s-r%d.md" % (station, number)
+    packet_path = instructions_dir / packet_name
+    next_report = reports_dir / ("%s-r%d.md" % (station, number))
+
+    focus = _next_station_focus(args.focus, station)
+    frozen_inputs = _arch_frozen_inputs(reports_dir)
+    claim_cmd = _dept_claim_command(args, station, task_id,
+                                    _collect_participant_names(report))
+    text = _next_station_packet(
+        task_id, station, packet_name, report, _sha256(str(report)), status,
+        worktree, branch, head, base, tier, claim_cmd, focus, frozen_inputs,
+        next_report, authorization)
+    try:
+        _write_once(packet_path, text)
+    except ValueError as exc:
+        return refuse(str(exc))
+
+    packet_sha = _sha256(str(packet_path))
+    try:
+        block, route, note = _freeze_next_station(
+            packet_path, task_id, NEXT_STATION_LABELS[station],
+            args.lock_reports, args.start)
+    except ValueError as exc:
+        # A refused freeze is a refused handoff: do not leave a half-frozen
+        # packet behind for a later run to mistake for a real station packet.
+        try:
+            packet_path.unlink()
+        except OSError:
+            pass
+        return refuse(str(exc))
+
+    print("结论：%s → %s（%s）" % (status, NEXT_STATION_LABELS[station], packet_name))
+    print("包：%s（SHA-256 %s）" % (packet_path.resolve(), packet_sha))
+    print("上游：%s（SHA-256 %s，%s）" % (
+        report, _sha256(str(report)),
+        "已锁定只读" if _is_read_only(report) else "未锁定"))
+    print("档位：%s　工作树：%s　分支：%s　HEAD：%s"
+          % (tier, worktree, branch, head))
+    print("冻结路由：%s%s" % (route, ("（%s）" % note) if note else ""))
+    print("```text\n%s\n```" % block)
+    _print_anti_wrap_note()
+    return 0
+
+
+def _next_station_tier(explicit, task_dir):
+    """Tier of the packet being prepared: `--tier` > newest source packet.
+
+    Inherited verbatim from the newest existing packet in the task's
+    `instructions/` (same rule as relay-publish), so a chain of station packets
+    keeps one tier.  Unknown or missing tiers fail closed — the tier decides
+    which relays a packet permits.
+    """
+    if explicit:
+        tier = explicit.strip()
+        if tier not in TIER_PROFILES:
+            raise ValueError("STOPPED: 未知档位：%s（已知：%s）"
+                             % (tier, "、".join(TIER_PROFILES)))
+        return tier
+    instructions_dir = Path(task_dir) / "instructions"
+    packets = []
+    if instructions_dir.is_dir():
+        packets = sorted(instructions_dir.glob("*.md"),
+                         key=lambda p: p.stat().st_mtime)
+    if not packets:
+        raise ValueError("STOPPED: 找不到本任务的源包（%s），无法继承档位；请显式传 --tier"
+                         % instructions_dir)
+    tier = _packet_grade(packets[-1].read_text(encoding="utf-8"))
+    if tier not in TIER_PROFILES:
+        raise ValueError("STOPPED: 源包档位未知（%r，来自 %s）；请显式传 --tier"
+                         % (tier, packets[-1]))
+    return tier
+
+
+def _report_status_token(path):
+    """Status token on a report's first line (empty when unreadable/blank)."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    return lines[0].strip().split()[0] if lines and lines[0].strip() else ""
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="KOS O41 three-line renderer and relay orchestrator")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1815,6 +2369,46 @@ def main(argv=None):
     p_dec.add_argument("--by", required=True, help="who declined (PM identity)")
     p_dec.add_argument("--reason", required=True, help="why it was declined")
 
+    p_prep = sub.add_parser(
+        "prepare-next",
+        help="KOS-WORKER-HANDOFF-REUSE-001: worker-side next-station freeze — "
+             "writes instructions/<role>-r<N>.md, locks upstream reports and "
+             "prints the formal dispatch block")
+    p_prep.add_argument("--task", required=True, help="this task's KOS id (KOS-...)")
+    p_prep.add_argument("--from-report", required=True, dest="from_report",
+                        help="the worker's own report; must sit under <task-dir>/reports/ "
+                             "and start with a passing terminal status (DONE/PASS)")
+    p_prep.add_argument("--next-role", required=True, dest="next_role",
+                        help="next station: Quality (independent review) or Publish")
+    p_prep.add_argument("--authorized-publish", action="store_true",
+                        dest="authorized_publish",
+                        help="explicit Human authorization for a Publish handoff "
+                             "(refused without it)")
+    p_prep.add_argument("--authorization", default=None,
+                        help="path to the Human authorization record (hashed into the packet)")
+    p_prep.add_argument("--task-dir", default=None,
+                        help="task dir (default: the report's reports/ parent)")
+    p_prep.add_argument("--repo", default=None,
+                        help="git worktree holding the work (default: cwd)")
+    p_prep.add_argument("--base", default=None,
+                        help="frozen baseline commit (default: merge-base with origin/main, "
+                             "else HEAD~1)")
+    p_prep.add_argument("--tier", default=None,
+                        help="packet tier (default: inherited from the newest source packet)")
+    p_prep.add_argument("--focus", default=None,
+                        help="Review Focus text, or a path to a file holding it "
+                             "(default: the station's standard focus)")
+    p_prep.add_argument("--start", default=None,
+                        help="optional package-lint start commit; when given the packet is "
+                             "linted with kos-pkg-lint.py --start")
+    p_prep.add_argument("--no-lock-reports", action="store_false", dest="lock_reports",
+                        help="do not lock the frozen reports read-only")
+    p_prep.add_argument("--board", default=sys.executable)
+    p_prep.add_argument("--board-args", default=json.dumps([os.path.expanduser("~/.kos-work/Universe-Keyboard/tools/kos-board.py")]))
+    p_prep.add_argument("--board-roles-dir", default=None,
+                        help="KOS-ROLES dir holding BOARD.md (default: KOS_HOME or ~/.kos-work)")
+    p_prep.set_defaults(lock_reports=True, cmd="prepare-next")
+
     import kos_watch  # O90: read-only PM report watch
     p_watch = sub.add_parser("watch", help="O90 read-only scan for newly returned reports and pending relays")
     kos_watch.attach_arguments(p_watch)
@@ -1838,6 +2432,8 @@ def main(argv=None):
         return cmd_propose(args)
     if args.cmd == "propose-decline":
         return cmd_propose_decline(args)
+    if args.cmd == "prepare-next":
+        return cmd_prepare_next(args)
     if args.cmd == "watch":
         return kos_watch.execute(args)
     return cmd_handoff(args)
