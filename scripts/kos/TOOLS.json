@@ -639,6 +639,22 @@
       "owner": "pm",
       "tests": [],
       "deprecated_names": []
+    },
+    {
+      "id": "dispatch-one",
+      "script": "kos-dispatch-one.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "files"
+      ],
+      "mutating_precondition": "a successful dispatch writes the packet copy, params.txt, authorization receipt, dispatch-block.txt and registers CURRENT.json; any failure rolls every file it created back",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_dispatch_one_command_001.py"
+      ],
+      "deprecated_names": []
     }
   ],
   "notes": {
