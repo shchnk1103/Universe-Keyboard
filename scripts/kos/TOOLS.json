@@ -56,7 +56,7 @@
     },
     {
       "id": "watch",
-      "verbs": ["watch"],
+      "verbs": [],
       "script": "kos-pm-poll.py",
       "kind": "impl",
       "load": "exec",
@@ -121,7 +121,7 @@
     },
     {
       "id": "lint",
-      "verbs": ["lint"],
+      "verbs": [],
       "script": "kos-report-lint.py",
       "kind": "impl",
       "load": "exec",
@@ -510,7 +510,8 @@
   ],
   "notes": {
     "gate_coverage": "Empty in phase 0 on purpose: no verb has converged yet, so the drift gate refuses nothing (design §6.4, test asserts coverage only grows).",
-    "verbs": "Phase 0 declares only verbs with a single unambiguous owner. ack / draft / report / sim stay undeclared until their live-only tools are ported in phase 2.",
+    "verbs": "Phase 0 declares only verbs with a single unambiguous owner that the entry can actually run. ack / draft / report / sim stay undeclared until their live-only tools are ported in phase 2; lint and watch have verbs: [] until phase 3 folds their jobs behind the entry.",
+    "unwired": "lint and watch are named in the kos UNWIRED table with their phase-3 folding plan; neither is a declared verb in phase 0, so `kos about` cannot advertise a verb the entry would refuse.",
     "deploy": "forwarder = a live copy exists today and must be a forwarder (quality-r3 O1 fixed watch to match phase 1e); repo-only = never deployed; retired = the live copy is gone.",
     "may_mutate": "Resource vocabulary: board, queue, report-ack, files, logs, locks, worktrees, branches, workspace, suggestions, signals-inbox, git, github.",
     "load": "import = the module is only ever imported; its live copy is deleted in phase 1f and may never be an exec forwarder (design §4.4)."

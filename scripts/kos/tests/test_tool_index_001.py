@@ -281,6 +281,60 @@ class KosDoctorTest(unittest.TestCase):
             payload = module.doctor(load_index(), root, None, strict=True)
         self.assertTrue(payload["summary"]["findings"] >= 1)
 
+    def test_live_only_file_emits_unregistered_finding(self):
+        """B2：live 根目录多出的脚本必须成为 finding，而不是只列在 live_only。"""
+        module = entry_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            live = Path(tmp)
+            (live / "kos-stray.py").write_text("print('stray')\n", encoding="utf-8")
+            payload = module.doctor(load_index(), KOS, live)
+        codes = [finding["code"] for finding in payload["findings"]]
+        self.assertIn("TOOL-UNREGISTERED", codes)
+        self.assertEqual(payload["summary"]["live_only"], 1)
+
+    def test_doctor_strict_blocks_live_only_file_in_strict_mode(self):
+        """B2：严格模式确实把 live-only 文件计入退出码。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "kos-stray.py").write_text("print('stray')\n", encoding="utf-8")
+            result = run_entry(
+                "doctor", "--strict", "--json",
+                env={"KOS_HOME": "", "KOS_LIVE_TOOLS": tmp, "KOS_DRIFT_MODE": "strict"},
+            )
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertIn("TOOL-UNREGISTERED", {f["code"] for f in payload["findings"]})
+
+    def test_doctor_strict_keeps_warn_mode_non_blocking(self):
+        """B2：KOS_DRIFT_MODE=warn 时，--strict 也要保持只告警不阻断。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "kos-stray.py").write_text("print('stray')\n", encoding="utf-8")
+            result = run_entry(
+                "doctor", "--strict", "--json",
+                env={"KOS_HOME": "", "KOS_LIVE_TOOLS": tmp, "KOS_DRIFT_MODE": "warn"},
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertIn("TOOL-UNREGISTERED", {f["code"] for f in payload["findings"]})
+
+    def test_explicit_missing_live_root_emits_unresolved_finding(self):
+        """N1：显式指定却解析不到的 live 根目录必须报 LIVE-ROOT-UNRESOLVED。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_tools = str(Path(tmp) / "missing-tools")
+            cases = [
+                {"KOS_HOME": tmp, "KOS_LIVE_TOOLS": ""},
+                {"KOS_HOME": "", "KOS_LIVE_TOOLS": missing_tools},
+            ]
+            for env in cases:
+                with self.subTest(env=env):
+                    result = run_entry("doctor", "--json", env=env)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    payload = json.loads(result.stdout)
+                    self.assertIsNone(payload["live_root"])
+                    self.assertIn(
+                        "LIVE-ROOT-UNRESOLVED",
+                        {finding["code"] for finding in payload["findings"]},
+                    )
+
     @unittest.skipUnless(live_root(), "no live KOS tree (KOS_HOME unset or absent)")
     def test_live_split_matches_design_measurement(self):
         result = run_entry("doctor", "--json")
@@ -295,7 +349,8 @@ class KosDoctorTest(unittest.TestCase):
         """声明的转发器必须有 live 副本，且当下实测的分类与已提交快照一致。
 
         Phase 0 允许「今天还没转成转发器」的 5 个 divergent 副本（1a–1e 才收）；
-        它们被写在快照里，不是静默漂移。全新的 divergent 才会在这里报红。
+        它们被写在快照里，不是静默漂移。`kos-block.sh -> kos-q.py` 的 stale
+        也是快照里明确记录的已知红灯，不能靠改测试把它变绿。
         """
         module = entry_module()
         snapshot = {row["script"]: row for row in json.loads(SNAPSHOT.read_text(encoding="utf-8"))["tools"]}
@@ -304,7 +359,7 @@ class KosDoctorTest(unittest.TestCase):
                 continue
             row = module.classify_live(tool, KOS, live_root())
             with self.subTest(script=tool["script"]):
-                self.assertNotEqual(row["state"], "FORWARDER-STALE")
+                self.assertEqual(row["state"], snapshot[tool["script"]]["state"])
                 self.assertEqual(row["live_state"], snapshot[tool["script"]]["live_state"])
                 self.assertEqual(row["live_sha12"], snapshot[tool["script"]]["live_sha12"])
 
@@ -356,6 +411,66 @@ class DivergenceCheckerTest(unittest.TestCase):
             self.assertEqual(row["live_state"], "identical")
             self.assertEqual(row["state"], "OK")
 
+    def test_forwarder_repo_target_must_exist(self):
+        """B1(a)：转发器指向的仓库副本不存在时必须 FORWARDER-STALE。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            live = Path(tmp) / "live"
+            repo.mkdir()
+            live.mkdir()
+            (live / "x.py").write_text(
+                "import os, sys\n"
+                "os.execv(sys.executable, ['python3', '/repo/scripts/kos/x.py'])\n",
+                encoding="utf-8",
+            )
+            tool = {"script": "x.py", "kind": "impl", "load": "exec", "deploy": "forwarder"}
+            row = self.module.classify_live(tool, repo, live)
+            self.assertEqual(row["state"], "FORWARDER-STALE")
+            self.assertIn("repo target", row["detail"])
+
+    def test_forwarder_hardcoded_missing_target_is_stale(self):
+        """B1(a)：硬编码的不存在绝对路径不能靠仓库同名文件蒙混过关。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            live = Path(tmp) / "live"
+            repo.mkdir()
+            live.mkdir()
+            (repo / "x.py").write_text("print('real')\n", encoding="utf-8")
+            (live / "x.py").write_text(
+                "import os, sys\n"
+                "os.execv(sys.executable, ['python3', '/nonexistent/scripts/kos/x.py'])\n",
+                encoding="utf-8",
+            )
+            tool = {"script": "x.py", "kind": "impl", "load": "exec", "deploy": "forwarder"}
+            row = self.module.classify_live(tool, repo, live)
+            self.assertEqual(row["state"], "FORWARDER-STALE")
+            self.assertIn("absolute target", row["detail"])
+
+    def test_forwarder_sibling_must_exist_in_live(self):
+        """B1(b)：kos-block.sh 形状的兄弟脚本缺失时必须 FORWARDER-STALE。"""
+        text = (
+            "#!/bin/bash\n"
+            "python3 -I \"$(dirname \"$0\")/kos-q.py\" gate demo\n"
+            "bash \"${UK_REPO:-/repo}/scripts/kos/kos-block.sh\" \"$@\"\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            live = Path(tmp) / "live"
+            repo.mkdir()
+            live.mkdir()
+            (repo / "kos-block.sh").write_text("#!/bin/bash\n", encoding="utf-8")
+            (live / "kos-block.sh").write_text(text, encoding="utf-8")
+            tool = {
+                "script": "kos-block.sh", "kind": "impl", "load": "exec", "deploy": "forwarder",
+            }
+            row = self.module.classify_live(tool, repo, live)
+            self.assertEqual(row["state"], "FORWARDER-STALE")
+            self.assertIn("sibling", row["detail"])
+            (live / "kos-q.py").write_text("print('q')\n", encoding="utf-8")
+            row = self.module.classify_live(tool, repo, live)
+            self.assertEqual(row["state"], "OK")
+            self.assertEqual(row["live_state"], "forwarder")
+
 
 class ForwardingMapTest(unittest.TestCase):
     def test_forward_targets_are_registered_impls(self):
@@ -373,6 +488,16 @@ class ForwardingMapTest(unittest.TestCase):
         module = entry_module()
         declared = {v for t in load_index()["tools"] for v in t.get("verbs", [])}
         self.assertTrue(set(module.FORWARD) <= declared)
+
+    def test_declared_verbs_are_runnable_or_explicitly_unwired(self):
+        """B3：登记表里声明的动词必须真的能从 `kos` 跑到，或明确列进 UNWIRED。"""
+        module = entry_module()
+        declared = {v for t in load_index()["tools"] for v in t.get("verbs", [])}
+        self.assertEqual(declared, set(module.FORWARD))
+        self.assertFalse(declared & set(module.UNWIRED))
+        for verb, reason in module.UNWIRED.items():
+            with self.subTest(verb=verb):
+                self.assertTrue(reason.strip())
 
 
 class DriftSnapshotTest(unittest.TestCase):
@@ -393,6 +518,15 @@ class DriftSnapshotTest(unittest.TestCase):
         for state, expected in EXPECTED_LIVE_SPLIT.items():
             self.assertEqual(summary[state], expected, state)
         self.assertEqual(summary["absent"], EXPECTED_ABSENT)
+
+    def test_snapshot_records_the_known_stale_forwarder(self):
+        """B1 的真实事故必须留在快照里，而不是只在报告里说。"""
+        payload = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        blocks = [row for row in payload["tools"] if row["script"] == "kos-block.sh"]
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0]["state"], "FORWARDER-STALE")
+        self.assertIn("kos-q.py", blocks[0]["detail"])
+        self.assertEqual(payload["summary"]["forwarder_stale"], 1)
 
     def test_snapshot_records_a_repo_sha12_for_every_script(self):
         """快照是 Phase 0 那一刻的测量，不是今天的读数：这里只钉结构与覆盖。

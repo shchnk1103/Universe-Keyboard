@@ -2,23 +2,114 @@
  "schema": "kos-tool-drift/1",
  "index_version": 1,
  "phase": 0,
- "index_sha256": "5d013462ad3a",
+ "index_sha256": "ae41968cef03",
  "base_commit": "514e3ed944739582584b12ca911be5bf0dfccb20",
- "generated_at": "2026-12-02T10:05:56+08:00",
+ "generated_at": "2026-12-02T11:27:43+08:00",
  "drift_mode": "warn",
  "live_root": "~/.kos-work/Universe-Keyboard/tools",
  "summary": {
   "tools": 38,
-  "findings": 0,
-  "ok": 33,
-  "forwarder_stale": 0,
+  "findings": 18,
+  "ok": 32,
+  "forwarder_stale": 1,
   "live_only": 18,
   "absent": 20,
   "identical": 2,
   "forwarder": 11,
   "divergent": 5
  },
- "findings": [],
+ "findings": [
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-archive-inventory.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-archive.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-board.sh",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-dehydrate.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-disk-clean.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-draft.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-handoff.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-hygiene.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-pm-next.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-priority-check.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-report-template.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-role-release.sh",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-sim-slot.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-suggest.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-t7-offload.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos-xcodebuild.sh",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "kos_storage_safety.py",
+   "detail": "file in a live root, no registry entry"
+  },
+  {
+   "code": "TOOL-UNREGISTERED",
+   "script": "test_kos_board_upgrade.py",
+   "detail": "file in a live root, no registry entry"
+  }
+ ],
  "tools": [
   {
    "id": "board",
@@ -43,9 +134,7 @@
    "kind": "impl",
    "load": "exec",
    "deploy": "forwarder",
-   "verbs": [
-    "watch"
-   ],
+   "verbs": [],
    "repo_sha12": "65ecc311a7bf",
    "live_sha12": "8199d64c494a",
    "live_mtime": 1796173427,
@@ -84,9 +173,9 @@
    "live_sha12": "90abb9288787",
    "live_mtime": 1795616924,
    "live_state": "forwarder",
-   "state": "OK",
+   "state": "FORWARDER-STALE",
    "evaluated": true,
-   "detail": "live copy forwards to the repo copy"
+   "detail": "forwarder sibling missing in live dir: kos-q.py"
   },
   {
    "id": "relay",
@@ -111,9 +200,7 @@
    "kind": "impl",
    "load": "exec",
    "deploy": "forwarder",
-   "verbs": [
-    "lint"
-   ],
+   "verbs": [],
    "repo_sha12": "50a03a71072a",
    "live_sha12": "4b0783172cea",
    "live_mtime": 1796118948,

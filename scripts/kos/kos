@@ -64,6 +64,15 @@ FORWARDER_CALL_RE = re.compile(
     r"os\.execv|\brunpy\.|\bexec\s+bash\b|\bexec\s+\"|\bbash\s+\"?\$\{UK_REPO"
 )
 TARGET_REF_RE = re.compile(r"scripts[\"/,\s]+kos[\"/,\s]+([A-Za-z0-9_.-]+)")
+TARGET_PATH_RE = re.compile(
+    r"(?P<prefix>(?:\$\{[^}]*\}|[^\s\"'])*)/scripts/kos/(?P<script>[A-Za-z0-9_.-]+)"
+)
+# Sibling scripts a forwarder executes from its own directory. A live forwarder
+# that calls `$(dirname "$0")/kos-q.py` is broken unless that sibling is present
+# beside it -- the 2026-12-02 `kos-block.sh -> kos-q.py` incident (B1).
+SIBLING_REF_RE = re.compile(
+    r"(?:\$\(dirname\s+[\"']?\$0[\"']?\)|\$\{SCRIPT_DIR\})/([A-Za-z0-9_.-]+)"
+)
 
 
 class Finding:
@@ -170,6 +179,30 @@ def looks_like_forwarder(text, script):
     return any(name == script for name in TARGET_REF_RE.findall(text))
 
 
+def forwarder_problem(text, script, repo, live):
+    """Return why a syntactic forwarder is stale, or None when it resolves.
+
+    A forwarder is only trustworthy when both ends of the hand-off exist: the
+    repository target it names, and every sibling it executes from the live
+    directory. Text matching alone blessed `kos-block.sh -> kos-q.py` while the
+    sibling had already been deleted.
+    """
+    if not looks_like_forwarder(text, script):
+        return None
+    if not (Path(repo) / script).is_file():
+        return f"forwarder repo target missing: {script}"
+    for prefix, name in TARGET_PATH_RE.findall(text):
+        if name != script or "$" in prefix or "{" in prefix:
+            continue
+        target = Path(prefix) / "scripts" / "kos" / name if prefix else Path(repo) / name
+        if prefix.startswith("/") and not target.is_file():
+            return f"forwarder absolute target missing: {target}"
+    for name in sorted(set(SIBLING_REF_RE.findall(text))):
+        if not (Path(live) / name).is_file():
+            return f"forwarder sibling missing in live dir: {name}"
+    return None
+
+
 def start_scripts(root):
     root = Path(root)
     return {p.name for p in list(root.glob("*.py")) + list(root.glob("*.sh"))}
@@ -271,6 +304,31 @@ def live_root():
     return candidate if candidate.is_dir() else None
 
 
+def live_root_unresolved_detail():
+    """Explain an explicitly requested live root that does not resolve.
+
+    `KOS_HOME` means the project parent here, but the rest of the toolkit also
+    reads it as the project root. Rather than silently reporting `live=none`,
+    say which environment variable failed and what path was derived from it.
+    """
+    explicit = os.environ.get("KOS_LIVE_TOOLS")
+    if explicit:
+        candidate = Path(explicit)
+        if not candidate.is_dir():
+            return f"KOS_LIVE_TOOLS={display_path(candidate)} is not a directory"
+        return None
+    home = os.environ.get("KOS_HOME")
+    if not home:
+        return None
+    candidate = Path(home) / os.environ.get("KOS_PROJECT", "Universe-Keyboard") / "tools"
+    if candidate.is_dir():
+        return None
+    return (
+        f"KOS_HOME={display_path(home)} resolved to {display_path(candidate)}, "
+        "which is not a directory"
+    )
+
+
 def classify_live(tool, repo, live):
     """One row per registered tool: identical / forwarder / divergent / absent."""
     repo = Path(repo)
@@ -313,6 +371,12 @@ def classify_live(tool, repo, live):
         row["detail"] = "same bytes as the repo copy"
         return row
     if looks_like_forwarder(text, script):
+        problem = forwarder_problem(text, script, repo, live)
+        if problem:
+            row["live_state"] = "forwarder"
+            row["state"] = "FORWARDER-STALE"
+            row["detail"] = problem
+            return row
         row["live_state"] = "forwarder"
         row["detail"] = "live copy forwards to the repo copy"
         return row
@@ -338,6 +402,9 @@ def doctor(index, root, live, strict=False, index_root=None):
     root = Path(root)
     live = Path(live) if live else None
     findings = registry_findings(index, root)
+    unresolved = live_root_unresolved_detail()
+    if unresolved and not live:
+        findings.append(Finding("LIVE-ROOT-UNRESOLVED", "live", unresolved))
     rows = [classify_live(tool, root, live) for tool in index.get("tools") or []]
 
     registered = {row["script"] for row in rows}
@@ -346,6 +413,9 @@ def doctor(index, root, live, strict=False, index_root=None):
         for path in sorted(list(live.glob("*.py")) + list(live.glob("*.sh"))):
             if path.name in registered:
                 continue
+            findings.append(Finding(
+                "TOOL-UNREGISTERED", path.name, "file in a live root, no registry entry",
+            ))
             live_only.append({
                 "script": path.name,
                 "live_sha12": sha12(path),
@@ -468,9 +538,8 @@ def main(argv=None):
         else:
             print_doctor(payload)
         blocking = {row["state"] for row in payload["tools"]} & set(HARD_STATES)
-        if payload["findings"]:
-            return 3 if strict else 0
-        if strict and blocking and payload["drift_mode"] == "strict":
+        strict_mode = payload["drift_mode"] == "strict"
+        if strict and strict_mode and (payload["findings"] or blocking):
             return 3
         return 0
     if verb in FORWARD:
