@@ -31,18 +31,12 @@ FORWARDER_COMMANDS = {
     "kos-pm-poll.py": ("--unacked", "--json"),
     "kos-seat-preflight.py": ("--department", "code"),
 }
-EXPECTED_BEFORE = {
-    "kos-board.py": "b7b5013b435f59c0e7576bead4a70c94f560939ff69fcd5f9cdb7894c55988d2",
-    "kos-pm-poll.py": "8199d64c494af4904c3dab8245489a0f23f9f4b200a18c8f9bdafe31207536b1",
-    "kos-seat-preflight.py": "3bedf00576b884f7bdcd7e077bdcd1a98d584fbf103279c13083453a8f91a21f",
-    "clauses_spec.py": "487985cfcaf2ae116d500b3c699832fca6dd4c2fd302979627dc1e56da50b9fd",
-    "kos_terminal_status.py": "b9ac11aff4b040ce39a7c33c478ab4da4a69af688fb3d54d4e1264178f0bd060",
-}
-EXPECTED_AFTER = {
-    "kos-board.py": "475d372477079befc228948b9e9af0ad56d6433b67133d24bce70c34b94a495d",
-    "kos-pm-poll.py": "aa14e5ec74891f0cd42366e58da5139ac9f46c9ba81317ef814879643c7c7daf",
-    "kos-seat-preflight.py": "1eb1716960ba8c274d887905855922a2ce9304efdbc075c4e5dac7267442a24a",
-}
+# No frozen digests here on purpose (r4): on a clean CI checkout there is no
+# machine-local scratch backup, so the fixture seeds itself from the repo
+# checkout — whose bytes legitimately differ from any historical snapshot.
+# setUp instead records the seeded fixture's own SHA-256 (self.seeded) and
+# every phase verifies against those bytes: rollback must restore exactly
+# what was seeded, whatever tree it came from.
 
 
 def sha256(path: Path) -> str:
@@ -81,9 +75,11 @@ class IsolatedPhase1bRolloutTests(unittest.TestCase):
                 source = KOS / name
             shutil.copy2(source, backup / name)
             shutil.copy2(source, self.tools / name)
-        for name, digest in EXPECTED_BEFORE.items():
-            self.assertEqual(sha256(backup / name), digest)
-            self.assertEqual(sha256(self.tools / name), digest)
+        # Seeding contract: the backup and the live copy must be byte-identical
+        # to each other — whatever tree they were seeded from.
+        self.seeded = {name: sha256(backup / name) for name in LIVE_TARGETS}
+        for name in LIVE_TARGETS:
+            self.assertEqual(sha256(self.tools / name), self.seeded[name])
         self.env = {
             **os.environ,
             "KOS_HOME": str(self.home),
@@ -136,7 +132,7 @@ class IsolatedPhase1bRolloutTests(unittest.TestCase):
             with self.subTest("rollback-hash", target=name):
                 self.assertTrue((self.tools / name).is_file())
                 self.assertEqual(sha256(self.tools / name), sha256(backup / name))
-                self.assertEqual(sha256(self.tools / name), EXPECTED_BEFORE[name])
+                self.assertEqual(sha256(self.tools / name), self.seeded[name])
                 self.assertEqual(
                     (self.tools / name).stat().st_mode & 0o777,
                     (backup / name).stat().st_mode & 0o777,

@@ -166,77 +166,41 @@ def _queue_owners():
         pass
     return owners
 
-# KOS-ROLE-VOCAB-ONE-SOURCE-001：别名表改为从 kos_roles 导入，本文件不再
-# 内联一份（出块/报告 lint/看板此前各留一份，正是「部门」串在出块时被漏过
-# 的原因）。单文件部署（沙箱只复制 kos-board.py）时同级模块缺失：退化为空
-# 别名表并告警——宁可只认正名，也不再长出一份会与权威源 drift 的副本。
+# KOS-ROLE-VOCAB-ONE-SOURCE-001（r4）：别名表只从 kos_roles 导入，本文件不再
+# 内联任何一份词表（守卫测试会拦截第二种词表）。单文件部署（沙箱只复制
+# kos-board.py）时同级模块缺失：fail closed——置空别名表并告警，只认正名、
+# 别名一律不匹配；宁可让人改用正名，也不再长出一份会与权威源 drift 的副本。
 try:
     from kos_roles import ROLE_ALIASES  # noqa: E402  (sys.path 已在上方补齐)
-except ImportError:  # pragma: no cover - single-file deployment fallback
+except ImportError:  # pragma: no cover - single-file deployment fails closed
     import warnings
     warnings.warn(
-        "kos_roles.py not found next to kos-board.py — using the shipped "
-        "alias vocabulary. Deploy the sibling module to keep vocabulary "
-        "resolution single-sourced.",
+        "kos_roles.py not found next to kos-board.py — alias resolution is "
+        "disabled (canonical member roles only). Deploy the sibling module "
+        "from scripts/kos/ to keep vocabulary resolution single-sourced.",
         RuntimeWarning,
         stacklevel=2,
     )
-    # This fallback preserves the historical CLI for a lone live backup, but it
-    # must stay byte-equivalent in content to kos_roles.ALIAS_PAIRS.
-    ALIAS_PAIRS = (
-        ("quality", "Quality"), ("quality reviewer", "Quality"),
-        ("quality department", "Quality"), ("Quality 部门", "Quality"),
-        ("质量", "Quality"), ("质检", "Quality"),
-        ("preflight", "Preflight"), ("precheck", "Preflight"),
-        ("preflight department", "Preflight"),
-        ("preflight reviewer", "Preflight"), ("Preflight 部门", "Preflight"),
-        ("预检", "Preflight"), ("独立预检", "Preflight"),
-        ("Preflight 独立预检", "Preflight"),
-        ("code", "Executor（代码）"), ("impl", "Executor（代码）"),
-        ("executor（代码）", "Executor（代码）"),
-        ("executor(代码)", "Executor（代码）"),
-        ("Executor（代码）部门", "Executor（代码）"),
-        ("Executor·代码", "Executor（代码）"), ("代码", "Executor（代码）"),
-        ("代码部门", "Executor（代码）"),
-        ("doc", "Executor（记录/文档）"), ("docs", "Executor（记录/文档）"),
-        ("executor（文档）", "Executor（记录/文档）"),
-        ("executor(文档)", "Executor（记录/文档）"),
-        ("Executor（文档）", "Executor（记录/文档）"),
-        ("Executor（文档）部门", "Executor（记录/文档）"),
-        ("Executor·文档", "Executor（记录/文档）"),
-        ("Executor（记录/文档）部门", "Executor（记录/文档）"),
-        ("Executor（记录/文档）", "Executor（记录/文档）"),
-        ("记录/文档", "Executor（记录/文档）"), ("文档", "Executor（记录/文档）"),
-        ("文档部门", "Executor（记录/文档）"), ("merge", "Executor（记录/文档）"),
-        ("release", "Executor（记录/文档）"), ("publish", "Executor（记录/文档）"),
-        ("publish department", "Executor（记录/文档）"),
-        ("Publish 部门", "Executor（记录/文档）"), ("发布", "Executor（记录/文档）"),
-        ("arch", "架构 / 设计"), ("architect", "架构 / 设计"),
-        ("architecture", "架构 / 设计"), ("arch-review", "架构 / 设计"),
-        ("architecture reviewer", "架构 / 设计"), ("架构", "架构 / 设计"),
-        ("设计", "架构 / 设计"), ("架构/设计", "架构 / 设计"),
-        ("架构 / 设计 部门", "架构 / 设计"), ("架构/设计部门", "架构 / 设计"),
-        ("设计部门", "架构 / 设计"), ("独立architecture审查", "架构 / 设计"),
-        ("pm", "PM"), ("project manager", "PM"),
-    )
-    ROLE_ALIASES = {surface.lower(): canonical for surface, canonical in ALIAS_PAIRS}
+    ROLE_ALIASES = {}
 
 def board_path(r): return os.path.join(r, "BOARD.md")
 
 def load(r):
     p = board_path(r); rows = {}
     if os.path.exists(p):
-        for l in open(p, encoding="utf-8"):
-            c = [x.strip() for x in l.strip().strip("|").split("|")]
-            if len(c) >= 5 and c[0] not in ("名字", "---", "") and not c[0].startswith("-"):
-                rows[c[0]] = c
+        with open(p, encoding="utf-8") as fh:
+            for l in fh:
+                c = [x.strip() for x in l.strip().strip("|").split("|")]
+                if len(c) >= 5 and c[0] not in ("名字", "---", "") and not c[0].startswith("-"):
+                    rows[c[0]] = c
     return rows
 
 def save(r, rows):
     out = ["# 岗位牌子（PM 登记挂「待转达」，worker claim 后翻「工作中」，收尾运行 kos-role-release.sh 改回「空闲」）",
            "| 名字 | 牌子 | 任务 | 更新时间 | 备注 |", "|---|---|---|---|---|"]
     for n in sorted(rows): out.append("| " + " | ".join(rows[n][:5]) + " |")
-    open(board_path(r), "w", encoding="utf-8").write("\n".join(out) + "\n")
+    with open(board_path(r), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(out) + "\n")
 
 def save_claim(r, row):
     """Update one existing row under the board lock, preserving other content."""
