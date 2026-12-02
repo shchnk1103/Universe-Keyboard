@@ -132,6 +132,17 @@ struct FeedbackSettingsView: View {
                         in: 0...1,
                         onEditingChanged: { editing in
                             guard !editing else { return }
+                            #if DEBUG
+                                // UI-test-only negative path: keeps the real slider
+                                // gesture while making the tap completion callback
+                                // observably absent from diagnostics. This fixture
+                                // never runs in production builds.
+                                if ProcessInfo.processInfo.arguments.contains(
+                                    "--ui-test-suppress-haptic-commit-callback")
+                                {
+                                    return
+                                }
+                            #endif
                             commitIntensity(hapticIntensity)
                         },
                         accessibilityLabel: "强度"
