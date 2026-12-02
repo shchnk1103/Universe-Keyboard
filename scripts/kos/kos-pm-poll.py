@@ -420,17 +420,31 @@ def _load_board_module():
             expression = expression[:-1].strip()
             repository = os.environ.get("UK_REPO")
             if repository is None:
+                # KOS-PM-POLL-FORWARDER-FIX-001: anchor on the whole
+                # ``os.environ.get(<quote>UK_REPO<same quote>, <repo>)``
+                # lookup and take the *default* (group 3).  The old pattern
+                # matched the last quoted string in the line, i.e. the
+                # trailing script name, which produced a nonexistent path
+                # and silently degraded badge-late detection.
                 default_match = re.search(
-                    r",\s*(['\"])(.*?)\1\s*$", expression)
+                    r"os\.environ\.get\(\s*(['\"])UK_REPO\1\s*,\s*"
+                    r"(['\"])(.*?)\2\s*\)",
+                    expression)
                 if not default_match:
                     raise ValueError("forwarder repository default not found")
-                repository = default_match.group(2)
+                repository = default_match.group(3)
             target_match = re.search(
                 r",\s*(['\"])([^'\"]*\.py)\1\s*$", expression)
             if not target_match:
                 raise ValueError("forwarder script name not found")
-            board_tool = os.path.join(
+            resolved = os.path.join(
                 repository, "scripts", "kos", target_match.group(2))
+            # Fail closed: a forwarder whose target is absent must never fall
+            # through to exec_module — importing a forwarder executes its
+            # os.execv line and replaces this interpreter.
+            if not os.path.isfile(resolved):
+                raise ValueError("forwarder target not found")
+            board_tool = resolved
         spec = importlib.util.spec_from_file_location("kos_board", board_tool)
         if spec is not None and spec.loader is not None:
             loaded = importlib.util.module_from_spec(spec)
@@ -443,7 +457,10 @@ def _load_board_module():
                     loaded = None
                     break
             module = loaded
-    except (OSError, AttributeError, SyntaxError):
+    except (OSError, AttributeError, SyntaxError, ValueError):
+        # ValueError covers forwarder parse failures (missing default, missing
+        # target): the scan degrades to "no findings" with a visible warning
+        # instead of crashing the whole poll.
         module = None
     if module is None:
         print(f"WARNING: BADGE-SCAN-SKIPPED (board tool not importable at "
