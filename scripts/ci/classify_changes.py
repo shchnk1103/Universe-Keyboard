@@ -69,6 +69,51 @@ _SYNC_TIERS = {
     "app_only": "app_sync_only",
 }
 
+# The tier matrix is shared with scripts/ci/seal_run.py, which refuses a seal
+# when a changed module's job would not run. Keep this as the single source of
+# truth for what each tier selects.
+JOB_KEYS = (
+    "format",
+    "keyboardcore",
+    "rimebridge",
+    "app_keyboard",
+    "keychain",
+    "build_release",
+)
+
+JOB_NAMES = {
+    "format": "format-swift",
+    "keyboardcore": "test-keyboardcore",
+    "rimebridge": "test-rimebridge",
+    "app_keyboard": "test-app-keyboard",
+    "keychain": "test-rime-sync-keychain",
+    "build_release": "build-release",
+}
+
+JOB_MATRIX = {
+    "full": (1, 1, 1, 1, 1, 1),
+    "docs_only": (0, 0, 0, 0, 0, 0),
+    "kos_tools_only": (0, 0, 0, 0, 0, 0),
+    "keyboard_ui_only": (1, 0, 0, 1, 0, 1),
+    "rimebridge_only": (1, 0, 1, 1, 0, 1),
+    "rimebridge_sync_only": (1, 0, 1, 1, 1, 1),
+    "app_only": (1, 0, 0, 1, 0, 1),
+    "app_sync_only": (1, 0, 0, 1, 1, 1),
+    # Package-only tiers that skip the heavy app/keychain/release jobs.
+    "keyboardcore_only": (1, 1, 0, 0, 0, 0),
+    "keyboardcore_rimebridge": (1, 1, 1, 0, 0, 0),
+}
+
+
+def selected_jobs(classification_name: str) -> dict[str, bool]:
+    """Map a classification tier to whether each heavy job is selected."""
+
+    try:
+        row = JOB_MATRIX[classification_name]
+    except KeyError as error:
+        raise ValueError(f"unknown classification: {classification_name}") from error
+    return {key: bool(value) for key, value in zip(JOB_KEYS, row)}
+
 
 def _family(raw_path: str) -> str:
     """Return the code family a single path belongs to, or a fail-closed token."""
@@ -160,11 +205,18 @@ def classify_paths(paths: list[str]) -> Classification:
     )
 
 
-def require_commit(reference: str) -> None:
+# Tags created by a passing seal. A forced-full run reads no diff, so the
+# downstream jobs that still need a range (format-swift, lightweight checks)
+# compare against the previous seal tag; before the first seal, the root commit.
+SEAL_TAG_GLOB = "seal-*"
+
+
+def require_commit(reference: str, cwd: str | None = None) -> None:
     if not reference:
         raise ValueError("comparison reference is empty")
     result = subprocess.run(
         ["git", "cat-file", "-e", f"{reference}^{{commit}}"],
+        cwd=cwd,
         check=False,
         capture_output=True,
         text=True,
@@ -193,6 +245,51 @@ def changed_paths(base: str, head: str) -> list[str]:
     return [item.decode("utf-8", errors="surrogateescape") for item in result.stdout.split(b"\0") if item]
 
 
+def downstream_base(head: str, explicit: str | None, cwd: str | None = None) -> str:
+    """Return the commit the downstream diff jobs should compare against.
+
+    A forced-full run does not select jobs from a diff, but `format-swift` and
+    the lightweight checks still need a range. An explicit base wins (it only
+    narrows that range, never the job set); otherwise the nearest previous seal
+    tag, and before the first seal the root commit.
+    """
+
+    require_commit(head, cwd)
+    if explicit:
+        require_commit(explicit, cwd)
+        return explicit
+
+    described = subprocess.run(
+        ["git", "describe", "--tags", "--abbrev=0", "--match", SEAL_TAG_GLOB, head],
+        cwd=cwd,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    candidate = described.stdout.strip()
+    if described.returncode == 0 and candidate:
+        # `git describe` prints the tag name; the seal record wants the commit.
+        require_commit(candidate, cwd)
+        return subprocess.run(
+            ["git", "rev-parse", f"{candidate}^{{commit}}"],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    roots = subprocess.run(
+        ["git", "rev-list", "--max-parents=0", head],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    if not roots:
+        raise ValueError(f"no root commit found for {head}")
+    return roots[0]
+
+
 def append_github_output(path: str, values: dict[str, str]) -> None:
     with open(path, "a", encoding="utf-8") as output:
         for key, value in values.items():
@@ -205,50 +302,66 @@ def append_summary(path: str, result: Classification) -> None:
         summary.write(f"- Classification: `{result.name}`\n")
         summary.write(f"- Requires full Swift gate: `{str(result.requires_full).lower()}`\n")
         summary.write(f"- Reason: `{result.reason}`\n")
-        summary.write(f"- Changed paths: `{len(result.changed_paths)}`\n")
+        if result.reason == "force_full_requested":
+            summary.write("- Changed paths: `not read (force_full)`\n")
+        else:
+            summary.write(f"- Changed paths: `{len(result.changed_paths)}`\n")
         if result.full_required_paths:
             summary.write("- Full-gate paths:\n")
             for changed_path in result.full_required_paths:
                 summary.write(f"  - `{json.dumps(changed_path, ensure_ascii=True)[1:-1]}`\n")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", required=True)
+    parser.add_argument("--base")
     parser.add_argument("--head", required=True)
     parser.add_argument("--github-output")
     parser.add_argument("--summary")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--force-full",
+        action="store_true",
+        help="Seal run: select every job without reading a diff; --base becomes optional",
+    )
+    args = parser.parse_args(argv)
 
-    try:
-        result = classify_paths(changed_paths(args.base, args.head))
-    except (ValueError, subprocess.CalledProcessError) as error:
-        print(f"FAIL closed: unable to classify change: {error}", file=sys.stderr)
-        return 2
+    if args.force_full:
+        # Explicit intent beats a hand-typed base: the job set is full by
+        # construction, and the diff is never read.
+        try:
+            base = downstream_base(args.head, args.base)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            print(f"FAIL closed: unable to resolve diff base: {error}", file=sys.stderr)
+            return 2
+        result = Classification(
+            name="full",
+            requires_full=True,
+            changed_paths=(),
+            full_required_paths=(),
+            reason="force_full_requested",
+        )
+    else:
+        if not args.base:
+            print("FAIL closed: --base is required unless --force-full is set", file=sys.stderr)
+            return 2
+        try:
+            result = classify_paths(changed_paths(args.base, args.head))
+        except (ValueError, subprocess.CalledProcessError) as error:
+            print(f"FAIL closed: unable to classify change: {error}", file=sys.stderr)
+            return 2
+        base = args.base
 
-    matrix = {
-        "full": (1, 1, 1, 1, 1, 1),
-        "docs_only": (0, 0, 0, 0, 0, 0),
-        "kos_tools_only": (0, 0, 0, 0, 0, 0),
-        "keyboard_ui_only": (1, 0, 0, 1, 0, 1),
-        "rimebridge_only": (1, 0, 1, 1, 0, 1),
-        "rimebridge_sync_only": (1, 0, 1, 1, 1, 1),
-        "app_only": (1, 0, 0, 1, 0, 1),
-        "app_sync_only": (1, 0, 0, 1, 1, 1),
-        # Package-only tiers that skip the heavy app/keychain/release jobs.
-        "keyboardcore_only": (1, 1, 0, 0, 0, 0),
-        "keyboardcore_rimebridge": (1, 1, 1, 0, 0, 0),
-    }
-    jobs = ("format", "keyboardcore", "rimebridge", "app_keyboard", "keychain", "build_release")
     payload = {
         "classification": result.name,
         "requires_full": str(result.requires_full).lower(),
         "reason": result.reason,
         "changed_count": str(len(result.changed_paths)),
-        "base_sha": args.base,
+        "base_sha": base,
         "head_sha": args.head,
     }
-    payload.update({f"run_{job}": str(bool(value)).lower() for job, value in zip(jobs, matrix[result.name])})
+    payload.update(
+        {f"run_{job}": str(value).lower() for job, value in selected_jobs(result.name).items()}
+    )
     print(json.dumps({**payload, "full_required_paths": result.full_required_paths}, ensure_ascii=False))
     if args.github_output:
         append_github_output(args.github_output, payload)

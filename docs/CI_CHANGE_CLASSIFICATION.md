@@ -27,6 +27,7 @@ TestFlight or Release authority.
 | `Universe Keyboard/**` and `UniverseKeyboardTests/**` only | `app_only` / `app_sync_only` | Sync paths require Keychain |
 | Every other or mixed path | `full` | Shared/build/tooling input or unknown path; fail closed |
 | Empty diff or invalid base/head | classification failure/full | Never infer a safe skip without an exact comparison |
+| `workflow_dispatch` with `force_full=true` | `full` | Explicit seal intent: every job is selected and no diff is read; `base_sha` cannot narrow the job set |
 
 Rename detection is disabled for classification. A rename is therefore evaluated as
 an old-path deletion plus a new-path addition, preventing a source-to-docs rename from
@@ -90,9 +91,19 @@ This is an explicit residual, not a claim that JSON syntax equals KOS validation
 ```bash
 python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
 python3 scripts/ci/classify_changes.py --base <base-sha> --head <head-sha>
+python3 scripts/ci/classify_changes.py --force-full --head <head-sha>   # seal intent
 KOS_AGENT_KIT_ROOT=/path/to/kos-agent-kit \
   bash scripts/ci/run_lightweight_checks.sh <base-sha> <head-sha>
+python3 scripts/ci/seal_run.py plan --tip <sha-or-ref>   # module → job table
 ```
+
+A seal run states its intent instead of relying on a wide enough base:
+`workflow_dispatch` takes `force_full=true`, and `classify-change` then selects
+every job without reading a diff. `base_sha` stays available for ordinary
+manual runs and can only narrow the range the downstream diff jobs look at.
+Release seals must go through [`scripts/ci/seal_run.py`](kos/seal-run.md), which
+dispatches `force_full=true`, verifies every required job actually executed
+(`steps > 0`, success), and creates the annotated seal tag only when it did.
 
 Workflow changes, classifier/checker scripts and unknown paths classify as `full`, so
 this implementation must pass the full local/hosted suite before it is merge-ready.
