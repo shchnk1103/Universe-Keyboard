@@ -651,6 +651,36 @@ def _packet_grade(packet_text: str) -> str:
     return (match.group(1) or match.group(2)).strip() if match else ""
 
 
+# KOS-PM-OFFLOAD-P2-001: English `Review Focus` is an equivalent alias of
+# `复核重点` in packet section lookup (pm-playbook.md rule 8 makes `Review
+# Focus:` the mandatory packet header for new packets).  The heading may be
+# bold or plain, carry an optional parenthetical (`Review Focus (`复核重点`)`,
+# `Review Focus（复核重点）`) and a list bullet; the body lines follow the
+# original `**复核重点**` shape (at least two spaces of indentation).
+#
+# KOS-PM-OFFLOAD-P2-LAND-001 (B1): packets in the live ledger separate the
+# heading from its body with a blank line, and a few keep blank lines inside
+# the body.  A single-newline rule refused 26 real packets that the pre-merge
+# extractor accepted, so both gaps are tolerated explicitly here.
+_REVIEW_FOCUS_RE = re.compile(
+    r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?"
+    r"(?:Review Focus|复核重点)"
+    r"[ \t]*(?:（[^）\n]*）|\([^)\n]*\))?"
+    r"(?:\*\*)?"
+    r"[ \t]*[：:][ \t]*\n"
+    r"(?:[ \t]*\n)*"
+    r"((?:[ \t]{2,}[^\n]*(?:\n|$))"
+    r"(?:(?:[ \t]*\n)*[ \t]{2,}[^\n]*(?:\n|$))*)",
+    re.MULTILINE,
+)
+
+
+def _extract_review_focus(packet_text: str) -> Optional[str]:
+    """Return the packet's Review Focus / 复核重点 body, or None when absent."""
+    match = _REVIEW_FOCUS_RE.search(packet_text or "")
+    return match.group(1).rstrip("\n") if match else None
+
+
 def _incremented_relay_path(path: Path) -> Path:
     """O108: never overwrite an existing relay block; bump a numbered suffix
     (quality-relay-block.md -> quality-relay-block-2.md -> -3.md ...)."""
@@ -693,10 +723,11 @@ def cmd_relay_quality(args):
         reason = _check_feature_arch_gate(packet_text)
         if reason:
             return back(f"feature arch gate failed: {reason}")
-    m_focus = re.search(r"\*\*复核重点\*\*[：:]\s*\n((?:\s{2,}.*\n?)+)", packet_text)
-    if not m_focus:
+    review_focus = _extract_review_focus(packet_text)
+    if review_focus is None:
+        # message text kept verbatim: test_handoff_board_sync asserts it and
+        # the alias acceptance is observable by NOT reaching this stop.
         return back("packet has no 复核重点 section")
-    review_focus = m_focus.group(1).rstrip("\n")
 
     report = Path(args.report)
     report_text = report.read_text(encoding="utf-8")
@@ -824,6 +855,250 @@ def _check_feature_arch_gate(packet_text: str) -> Optional[str]:
         last_reason = None
         break
     return last_reason
+
+
+# --- KOS-PM-OFFLOAD-P2-001: relay-publish -----------------------------------
+
+PUBLISH_DEPT_LABEL = "Publish 部门"
+PUBLISH_PARAMS_HEADING = "## Publish 接力参数（机器可读）"
+PUBLISH_PARAM_KEYS = ("branch", "commit", "pr", "worktree", "forbidden", "report_path")
+PUBLISH_TASK_ID_RE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+")
+
+# Unfilled template placeholders (fail-closed): the exact placeholder values the
+# Quality report template emits (kos-report-template.py publish_params_footer,
+# zh + en) plus generic fill-in markers. A params value matching any of these
+# means the Quality report was frozen with an unfilled footer — relay-publish
+# refuses to guess (P16) and stops.
+_UNFILLED_PLACEHOLDER_LITERALS = frozenset({
+    "填写接力分支名", "填写接力提交完整 SHA", "填写 PR 编号或 new",
+    "填写工作树路径", "填写禁止项，逗号分隔；无则写 none", "填写本报告绝对路径",
+    "branch to relay", "full commit SHA to relay", "PR number or new",
+    "worktree path", "forbidden items, comma-separated; write none if empty",
+    "absolute path of this report",
+})
+_UNFILLED_PLACEHOLDER_PATTERNS = (
+    re.compile(r"填写"),
+    re.compile(r"fill\s+in", re.IGNORECASE),
+    re.compile(r"\bTBD\b", re.IGNORECASE),
+)
+
+
+def _is_unfilled_placeholder(value: str) -> bool:
+    text = (value or "").strip().strip("`").strip()
+    if not text:
+        return True
+    if text in _UNFILLED_PLACEHOLDER_LITERALS:
+        return True
+    return any(pattern.search(text) for pattern in _UNFILLED_PLACEHOLDER_PATTERNS)
+
+
+def _parse_publish_params(report_text: str):
+    """Parse the machine-readable Publish relay footer (P1 contract, §2 gate 4).
+
+    Returns (values, None) or (None, stop-reason). Only the fenced block under
+    the fixed heading is read — never prose (design-kos-pm-offload-r1.md §2).
+    """
+    lines = report_text.split("\n")
+    start = None
+    for i, line in enumerate(lines):
+        if re.match(r"^ {0,3}##[ \t]+Publish 接力参数（机器可读）(?:[ \t]+#+)?[ \t]*$", line):
+            start = i
+            break
+    if start is None:
+        return None, f"report has no {PUBLISH_PARAMS_HEADING} footer"
+    values = {}
+    in_fence = False
+    for line in lines[start + 1:]:
+        stripped = line.strip()
+        if not in_fence:
+            if stripped.startswith("```"):
+                in_fence = True
+            continue
+        if stripped.startswith("```"):
+            break
+        kv = re.match(r"([A-Za-z_]+)\s*[：:]\s*(.*)", stripped)
+        if kv:
+            values[kv.group(1)] = kv.group(2).strip()
+    return values, None
+
+
+def _kos_home() -> Path:
+    return Path(os.environ.get("KOS_HOME") or DEFAULT_KOS_HOME)
+
+
+def _publish_packet_text(task_id: str, tier: str, commit: str, branch: str,
+                         worktree: str, pr: str, forbidden: str,
+                         quality_report: Path, quality_report_sha: str,
+                         focus: str, claim_cmd: str) -> str:
+    """Gate 6: the Publish packet, O153 anatomy + design §2 frozen clauses."""
+    publish_report_path = (_kos_home() / task_id / "reports"
+                           / f"publish-{task_id.lower()}.md")
+    lines = [
+        "角色：Publish 部门（你不是 PM）",
+        f"任务：{task_id}（发布已通过独立复核的实现）",
+        "",
+        f"- **包头档位**：`{tier}`",
+        f"- **开工领牌（O129，接单者开工前原子领牌）**：`{claim_cmd}`",
+        "- **复核重点**：",
+    ]
+    lines += [f"  {line}" for line in focus.splitlines()]
+    lines += [
+        "",
+        "## 0. 冻结输入",
+        "",
+        f"- Quality PASS：`{quality_report.resolve()}`（SHA-256 `{quality_report_sha}`，开工复算，不符即停）",
+        f"- 期望提交：`{commit}`",
+        f"- 分支：`{branch}`",
+        f"- 工作树：`{worktree}`",
+        f"- PR：`{pr}`",
+        "",
+        "## 1. 允许",
+        "",
+        f"非 force 推送分支 `{branch}`。PR 为编号时可用 `gh pr view {pr}` 只读核对 head；PR 为 new 时允许创建新 PR。CI 只观察，不重跑、不改测试。",
+        "",
+        "## 2. 禁止",
+        "",
+        "不合并（不 `gh pr merge`）。不 force push。不改提交。不快进主检出。不删分支。写入被拒就停。",
+    ]
+    if forbidden and forbidden.lower() != "none":
+        items = "、".join(item.strip() for item in forbidden.split(",") if item.strip())
+        if items:
+            lines.append(f"追加禁止（来自 Quality 报告接力参数）：{items}。")
+    lines += [
+        "",
+        "## 3. 报告",
+        "",
+        f"报告写入：`{publish_report_path.resolve()}`",
+        f"授权原文另存 `reports/human-authorization-{task_id.lower()}-issued.md`。",
+        "首行 `DONE` / `STOPPED` / `BLOCKED`。第二行写实名和部门。",
+        "写明推送前后 PR head、CI 结论。",
+        "最终消息只写：状态、报告路径、SHA-256。",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def cmd_relay_publish(args):
+    """KOS-PM-OFFLOAD-P2-001: Quality PASS → frozen Publish packet (design §2).
+
+    PM-invoked generator (H7/H8/H9): it never dispatches anything — it only
+    authors + hashes the Publish packet and renders the 5-line block through
+    format_dispatch_block. Every gate failure prints STOPPED and writes
+    nothing (no partial output).
+    """
+    pm = "Jack（PM）"
+
+    def back(reason: str):
+        print(f"STOPPED: relay-publish falls back to {pm}: {reason}", file=sys.stderr)
+        return 1
+
+    # --- gate 1: report first line is PASS + line-2 identity ----------------
+    report = Path(args.report)
+    if not report.is_file():
+        return back(f"report not found: {args.report}")
+    status, _ = _parse_report(str(report))
+    if status != "PASS":
+        return back(f"report status is {status or '(empty)'}, not PASS")
+    actor = _identity_name(report)
+    if not actor:
+        return back("report line 2 has no identity (Name（部门）…)")
+
+    # --- gate 2: recompute the report SHA-256 now and freeze it -------------
+    report_sha = hashlib.sha256(report.read_bytes()).hexdigest()
+
+    git = lambda *a: subprocess.run(["git", "-C", args.repo, *a],
+                                    capture_output=True, text=True)
+
+    # --- gate 3: origin/main must not have drifted since the frozen baseline -
+    fetch = git("fetch", "origin")
+    if fetch.returncode != 0:
+        return back("git fetch origin failed: "
+                    + (fetch.stderr or fetch.stdout).strip())
+    main_rev = git("rev-parse", "--verify", "--quiet", "origin/main")
+    main_sha = main_rev.stdout.strip()
+    if main_rev.returncode != 0 or not main_sha:
+        return back("cannot resolve origin/main after fetch")
+    if args.base != main_sha:
+        return back(
+            f"origin/main drifted since the quality review baseline "
+            f"(frozen {args.base}, now {main_sha}); re-run the Quality review "
+            f"on the new baseline before publishing")
+
+    # --- gate 4: params footer + placeholders + git reachability checks ------
+    params, err = _parse_publish_params(report.read_text(encoding="utf-8"))
+    if err:
+        return back(err)
+    for key in PUBLISH_PARAM_KEYS:
+        value = (params.get(key) or "").strip()
+        if not value:
+            return back(f"publish params key empty or missing: {key}")
+        if _is_unfilled_placeholder(value):
+            return back(
+                f"publish params key {key} is an unfilled template "
+                f"placeholder: {value}")
+    branch, commit = params["branch"], params["commit"]
+    worktree, pr = params["worktree"], params["pr"]
+    forbidden = params["forbidden"]
+    if not re.fullmatch(r"#?\d+|[Nn]ew", pr):
+        return back(f"publish params pr must be a PR number or 'new': {pr}")
+    branch_rev = git("rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}")
+    if branch_rev.returncode != 0:
+        return back(f"branch not resolvable in repo: {branch}")
+    ancestor = git("merge-base", "--is-ancestor", commit, branch)
+    if ancestor.returncode != 0:
+        return back(f"commit {commit} is not reachable on branch {branch}")
+    wt_out = git("worktree", "list", "--porcelain")
+    registered = set()
+    for line in wt_out.stdout.splitlines():
+        if line.startswith("worktree "):
+            registered.add(os.path.realpath(line[len("worktree "):].strip()))
+    if os.path.realpath(worktree) not in registered:
+        return back(f"worktree not in git worktree list: {worktree}")
+
+    # --- gate 5: tier from the source task's packet head, inherited verbatim -
+    instructions_dir = report.parent.parent / "instructions"
+    packets = []
+    if instructions_dir.is_dir():
+        packets = sorted(instructions_dir.glob("*.md"),
+                         key=lambda p: p.stat().st_mtime)
+    if not packets:
+        return back(f"cannot locate the source task packet under {instructions_dir}")
+    tier = _packet_grade(packets[-1].read_text(encoding="utf-8"))
+    if tier not in TIER_PROFILES:
+        return back(f"source packet tier unknown: {tier or '(none)'}")
+
+    # --- gate 6: generate the packet (all gates passed before any write) -----
+    task_id = (args.task or "").strip()
+    if not PUBLISH_TASK_ID_RE.fullmatch(task_id):
+        return back(f"--task is not a KOS-style task id: {task_id}")
+    packet_path = _kos_home() / task_id / "instructions" / f"publish-{task_id.lower()}.md"
+    if packet_path.exists():
+        return back(f"publish packet already exists (write-once freeze): {packet_path}")
+    focus = (args.focus or "").strip() or "\n".join([
+        "1. 推送的提交与冻结的 commit 一致，非 force 推送。",
+        "2. 不合并；CI 结论只观察、如实记录。",
+    ])
+    claim_cmd = _dept_claim_command(args, "publish", task_id, [actor])
+    text = _publish_packet_text(
+        task_id, tier, commit, branch, worktree, pr, forbidden,
+        report, report_sha, focus, claim_cmd)
+    packet_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    # --- gate 7: render the 5-line block before writing anything -------------
+    try:
+        block = format_dispatch_block(task_id, PUBLISH_DEPT_LABEL,
+                                      packet_path.resolve(), packet_sha)
+    except ValueError as exc:
+        return back(str(exc))
+    packet_path.parent.mkdir(parents=True, exist_ok=True)
+    packet_path.write_text(text, encoding="utf-8")
+    print("结论：PASS")
+    print(f"Publish 包：{packet_path.resolve()}（SHA-256 {packet_sha}）")
+    print(f"来源：Quality PASS {report.resolve()}（SHA-256 {report_sha}，复核人 {actor}）")
+    print(f"目标：分支 {branch}，提交 {commit}，PR {pr}，档位 {tier}")
+    print(f"```text\n{block}\n```")
+    _print_anti_wrap_note()
+    return 0
 
 
 TIER_PROFILES = {
@@ -966,6 +1241,10 @@ def cmd_relay_exec(args):
         if reason:
             return back(f"feature arch gate failed: {reason}")
     role = profile["role"]
+    # KOS-PM-OFFLOAD-P2-001: English `Review Focus` is accepted as an alias of
+    # `复核重点` here too; when the packet carries the section it is echoed
+    # verbatim (informational only — its absence is not a relay-exec failure).
+    review_focus = _extract_review_focus(packet_text)
     m_author = re.search(r"^\s*[-*]?\s*\*?\*?包作者\*?\*?[：:]\s*(\S+)", packet_text, re.MULTILINE)
     if m_author:
         excludes.append(m_author.group(1))
@@ -1008,6 +1287,8 @@ def cmd_relay_exec(args):
         f"```text\n{block}\n```",
     ]))
     print(f"开工领牌（部门池）：`{claim_cmd}`")
+    if review_focus:
+        print(f"复核重点（逐字复制自包）：\n{review_focus}")
     warning = _suggest_pending_warning(str(report), force=True)
     if warning:
         print(warning)
@@ -1467,6 +1748,17 @@ def main(argv=None):
     p_exe.add_argument("--board-roles-dir", default=None, help="KOS-ROLES dir for board idle release (default: KOS_HOME or ~/.kos-work)")
     p_exe.add_argument("--out")
 
+    p_pub = sub.add_parser("relay-publish", help="KOS-PM-OFFLOAD-P2-001: Quality PASS -> frozen Publish packet + 5-line dispatch block")
+    p_pub.add_argument("--report", required=True,
+                       help="Quality PASS report carrying the ## Publish 接力参数（机器可读） footer")
+    p_pub.add_argument("--task", required=True, help="new Publish task id (KOS-style uppercase-hyphen id)")
+    p_pub.add_argument("--base", required=True,
+                       help="frozen origin/main baseline the Quality review used; drift -> STOPPED")
+    p_pub.add_argument("--repo", default=os.getcwd(), help="git repo hosting branch/commit/worktree (default: cwd)")
+    p_pub.add_argument("--focus", default=None, help="PM-designated 复核重点 for the generated packet (defaulted when omitted)")
+    p_pub.add_argument("--board", default=sys.executable)
+    p_pub.add_argument("--board-args", default=json.dumps([os.path.expanduser("~/.kos-work/Universe-Keyboard/tools/kos-board.py")]))
+
     p_dis = sub.add_parser("dispatch", help="O95: print the unified 5-line dispatch block")
     p_dis.add_argument("--packet", required=True)
     p_dis.add_argument("--role", required=True)
@@ -1530,6 +1822,8 @@ def main(argv=None):
         return cmd_relay_quality(args)
     if args.cmd == "relay-exec":
         return cmd_relay_exec(args)
+    if args.cmd == "relay-publish":
+        return cmd_relay_publish(args)
     if args.cmd == "profile":
         return cmd_profile(args)
     if args.cmd == "dispatch":
