@@ -30,6 +30,59 @@ SOURCE_PACKET = "- **Tier**: `code-fix`\n\nSource packet for the worker handoff 
 BOARD_HEADER = "| 名字 | 牌子 | 任务 | 更新时间 | 备注 |\n|---|---|---|---|---|\n"
 BLOCK_RE = re.compile(r"```text\n(.*?)\n```", re.DOTALL)
 
+# The shared fixture tool only implements the roster contract. Worker handoff
+# now has a single freeze route, so the fixture must also act like a PM tool
+# that carries `freeze-and-dispatch`: verify the frozen inputs, lock the
+# declared reports and render the block through the real shared renderer.
+# KOS_HANDOFF_REPO points the fixture at the repo under test.
+FREEZE_AND_DISPATCH_HANDLER = r'''
+
+def _freeze_and_dispatch(argv):
+    """PM-tool stand-in: verify inputs, lock reports, render the block."""
+    import argparse
+    import hashlib
+    import os
+    import subprocess
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--task", required=True)
+    parser.add_argument("--role", required=True)
+    parser.add_argument("--packet", required=True)
+    parser.add_argument("--start")
+    parser.add_argument("--lock-reports", action="store_true")
+    parser.add_argument("--skip-capacity-check", action="store_true")
+    parser.add_argument("--ignore-limit", action="store_true")
+    args = parser.parse_args(argv)
+
+    repo = Path(os.environ["KOS_HANDOFF_REPO"])
+    verifier = repo / "scripts" / "kos" / "kos-verify-inputs.py"
+    checked = subprocess.run(
+        [sys.executable, "-I", "-B", str(verifier), args.packet],
+        capture_output=True, text=True,
+    )
+    if checked.returncode != 0:
+        print(checked.stdout + checked.stderr, file=sys.stderr)
+        raise SystemExit(2)
+    if args.lock_reports:
+        for line in checked.stdout.splitlines():
+            if not line.startswith("OK "):
+                continue
+            path = Path(line.split(" ", 2)[2])
+            if path.parent.name == "reports" and path.suffix == ".md" and path.is_file():
+                os.chmod(str(path), 0o444)
+    sys.path.insert(0, str(repo / "scripts" / "kos"))
+    import kos_handoff
+
+    packet = Path(args.packet)
+    digest = hashlib.sha256(packet.read_bytes()).hexdigest()
+    print(kos_handoff.format_dispatch_block(args.task, args.role, packet.resolve(), digest))
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["freeze-and-dispatch"]:
+    _freeze_and_dispatch(sys.argv[2:])
+'''
+
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -68,6 +121,13 @@ class _HandoffFixture(unittest.TestCase):
         self._write_board()
 
         self._saved = _kos_pm_next_fixture.install(set_roster=True)
+        # Extend the fixture tool with a working freeze-and-dispatch so the
+        # (now single) primary route is what every happy-path case exercises.
+        self._saved.tool.write_text(
+            _kos_pm_next_fixture.FIXTURE_TOOL_SOURCE + FREEZE_AND_DISPATCH_HANDLER,
+            encoding="utf-8")
+        self._saved_handoff_repo = os.environ.get("KOS_HANDOFF_REPO")
+        os.environ["KOS_HANDOFF_REPO"] = str(KOS_DIR.parents[1])
         self._saved_kos_home = os.environ.get("KOS_HOME")
         os.environ.pop("KOS_HOME", None)
 
@@ -76,6 +136,10 @@ class _HandoffFixture(unittest.TestCase):
             os.environ.pop("KOS_HOME", None)
         else:
             os.environ["KOS_HOME"] = self._saved_kos_home
+        if self._saved_handoff_repo is None:
+            os.environ.pop("KOS_HANDOFF_REPO", None)
+        else:
+            os.environ["KOS_HANDOFF_REPO"] = self._saved_handoff_repo
         _kos_pm_next_fixture.uninstall(self._saved)
         self.tmp.cleanup()
 
@@ -134,6 +198,13 @@ class QualityHandoffTests(_HandoffFixture):
         self.assertIn(sha, proc.stdout)
         self.assertIn(self.head, text)
         self.assertIn("code-fix", text)
+        # F3: the packet must never name the nonexistent renderer symbol.
+        # Built from parts so this guard does not itself keep the dead name
+        # in the tree (the packet requires a zero-hit grep).
+        # join() keeps the compiler from folding the parts back into one
+        # constant, so even the bytecode cache stays free of the dead name.
+        dead_symbol = "".join(["kos_", "render.format_dispatch_block"])
+        self.assertNotIn(dead_symbol, text)
 
         self.assertFalse(_writable(self.report), "upstream report must be locked read-only")
         self.assertIn("已锁定只读", proc.stdout)
@@ -164,6 +235,43 @@ class QualityHandoffTests(_HandoffFixture):
         self.assertIn("STOPPED", proc.stderr)
         self._assert_no_packet("quality-r1.md")
         self.assertTrue(_writable(self.report))
+
+
+class FailClosedFreezeTests(_HandoffFixture):
+    """F1/F2: the PM tool is the only freeze route; a degraded one stops."""
+
+    def _use_tool(self, path: Path) -> subprocess.CompletedProcess:
+        """Run prepare-next with KOS_PM_NEXT_TOOL pointed at `path`, then restore."""
+        saved = os.environ[_kos_pm_next_fixture.PM_NEXT_ENV]
+        os.environ[_kos_pm_next_fixture.PM_NEXT_ENV] = str(path)
+        try:
+            return self._run("--next-role", "Quality")
+        finally:
+            os.environ[_kos_pm_next_fixture.PM_NEXT_ENV] = saved
+
+    def test_missing_pm_tool_stops_with_the_path_named(self) -> None:
+        missing = self.root / "no-such-kos-pm-next.py"
+
+        proc = self._use_tool(missing)
+
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("STOPPED", proc.stderr)
+        self.assertIn("kos-pm-next.py", proc.stderr)
+        self.assertIn(str(missing), proc.stderr)
+        self._assert_no_packet("quality-r1.md")
+        self.assertTrue(_writable(self.report), "a refusal must not lock the report")
+
+    def test_tool_without_freeze_and_dispatch_stops_without_a_fallback(self) -> None:
+        old = self.root / "old-kos-pm-next.py"
+        old.write_text(_kos_pm_next_fixture.FIXTURE_TOOL_SOURCE, encoding="utf-8")
+
+        proc = self._use_tool(old)
+
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("STOPPED", proc.stderr)
+        self.assertIn("freeze-and-dispatch", proc.stderr)
+        self._assert_no_packet("quality-r1.md")
+        self.assertTrue(_writable(self.report), "a refusal must not lock the report")
 
 
 class BusyBadgeTests(_HandoffFixture):

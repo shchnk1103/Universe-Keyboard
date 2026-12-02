@@ -1690,10 +1690,11 @@ def cmd_propose_decline(args):
 #   * the packet is frozen, the reports it declares are locked read-only and
 #     the dispatch block is rendered by the PM tooling —
 #     `kos-pm-next.py freeze-and-dispatch`, which ends in
-#     `kos_handoff.py dispatch` -> `format_dispatch_block`.  When that external
-#     tool is not installed (CI / isolated HOME) the same steps run in-process
-#     through `kos-verify-inputs.py` + `format_dispatch_block`, so the branch
-#     reuse the shared verifier and renderer instead of re-implementing them;
+#     `kos_handoff.py dispatch` -> `format_dispatch_block`, the shared
+#     five-line block renderer.  There is exactly ONE route: no in-process
+#     fallback exists, so a missing external tool, or one without the
+#     `freeze-and-dispatch` subcommand, is a hard STOPPED before any packet
+#     is written or any report is locked (KOS-WORKER-HANDOFF-F1F2-FIX-001 F1);
 #   * Quality review handoff is allowed by default after a passing report, and
 #     a Publish handoff additionally requires `--authorized-publish`, so a
 #     worker can never self-authorize push / PR / merge;
@@ -1987,12 +1988,12 @@ def _next_station_packet(task_id, station, packet_name, upstream_report,
 
 
 def _pm_next_freeze(packet_path, task_id, department, lock_reports, start):
-    """Freeze + render the block through the external kos-pm-next.py, if present.
+    """Freeze + render the block through the external kos-pm-next.py.
 
-    Returns (block, note).  (None, note) means the tool is not installed or
-    does not carry `freeze-and-dispatch`, so the caller reuses the in-repo
-    verifier and renderer instead.  A tool that IS installed but fails is a
-    hard stop — silently degrading a real failure would hide a broken freeze.
+    This is the only freeze route.  A missing tool, an unreadable tool, or a
+    tool without the `freeze-and-dispatch` subcommand all raise STOPPED with
+    the failed condition named, so the caller never writes a packet or locks
+    a report on a degraded path (KOS-WORKER-HANDOFF-F1F2-FIX-001 F1).
 
     `--skip-capacity-check` / `--ignore-limit` are deliberate: department and
     global concurrency limits are PM scheduling policy, while the seat guard
@@ -2000,13 +2001,17 @@ def _pm_next_freeze(packet_path, task_id, department, lock_reports, start):
     """
     tool = _pm_next_tool_path()
     if not tool.is_file():
-        return None, "外置 kos-pm-next.py 未安装（%s）" % tool
+        raise ValueError(
+            "STOPPED: 外置 kos-pm-next.py 未安装（%s）；worker 交接只有 PM 工具"
+            "这一条冻结路径，没有进程内回退" % tool)
     try:
         text = tool.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        return None, "外置 kos-pm-next.py 不可读（%s）：%s" % (tool, exc)
+        raise ValueError("STOPPED: 外置 kos-pm-next.py 不可读（%s）：%s" % (tool, exc))
     if "freeze-and-dispatch" not in text:
-        return None, "外置 kos-pm-next.py 没有 freeze-and-dispatch 子命令（%s）" % tool
+        raise ValueError(
+            "STOPPED: 外置 kos-pm-next.py 缺少 freeze-and-dispatch 子命令（%s）；"
+            "请升级 PM 工具，worker 交接不提供回退路径" % tool)
     argv = [sys.executable, "-B", str(tool), "freeze-and-dispatch",
             "--task", task_id, "--role", department,
             "--packet", str(packet_path),
@@ -2019,53 +2024,13 @@ def _pm_next_freeze(packet_path, task_id, department, lock_reports, start):
     if result.returncode != 0:
         raise ValueError("STOPPED: kos-pm-next.py freeze-and-dispatch 失败：%s"
                          % (result.stdout + result.stderr).strip())
-    return result.stdout.strip(), ""
-
-
-def _local_freeze(packet_path, task_id, department, lock_reports, start):
-    """In-repo fallback: the shared verifier + the shared block renderer.
-
-    Same end state as `kos-pm-next.py freeze-and-dispatch` for the parts a
-    worker handoff needs: every frozen input must verify OK, the `reports/*.md`
-    inputs are locked read-only, the optional package lint runs with `--start`,
-    and the block is rendered by `format_dispatch_block` (never re-implemented).
-    """
-    verifier = os.path.join(SCRIPT_DIR, "kos-verify-inputs.py")
-    verified = subprocess.run([sys.executable, "-I", "-B", verifier, str(packet_path)],
-                              capture_output=True, text=True)
-    if verified.returncode != 0:
-        raise ValueError("STOPPED: 冻结输入校验失败（kos-verify-inputs.py）：%s"
-                         % (verified.stdout + verified.stderr).strip())
-    if start:
-        linter = os.path.join(SCRIPT_DIR, "kos-pkg-lint.py")
-        linted = subprocess.run([sys.executable, "-I", "-B", linter,
-                                 "--start", start, str(packet_path)],
-                                capture_output=True, text=True)
-        if linted.returncode != 0:
-            raise ValueError("STOPPED: 包 lint 失败（kos-pkg-lint.py --start）：%s"
-                             % (linted.stdout + linted.stderr).strip())
-    # Render before locking: a renderer refusal must never leave reports
-    # read-only without a usable block to go with them.
-    sha256 = _sha256(str(packet_path))
-    block = format_dispatch_block(task_id, department, Path(packet_path).resolve(), sha256)
-    if lock_reports:
-        for line in verified.stdout.splitlines():
-            if not line.startswith("OK "):
-                continue
-            path = Path(line.split(" ", 2)[2])
-            if path.parent.name == "reports" and path.suffix == ".md" and path.is_file():
-                os.chmod(str(path), 0o444)
-    return block
+    return result.stdout.strip()
 
 
 def _freeze_next_station(packet_path, task_id, department, lock_reports, start):
-    """(block, route, note): PM-tool freeze when available, else in-repo reuse."""
-    block, note = _pm_next_freeze(packet_path, task_id, department, lock_reports,
-                                 start)
-    if block is not None:
-        return block, "kos-pm-next.py freeze-and-dispatch", ""
-    return (_local_freeze(packet_path, task_id, department, lock_reports, start),
-            "本地复用 kos-verify-inputs.py + format_dispatch_block", note)
+    """(block, route, note): the external PM tool is the only freeze route."""
+    block = _pm_next_freeze(packet_path, task_id, department, lock_reports, start)
+    return block, "kos-pm-next.py freeze-and-dispatch", ""
 
 
 def _is_read_only(path):
