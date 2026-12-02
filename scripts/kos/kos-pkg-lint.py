@@ -30,6 +30,26 @@ E7_REQUIRED_TOKENS = (
     ("-configuration Release", " build"),
 )
 
+
+def _load_review_focus_shared():
+    """Load the shared parser by path to prevent PYTHONPATH shadowing.
+
+    Return (module, None) on success or (None, error) on failure. Callers
+    must fail closed rather than falling back to a divergent expression.
+    """
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos_review_focus.py")
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_review_focus_shared", path)
+        if spec is None or spec.loader is None:
+            return None, f"无法为 {path} 构造模块 spec"
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module, None
+    except Exception as exc:  # Include import failures and module execution errors.
+        return None, f"{type(exc).__name__}: {exc}"
+
 def main():
     import sys, re, os, collections
     args = sys.argv[1:]
@@ -665,6 +685,8 @@ def main():
         required = {'relay-exec': {'--packet', '--report', '--base', '--repo'},
                     'relay-quality': {'--packet', '--report', '--base', '--repo'},
                     'final': {'--report'}}
+        # Load once and fail closed if the shared parser is unavailable.
+        _rf_shared, _rf_load_err = _load_review_focus_shared()
         for f, content in txt.items():
             base = os.path.basename(f)
             for n, line in enumerate(content.splitlines(), 1):
@@ -723,7 +745,10 @@ def main():
                     missing = required.get(sub, set()) - flags
                     if unknown or missing:
                         err.append(f'E10 {base} {sub} 参数错误：未知 {sorted(unknown)}，缺少 {sorted(missing)}')
-            if re.search(r'复核重点', content) and not re.search(r'\*\*复核重点\*\*[：:]\s*\n((?:\s{2,}.*\n?)+)', content):
+            # Use the same parser as handoff; never silently fall back.
+            if _rf_shared is None:
+                err.append(f'E10 {base} 无法加载共享复核重点解析器（fail-closed）：{_rf_load_err}')
+            elif _rf_shared._contains_review_focus_keyword(content) and not _rf_shared.parse_review_focus(content):
                 err.append(f'E10 {base} 复核重点格式不符合交接脚本要求')
 
     _check_o99_o100()

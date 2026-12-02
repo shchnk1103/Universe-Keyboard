@@ -3,7 +3,7 @@
 Phase 0 只做一件事：让漂移可见，不改变任何既有工具的行为。因此本文件只断言
 登记表/入口/快照三件产物的契约，绝不执行任何被转发的工具：
 
-  * 登记表覆盖 `scripts/kos/` 下全部 38 个顶层 `.py`/`.sh`，无 TOOL-UNREGISTERED、
+  * 登记表覆盖 `scripts/kos/` 下全部 39 个顶层 `.py`/`.sh`，无 TOOL-UNREGISTERED、
     无 TOOL-MISSING、无 TOOL-DUPLICATE-VERB、无 TOOL-TEST-MISSING、
     无 TOOL-LOAD-MISMATCH、无 TOOL-UNDECLARED-WRITE；
   * `scripts/ci/` 与 `scripts/release/` 走显式 exempt 列表，且列表与磁盘逐字一致；
@@ -31,9 +31,9 @@ INDEX = KOS / "TOOLS.json"
 ENTRY = KOS / "kos"
 SNAPSHOT = ROOT / "docs" / "kos" / "tool-drift-2026-12-02.json"
 
-EXPECTED_SCRIPTS = 39
-# 设计 §2.2 实测：18 个同名文件 = 11 个 forwarder + 2 个 identical + 5 个 divergent。
-EXPECTED_LIVE_SPLIT = {"forwarder": 11, "identical": 2, "divergent": 5}
+EXPECTED_SCRIPTS = 40
+# Current snapshot: 18 matching names include the Phase 1a forwarders.
+EXPECTED_LIVE_SPLIT = {"forwarder": 13, "identical": 2, "divergent": 3}
 EXPECTED_ABSENT = EXPECTED_SCRIPTS - 18
 
 KINDS = {"entry", "impl", "internal", "legacy"}
@@ -101,7 +101,7 @@ class ToolIndexCompletenessTest(unittest.TestCase):
         self.assertEqual(self.index["entry"]["script"], "kos")
         self.assertTrue(ENTRY.is_file(), "TOOL-MISSING: scripts/kos/kos")
 
-    def test_registry_classifies_all_38_repo_scripts(self):
+    def test_registry_classifies_all_39_repo_scripts(self):
         on_disk = {p.name for p in KOS.glob("*.py")} | {p.name for p in KOS.glob("*.sh")}
         self.assertEqual(len(on_disk), EXPECTED_SCRIPTS)
         declared = {t["script"] for t in self.tools}
@@ -348,7 +348,7 @@ class KosDoctorTest(unittest.TestCase):
     def test_forwarder_deployment_still_matches_the_snapshot(self):
         """声明的转发器必须有 live 副本，且当下实测的分类与已提交快照一致。
 
-        Phase 0 允许「今天还没转成转发器」的 5 个 divergent 副本（1a–1e 才收）；
+        快照保留尚未转成转发器的 3 个 divergent 副本；
         它们被写在快照里，不是静默漂移。`kos-block.sh -> kos-q.py` 的 stale
         也是快照里明确记录的已知红灯，不能靠改测试把它变绿。
         """
