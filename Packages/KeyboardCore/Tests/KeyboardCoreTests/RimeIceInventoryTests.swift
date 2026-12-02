@@ -9,11 +9,9 @@ final class RimeIceInventoryTests: XCTestCase {
     }
 
     private func makeRoot() -> URL {
-        let taskScratch = URL(
-            fileURLWithPath:
-                "/Users/doubleshy0n/.kos-work/Universe-Keyboard/PB-017-ICE-R2-IMPLEMENTATION-001/scratch/test"
-        )
-        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let taskScratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RimeIceInventoryTests", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: taskScratch, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: taskScratch) }
         return taskScratch.appendingPathComponent("shared", isDirectory: true)
