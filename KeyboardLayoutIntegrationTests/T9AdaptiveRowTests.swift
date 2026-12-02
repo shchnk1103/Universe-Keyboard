@@ -1013,6 +1013,80 @@ nonisolated final class T9AdaptiveRowTests: XCTestCase {
         XCTAssertEqual(frame.maxX, surface.maxX, accuracy: 0.01)
     }
 
+    /// S5 local-only counterexample: matching model geometry does not preserve a
+    /// repeated root coordinate across the first-input 0 -> 34 pt expansion.
+    /// The bottom-anchored host below is an explicit model, not a remote iOS host.
+    @MainActor
+    func testS5FirstThenImmediateSecondRootVersusAnchoredHost() throws {
+        let owner = makeOwner(width: 390)
+        let engine = QA001RimeEngine()
+        owner.controller.rimeEngine = engine
+        owner.controller.usesT9InputSemantics = true
+        let input = QA001TextClient()
+        owner.controller.textClient = input
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        host.addSubview(owner.view)
+        owner.view.frame.origin.y = host.bounds.height - owner.view.bounds.height
+        let stack = try XCTUnwrap(owner.rootStack as? KeyboardInputHitAreaStackView)
+        let keys = descendants(stack).compactMap { $0 as? KeyboardKeyButton }
+        let jkl = try XCTUnwrap(keys.first { $0.accessibilityIdentifier == "5" })
+        let abc = try XCTUnwrap(keys.first { $0.accessibilityIdentifier == "2" })
+        let before = jkl.touchLayoutFrame(in: owner.view)
+        let repeatedRoot = CGPoint(x: before.midX, y: before.midY)
+        let repeatedHost = owner.view.convert(repeatedRoot, to: host)
+        XCTAssertTrue(isHit(owner.view.hitTest(repeatedRoot, with: nil), key: jkl))
+        owner.insertKey(jkl)
+        XCTAssertEqual(engine.keys, ["5"])
+        layout(owner)
+        stack.refreshKeyTouchGeometry()
+        owner.view.frame.origin.y = host.bounds.height - owner.view.bounds.height
+        let after = jkl.touchLayoutFrame(in: owner.view)
+        XCTAssertEqual(after.minY - before.minY, 34, accuracy: 0.01)
+        XCTAssertTrue(isHit(owner.view.hitTest(repeatedRoot, with: nil), key: abc))
+        let converted = owner.view.convert(repeatedHost, from: host)
+        XCTAssertTrue(isHit(owner.view.hitTest(converted, with: nil), key: jkl))
+        // Dispatch the identified second sender; no fabricated UITouch or device event.
+        owner.insertKey(abc)
+        XCTAssertEqual(engine.keys, ["5", "2"])
+        print(
+            "S5_CONTROL before=\(before) after=\(after) root=\(repeatedRoot) host=\(repeatedHost) converted=\(converted) keys=\(engine.keys)"
+        )
+    }
+
+    /// A geometric feasibility fixture for A only. Setting the existing latch
+    /// before first input is not a production policy implementation.
+    @MainActor
+    func testS5ReservedPathKeepsFirstAndSecondKeyGeometry() throws {
+        let owner = makeOwner(width: 390)
+        owner.hasExpandedT9PinyinRowInPresentation = true
+        owner.refreshT9PinyinPathBar()
+        layout(owner)
+        let engine = QA001RimeEngine()
+        owner.controller.rimeEngine = engine
+        owner.controller.usesT9InputSemantics = true
+        let input = QA001TextClient()
+        owner.controller.textClient = input
+        let stack = try XCTUnwrap(owner.rootStack as? KeyboardInputHitAreaStackView)
+        let jkl = try XCTUnwrap(
+            descendants(stack).compactMap { $0 as? KeyboardKeyButton }.first {
+                $0.accessibilityIdentifier == "5"
+            })
+        let before = jkl.touchLayoutFrame(in: owner.view)
+        let point = CGPoint(x: before.midX, y: before.midY)
+        let height = owner.preferredKeyboardHeight
+        owner.insertKey(jkl)
+        layout(owner)
+        stack.refreshKeyTouchGeometry()
+        XCTAssertEqual(owner.preferredKeyboardHeight, height)
+        XCTAssertEqual(jkl.touchLayoutFrame(in: owner.view), before)
+        XCTAssertTrue(isHit(owner.view.hitTest(point, with: nil), key: jkl))
+        owner.insertKey(jkl)
+        XCTAssertEqual(engine.keys, ["5", "5"])
+        print(
+            "S5_RESERVED height=\(height) before=\(before) after=\(jkl.touchLayoutFrame(in: owner.view)) keys=\(engine.keys)"
+        )
+    }
+
     @MainActor
     private func makeOwner(width: CGFloat) -> LayoutController {
         let owner = LayoutController()

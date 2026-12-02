@@ -15,6 +15,17 @@ final class CandidatePagingContractTests: XCTestCase {
         controller.rimeEngine = engine
     }
 
+    // Diagnostic: synthetic multi-syllable selection under T9 host projection.
+    func testB34MultiSyllableCandidateAppearsOnce() {
+        prepareFixture()
+        controller.usesT9InputSemantics = true
+        input.insertText("前文")
+        typeLongComposition()
+        _ = controller.handle(.insertCandidate("今天", kind: .candidate))
+        XCTAssertEqual(input.text, "前文今天")
+        XCTAssertEqual(input.markedText, "")
+    }
+
     func testBrowsingLaterPageDoesNotReplaceFirstPageSelectionState() {
         prepareFixture()
         typeComposition()
