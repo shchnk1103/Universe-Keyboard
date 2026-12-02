@@ -8,9 +8,10 @@
   不限登记日期；按提案登记时间戳（first，YYYY-MM-DD）计算以天计的 age；
 - age ≥ 1 天的开放提案产生 `proposal-stale` finding：列任务 id（link，未挂为
   「未挂」）、提案标题（topic）、age 天数、原始 section（观察与改进意见）；
-  `--unacked`（文本+JSON，菜单栏告警通道 kos-pm-next.py 消费）注入
-  status=PROPOSAL-STALE 的合成告警条目，与 STOPPED/FAIL/HASH-DRIFT/DISK-LOW
-  同通道；默认 status pass 末尾输出 PROPOSAL-STALE 汇总节；
+  默认 status pass 末尾输出 PROPOSAL-STALE 汇总节——KOS-INBOX-PROPOSAL-STALE-FIX-001
+  起该节是陈旧提案唯一的浮出通道：`--unacked`（文本+JSON）不再注入
+  status=PROPOSAL-STALE 的合成条目（旧实现指向不存在的合成路径，令
+  kos-pm-next.py inbox 以 FileNotFoundError 退出、queue 按提案数重复刷屏）；
 - `proposals` 子命令：只读列出全部开放提案按 age 降序（--json 机器可读）；
   零个开放提案文本打印 0、exit 0（JSON 输出 {"proposals":[],"count":0}）；
 - 终态提案（已拒绝/不采纳/已完成/已关闭/关闭，与 kos_suggest.CLOSED 只读对齐）
@@ -109,24 +110,23 @@ class ProposalCrossDayWatchTests(unittest.TestCase):
 
     # --- 1. 跨日开放提案 → PROPOSAL-STALE finding ---
 
-    def test_stale_open_proposal_enters_unacked_json_channel(self) -> None:
+    def test_stale_open_proposal_not_injected_into_unacked_channel(self) -> None:
         self.write_suggestions({
             "stale-topic": _topic("新", OLD, link="O123"),
         })
         payload = self.unacked_json()
-        stale = self.stale_entries(payload)
-        self.assertEqual(len(stale), 1)
-        entry = stale[0]
-        self.assertEqual(entry["topic"], "stale-topic")
-        self.assertEqual(entry["task"], "O123")
-        self.assertEqual(entry["age_days"], 5)
-        self.assertTrue(entry.get("proposal_stale"))
+        self.assertEqual(self.stale_entries(payload), [])
+        proc = self.run_poll()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("stale-topic", proc.stdout)
+        self.assertIn("O123", proc.stdout)
+        self.assertIn("age=5天", proc.stdout)
 
     def test_stale_finding_lists_task_title_age_and_section(self) -> None:
         self.write_suggestions({
             "跨日主题": _topic("需 Human 决定", TWO_DAYS_AGO, link="KOS-XXX-001"),
         })
-        proc = self.run_poll("--unacked")
+        proc = self.run_poll()
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("PROPOSAL-STALE", proc.stdout)
         self.assertIn("跨日主题", proc.stdout)
@@ -158,17 +158,20 @@ class ProposalCrossDayWatchTests(unittest.TestCase):
         self.write_suggestions({
             "yesterday-topic": _topic("新", YESTERDAY),
         })
-        payload = self.unacked_json()
-        stale = self.stale_entries(payload)
-        self.assertEqual(len(stale), 1)
-        self.assertEqual(stale[0]["age_days"], 1)
+        proc = self.run_poll()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("yesterday-topic", proc.stdout)
+        self.assertIn("age=1天", proc.stdout)
+        self.assertEqual(self.stale_entries(self.unacked_json()), [])
 
     def test_age_boundary_registered_today_is_zero_not_stale(self) -> None:
         self.write_suggestions({
             "today-topic": _topic("新", TODAY.isoformat()),
         })
-        payload = self.unacked_json()
-        self.assertEqual(self.stale_entries(payload), [])
+        proc = self.run_poll()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("today-topic", proc.stdout)
+        self.assertEqual(self.stale_entries(self.unacked_json()), [])
 
     # --- 3. 终态提案永不浮出 ---
 
@@ -178,10 +181,13 @@ class ProposalCrossDayWatchTests(unittest.TestCase):
         }
         topics["open-one"] = _topic("新", OLD)
         self.write_suggestions(topics)
-        payload = self.unacked_json()
-        stale = self.stale_entries(payload)
-        self.assertEqual(len(stale), 1)
-        self.assertEqual(stale[0]["topic"], "open-one")
+        proc_section = self.run_poll()
+        self.assertEqual(proc_section.returncode, 0, proc_section.stderr)
+        section_lines = [line for line in proc_section.stdout.splitlines()
+                         if line.startswith("- ") and "status=" in line]
+        self.assertEqual(len(section_lines), 1)
+        self.assertIn("open-one", section_lines[0])
+        self.assertEqual(self.stale_entries(self.unacked_json()), [])
         proc = self.run_poll("proposals", "--json")
         payload2 = json.loads(proc.stdout)
         names = [p["topic"] for p in payload2["proposals"]]
@@ -288,10 +294,11 @@ class ProposalCrossDayWatchTests(unittest.TestCase):
         self.write_suggestions({
             "no-link-topic": _topic("新", OLD, link=""),
         })
-        payload = self.unacked_json()
-        stale = self.stale_entries(payload)
-        self.assertEqual(len(stale), 1)
-        self.assertEqual(stale[0]["task"], "未挂")
+        proc = self.run_poll()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("no-link-topic", proc.stdout)
+        self.assertIn("task=未挂", proc.stdout)
+        self.assertEqual(self.stale_entries(self.unacked_json()), [])
 
 
 if __name__ == "__main__":

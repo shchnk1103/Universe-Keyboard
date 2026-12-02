@@ -63,13 +63,18 @@ KOS-PROPOSAL-CROSSDAY-WATCH-001（Ivy 2026-11-29 意见账：kos_suggest 登记�
   （观察与改进意见，附首个 source 的任务/报告 sha8/日期作溯源）。终态提案
   （已拒绝/不采纳/已完成/已关闭/关闭，与 kos_suggest.CLOSED 只读对齐）永不
   浮出。`proposals` 子命令只读列出全部开放提案按 age 降序（--json 机器可读）；
-  零个开放提案打印 0、exit 0。`--unacked`（文本+JSON，菜单栏告警路径
-  kos-pm-next.py 消费）注入 status=PROPOSAL-STALE 的合成告警条目，与
-  STOPPED/FAIL/HASH-DRIFT/DISK-LOW 同通道；默认 status pass 末尾输出
-  PROPOSAL-STALE 汇总节（无陈旧提案时完全静默）。
+  零个开放提案打印 0、exit 0。默认 status pass 末尾输出 PROPOSAL-STALE 汇总节
+  （无陈旧提案时完全静默）。KOS-INBOX-PROPOSAL-STALE-FIX-001：该汇总节是
+  陈旧提案**唯一**的浮出通道——`--unacked`（文本+JSON，kos-pm-next.py 消费）
+  不再注入合成告警条目，因为它按条目 path 直接 open()：合成条目指向永不存在的
+  `PROPOSAL-STALE/reports/proposal-stale.md`，使 inbox 以 FileNotFoundError
+  退出、queue 按提案数打印同名重复行（生产台账 980 条陈旧提案 = 980 行噪声），
+  并把提案载荷摘要混进报告哈希流。`--unacked` 因此只承载真实报告条目
+  （每条 path 必可打开）；DISK-CRITICAL / BADGE-LATE 等合成条目此前已由
+  各自函数直接 append，不在此列。
   隔离红线：只读台账——绝不改动 SUGGESTIONS.json、REPORT_ACK.json、PM-LOG
-  或工作区任何文件；合成条目路径不存在，ack 永远无法命中。纯 stdlib 实现，
-  不导入任何 live 工具（import 零副作用，不在工具旁落 pycache）。
+  或工作区任何文件；纯 stdlib 实现，不导入任何 live 工具（import 零副作用，
+  不在工具旁落 pycache）。
 KOS-BADGE-NUDGE-TOOLIZE-001（fix 方向登记 badge-release-late-after-terminal-recurrence，
 2026-11-30：工人报告已终态但牌子仍被持有，系统（而非 Human）要能发现）：
 badge-late 自动催办——
@@ -1009,31 +1014,6 @@ def scan_stale_proposals() -> list[dict]:
     return [p for p in scan_proposals() if proposal_is_stale(p)]
 
 
-def proposal_stale_entry(proposal: dict) -> dict:
-    """合成 PROPOSAL-STALE 告警条目（--unacked 通道，kos-pm-next.py 消费）。
-
-    path/rel 为固定不存在路径的稳定字符串（与 DISK-LOW 合成条目同法），
-    snapshot/ack 永远无法命中 → 只读红线；sha256 摘要告警载荷，内容变化
-    会重新浮出。
-    """
-    payload = (f"PROPOSAL-STALE|{proposal['topic']}|{proposal['task']}|"
-               f"{proposal['age_days']}|{proposal['section']}")
-    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    return {
-        "path": os.path.join(KOS_WORK_DIR, "PROPOSAL-STALE", "reports",
-                             "proposal-stale.md"),
-        "rel": "PROPOSAL-STALE/reports/proposal-stale.md",
-        "status": PROPOSAL_STALE_STATUS,
-        "sha256": digest,
-        "mtime": int(time.time()),
-        "task": proposal["task"],
-        "proposal_stale": True,
-        "topic": proposal["topic"],
-        "age_days": proposal["age_days"],
-        "section": proposal["section"],
-    }
-
-
 def format_proposal_line(proposal: dict) -> str:
     """单条提案的人类可读行：标题 | 状态 | 任务 id | age | 原始 section | 溯源。"""
     age = proposal["age_days"]
@@ -1105,9 +1085,15 @@ def cmd_unacked(as_json: bool) -> int:
         if tier == "CRITICAL":
             entries.append(disk_alert_entry(
                 tier, probe["available_gi"], probe["available_bytes"]))
-    # KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day stale open proposals enter
-    # the same menu-bar alert channel (read-only; synthetic paths only).
-    entries.extend(proposal_stale_entry(p) for p in scan_stale_proposals())
+    # KOS-PROPOSAL-CROSSDAY-WATCH-001 + KOS-INBOX-PROPOSAL-STALE-FIX-001:
+    # cross-day stale open proposals are NOT injected here. --unacked is a
+    # report channel: every entry's path must be an openable report file
+    # (kos-pm-next.py inbox opens each path). The old synthetic entry pointed
+    # at <KOS_WORK_DIR>/PROPOSAL-STALE/reports/proposal-stale.md, which never
+    # exists — inbox died with FileNotFoundError and queue printed one
+    # duplicate line per stale proposal. Stale proposals surface instead in
+    # the dedicated summary section of the default status pass (one line per
+    # proposal, read-only).
     # KOS-BADGE-NUDGE-TOOLIZE-001: only badge-late findings held >30 minutes
     # enter the menu-bar alert channel (same channel as DISK-LOW). Reminder
     # only — never an auto-release.
@@ -1131,9 +1117,6 @@ def cmd_unacked(as_json: bool) -> int:
         if entry.get("disk_alert"):
             line += (f" | 可用 {format_gi(entry['available_gi'])} "
                      f"{entry['tier']}")
-        if entry.get("proposal_stale"):
-            line += (f" | 提案 age={entry['age_days']}天 | "
-                     f"section={entry['section']} | topic={entry['topic']}")
         if entry.get("badge_late"):
             line += (f" | {entry['worker']} 持牌 {entry['age_minutes']} 分钟，"
                      f"{BADGE_LATE_NUDGE}")
@@ -1486,13 +1469,14 @@ def main() -> int:
                   f"门槛 LOW<{DISK_LOW_GI:.0f}Gi / "
                   f"CRITICAL<{DISK_CRITICAL_GI:.0f}Gi，告警即止，不自动回收）")
 
-    # KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day stale open proposals on every
+    # KOS-PROPOSAL-CROSSDAY-WATCH-001 (+ KOS-INBOX-PROPOSAL-STALE-FIX-001: this
+    # section is the only channel): cross-day stale open proposals on every
     # scan — open proposals never silently age out of the PM's attention.
     # Read-only; zero stale proposals stay fully silent.
     stale = scan_stale_proposals()
     if stale:
         print()
-        print(f"=== PROPOSAL-STALE 跨日开放提案（{len(stale)} 条，age≥1天，"
+        print(f"=== {PROPOSAL_STALE_STATUS} 跨日开放提案（{len(stale)} 条，age≥1天，"
               f"只读告警，不改台账） ===")
         for proposal in stale:
             print(format_proposal_line(proposal))
