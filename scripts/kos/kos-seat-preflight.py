@@ -73,6 +73,42 @@ def load_kos_board():
     if not os.path.isfile(tool):
         print("kos-seat-preflight.py: 状态源不可用（找不到 %s）" % tool, file=sys.stderr)
         sys.exit(3)
+    # Phase 1b turns live entries into exec forwarders.  Import semantics are
+    # different: executing the forwarder would run its argv-based main block
+    # instead of returning reusable state functions, so resolve the repository
+    # implementation named by the forwarder before importing it.
+    try:
+        with open(tool, encoding="utf-8") as forwarder:
+            forwarder_text = forwarder.read()
+        if "os.execv(" in forwarder_text:
+            marker = "TARGET = os.path.join(os.environ.get("
+            start = forwarder_text.find(marker)
+            if start < 0:
+                raise ValueError("forwarder target declaration not found")
+            line_end = forwarder_text.find("\n", start)
+            if line_end < 0:
+                raise ValueError("unterminated forwarder target expression")
+            expression = forwarder_text[start:line_end].strip()
+            if not expression.endswith(")"):
+                raise ValueError("unterminated forwarder target expression")
+            expression = expression[:-1].strip()
+            repository = os.environ.get("UK_REPO")
+            if repository is None:
+                default_match = re.search(
+                    r",\s*(?:['\"])(.*?)(?:['\"])\s*$", expression)
+                if not default_match:
+                    raise ValueError("forwarder repository default not found")
+                repository = default_match.group(1)
+            target_match = re.search(r",\s*(?:['\"])([^'\"]*\.py)(?:['\"])\s*$", expression)
+            if not target_match:
+                raise ValueError("forwarder script name not found")
+            resolved = os.path.join(repository, "scripts", "kos", target_match.group(1))
+            if os.path.isfile(resolved):
+                tool = resolved
+    except (OSError, ValueError):
+        print("kos-seat-preflight.py: 状态源不可用（forwarder 解析失败：%s）" % tool,
+              file=sys.stderr)
+        sys.exit(3)
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("kos_board", tool)
     mod = importlib.util.module_from_spec(spec)
