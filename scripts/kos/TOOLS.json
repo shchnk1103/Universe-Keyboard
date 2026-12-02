@@ -529,6 +529,17 @@
       "deprecated_names": []
     },
     {
+      "id": "review-focus",
+      "verbs": [],
+      "script": "kos_review_focus.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_review_focus_tolerance_001.py"],
+      "deprecated_names": []
+    },
+    {
       "id": "render",
       "script": "kos_render.py",
       "kind": "internal",
