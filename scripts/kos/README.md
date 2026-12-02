@@ -258,13 +258,16 @@ python3 -I -B scripts/kos/kos-lock.py force-release sim --why "理由"
 ### kos-q.py：未完成工作登记
 
 ```bash
+python3 -I -B scripts/kos/kos-q.py init
 python3 -I -B scripts/kos/kos-q.py digest
 python3 -I -B scripts/kos/kos-q.py add TASK-ID --title "标题" --rank 1
 python3 -I -B scripts/kos/kos-q.py gate TASK-ID [--why "理由"]
 ```
 
-- **作用：** 维护 `QUEUE.json`、追加 `QUEUE-LOG.md` 并生成 `PRIORITY.md`。子命令为 `digest`、`render`、`add`、`set`、`rank`、`inbox`、`done`、`gate`、`show`、`list`、`focus`。`inbox` 同秒多次写入会追加 `-2`、`-3` 后缀，避免 ID 重号。
-- **退出码：** `gate` 未登记为 2，越序且未给 `--why` 为 3；其余成功为 0，参数错误为 1。
+- **作用：** 维护 `QUEUE.json`、追加 `QUEUE-LOG.md` 并生成 `PRIORITY.md`。子命令为 `digest`、`render`、`init`、`add`、`set`、`rank`、`inbox`、`done`、`gate`、`show`、`list`、`focus`。`inbox` 同秒多次写入会追加 `-2`、`-3` 后缀，避免 ID 重号。
+- **单一入口：** 只从仓库内 `scripts/kos/kos-q.py` 运行。`~/.kos-work/Universe-Keyboard/tools/kos-q.py` 是旧副本，2026-12-01 已退役并归入同目录 `_archive/legacy-tools-20261201/`；它的根目录解析规则不同，曾把 `KOS_HOME` 解析到错误目录、静默建出空表（KOS-QUEUE-ROOT-FAILCLOSED-001）。
+- **fail-closed：** 解析出的 `QUEUE.json` 不存在时，除 `init` 外一律退出 2，绝不自动建空表；报错打印解析出的绝对路径、`KOS_QUEUE_ROOT` / `KOS_HOME` / `KOS_PROJECT` 的当前取值和修法。首次建表只能显式执行 `init`（已有 `QUEUE.json` 时拒绝覆盖）。
+- **退出码：** `gate` 未登记为 2，越序且未给 `--why` 为 3；队列文件缺失（fail-closed）为 2；`init` 覆盖已有队列为 1；其余成功为 0，参数错误为 1。
 - **环境变量：** `KOS_QUEUE_ROOT` 非空时直接作为数据目录；否则使用 `${KOS_HOME:-~/.kos-work}/${KOS_PROJECT:-Universe-Keyboard}`。无执行位，用 `python3 -I -B` 调用。
 
 ### kos-signals.py：失败原因与收件箱
