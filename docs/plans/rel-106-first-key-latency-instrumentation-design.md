@@ -73,29 +73,51 @@ costs the most.
 
 Two boundaries deserve a warning before anyone builds a chart on them.
 
-**[PROPOSED] S0 is measured, not guessed — with specified clock math.** The
-extension process cannot see the instant iOS spawned it, but two `sysctl` reads
-supply the anchor:
+**[PROPOSED] S0 is measured, not guessed — and the clock-domain hazard is handled
+explicitly.** The extension process cannot see the instant iOS spawned it, but two
+`sysctl` reads supply candidate anchors:
 
 1. `sysctl(KERN_PROC_PID)` on the current pid returns `p_starttime`, a
-   **wall-clock** `timeval` (the process start in the wall domain).
+   **wall-clock** `timeval` (process start in the wall domain).
 2. `sysctl(KERN_BOOTTIME)` returns the **wall-clock** `timeval` of boot.
 
-Both are in the same domain, so their difference is the process start **in the
-uptime domain**:
+Their difference is the process start expressed as *wall-elapsed since boot*:
 
 ```
-processStartUptime = p_starttime − kern.boottime      // seconds since boot, µs resolution
-processAge(at t)   = CACurrentMediaTime() − processStartUptime   // monotonic domain
+processStartSinceBoot = p_starttime − kern.boottime   // wall-clock elapsed since boot (INCLUDES sleep)
 ```
 
-This subtraction is performed once at `bootstrapKeyboard()`; afterwards all ages
-are computed against `CACurrentMediaTime()`, so a later wall-clock adjustment
-(NTP, user change) cannot move the anchor. Resolution is the `timeval` µs of the
-two inputs (~1 ms), below every threshold in §5. Failure mode: if either read
-fails, the S0-derived fields are reported as **unavailable — never as zero** (a
-zero would silently claim "no startup cost"). The same rule applies when a future
-iOS restricts `KERN_PROC_PID` (§6.1).
+**This is not the same domain as `CACurrentMediaTime()`.** `CACurrentMediaTime()`
+(and `mach_absolute_time` / `ProcessInfo.systemUptime`) advance only while the
+device is **awake**; wall-clock elapsed since boot **includes deep sleep**. That
+difference is the r2 defect: `processAge(t) = CACurrentMediaTime() − processStartSinceBoot`
+is not a subtraction within one domain, and on a device that slept after boot but
+before the keyboard process started it can come out **negative or inflated**, which
+would silently flip the `prewarmed` classification (threshold 2000 ms, §2.4) and
+corrupt `since_process_start_ms` / `process_to_first_appearance_ms`.
+
+Two acceptable resolutions; this revision adopts **(b)** as the required pre-baseline
+step and records **(a)** as the preferred long-term formulation:
+
+- **(a) Non-cross-domain formulation (preferred when available):** keep a single
+  monotonic in-process start marker (the first `CACurrentMediaTime()` in
+  `bootstrapKeyboard()`) and compare it against a monotonic "boot offset" that is
+  *derived and validated once* — never against a wall-clock subtraction.
+- **(b) Explicit device validation before any baseline run (required now):** on a
+  device that has slept since boot, at `bootstrapKeyboard()` compare the computed
+  process age against a known in-process marker (the first `CACurrentMediaTime()`)
+  and record the deviation and its tolerance. **If the deviation exceeds tolerance
+  (or is negative), S0 reports `unavailable` — never a number.** The tolerance is
+  fixed at baseline time; a run that cannot pass this check does not yield
+  `since_process_start_ms` / `process_to_first_appearance_ms` / `prewarmed`.
+
+After the anchor is validated, all ages are computed against `CACurrentMediaTime()`,
+so a later wall-clock adjustment (NTP, user change) cannot move it. Resolution is
+the `timeval` µs of the two inputs (~1 ms), below every threshold in §5. Failure
+mode (unchanged rule): if either `sysctl` read fails, or the validation fails, the
+S0-derived fields are **unavailable — never zero** (zero would silently claim "no
+startup cost"). A future iOS restricting `KERN_PROC_PID` (§6.1) also yields
+unavailable.
 
 **[PROPOSED] S8 ends at "committed", with "painted" as a secondary anchor.**
 `proxy.insertText` returning proves the text entered the host's document. It does
@@ -211,16 +233,32 @@ and what an older reader does:
 - **Record version.** The default factory
   `DiagnosticsJournalRuntime.record(code:…)`
   (`DiagnosticsJournalRuntime.swift:109-137`) stamps records with
-  `DiagnosticEvent.schemaVersion = 5` (`DiagnosticEvent.swift:8, :1384`), and
-  `normalizedForWriting(as: .v7, …)`
-  (`DiagnosticEvent.swift:1501-1520`) *admits* ordinary v5/v6/v7 records under the
-  v7 writer without promoting them. **Therefore a Tier A event routed through the
-  default path would persist as a v5 record** — that is not the intent.
-- **Decision:** Tier A first-key events are constructed as **schemaVersion 7**
-  records through an explicit typed factory, following the ADR 0036 addenda
-  convention ("new records use v7 only; do not extend the v5/v6 contracts") and
-  the existing precedent `DiagnosticEvent.makeV7T9Event` (`DiagnosticEvent.swift:1410-1440`).
-  The factory accepts only the closed field vocabulary above.
+  `DiagnosticEvent.schemaVersion = 5` (`DiagnosticEvent.swift:8, :1384`).
+  **But the writer re-stamps on append, so promotion to v7 is automatic:**
+  `DiagnosticsJournal.append` (`DiagnosticsJournal.swift:363-388`) maps *every*
+  event through `normalizedForWriting(as: writerVersion, …)`, and that copying
+  initializer assigns `schemaVersion = writerVersion.rawValue`
+  (`DiagnosticEvent.swift:1501-1520`, `:1676-1690`). The extension builds the writer
+  with `writerVersion: .pairedBuild` (`KeyboardViewController.swift:74`) and
+  `pairedBuild = .v7` (`DiagnosticsJournal.swift:266-271`), so a v5-stamped event
+  written by the v7 writer lands as a **v7** record. (The r2 draft claimed a
+  default-path Tier A event "would persist as a v5 record"; that was wrong — nothing
+  bypasses `normalizedForWriting`.)
+- **Decision:** Tier A first-key events are still constructed as **schemaVersion 7**
+  records through an explicit typed factory — but on its own merits, **not** on any
+  persistence premise: (a) the ADR 0036 addenda convention ("new records use v7
+  only; do not extend the v5/v6 contracts"), and (b) factory-level field admission —
+  the factory accepts only the closed field vocabulary above, so an
+  out-of-vocabulary field is rejected at construction rather than depending on the
+  writer's re-stamp. The existing precedent is `DiagnosticEvent.makeV7T9Event`
+  (`DiagnosticEvent.swift:1410-1440`).
+- **Write-side validation (previously omitted).** For the v6/v7 writers every
+  encoded line is validated by `DiagnosticEventWireValidator` **before**
+  `handle.write` (`DiagnosticsJournal.swift:383-388`): a line that does not end in a
+  newline, or that the validator rejects, throws `writeFailed`. So an event carrying
+  a name the validator rejects fails the **write** itself, not merely a later read —
+  nothing is persisted and no downstream reader ever sees it. The §2.2 contract test
+  pins this path (see the last bullet).
 - **Reader rule.** Reader support is per record: `supportsReading(schemaVersion:)`
   is a closed set per build (`DiagnosticEvent.swift:12-14`; a v5-era build admits
   `[3,4,5]`). An older build therefore **rejects** a v7 Tier A record. This is
@@ -237,8 +275,11 @@ and what an older reader does:
   recorded before any implementation package is cut.**
 - **Contract test:** a wire-validator test pins that (a) a v7 first-key event with
   the new fields validates, (b) an unknown field name still yields
-  `.unknownValue`, and (c) a v5-era reader (closed-set simulation) refuses the v7
-  record rather than partially reading it.
+  `.unknownValue`, (c) a v5-era reader (closed-set simulation) refuses the v7
+  record rather than partially reading it, and (d) a v7 event carrying an
+  out-of-vocabulary name is rejected at the **write** path
+  (`DiagnosticsJournal.swift:383-388`) — the append throws `writeFailed` and nothing
+  is persisted.
 
 ### 2.3 Release policy — the part that must not be an afterthought
 
@@ -247,9 +288,12 @@ and what an older reader does:
 The journal's existing policy is that diagnostic capture follows that switch
 (`KeyboardController.swift:94-96`: "Follows the default-off `logging_enabled`
 gate"), and `Logger.isLiveCategoryEnabled(_:)` (`Logger.swift:65-69`) is the
-already-built read of it. Tier A is **not** new always-on Release telemetry: it
-is additional events inside the channel the user already controls. Two
-consequences are mandatory and replace r1's "always on, every build" wording:
+already-built read of it — **but that read is evaluated by the journal writer,
+never on the first-key emission path** (see the hot-path rule below; the read
+constructs `UserDefaults(suiteName:)` on every call). Tier A is **not** new
+always-on Release telemetry: it is additional events inside the channel the user
+already controls. Two consequences are mandatory and replace r1's "always on,
+every build" wording:
 
 - A build with logging disabled emits **no** Tier A events. The "a user can mail
   this in" premise therefore holds only for users who enabled diagnostics; the
@@ -284,9 +328,27 @@ cap contradicted arm A3).**
 inside `#if DEBUG` + `isHighFidelityDiagnosticsActive` gates
 (`:36-51` and `:57-79`); `.presentationAppeared` (`KeyboardViewController.swift:593`)
 is likewise inside a Debug/fidelity-conditional block. Tier A must therefore add
-its **own** release-path emission points gated by `isLiveCategoryEnabled`, not
-"extend" those Debug-only call sites — the r1 wording invited exactly that
-mistake.
+its **own** release-path emission points, not "extend" those Debug-only call sites
+— the r1 wording invited exactly that mistake. The emission is gated by the
+**journal writer**, never by a defaults read on the key path:
+
+- The extension wires `isCategoryEnabled: { Logger.isLiveCategoryEnabled($0) }`
+  into the journal runtime once (`KeyboardViewController.swift:64-77`), with the
+  in-code contract that the closure is called **only by the utility writer** — so
+  the key path never touches App Group defaults or the file system.
+- `Logger.isLiveCategoryEnabled(_:)` constructs `UserDefaults(suiteName:)` and
+  reads two keys **on every call** (`Logger.swift:65-69`); it therefore must never
+  sit at the first-key emission point.
+- The gate is consumed on the **write** path (`DiagnosticsJournalIngress.swift:686-690`
+  and the release filtering around it), not at enqueue. On the key path,
+  `record(_:)` performs one bounded lock acquisition and one append
+  (`DiagnosticsJournalIngress.swift:261-296`) — **no defaults read, no file access,
+  and no lock beyond that bounded ingress.**
+- Where emission-side economy is wanted, the codebase caches the flag at a
+  lifecycle boundary — `CandidateCollectionView.swift:15` (`cachedDisplayEnabled`)
+  and `KeyboardViewController.swift:564-565`. A per-first-key defaults read is not
+  the pattern; any emission-side short-circuit must read such an in-memory flag,
+  refreshed only at the appearance boundary.
 
 **[PROPOSED]** Flush policy: the first-key event calls `requestFlush()`
 (`DiagnosticsJournalRuntime.swift:311`) once, because iOS may kill the extension
@@ -354,6 +416,17 @@ Because Tier A follows `logging_enabled` (§2.3), every run's prerequisites incl
 diagnostics master switch on, and the `display` / `engine` / `config` / `deploy`
 categories on; record the switch state in the run log. A run with logging off
 produces no data and is discarded, not retried silently.
+
+**[PROPOSED] Setup, step 0b — validate the S0 clock anchor before any run (new in
+r3).** S0 combines a wall-clock "since boot" figure with the awake-only
+`CACurrentMediaTime()` (§S0); on a device that has slept since boot the derivation
+can be negative or inflated. Before run 1, and again on any device that has slept
+since the last validation: at `bootstrapKeyboard()` compare the computed process age
+against the first `CACurrentMediaTime()` marker, and record the deviation against a
+tolerance fixed for this baseline. If the deviation exceeds tolerance (or is
+negative), the S0-derived fields are reported `unavailable`, and that run does not
+contribute `since_process_start_ms` / `process_to_first_appearance_ms` / `prewarmed`.
+Record the validation result in the run log alongside the switch state.
 
 - Release build from a frozen commit; record commit SHA, configuration, installed
   bundle hash and signing identity before the first run.
