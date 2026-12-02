@@ -1,0 +1,518 @@
+{
+  "index_version": 1,
+  "phase": 0,
+  "base_commit": "514e3ed944739582584b12ca911be5bf0dfccb20",
+  "entry": {
+    "name": "kos",
+    "script": "kos",
+    "interpreter": ["python3", "-I", "-B"]
+  },
+  "roots": ["scripts/kos"],
+  "exempt": [
+    {
+      "root": "scripts/ci",
+      "reason": "CI plumbing, not a KOS tool: these run on the runner, never from a KOS home directory, and no verb may reach them (design §8.2 step 1).",
+      "files": [
+        "check_keyboard_values.py",
+        "check_markdown_links.py",
+        "check_no_local_paths.py",
+        "classify_changes.py",
+        "ensure_iphone_17_pro_simulator.sh",
+        "run_lightweight_checks.sh",
+        "seal_run.py",
+        "summarize_test_retries.py",
+        "verify_final_gate.sh"
+      ]
+    },
+    {
+      "root": "scripts/release",
+      "reason": "Release-evidence tooling owned by the release ledger, not by the KOS verb surface (design §8.2 step 1).",
+      "files": [
+        "kos_release_evidence_adapter.py",
+        "release_evidence.py",
+        "run_kos_release_evidence_fixtures.py"
+      ]
+    }
+  ],
+  "gate_coverage": [],
+  "drift_mode": "warn",
+  "tools": [
+    {
+      "id": "board",
+      "verbs": ["board"],
+      "script": "kos-board.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["board"],
+      "mutating_precondition": "claim / set / hold / pick sub-verbs write BOARD.md; read-only sub-verbs never do",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_board_compat_001.py",
+        "scripts/kos/tests/test_board_pending_001.py",
+        "scripts/kos/tests/test_board_reserve.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "watch",
+      "verbs": ["watch"],
+      "script": "kos-pm-poll.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["board"],
+      "mutating_precondition": "KOS_AUTO_RELEASE_MINUTES>0 AND KOS_AUTO_RELEASE_SELF==worker (run_auto_release); default-off, three gates",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_proposal_crossday_watch_001.py",
+        "scripts/kos/tests/test_inbox_proposal_stale_fix_001.py",
+        "scripts/kos/tests/test_auto_release_toolize_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "queue",
+      "verbs": ["queue"],
+      "script": "kos-q.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "retired",
+      "may_mutate": ["queue"],
+      "mutating_precondition": "init / add / done sub-verbs write QUEUE.json; the live copy was retired by #528",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_queue_and_lint.py",
+        "scripts/kos/tests/test_kos_queue_root_failclosed.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "dispatch",
+      "verbs": ["dispatch"],
+      "script": "kos-block.sh",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["files"],
+      "mutating_precondition": "writes the dispatch block file path given on argv",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_state_view_001.py",
+        "scripts/kos/tests/test_role_vocab_one_source_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "relay",
+      "verbs": ["relay"],
+      "script": "kos-relay.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["files"],
+      "mutating_precondition": "writes the relay draft path given on argv; board lines are printed, never written",
+      "owner": "executor",
+      "tests": [
+        "scripts/kos/tests/test_relay_l1_toolize_001.py",
+        "scripts/kos/tests/test_relay_r5_position_lint_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "lint",
+      "verbs": ["lint"],
+      "script": "kos-report-lint.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "quality",
+      "tests": [
+        "scripts/kos/tests/test_report_discipline_001.py",
+        "scripts/kos/tests/test_report_english_lint_001.py",
+        "scripts/kos/tests/test_ack_lint_gate_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "pkg-lint",
+      "script": "kos-pkg-lint.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "quality",
+      "tests": [
+        "scripts/kos/tests/test_kos_pkg_lint_o99_o100.py",
+        "scripts/kos/tests/test_pkg_lint_e9.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "claim-check",
+      "script": "claim-check.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "quality",
+      "tests": ["scripts/kos/tests/test_tools_fix_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "check-report",
+      "script": "check_report.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "owner": "quality",
+      "tests": [
+        "scripts/kos/tests/test_tools_007.py",
+        "scripts/kos/tests/test_rolling_report.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "seat",
+      "verbs": ["seat"],
+      "script": "kos-seat-preflight.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_seat_preflight_001.py",
+        "scripts/kos/tests/test_terminal_status_vocab_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "seat-guard",
+      "script": "kos_seat_guard.py",
+      "kind": "impl",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_dispatch_seat_guard_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "state",
+      "verbs": ["state"],
+      "script": "kos-state.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_kos_state_view_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "gate",
+      "verbs": ["gate"],
+      "script": "kos_gate.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["logs"],
+      "mutating_precondition": "always: writes the dedup cache and the gate log under the KOS home",
+      "owner": "quality",
+      "tests": ["scripts/kos/tests/test_kos_gate.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "lock",
+      "verbs": ["lock"],
+      "script": "kos-lock.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["locks"],
+      "mutating_precondition": "acquire / release write lock files under the KOS home",
+      "owner": "executor",
+      "tests": ["scripts/kos/tests/test_kos_lock.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "cleanup",
+      "verbs": ["cleanup"],
+      "script": "kos-cleanup.sh",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["workspace"],
+      "mutating_precondition": "--apply; without it the script only reports",
+      "owner": "executor",
+      "tests": [
+        "scripts/kos/tests/test_tools_005.py",
+        "scripts/kos/tests/test_tools_006.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "reaper",
+      "script": "kos-reaper.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["worktrees", "branches"],
+      "mutating_precondition": "--apply; dry-run by default",
+      "owner": "executor",
+      "tests": [
+        "scripts/kos/tests/test_kos_reaper_001.py",
+        "scripts/kos/tests/test_kos_reaper_archive_001.py",
+        "scripts/kos/tests/test_kos_reaper_structural_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "run",
+      "script": "kos-run.sh",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["logs"],
+      "mutating_precondition": "always: appends command / HEAD / exit code to the run log",
+      "owner": "executor",
+      "tests": ["scripts/kos/tests/test_tools_007.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "signals",
+      "script": "kos-signals.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "may_mutate": ["signals-inbox"],
+      "mutating_precondition": "--inbox appends the Human quote to SIGNALS-INBOX.md",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_tools_005.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "suggest",
+      "script": "kos_suggest.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["suggestions"],
+      "mutating_precondition": "register / promote / write sub-verbs write SUGGESTIONS.json",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_suggest_link.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "impact",
+      "script": "kos-impact.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_tools_007.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "contains",
+      "script": "kos-contains.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "quality",
+      "tests": ["scripts/kos/tests/test_tools_005.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "verify-inputs",
+      "script": "kos-verify-inputs.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "quality",
+      "tests": ["scripts/kos/tests/test_verify_multiline.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "verify-tree",
+      "script": "verify-tree.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "forwarder",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_tools_fix_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "check-identity",
+      "script": "check_identity.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_tools_003.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "ci-watch",
+      "script": "ci_watch.sh",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["logs"],
+      "mutating_precondition": "always: writes the CI run record under pm-log/ci",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_ci_watch_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "doc-verify",
+      "script": "doc_verify.sh",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "owner": "executor",
+      "tests": ["scripts/kos/tests/test_docverify_failtag_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "freeze",
+      "script": "freeze.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["files"],
+      "mutating_precondition": "writes the frozen package path given on argv",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_tools_003.py",
+        "scripts/kos/tests/test_tools_fix_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "handoff",
+      "script": "kos_handoff.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["files"],
+      "mutating_precondition": "dispatch / relay write the block file path given on argv",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_o207_handoff_unify_dispatch.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "pack",
+      "script": "kos_pack.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["files"],
+      "mutating_precondition": "writes the package file given on argv",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_pack.py",
+        "scripts/kos/tests/test_kos_pack_quick_002.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "current",
+      "script": "kos_current.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_dispatch_dedup_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "render",
+      "script": "kos_render.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": [],
+      "deprecated_names": []
+    },
+    {
+      "id": "roles",
+      "script": "kos_roles.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_role_vocab_one_source_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "clauses-spec",
+      "script": "clauses_spec.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_proposal_heading_bilingual_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "terminal-status",
+      "script": "kos_terminal_status.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_terminal_status_vocab_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "watch-report",
+      "script": "kos_watch.py",
+      "kind": "impl",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_kos_watch_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "post-merge-audit",
+      "script": "kos_post_merge_audit.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_kos_post_merge_audit_001.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "pr-flow",
+      "script": "pr_flow.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["git", "github"],
+      "mutating_precondition": "push / pr / merge sub-verbs; nothing is pushed without them",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_pr_flow.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "new-task-dir",
+      "script": "new_task_dir.sh",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["files"],
+      "mutating_precondition": "always: creates the task directory skeleton",
+      "owner": "pm",
+      "tests": [],
+      "deprecated_names": []
+    }
+  ],
+  "notes": {
+    "gate_coverage": "Empty in phase 0 on purpose: no verb has converged yet, so the drift gate refuses nothing (design §6.4, test asserts coverage only grows).",
+    "verbs": "Phase 0 declares only verbs with a single unambiguous owner. ack / draft / report / sim stay undeclared until their live-only tools are ported in phase 2.",
+    "deploy": "forwarder = a live copy exists today and must be a forwarder (quality-r3 O1 fixed watch to match phase 1e); repo-only = never deployed; retired = the live copy is gone.",
+    "may_mutate": "Resource vocabulary: board, queue, report-ack, files, logs, locks, worktrees, branches, workspace, suggestions, signals-inbox, git, github.",
+    "load": "import = the module is only ever imported; its live copy is deleted in phase 1f and may never be an exec forwarder (design §4.4)."
+  }
+}

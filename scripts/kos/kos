@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""kos -- the KOS single entry point (KOS-SINGLE-ENTRY-PHASE0-001, phase 0).
+
+Design: `one-entry-design-r3.md` §4 and §8.2. Phase 0 changes no behaviour:
+`about` and `doctor` are the only verbs implemented here, every other wired verb
+execs the same script it ran before, and the drift gate runs in `warn` mode.
+
+Exit codes: 0 ok, 2 usage / unresolved root, 3 drift refusal (strict only).
+"""
+from __future__ import annotations
+
+import ast
+import datetime
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+INDEX_NAME = "TOOLS.json"
+SCHEMA = "kos-tool-drift/1"
+DRIFT_MODES = ("warn", "strict")
+LIVE_STATES = ("absent", "identical", "forwarder", "divergent")
+HARD_STATES = ("FORWARDER-STALE", "DIVERGED", "UNREGISTERED", "DUPLICATE")
+
+# Phase 0 forwarding table: the verb runs exactly the script it runs today.
+# Compound verbs (ack, draft, report, sim) stay unwired until phase 2 ports
+# their live-only tools; `lint` and `watch` are jobs over several scripts and
+# are folded behind the verb in phase 3.
+FORWARD = {
+    "board": "kos-board.py",
+    "cleanup": "kos-cleanup.sh",
+    "dispatch": "kos-block.sh",
+    "gate": "kos_gate.py",
+    "lock": "kos-lock.py",
+    "queue": "kos-q.py",
+    "relay": "kos-relay.py",
+    "seat": "kos-seat-preflight.py",
+    "state": "kos-state.py",
+}
+UNWIRED = {
+    "ack": "seal/ack step lives in kos-pm-poll.py; ported in phase 2",
+    "draft": "tools/kos-draft.py is live-only; ported in phase 2",
+    "lint": "job over kos-report-lint.py / kos-pkg-lint.py / check_report.py; folded in phase 3",
+    "report": "tools/kos-report-template.py is live-only; ported in phase 2",
+    "sim": "tools/kos-sim-slot.py is live-only; ported in phase 2",
+    "watch": "job over kos_watch.py / kos-pm-poll.py poll / ci_watch.sh; folded in phase 3",
+}
+
+# A live copy writes the board by shelling out to the board tool with `set`, or
+# by opening one of the three state files for writing. Both are greppable, which
+# is the whole point of TOOL-UNDECLARED-WRITE: the write must be visible in the
+# registry, not only in the implementation.
+BOARD_SET_RE = re.compile(
+    r"sys\.executable\s*,\s*(?:BOARD_TOOL|BOARD|[A-Z_]*BOARD[A-Z_]*)\s*,\s*[\"']set[\"']"
+)
+STATE_WRITE_RE = re.compile(
+    r"open\(\s*(?:board_path\([^)]*\)|[A-Z_]*(?:BOARD|QUEUE|ACK|DATA)[A-Z_]*)\s*,\s*[\"'][wa]"
+    r"|\b(?:BOARD|QUEUE|ACK|DATA)[A-Z_]*\.write_(?:text|bytes)\("
+)
+FORWARDER_CALL_RE = re.compile(
+    r"os\.execv|\brunpy\.|\bexec\s+bash\b|\bexec\s+\"|\bbash\s+\"?\$\{UK_REPO"
+)
+TARGET_REF_RE = re.compile(r"scripts[\"/,\s]+kos[\"/,\s]+([A-Za-z0-9_.-]+)")
+
+
+class Finding:
+    """One machine check failure; `code` is stable and greppable."""
+
+    def __init__(self, code, script, detail):
+        self.code = code
+        self.script = script
+        self.detail = detail
+
+    def as_dict(self):
+        return {"code": self.code, "script": self.script, "detail": self.detail}
+
+    def __repr__(self):
+        return f"Finding({self.code}: {self.script}: {self.detail})"
+
+
+def entry_root():
+    return Path(__file__).resolve().parent
+
+
+def repo_root(root):
+    """`scripts/kos` -> the repository root."""
+    root = Path(root).resolve()
+    return root.parents[1] if len(root.parents) >= 2 else root.parent
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha12(path):
+    path = Path(path)
+    return sha256_bytes(path.read_bytes())[:12] if path.is_file() else None
+
+
+def load_index(root=None):
+    path = Path(root or entry_root()) / INDEX_NAME
+    if not path.is_file():
+        raise SystemExit(
+            f"TOOL-PATH-MISMATCH: reason=unresolved-root next=\"kos about\" "
+            f"(no {INDEX_NAME} next to {path.parent})"
+        )
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def index_sha(index_root=None):
+    path = Path(index_root or entry_root()) / INDEX_NAME
+    return sha12(path)
+
+
+def read_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def python_fingerprint(text):
+    """sha256 of the AST with module/class/function docstrings stripped (§6.2).
+
+    Docstring and comment edits are invisible; any change to a constant, call,
+    comparison or control-flow edge changes the digest. Unparsable source falls
+    back to a digest of the raw bytes, so it can never compare equal to parsable
+    source by accident.
+    """
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return "raw:" + sha256_bytes(text.encode("utf-8"))[:32]
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                node.body = body[1:]
+    try:
+        dumped = ast.dump(tree, include_attributes=False)
+    except TypeError:  # pragma: no cover - Python < 3.9
+        dumped = ast.dump(tree)
+    return sha256_bytes(dumped.encode("utf-8"))[:32]
+
+
+def shell_fingerprint(text):
+    """Comments and blank lines dropped, whitespace collapsed (§6.2, shell)."""
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lines.append(" ".join(stripped.split()))
+    return sha256_bytes("\n".join(lines).encode("utf-8"))[:32]
+
+
+def behaviour_fingerprint(path):
+    text = read_text(path)
+    return shell_fingerprint(text) if str(path).endswith(".sh") else python_fingerprint(text)
+
+
+def looks_like_forwarder(text, script):
+    """True when a live copy only hands the process to the repo copy (§2.2)."""
+    if not FORWARDER_CALL_RE.search(text):
+        return False
+    return any(name == script for name in TARGET_REF_RE.findall(text))
+
+
+def start_scripts(root):
+    root = Path(root)
+    return {p.name for p in list(root.glob("*.py")) + list(root.glob("*.sh"))}
+
+
+def registry_findings(index, root):
+    """Design §6.1 completeness rules. No live tree required."""
+    root = Path(root)
+    repo = repo_root(root)
+    tools = index.get("tools") or []
+    findings = []
+    entry_script = (index.get("entry") or {}).get("script", "kos")
+    registered, ids, verbs = set(), set(), {}
+
+    for tool in tools:
+        script = tool.get("script") or ""
+        if tool.get("id") in ids:
+            findings.append(Finding("TOOL-DUPLICATE-ID", script, f"id={tool.get('id')}"))
+        ids.add(tool.get("id"))
+        if script in registered:
+            findings.append(Finding("TOOL-DUPLICATE-SCRIPT", script, "two entries claim one script"))
+        registered.add(script)
+        if not (root / script).is_file():
+            findings.append(Finding("TOOL-MISSING", script, "entry points at no file"))
+        for rel in tool.get("tests") or []:
+            if not (repo / rel).is_file():
+                findings.append(Finding("TOOL-TEST-MISSING", script, rel))
+        load = tool.get("load", "exec")
+        if load == "import" and tool.get("deploy") == "forwarder":
+            findings.append(Finding(
+                "TOOL-LOAD-MISMATCH", script,
+                "an imported module may not deploy an exec forwarder (§4.4)",
+            ))
+        if tool.get("kind") == "internal" and load != "import":
+            findings.append(Finding(
+                "TOOL-LOAD-MISMATCH", script, "internal entry must declare load=import",
+            ))
+        if bool(tool.get("may_mutate")) != bool(tool.get("mutating_precondition")):
+            findings.append(Finding(
+                "TOOL-UNDECLARED-WRITE", script,
+                "may_mutate and mutating_precondition must be declared together",
+            ))
+        elif tool.get("kind") == "impl" and not tool.get("may_mutate"):
+            text = read_text(root / script)
+            if BOARD_SET_RE.search(text) or STATE_WRITE_RE.search(text):
+                findings.append(Finding(
+                    "TOOL-UNDECLARED-WRITE", script,
+                    "writes board/queue/ack state without may_mutate",
+                ))
+        for name in tool.get("deprecated_names") or []:
+            if name == script or not (root / name).is_file():
+                findings.append(Finding(
+                    "TOOL-SHIM-DRIFT", script, f"deprecated name without a shim: {name}",
+                ))
+        for verb in tool.get("verbs") or []:
+            if verb in verbs:
+                findings.append(Finding(
+                    "TOOL-DUPLICATE-VERB", script, f"verb={verb} already owned by {verbs[verb]}",
+                ))
+            verbs[verb] = script
+
+    for name in sorted(start_scripts(root) - registered - {entry_script}):
+        findings.append(Finding("TOOL-UNREGISTERED", name, "script in a registry root, no entry"))
+
+    for row in index.get("exempt") or []:
+        exempt_root = repo / row.get("root", "")
+        if not str(row.get("reason", "")).strip():
+            findings.append(Finding("TOOL-EXEMPT-NO-REASON", row.get("root", ""), "exempt row needs a reason"))
+        if not exempt_root.is_dir():
+            findings.append(Finding("TOOL-EXEMPT-MISSING", row.get("root", ""), "exempt root does not exist"))
+            continue
+        for name in sorted(start_scripts(exempt_root) - set(row.get("files") or [])):
+            findings.append(Finding(
+                "TOOL-EXEMPT-DRIFT", row.get("root", ""), f"unlisted script: {name}",
+            ))
+    return findings
+
+
+def display_path(path):
+    """Home-shortened so a committed snapshot never carries a username."""
+    path = Path(path)
+    home = os.path.expanduser("~")
+    try:
+        rel = path.relative_to(home)
+    except ValueError:
+        return str(path)
+    return "~" + os.sep + str(rel)
+
+
+def live_root():
+    explicit = os.environ.get("KOS_LIVE_TOOLS")
+    if explicit:
+        candidate = Path(explicit)
+        return candidate if candidate.is_dir() else None
+    home = os.environ.get("KOS_HOME")
+    if not home:
+        return None
+    candidate = Path(home) / os.environ.get("KOS_PROJECT", "Universe-Keyboard") / "tools"
+    return candidate if candidate.is_dir() else None
+
+
+def classify_live(tool, repo, live):
+    """One row per registered tool: identical / forwarder / divergent / absent."""
+    repo = Path(repo)
+    script = tool["script"]
+    repo_file = repo / script
+    row = {
+        "id": tool.get("id"),
+        "script": script,
+        "kind": tool.get("kind"),
+        "load": tool.get("load", "exec"),
+        "deploy": tool.get("deploy"),
+        "verbs": tool.get("verbs") or [],
+        "repo_sha12": sha12(repo_file),
+        "live_sha12": None,
+        "live_mtime": None,
+        "live_state": "absent",
+        "state": "OK",
+        "evaluated": bool(live),
+        "detail": "",
+    }
+    if not live:
+        # No live tree on this machine (every CI runner): nothing to compare, so
+        # nothing may be called stale -- a stale verdict needs a file to judge.
+        row["detail"] = "no live tree on this machine"
+        return row
+    live_file = Path(live) / script
+    if not live_file.is_file():
+        if tool.get("deploy") == "forwarder":
+            row["state"] = "FORWARDER-STALE"
+            row["detail"] = "declared forwarder has no live copy"
+        else:
+            row["detail"] = f"not deployed ({tool.get('deploy')})"
+        return row
+
+    row["live_sha12"] = sha12(live_file)
+    row["live_mtime"] = int(os.path.getmtime(live_file))
+    text = read_text(live_file)
+    if repo_file.is_file() and live_file.read_bytes() == repo_file.read_bytes():
+        row["live_state"] = "identical"
+        row["detail"] = "same bytes as the repo copy"
+        return row
+    if looks_like_forwarder(text, script):
+        row["live_state"] = "forwarder"
+        row["detail"] = "live copy forwards to the repo copy"
+        return row
+    if repo_file.is_file() and behaviour_fingerprint(repo_file) == behaviour_fingerprint(live_file):
+        # Byte-different but behaviour-identical (comment/docstring edit): the AST
+        # / shell fingerprint §6.2 is the finding, not the byte count.
+        row["live_state"] = "identical"
+        row["detail"] = "same behaviour (fingerprint), different bytes"
+        return row
+    row["live_state"] = "divergent"
+    row["state"] = "DIVERGED"
+    row["detail"] = "live copy is not a forwarder and differs from the repo copy"
+    return row
+
+
+def drift_mode(index):
+    mode = os.environ.get("KOS_DRIFT_MODE") or index.get("drift_mode") or "warn"
+    return mode if mode in DRIFT_MODES else "warn"
+
+
+def doctor(index, root, live, strict=False, index_root=None):
+    """Build the drift payload; `strict` only decides the caller's exit code."""
+    root = Path(root)
+    live = Path(live) if live else None
+    findings = registry_findings(index, root)
+    rows = [classify_live(tool, root, live) for tool in index.get("tools") or []]
+
+    registered = {row["script"] for row in rows}
+    live_only = []
+    if live:
+        for path in sorted(list(live.glob("*.py")) + list(live.glob("*.sh"))):
+            if path.name in registered:
+                continue
+            live_only.append({
+                "script": path.name,
+                "live_sha12": sha12(path),
+                "live_mtime": int(os.path.getmtime(path)),
+            })
+
+    summary = {
+        "tools": len(rows),
+        "findings": len(findings),
+        "ok": sum(1 for row in rows if row["state"] == "OK"),
+        "forwarder_stale": sum(1 for row in rows if row["state"] == "FORWARDER-STALE"),
+        "live_only": len(live_only),
+    }
+    for state in LIVE_STATES:
+        summary[state] = sum(1 for row in rows if row["live_state"] == state)
+
+    return {
+        "schema": SCHEMA,
+        "index_version": index.get("index_version"),
+        "phase": index.get("phase"),
+        "index_sha256": index_sha(index_root),
+        "base_commit": index.get("base_commit"),
+        "generated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "drift_mode": drift_mode(index),
+        "live_root": display_path(live) if live else None,
+        "summary": summary,
+        "findings": [finding.as_dict() for finding in findings],
+        "tools": rows,
+        "live_only": live_only,
+    }
+
+
+def print_about(index, root):
+    root = Path(root)
+    declared = sorted({verb for tool in index.get("tools") or [] for verb in tool.get("verbs") or []})
+    head = "unknown"
+    try:
+        head = subprocess.run(
+            ["git", "-C", str(repo_root(root)), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip() or "unknown"
+    except OSError:
+        pass
+    print("entry: kos (python3 -I -B)")
+    print(f"root: {root}")
+    print(f"index_version: {index.get('index_version')}")
+    print(f"index_sha256: {index_sha(root)}")
+    print(f"base_commit: {index.get('base_commit')}")
+    print(f"head_commit: {head}")
+    print(f"phase: {index.get('phase')}")
+    print(f"tools: {len(index.get('tools') or [])}")
+    print(f"drift_mode: {drift_mode(index)}")
+    print(f"verbs: about, doctor, {', '.join(declared)}")
+
+
+def print_doctor(payload):
+    summary = payload["summary"]
+    print(
+        f"kos doctor: index {payload['index_version']} sha256={payload['index_sha256']} "
+        f"base={payload['base_commit']} mode={payload['drift_mode']} "
+        f"live={payload['live_root'] or 'none'}"
+    )
+    print(f"registry: {summary['tools']} tools, findings={summary['findings']}")
+    print(
+        "live: " + " ".join(f"{state}={summary[state]}" for state in LIVE_STATES)
+        + f" live_only={summary['live_only']}"
+    )
+    for finding in payload["findings"]:
+        print(f"{finding['code']} {finding['script']}: {finding['detail']}")
+    for row in payload["tools"]:
+        if row["state"] != "OK":
+            print(
+                f"{row['state']} {row['script']} repo={row['repo_sha12']} "
+                f"live={row['live_sha12']}: {row['detail']}"
+            )
+
+
+def forward(verb, rest, root):
+    script = FORWARD[verb]
+    target = Path(root) / script
+    if not target.is_file():
+        print(f"kos {verb}: TOOL-MISSING {script} (root={root})", file=sys.stderr)
+        return 2
+    if str(target).endswith(".sh"):
+        os.execv("/bin/bash", ["bash", str(target), *rest])
+    interpreter = (load_index(root).get("entry") or {}).get("interpreter") or ["python3", "-I", "-B"]
+    os.execv(sys.executable, [sys.executable, *interpreter[1:], str(target), *rest])
+    return 0  # unreachable
+
+
+def usage_error(verb):
+    verbs = ", ".join(f"kos {name}" for name in sorted(FORWARD))
+    print(
+        f"kos: unknown or unwired verb {verb!r}\n"
+        f"  implemented: kos about, kos doctor\n"
+        f"  forwarded:   {verbs}\n"
+        f"  unwired:     {', '.join(sorted(UNWIRED))}",
+        file=sys.stderr,
+    )
+    return 2
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    root = entry_root()
+    index = load_index(root)
+    if not argv:
+        print_about(index, root)
+        return 0
+
+    verb, rest = argv[0], argv[1:]
+    if verb == "about":
+        print_about(index, root)
+        return 0
+    if verb == "doctor":
+        strict = "--strict" in rest
+        payload = doctor(index, root, live_root(), strict=strict)
+        if "--json" in rest:
+            print(json.dumps(payload, ensure_ascii=False, indent=1, sort_keys=False))
+        else:
+            print_doctor(payload)
+        blocking = {row["state"] for row in payload["tools"]} & set(HARD_STATES)
+        if payload["findings"]:
+            return 3 if strict else 0
+        if strict and blocking and payload["drift_mode"] == "strict":
+            return 3
+        return 0
+    if verb in FORWARD:
+        return forward(verb, rest, root)
+    return usage_error(verb)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

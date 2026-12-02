@@ -1,0 +1,708 @@
+{
+ "schema": "kos-tool-drift/1",
+ "index_version": 1,
+ "phase": 0,
+ "index_sha256": "5d013462ad3a",
+ "base_commit": "514e3ed944739582584b12ca911be5bf0dfccb20",
+ "generated_at": "2026-12-02T10:05:56+08:00",
+ "drift_mode": "warn",
+ "live_root": "~/.kos-work/Universe-Keyboard/tools",
+ "summary": {
+  "tools": 38,
+  "findings": 0,
+  "ok": 33,
+  "forwarder_stale": 0,
+  "live_only": 18,
+  "absent": 20,
+  "identical": 2,
+  "forwarder": 11,
+  "divergent": 5
+ },
+ "findings": [],
+ "tools": [
+  {
+   "id": "board",
+   "script": "kos-board.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "board"
+   ],
+   "repo_sha12": "ebc0a8a69cc6",
+   "live_sha12": "b7b5013b435f",
+   "live_mtime": 1796173025,
+   "live_state": "divergent",
+   "state": "DIVERGED",
+   "evaluated": true,
+   "detail": "live copy is not a forwarder and differs from the repo copy"
+  },
+  {
+   "id": "watch",
+   "script": "kos-pm-poll.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "watch"
+   ],
+   "repo_sha12": "65ecc311a7bf",
+   "live_sha12": "8199d64c494a",
+   "live_mtime": 1796173427,
+   "live_state": "divergent",
+   "state": "DIVERGED",
+   "evaluated": true,
+   "detail": "live copy is not a forwarder and differs from the repo copy"
+  },
+  {
+   "id": "queue",
+   "script": "kos-q.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "retired",
+   "verbs": [
+    "queue"
+   ],
+   "repo_sha12": "d65a259c7807",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (retired)"
+  },
+  {
+   "id": "dispatch",
+   "script": "kos-block.sh",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "dispatch"
+   ],
+   "repo_sha12": "4ab2152507b0",
+   "live_sha12": "90abb9288787",
+   "live_mtime": 1795616924,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "relay",
+   "script": "kos-relay.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "relay"
+   ],
+   "repo_sha12": "3effede22d9f",
+   "live_sha12": "4b149080e473",
+   "live_mtime": 1796029414,
+   "live_state": "divergent",
+   "state": "DIVERGED",
+   "evaluated": true,
+   "detail": "live copy is not a forwarder and differs from the repo copy"
+  },
+  {
+   "id": "lint",
+   "script": "kos-report-lint.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "lint"
+   ],
+   "repo_sha12": "50a03a71072a",
+   "live_sha12": "4b0783172cea",
+   "live_mtime": 1796118948,
+   "live_state": "divergent",
+   "state": "DIVERGED",
+   "evaluated": true,
+   "detail": "live copy is not a forwarder and differs from the repo copy"
+  },
+  {
+   "id": "pkg-lint",
+   "script": "kos-pkg-lint.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "0459125bd140",
+   "live_sha12": "3b4c333bf2e3",
+   "live_mtime": 1794212939,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "claim-check",
+   "script": "claim-check.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "93551bd5a3de",
+   "live_sha12": "555cacd3f057",
+   "live_mtime": 1793757598,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "check-report",
+   "script": "check_report.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "8a4aa8277c63",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "seat",
+   "script": "kos-seat-preflight.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "seat"
+   ],
+   "repo_sha12": "3bedf00576b8",
+   "live_sha12": "3bedf00576b8",
+   "live_mtime": 1796091923,
+   "live_state": "identical",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "same bytes as the repo copy"
+  },
+  {
+   "id": "seat-guard",
+   "script": "kos_seat_guard.py",
+   "kind": "impl",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "aa25ecbd526f",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "state",
+   "script": "kos-state.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [
+    "state"
+   ],
+   "repo_sha12": "0ec3693be9a9",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "gate",
+   "script": "kos_gate.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [
+    "gate"
+   ],
+   "repo_sha12": "559d4b16016a",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "lock",
+   "script": "kos-lock.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "lock"
+   ],
+   "repo_sha12": "0dda00341cdb",
+   "live_sha12": "c71dbf6be6f7",
+   "live_mtime": 1795098284,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "cleanup",
+   "script": "kos-cleanup.sh",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [
+    "cleanup"
+   ],
+   "repo_sha12": "f670c8db09d6",
+   "live_sha12": "1f8b3f34b066",
+   "live_mtime": 1794212939,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "reaper",
+   "script": "kos-reaper.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "16a83a6f1e81",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "run",
+   "script": "kos-run.sh",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "2218592bbe8d",
+   "live_sha12": "0123ee683f8e",
+   "live_mtime": 1794235520,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "signals",
+   "script": "kos-signals.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "fee5b4059f21",
+   "live_sha12": "cf7747c3120d",
+   "live_mtime": 1794212939,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "suggest",
+   "script": "kos_suggest.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "83dcbda6f969",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "impact",
+   "script": "kos-impact.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "d3e65653788e",
+   "live_sha12": "32412701d05e",
+   "live_mtime": 1794235512,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "contains",
+   "script": "kos-contains.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "57114a01555c",
+   "live_sha12": "2c9aade04d34",
+   "live_mtime": 1794212939,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "verify-inputs",
+   "script": "kos-verify-inputs.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "9c3c29e5cd21",
+   "live_sha12": "0639bcd874db",
+   "live_mtime": 1794235512,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "verify-tree",
+   "script": "verify-tree.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "forwarder",
+   "verbs": [],
+   "repo_sha12": "39d5aa60b6e2",
+   "live_sha12": "7311084e7355",
+   "live_mtime": 1793757598,
+   "live_state": "forwarder",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "live copy forwards to the repo copy"
+  },
+  {
+   "id": "check-identity",
+   "script": "check_identity.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "88d1dc52b46e",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "ci-watch",
+   "script": "ci_watch.sh",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "518f51674b90",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "doc-verify",
+   "script": "doc_verify.sh",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "89a26b5b5568",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "freeze",
+   "script": "freeze.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "1cff51243598",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "handoff",
+   "script": "kos_handoff.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "791b2fe52352",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "pack",
+   "script": "kos_pack.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "d531f1c60b76",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "current",
+   "script": "kos_current.py",
+   "kind": "internal",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "187a9fc361a4",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "render",
+   "script": "kos_render.py",
+   "kind": "internal",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "becd7b417a57",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "roles",
+   "script": "kos_roles.py",
+   "kind": "internal",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "bc9beaf1975d",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "clauses-spec",
+   "script": "clauses_spec.py",
+   "kind": "internal",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "5e0b19c350dc",
+   "live_sha12": "487985cfcaf2",
+   "live_mtime": 1796029414,
+   "live_state": "divergent",
+   "state": "DIVERGED",
+   "evaluated": true,
+   "detail": "live copy is not a forwarder and differs from the repo copy"
+  },
+  {
+   "id": "terminal-status",
+   "script": "kos_terminal_status.py",
+   "kind": "internal",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "b9ac11aff4b0",
+   "live_sha12": "b9ac11aff4b0",
+   "live_mtime": 1796091923,
+   "live_state": "identical",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "same bytes as the repo copy"
+  },
+  {
+   "id": "watch-report",
+   "script": "kos_watch.py",
+   "kind": "impl",
+   "load": "import",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "419b564dca9a",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "post-merge-audit",
+   "script": "kos_post_merge_audit.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "f79c6e79b6ce",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "pr-flow",
+   "script": "pr_flow.py",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "206e05f9b286",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  },
+  {
+   "id": "new-task-dir",
+   "script": "new_task_dir.sh",
+   "kind": "impl",
+   "load": "exec",
+   "deploy": "repo-only",
+   "verbs": [],
+   "repo_sha12": "673d285873ed",
+   "live_sha12": null,
+   "live_mtime": null,
+   "live_state": "absent",
+   "state": "OK",
+   "evaluated": true,
+   "detail": "not deployed (repo-only)"
+  }
+ ],
+ "live_only": [
+  {
+   "script": "kos-archive-inventory.py",
+   "live_sha12": "d382ced6b803",
+   "live_mtime": 1795772872
+  },
+  {
+   "script": "kos-archive.py",
+   "live_sha12": "71e2b402673f",
+   "live_mtime": 1795783035
+  },
+  {
+   "script": "kos-board.sh",
+   "live_sha12": "e373e26db163",
+   "live_mtime": 1794583393
+  },
+  {
+   "script": "kos-dehydrate.py",
+   "live_sha12": "dba2fbd38ef9",
+   "live_mtime": 1795791789
+  },
+  {
+   "script": "kos-disk-clean.py",
+   "live_sha12": "e9ffe1cf7fd2",
+   "live_mtime": 1795770322
+  },
+  {
+   "script": "kos-draft.py",
+   "live_sha12": "5fcac1a8e2ef",
+   "live_mtime": 1795771453
+  },
+  {
+   "script": "kos-handoff.py",
+   "live_sha12": "d31693ebca16",
+   "live_mtime": 1795771442
+  },
+  {
+   "script": "kos-hygiene.py",
+   "live_sha12": "ea57c53d5568",
+   "live_mtime": 1795703909
+  },
+  {
+   "script": "kos-pm-next.py",
+   "live_sha12": "eeccee75e6f7",
+   "live_mtime": 1795884385
+  },
+  {
+   "script": "kos-priority-check.py",
+   "live_sha12": "ad62573db2dc",
+   "live_mtime": 1794638076
+  },
+  {
+   "script": "kos-report-template.py",
+   "live_sha12": "4c610f51844b",
+   "live_mtime": 1795962957
+  },
+  {
+   "script": "kos-role-release.sh",
+   "live_sha12": "cff5e5c71ace",
+   "live_mtime": 1794583393
+  },
+  {
+   "script": "kos-sim-slot.py",
+   "live_sha12": "7407a0932713",
+   "live_mtime": 1795699949
+  },
+  {
+   "script": "kos-suggest.py",
+   "live_sha12": "29137ff62c30",
+   "live_mtime": 1796018675
+  },
+  {
+   "script": "kos-t7-offload.py",
+   "live_sha12": "b7dd881c09ac",
+   "live_mtime": 1795789561
+  },
+  {
+   "script": "kos-xcodebuild.sh",
+   "live_sha12": "b3ba6c116661",
+   "live_mtime": 1795764657
+  },
+  {
+   "script": "kos_storage_safety.py",
+   "live_sha12": "b955f76e9604",
+   "live_mtime": 1795772762
+  },
+  {
+   "script": "test_kos_board_upgrade.py",
+   "live_sha12": "eabf0cff4f1f",
+   "live_mtime": 1795574087
+  }
+ ]
+}
