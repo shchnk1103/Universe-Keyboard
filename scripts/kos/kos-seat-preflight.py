@@ -95,16 +95,18 @@ def load_kos_board():
             repository = os.environ.get("UK_REPO")
             if repository is None:
                 default_match = re.search(
-                    r",\s*(?:['\"])(.*?)(?:['\"])\s*$", expression)
+                    r"os\.environ\.get\(\s*(['\"])UK_REPO\1\s*,\s*(['\"])(.*?)\2\s*\)",
+                    expression)
                 if not default_match:
                     raise ValueError("forwarder repository default not found")
-                repository = default_match.group(1)
+                repository = default_match.group(3)
             target_match = re.search(r",\s*(?:['\"])([^'\"]*\.py)(?:['\"])\s*$", expression)
             if not target_match:
                 raise ValueError("forwarder script name not found")
             resolved = os.path.join(repository, "scripts", "kos", target_match.group(1))
-            if os.path.isfile(resolved):
-                tool = resolved
+            if not os.path.isfile(resolved):
+                raise ValueError("forwarder target not found")
+            tool = resolved
     except (OSError, ValueError):
         print("kos-seat-preflight.py: 状态源不可用（forwarder 解析失败：%s）" % tool,
               file=sys.stderr)
