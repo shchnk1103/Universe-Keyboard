@@ -114,7 +114,7 @@ class LintPrecheck(unittest.TestCase):
             topics = db_topics(home)["t-lintblock"]
             # registration itself is unchanged: counted, ledgered, still open
             self.assertEqual(topics["count"], 3)
-            self.assertEqual(topics["status"], "新")
+            self.assertEqual(topics["status"], "open")  # KOS-SUGGESTION-BACKLOG-SPLIT-001: canonical status
             self.assertEqual((home / "PM-LOG" / "suggestions-ledger.md").read_text(encoding="utf-8").count("\n"), 3)
             # approval withheld: no Oxx row appended, no auto-link, nothing deleted
             self.assertEqual(topics["link"], "")
