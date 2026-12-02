@@ -175,12 +175,51 @@ try:
 except ImportError:  # pragma: no cover - single-file deployment fallback
     import warnings
     warnings.warn(
-        "kos_roles.py not found next to kos-board.py — role aliases are "
-        "unavailable (canonical role names only). Deploy the sibling module.",
+        "kos_roles.py not found next to kos-board.py — using the shipped "
+        "alias vocabulary. Deploy the sibling module to keep vocabulary "
+        "resolution single-sourced.",
         RuntimeWarning,
         stacklevel=2,
     )
-    ROLE_ALIASES = {}
+    # This fallback preserves the historical CLI for a lone live backup, but it
+    # must stay byte-equivalent in content to kos_roles.ALIAS_PAIRS.
+    ALIAS_PAIRS = (
+        ("quality", "Quality"), ("quality reviewer", "Quality"),
+        ("quality department", "Quality"), ("Quality 部门", "Quality"),
+        ("质量", "Quality"), ("质检", "Quality"),
+        ("preflight", "Preflight"), ("precheck", "Preflight"),
+        ("preflight department", "Preflight"),
+        ("preflight reviewer", "Preflight"), ("Preflight 部门", "Preflight"),
+        ("预检", "Preflight"), ("独立预检", "Preflight"),
+        ("Preflight 独立预检", "Preflight"),
+        ("code", "Executor（代码）"), ("impl", "Executor（代码）"),
+        ("executor（代码）", "Executor（代码）"),
+        ("executor(代码)", "Executor（代码）"),
+        ("Executor（代码）部门", "Executor（代码）"),
+        ("Executor·代码", "Executor（代码）"), ("代码", "Executor（代码）"),
+        ("代码部门", "Executor（代码）"),
+        ("doc", "Executor（记录/文档）"), ("docs", "Executor（记录/文档）"),
+        ("executor（文档）", "Executor（记录/文档）"),
+        ("executor(文档)", "Executor（记录/文档）"),
+        ("Executor（文档）", "Executor（记录/文档）"),
+        ("Executor（文档）部门", "Executor（记录/文档）"),
+        ("Executor·文档", "Executor（记录/文档）"),
+        ("Executor（记录/文档）部门", "Executor（记录/文档）"),
+        ("Executor（记录/文档）", "Executor（记录/文档）"),
+        ("记录/文档", "Executor（记录/文档）"), ("文档", "Executor（记录/文档）"),
+        ("文档部门", "Executor（记录/文档）"), ("merge", "Executor（记录/文档）"),
+        ("release", "Executor（记录/文档）"), ("publish", "Executor（记录/文档）"),
+        ("publish department", "Executor（记录/文档）"),
+        ("Publish 部门", "Executor（记录/文档）"), ("发布", "Executor（记录/文档）"),
+        ("arch", "架构 / 设计"), ("architect", "架构 / 设计"),
+        ("architecture", "架构 / 设计"), ("arch-review", "架构 / 设计"),
+        ("architecture reviewer", "架构 / 设计"), ("架构", "架构 / 设计"),
+        ("设计", "架构 / 设计"), ("架构/设计", "架构 / 设计"),
+        ("架构 / 设计 部门", "架构 / 设计"), ("架构/设计部门", "架构 / 设计"),
+        ("设计部门", "架构 / 设计"), ("独立architecture审查", "架构 / 设计"),
+        ("pm", "PM"), ("project manager", "PM"),
+    )
+    ROLE_ALIASES = {surface.lower(): canonical for surface, canonical in ALIAS_PAIRS}
 
 def board_path(r): return os.path.join(r, "BOARD.md")
 
