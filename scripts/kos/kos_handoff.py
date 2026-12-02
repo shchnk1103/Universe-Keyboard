@@ -657,13 +657,20 @@ def _packet_grade(packet_text: str) -> str:
 # bold or plain, carry an optional parenthetical (`Review Focus (`复核重点`)`,
 # `Review Focus（复核重点）`) and a list bullet; the body lines follow the
 # original `**复核重点**` shape (at least two spaces of indentation).
+#
+# KOS-PM-OFFLOAD-P2-LAND-001 (B1): packets in the live ledger separate the
+# heading from its body with a blank line, and a few keep blank lines inside
+# the body.  A single-newline rule refused 26 real packets that the pre-merge
+# extractor accepted, so both gaps are tolerated explicitly here.
 _REVIEW_FOCUS_RE = re.compile(
     r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?"
     r"(?:Review Focus|复核重点)"
     r"[ \t]*(?:（[^）\n]*）|\([^)\n]*\))?"
     r"(?:\*\*)?"
     r"[ \t]*[：:][ \t]*\n"
-    r"((?:[ \t]{2,}.*\n?)+)",
+    r"(?:[ \t]*\n)*"
+    r"((?:[ \t]{2,}[^\n]*(?:\n|$))"
+    r"(?:(?:[ \t]*\n)*[ \t]{2,}[^\n]*(?:\n|$))*)",
     re.MULTILINE,
 )
 

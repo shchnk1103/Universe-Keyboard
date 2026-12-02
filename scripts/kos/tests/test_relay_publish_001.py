@@ -323,6 +323,21 @@ class ReviewFocusAliasTests(unittest.TestCase):
     def test_extract_review_focus_missing_returns_none(self) -> None:
         self.assertIsNone(kos_handoff._extract_review_focus("# packet\nno focus\n"))
 
+    def test_extract_review_focus_allows_blank_line_after_heading(self) -> None:
+        """KOS-PM-OFFLOAD-P2-LAND-001 B1: live packets put a blank line under the heading."""
+        body = "  1. Confirm the blank line is tolerated.\n"
+        for header in ("**复核重点**：", "**Review Focus**:",
+                       "- **复核重点**：", "- **Review Focus**:"):
+            text = "# packet\n\n%s\n\n%s" % (header, body)
+            self.assertEqual(kos_handoff._extract_review_focus(text),
+                             body.rstrip("\n"), msg=header)
+
+    def test_extract_review_focus_keeps_blank_lines_inside_body(self) -> None:
+        body = "  1. First item.\n\n  2. Second item after a blank line.\n"
+        text = "# packet\n\n**复核重点**：\n\n%s" % body
+        self.assertEqual(kos_handoff._extract_review_focus(text),
+                         body.rstrip("\n"))
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
