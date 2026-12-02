@@ -225,12 +225,13 @@ def save_claim(r, row):
         board.truncate()
 
 
-def roster(r):
+def roster(r, roster_path=None):
     items = []
-    for l in open(os.path.join(r, "roles/ROSTER.md"), encoding="utf-8"):
-        m = re.match(r"\|\s*([A-Za-z]+)\s*\|\s*([^|]+?)\s*\|", l)
-        if m and m.group(1) != "名字":
-            items.append((m.group(1), m.group(2).strip()))
+    with open(roster_path or os.path.join(r, "roles/ROSTER.md"), encoding="utf-8") as source:
+        for l in source:
+            m = re.match(r"\|\s*([A-Za-z]+)\s*\|\s*([^|]+?)\s*\|", l)
+            if m and m.group(1) != "名字":
+                items.append((m.group(1), m.group(2).strip()))
     return items
 
 def names(r):
@@ -424,6 +425,12 @@ def cmd_lines(r, argv):
             for _, path in sorted(recent, reverse=True)[:5]:
                 print(f'- {os.path.relpath(path, HOME)}')
 
+def role_matches(raw_role, role):
+    raw_role = raw_role.strip()
+    target_kw = ROLE_ALIASES.get(raw_role.lower(), raw_role).lower()
+    return target_kw == role.lower() or (raw_role.lower() not in ROLE_ALIASES and target_kw in role.lower())
+
+
 def cmd_pick(r, argv):
     parser = argparse.ArgumentParser(prog="kos-board.py pick")
     parser.add_argument("--role", required=True, help="职责定位或别名（如 code/doc/preflight/quality/arch 或 architect/arch-review 旧别名）")
@@ -460,7 +467,7 @@ def cmd_pick(r, argv):
     fallback = []
     excluded = []
     for n, role in roster(r):
-        same_role = target_kw == role.lower() or (raw_role.lower() not in ROLE_ALIASES and target_kw in role.lower())
+        same_role = role_matches(raw_role, role)
         c = rows.get(n, [n, "空闲", "", "", ""])
         state, task = c[1], c[2]
         reasons = []
@@ -481,7 +488,7 @@ def cmd_pick(r, argv):
         # 排序键：权威 last_done_at（done= 片段，缺失回退 c[3]，缺失按 epoch）
         done_ts, done_raw = _parse_done(c)
         entry = (done_ts, n, role, task or "-", done_raw or "从未记录")
-        if target_kw == role.lower() or (raw_role.lower() not in ROLE_ALIASES and target_kw in role.lower()):
+        if role_matches(raw_role, role):
             matched.append(entry)
         else:
             fallback.append(entry)
@@ -603,14 +610,14 @@ def cmd_claim(r, argv):
             c = rows.get(n, [n, "空闲", "", "", ""])
             state = c[1] if len(c) > 1 else "空闲"
             if state in ("工作中", "已预占", PENDING_BADGE) or n.lower() in q_owners:
-                if target_kw == role.lower() or (raw_role.lower() not in ROLE_ALIASES and target_kw in role.lower()):
+                if role_matches(raw_role, role):
                     detail = f"{n}（{_badge_display(c)}，任务 {c[2] or '无'}"
                     if n.lower() in q_owners:
                         detail += f"；QUEUE 任务 {q_owners[n.lower()]}"
                     unavailable.append(detail + '）')
                 continue
             done_ts, _ = _parse_done(c)
-            if target_kw == role.lower() or (raw_role.lower() not in ROLE_ALIASES and target_kw in role.lower()):
+            if role_matches(raw_role, role):
                 matched.append((done_ts, n, role, c))
         matched.sort(key=lambda x: (x[0], x[1]))
         if not matched:

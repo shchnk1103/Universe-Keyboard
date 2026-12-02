@@ -5,9 +5,15 @@
   "entry": {
     "name": "kos",
     "script": "kos",
-    "interpreter": ["python3", "-I", "-B"]
+    "interpreter": [
+      "python3",
+      "-I",
+      "-B"
+    ]
   },
-  "roots": ["scripts/kos"],
+  "roots": [
+    "scripts/kos"
+  ],
   "exempt": [
     {
       "root": "scripts/ci",
@@ -39,12 +45,16 @@
   "tools": [
     {
       "id": "board",
-      "verbs": ["board"],
+      "verbs": [
+        "board"
+      ],
       "script": "kos-board.py",
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["board"],
+      "may_mutate": [
+        "board"
+      ],
       "mutating_precondition": "claim / set / hold / pick sub-verbs write BOARD.md; read-only sub-verbs never do",
       "owner": "pm",
       "tests": [
@@ -61,7 +71,9 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["board"],
+      "may_mutate": [
+        "board"
+      ],
       "mutating_precondition": "KOS_AUTO_RELEASE_MINUTES>0 AND KOS_AUTO_RELEASE_SELF==worker (run_auto_release); default-off, three gates",
       "owner": "pm",
       "tests": [
@@ -73,12 +85,16 @@
     },
     {
       "id": "queue",
-      "verbs": ["queue"],
+      "verbs": [
+        "queue"
+      ],
       "script": "kos-q.py",
       "kind": "impl",
       "load": "exec",
       "deploy": "retired",
-      "may_mutate": ["queue"],
+      "may_mutate": [
+        "queue"
+      ],
       "mutating_precondition": "init / add / done sub-verbs write QUEUE.json; the live copy was retired by #528",
       "owner": "pm",
       "tests": [
@@ -89,12 +105,16 @@
     },
     {
       "id": "dispatch",
-      "verbs": ["dispatch"],
+      "verbs": [
+        "dispatch"
+      ],
       "script": "kos-block.sh",
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["files"],
+      "may_mutate": [
+        "files"
+      ],
       "mutating_precondition": "writes the dispatch block file path given on argv",
       "owner": "pm",
       "tests": [
@@ -104,13 +124,31 @@
       "deprecated_names": []
     },
     {
+      "id": "dispatch-render",
+      "verbs": [],
+      "script": "kos_dispatch_render.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "may_mutate": [],
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_dispatch_block_member_role_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
       "id": "relay",
-      "verbs": ["relay"],
+      "verbs": [
+        "relay"
+      ],
       "script": "kos-relay.py",
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["files"],
+      "may_mutate": [
+        "files"
+      ],
       "mutating_precondition": "writes the relay draft path given on argv; board lines are printed, never written",
       "owner": "executor",
       "tests": [
@@ -154,7 +192,9 @@
       "load": "exec",
       "deploy": "forwarder",
       "owner": "quality",
-      "tests": ["scripts/kos/tests/test_tools_fix_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_fix_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -172,7 +212,9 @@
     },
     {
       "id": "seat",
-      "verbs": ["seat"],
+      "verbs": [
+        "seat"
+      ],
       "script": "kos-seat-preflight.py",
       "kind": "impl",
       "load": "exec",
@@ -191,54 +233,76 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_dispatch_seat_guard_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_dispatch_seat_guard_001.py"
+      ],
       "deprecated_names": []
     },
     {
       "id": "state",
-      "verbs": ["state"],
+      "verbs": [
+        "state"
+      ],
       "script": "kos-state.py",
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_kos_state_view_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_state_view_001.py"
+      ],
       "deprecated_names": []
     },
     {
       "id": "gate",
-      "verbs": ["gate"],
+      "verbs": [
+        "gate"
+      ],
       "script": "kos_gate.py",
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["logs"],
+      "may_mutate": [
+        "logs"
+      ],
       "mutating_precondition": "always: writes the dedup cache and the gate log under the KOS home",
       "owner": "quality",
-      "tests": ["scripts/kos/tests/test_kos_gate.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_gate.py"
+      ],
       "deprecated_names": []
     },
     {
       "id": "lock",
-      "verbs": ["lock"],
+      "verbs": [
+        "lock"
+      ],
       "script": "kos-lock.py",
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["locks"],
+      "may_mutate": [
+        "locks"
+      ],
       "mutating_precondition": "acquire / release write lock files under the KOS home",
       "owner": "executor",
-      "tests": ["scripts/kos/tests/test_kos_lock.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_lock.py"
+      ],
       "deprecated_names": []
     },
     {
       "id": "cleanup",
-      "verbs": ["cleanup"],
+      "verbs": [
+        "cleanup"
+      ],
       "script": "kos-cleanup.sh",
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["workspace"],
+      "may_mutate": [
+        "workspace"
+      ],
       "mutating_precondition": "--apply; without it the script only reports",
       "owner": "executor",
       "tests": [
@@ -253,7 +317,10 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["worktrees", "branches"],
+      "may_mutate": [
+        "worktrees",
+        "branches"
+      ],
       "mutating_precondition": "--apply; dry-run by default",
       "owner": "executor",
       "tests": [
@@ -269,10 +336,14 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["logs"],
+      "may_mutate": [
+        "logs"
+      ],
       "mutating_precondition": "always: appends command / HEAD / exit code to the run log",
       "owner": "executor",
-      "tests": ["scripts/kos/tests/test_tools_007.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_007.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -281,10 +352,14 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "forwarder",
-      "may_mutate": ["signals-inbox"],
+      "may_mutate": [
+        "signals-inbox"
+      ],
       "mutating_precondition": "--inbox appends the Human quote to SIGNALS-INBOX.md",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_tools_005.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_005.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -293,10 +368,14 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["suggestions"],
+      "may_mutate": [
+        "suggestions"
+      ],
       "mutating_precondition": "register / promote / write sub-verbs write SUGGESTIONS.json",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_suggest_link.py"],
+      "tests": [
+        "scripts/kos/tests/test_suggest_link.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -306,7 +385,9 @@
       "load": "exec",
       "deploy": "forwarder",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_tools_007.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_007.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -316,7 +397,9 @@
       "load": "exec",
       "deploy": "forwarder",
       "owner": "quality",
-      "tests": ["scripts/kos/tests/test_tools_005.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_005.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -326,7 +409,9 @@
       "load": "exec",
       "deploy": "forwarder",
       "owner": "quality",
-      "tests": ["scripts/kos/tests/test_verify_multiline.py"],
+      "tests": [
+        "scripts/kos/tests/test_verify_multiline.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -336,7 +421,9 @@
       "load": "exec",
       "deploy": "forwarder",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_tools_fix_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_fix_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -346,7 +433,9 @@
       "load": "exec",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_tools_003.py"],
+      "tests": [
+        "scripts/kos/tests/test_tools_003.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -355,10 +444,14 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["logs"],
+      "may_mutate": [
+        "logs"
+      ],
       "mutating_precondition": "always: writes the CI run record under pm-log/ci",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_ci_watch_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_ci_watch_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -368,7 +461,9 @@
       "load": "exec",
       "deploy": "repo-only",
       "owner": "executor",
-      "tests": ["scripts/kos/tests/test_docverify_failtag_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_docverify_failtag_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -377,7 +472,9 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["files"],
+      "may_mutate": [
+        "files"
+      ],
       "mutating_precondition": "writes the frozen package path given on argv",
       "owner": "pm",
       "tests": [
@@ -392,10 +489,14 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["files"],
+      "may_mutate": [
+        "files"
+      ],
       "mutating_precondition": "dispatch / relay write the block file path given on argv",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_o207_handoff_unify_dispatch.py"],
+      "tests": [
+        "scripts/kos/tests/test_o207_handoff_unify_dispatch.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -404,7 +505,9 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["files"],
+      "may_mutate": [
+        "files"
+      ],
       "mutating_precondition": "writes the package file given on argv",
       "owner": "pm",
       "tests": [
@@ -420,7 +523,9 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_dispatch_dedup_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_dispatch_dedup_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -440,7 +545,9 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_role_vocab_one_source_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_role_vocab_one_source_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -450,7 +557,9 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_proposal_heading_bilingual_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_proposal_heading_bilingual_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -460,7 +569,9 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_terminal_status_vocab_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_terminal_status_vocab_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -470,7 +581,9 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_kos_watch_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_watch_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -480,7 +593,9 @@
       "load": "exec",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_kos_post_merge_audit_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_post_merge_audit_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -489,10 +604,15 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["git", "github"],
+      "may_mutate": [
+        "git",
+        "github"
+      ],
       "mutating_precondition": "push / pr / merge sub-verbs; nothing is pushed without them",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_pr_flow.py"],
+      "tests": [
+        "scripts/kos/tests/test_pr_flow.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -501,7 +621,9 @@
       "kind": "impl",
       "load": "exec",
       "deploy": "repo-only",
-      "may_mutate": ["files"],
+      "may_mutate": [
+        "files"
+      ],
       "mutating_precondition": "always: creates the task directory skeleton",
       "owner": "pm",
       "tests": [],
@@ -514,6 +636,6 @@
     "unwired": "lint and watch are named in the kos UNWIRED table with their phase-3 folding plan; neither is a declared verb in phase 0, so `kos about` cannot advertise a verb the entry would refuse.",
     "deploy": "forwarder = a live copy exists today and must be a forwarder (quality-r3 O1 fixed watch to match phase 1e); repo-only = never deployed; retired = the live copy is gone.",
     "may_mutate": "Resource vocabulary: board, queue, report-ack, files, logs, locks, worktrees, branches, workspace, suggestions, signals-inbox, git, github.",
-    "load": "import = the module is only ever imported; its live copy is deleted in phase 1f and may never be an exec forwarder (design §4.4)."
+    "load": "import = the module is only ever imported; its live copy is deleted in phase 1f and may never be an exec forwarder (design §4.4). Internal import-only helpers may have verbs []."
   }
 }

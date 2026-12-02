@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import _kos_pm_next_fixture
+
 ROOT = Path(__file__).resolve().parents[3]
 KOS = ROOT / "scripts" / "kos"
 STATE = KOS / "kos-state.py"
@@ -414,6 +416,7 @@ class BlockFailClosedTests(unittest.TestCase):
     """kos-block.sh：派发形态必须带 --task-dir。"""
 
     def setUp(self):
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name)
         pkg_dir = self.base / "Universe-Keyboard" / "TASK-A"
@@ -423,6 +426,7 @@ class BlockFailClosedTests(unittest.TestCase):
         self.n = 0
 
     def tearDown(self):
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self.tmp.cleanup()
 
     def block(self, *extra):

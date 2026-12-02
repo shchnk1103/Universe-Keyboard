@@ -39,6 +39,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import _kos_pm_next_fixture
+
 REPO = Path(__file__).resolve().parents[3]
 KOS = REPO / "scripts" / "kos"
 LINT = KOS / "kos-report-lint.py"
@@ -305,9 +307,10 @@ class ReportLintRoleTests(unittest.TestCase):
 
 
 class BlockGenerationRoleTests(unittest.TestCase):
-    """kos-block.sh refuses a non-canonical role at generation time."""
+    """kos-block.sh canonicalises the role through the shared renderer."""
 
     def setUp(self) -> None:
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self._tmp = tempfile.TemporaryDirectory(prefix="kos-role-block-")
         self.root = Path(self._tmp.name)
         self.roster_file = self.root / "ROSTER.md"
@@ -317,6 +320,7 @@ class BlockGenerationRoleTests(unittest.TestCase):
         self.pkg.write_text("packet\n", encoding="utf-8")
 
     def tearDown(self) -> None:
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self._tmp.cleanup()
 
     def _run(self, role: str, name: str) -> subprocess.CompletedProcess:
@@ -333,16 +337,18 @@ class BlockGenerationRoleTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         block = (self.root / "ok.block.txt").read_text(encoding="utf-8")
         self.assertIn("角色：Quality\n", block)
-        self.assertEqual(len(block.strip().splitlines()), 5)
+        lines = block.strip().splitlines()
+        self.assertEqual(len(lines), 7)
+        self.assertIn("本人原子领岗", lines[5])
+        self.assertIn("本人交牌", lines[6])
 
-    def test_alias_role_refused_before_writing(self) -> None:
+    def test_alias_role_normalised_before_writing(self) -> None:
         r = self._run("Quality 部门", "bad")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("正名", r.stderr)
-        self.assertFalse((self.root / "bad.block.txt").exists(),
-                         "refused role must not leave a block behind")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        block = (self.root / "bad.block.txt").read_text(encoding="utf-8")
+        self.assertIn("角色：Quality\n", block)
 
-    def test_warn_flag_allows_but_prints(self) -> None:
+    def test_warn_flag_does_not_reenable_alias_text(self) -> None:
         env = _env_with_roster(self.roster_file)
         env["KOS_ROLE_VOCAB_WARN"] = "1"
         params = self.root / "warn.params.txt"
@@ -352,18 +358,19 @@ class BlockGenerationRoleTests(unittest.TestCase):
              str(params), str(block), "--role", "Quality 部门"],
             capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("正名", r.stderr)
-        # Warning-only mode never rewrites the user's string on disk.
-        self.assertIn("角色：Quality 部门\n", block.read_text(encoding="utf-8"))
+        # The renderer canonicalises first; the warning switch cannot put an
+        # alias back into the generated role line.
+        self.assertIn("角色：Quality\n", block.read_text(encoding="utf-8"))
 
     def test_badge_holder_name_accepted(self) -> None:
         """`--role <worker name>` is the historical usage; it must keep working."""
         r = self._run("Cole", "member")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("角色：Cole\n", (self.root / "member.block.txt").read_text(encoding="utf-8"))
+        self.assertIn("角色：Executor（代码）\n",
+                      (self.root / "member.block.txt").read_text(encoding="utf-8"))
 
-    def test_without_roster_name_passes_but_department_suffix_refused(self) -> None:
-        """The gate must not need a roster to catch the drift it exists for."""
+    def test_missing_roster_fails_closed_without_writing(self) -> None:
+        """The renderer must not fall back to a baked-in role list."""
         env = os.environ.copy()
         env["KOS_ROSTER"] = str(self.root / "missing-ROSTER.md")
         env["KOS_HOME"] = str(self.root / "missing-kos-home")
@@ -378,13 +385,9 @@ class BlockGenerationRoleTests(unittest.TestCase):
                 capture_output=True, text=True, env=env, timeout=120)
 
         ok = run("Cole", "no-roster-member")
-        self.assertEqual(ok.returncode, 0, ok.stderr)
-        for role, name in (("Quality 部门", "no-roster-dept"),
-                           ("Executor（代码）部门", "no-roster-exec")):
-            bad = run(role, name)
-            self.assertNotEqual(bad.returncode, 0, bad.stderr)
-            self.assertIn("正名", bad.stderr)
-            self.assertFalse((self.root / (name + ".block.txt")).exists())
+        self.assertNotEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn("花名册", ok.stderr)
+        self.assertFalse((self.root / "no-roster-member.block.txt").exists())
 
 
 class SingleSourceGuardTests(unittest.TestCase):

@@ -8,6 +8,8 @@ import time
 import unittest
 from pathlib import Path
 
+import _kos_pm_next_fixture
+
 ROOT = Path(__file__).resolve().parents[3]
 LOCK = ROOT / "scripts" / "kos" / "kos-lock.py"
 
@@ -129,6 +131,7 @@ BLOCK = ROOT / "scripts" / "kos" / "kos-block.sh"
 
 class BlockResourceTests(unittest.TestCase):
     def setUp(self):
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name)
         self.root = self.base / "queue"
@@ -137,6 +140,7 @@ class BlockResourceTests(unittest.TestCase):
         self.n = 0
 
     def tearDown(self):
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self.tmp.cleanup()
 
     def block(self, *extra, with_task=True):

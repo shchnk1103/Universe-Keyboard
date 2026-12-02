@@ -125,17 +125,20 @@ else
   esac
   [ -z "$_role" ] && _role="$who"
 fi
-# KOS-ROLE-VOCAB-ONE-SOURCE-001: validate the role against the single role
-# vocabulary (scripts/kos/kos_roles.py, which parses ROSTER.md). The block is
-# the artifact a worker acts on, so a non-canonical role is refused BEFORE any
-# file is written — a department-pool name would reach the report tail as a
-# string no roster row matches (the incident this task fixes).
-# KOS_ROLE_VOCAB_WARN=1 keeps the old behaviour for one release: warn on stderr
-# and still write the caller's exact string. It never rewrites the string.
+# KOS-ROLE-VOCAB-ONE-SOURCE-001 × KOS-DISPATCH-BLOCK-UNIFY-001：角色这一行是两边
+# 政策的交点。块的角色行统一由共享渲染器（kos_handoff.format_dispatch_block）按
+# ROSTER 部门池归一化；词表闸门（scripts/kos/kos_roles.py，唯一事实源）保证落进块里
+# 的角色真的可领岗。所以顺序是「先渲染到变量 → 拿归一化后的角色过闸 → 再落盘」：
+# 调用方传部门池全名会被归一到可领岗的角色；归一不了
+# （渲染器 ValueError）或归一后仍无可领岗角色（闸门）都 exit 2，且失败时磁盘上
+# 不会留下半张块。
+block_text="$(python3 -I -B "${SCRIPT_DIR}/kos_dispatch_render.py" "$task_id" "$_role" "$pkg" "$(h "$pkg")")" || exit 2
+_role="$(printf '%s\n' "$block_text" | sed -n '2{s/^角色：//;p;}')"
 if ! python3 -I -B "${SCRIPT_DIR}/kos_roles.py" validate --allow-member "$_role" >/dev/null; then
-  echo "（如确需暂时放过，设 KOS_ROLE_VOCAB_WARN=1；角色词表唯一源：scripts/kos/kos_roles.py）" >&2
+  echo "（角色词表唯一源：scripts/kos/kos_roles.py；归一化后仍不可领岗：${_role}）" >&2
   exit 2
 fi
+printf '%s\n' "$block_text" > "$block"
 {
   echo "参数文件（由 kos-block.sh 生成；SHA-256 均为生成时对文件实测）"
   echo "- package_path: ${pkg}（SHA-256 $(h "$pkg")）"
@@ -147,13 +150,6 @@ fi
     esac
   done
 } > "$params"
-{
-  echo "任务：${task_id}"
-  echo "角色：${_role}"
-  echo "包路径：${pkg}"
-  echo "SHA-256：$(h "$pkg")"
-  echo "授权，直接执行"
-} > "$block"
 if [ -n "$task_dir" ]; then
   [ -n "$task_id" ] && [ -n "$active_step" ] && [ -n "$role" ] && [ -n "$auth_path" ] && [ -n "$updated_by" ] || {
     echo "O41 CURRENT.json 更新缺少必要参数（--task-id/--active-step/--role/--auth-path/--updated-by）" >&2
@@ -165,7 +161,7 @@ if [ -n "$task_dir" ]; then
     --task-dir "$task_dir" \
     --task-id "$task_id" \
     --active-step "$active_step" \
-    --role "$role" \
+    --role "$_role" \
     --package-path "$pkg" \
     --params-path "$params" \
     --authorization-path "$auth_path" \

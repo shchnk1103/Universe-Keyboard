@@ -166,13 +166,30 @@ def canonical_department_role(role, pools=None):
 # PM 不代收）。测试经 import 复用，不在 test_*.py 里硬编码本地路径。
 BADGE_FIRST_CLAIM_HINT = (
     "领取：本人原子领岗——python3 ~/.kos-work/Universe-Keyboard/tools/kos-board.py"
-    " claim --role <部门池名> --task {task}；实名领取，禁止代领。"
+    " claim --role <角色行的成员表角色> --task {task}；实名领取，禁止代领。"
 )
 BADGE_FIRST_RELEASE_HINT = (
     "终态报告落盘后立即本人交牌：python3 ~/.kos-work/Universe-Keyboard/tools/"
     "kos-board.py set <领到的实名> idle {task}；即使报告要转 Quality 复核或"
     "下一步另有安排，也必须先交牌——Quality/后续步骤另行领牌，PM 不代收。"
 )
+
+
+def canonical_member_role(role):
+    """Resolve a pool to its shared member-table role, failing closed on drift."""
+    pools = load_department_pools()
+    pool = canonical_department_role(role, pools)
+    spec = importlib.util.spec_from_file_location("kos_board_roles", os.path.join(SCRIPT_DIR, "kos-board.py"))
+    board = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(board)
+    rows = dict(board.roster(None, roster_path=_default_roster_path()))
+    roles = {rows[name] for name in pools[pool] if name in rows}
+    if len(roles) != 1:
+        raise ValueError("STOPPED: 部门池成员表角色不唯一或缺失：%s" % pool)
+    member_role = roles.pop()
+    if not all(name in rows and board.role_matches(member_role, rows[name]) for name in pools[pool]):
+        raise ValueError("STOPPED: 部门池成员不能用同一角色领取：%s" % pool)
+    return member_role
 
 
 def format_dispatch_block(task_name: str, role: str, packet_path, sha256: str,
@@ -193,18 +210,8 @@ def format_dispatch_block(task_name: str, role: str, packet_path, sha256: str,
     aliases are mapped to the standard department name, unresolvable input
     raises ValueError so no block ever ships with a person on line 2.
     """
-    role = canonical_department_role(role)
+    role = canonical_member_role(role)
     role_line = f"角色：{role}"
-    member_list = " / ".join(
-        m.strip() for m in re.split(r"[,，/]", members or "") if m.strip())
-    if member_list:
-        dept = (department or "").strip()
-        if dept and (dept == role or dept in role):
-            role_line = f"角色：{dept} 部门（{member_list}）"
-        elif dept:
-            role_line = f"角色：{role}，{dept} 部门（{member_list}）"
-        else:
-            role_line = f"角色：{role}（{member_list}）"
     # KOS-BADGE-FIRST-TOOLIZE-001（Human 常设规则 2026-11-30 14:51）：任何
     # 派发块都必须带两行强制页脚——(a) 本人原子领岗（实名、禁止代领）；
     # (b) 终态报告落盘后立即本人交牌（先交牌再转 Quality/下一步，
