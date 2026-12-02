@@ -94,7 +94,7 @@ class Tools008Tests(unittest.TestCase):
             args = ['add', '--task', 'TEST-001', '--report', str(report), '--text', '建议', '--topic', 'a']
             self.assertNotEqual(run_suggest(root, *args, '--status', '已拒绝').returncode, 0)
             self.assertEqual(run_suggest(root, *args, '--status', '已拒绝', '--reason', '不适用').returncode, 0)
-            self.assertIn('已拒绝', run_suggest(root, 'topics').stdout)
+            self.assertIn('rejected', run_suggest(root, 'topics').stdout)
             self.assertNotEqual(run_suggest(root, 'status', 'a', '已完成').returncode, 0)
             self.assertEqual(run_suggest(root, 'status', 'a', '已完成', '--evidence', '报告 reports/result.md').returncode, 0)
             self.assertNotEqual(run_suggest(root, 'status', 'a', '已采纳').returncode, 0)

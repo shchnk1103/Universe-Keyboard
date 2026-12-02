@@ -13,10 +13,16 @@ Log   PM-LOG/suggestions-ledger.md  append-only human-readable ledger (one row p
         place (never above rank 2) and the output says to tell the Human.
   topics [WORD]     list topic keys (use before add, to reuse an existing key)
   link TOPIC ID     attach a topic to a register item (kos-q id)
-  status TOPIC S    新 / 已采纳 / 已拒绝 / 已完成 / 需 Human 决定
-  pending REPORT    exit 1 if the report has a suggestions section whose items are not registered
+  status TOPIC S    open / in-progress / done / rejected / needs-Human
+                    (Chinese aliases 新/已采纳/已拒绝/已完成/需 Human 决定 still accepted)
+  pending [REPORT]  no arg: list open topics ordered by priority→count→age.
+                    with REPORT: exit 1 if the report has unregistered suggestions.
+  priority TOPIC P  set priority tier: P0 (blocks release) / P1 (release-relevant) / P2 (routine)
+  render            regenerate the live ledger from SUGGESTIONS.json (open items only)
+  migrate           parse the flat ledger into the data model, archive history, verify
+  verify            assert archived-row count == pre-migration row count
   digest            repeats (count>=2, still open) and adopted topics with no register link
-Statuses that close a topic: 已拒绝, 已完成.
+Statuses that close a topic: rejected, done.
 """
 import argparse
 import hashlib
@@ -160,9 +166,34 @@ def lint_precheck(report):
 
 STATUSES = ('新', '已采纳', '已拒绝', '不采纳', '已完成', '已关闭', '关闭', '需 Human 决定')
 CLOSED = ('已拒绝', '不采纳', '已完成', '已关闭', '关闭')
+
+# KOS-SUGGESTION-BACKLOG-SPLIT-001: canonical priority + status model.
+# Priority tiers: P0 blocks release / P1 release-relevant / P2 routine (default).
+PRIORITIES = ('P0', 'P1', 'P2')
+DEFAULT_PRIORITY = 'P2'
+# Canonical English statuses; Chinese aliases map onto these.
+CANON_STATUSES = ('open', 'in-progress', 'done', 'rejected', 'needs-Human')
+CANON_CLOSED = ('done', 'rejected')
+# Old Chinese status → canonical English (KOS-SUGGESTION-BACKLOG-SPLIT-001).
+STATUS_ALIAS = {
+    '新': 'open', '已采纳': 'open', '采纳': 'open',
+    '已完成': 'done', '已关闭': 'done', '关闭': 'done', '完成': 'done', '已处理': 'done',
+    '已拒绝': 'rejected', '不采纳': 'rejected',
+    '需 Human 决定': 'needs-Human',
+    # canonical passthrough
+    'open': 'open', 'in-progress': 'in-progress', 'done': 'done',
+    'rejected': 'rejected', 'needs-Human': 'needs-Human',
+}
+# Canonical → display (for the ledger render and human output).
+STATUS_DISPLAY = {
+    'open': 'open', 'in-progress': 'in-progress', 'done': 'done',
+    'rejected': 'rejected', 'needs-Human': 'needs-Human',
+}
+PRIORITY_RANK = {'P0': 0, 'P1': 1, 'P2': 2}
 # KOS-ACK-LINT-GATE-001：建议段标题中英双语。中文沿用旧标题，英文模板
 # （tools/kos-report-template.py template_en）用 "Observations & Suggestions"，
 # 大小写不敏感匹配。用 substring 判定，兼容带括号后缀的中文标题。
+# 本行来自 main（#514），落地 KOS-SUGGESTION-BACKLOG-SPLIT-001 时逐字保留。
 HEADINGS = ('观察与改进意见', 'observations & suggestions')
 NONE_WORDS = ('没有', '没有。', '无', '无。', 'None', 'none')
 # KOS-LINT-SUGGEST-REGRESSION-FIX-001: 报告纪律 R3 要求终态报告收尾交卸行，该行常落在
@@ -247,28 +278,54 @@ def normalize(text):
     return re.sub(r'\s+', '', text).strip('。.!！;；')
 
 
+def canon_status(status):
+    """Map any accepted status (canonical English or Chinese alias) to canonical."""
+    if status in STATUS_ALIAS:
+        return STATUS_ALIAS[status]
+    return status
+
+
+def is_closed(t):
+    """True if a topic record's status is a closed (done/rejected) canonical status."""
+    return t.get('status') in CANON_CLOSED
+
+
 def validate_status(status, task='', evidence='', reason=''):
-    if status == '已采纳' and not re.search(r'\b[A-Z0-9]+-[A-Z0-9-]+\b', ' '.join((task, evidence))):
-        die('已采纳需要挂接任务 ID')
-    if status in ('已完成', '已关闭', '关闭') and not re.search(
+    canon = canon_status(status)
+    if canon == 'done' and not re.search(
         r'(?<![0-9A-Za-z])[0-9a-fA-F]{7,64}(?![0-9A-Za-z])|/|\.(?:md|py|sh)\b|PR\s*#\s*\d+', evidence, re.I
     ):
-        die('关闭需要可核对证据')
-    if status in ('已拒绝', '不采纳') and not reason.strip():
-        die('拒绝需要理由')
+        die('done/已完成/已关闭 needs verifiable evidence (commit SHA / path / PR #)')
+    if canon == 'rejected' and not reason.strip():
+        die('rejected/已拒绝/不采纳 needs a reason')
+    # 已采纳 (accepted) with a task id is fine — keep the old guard for Chinese alias.
+    if status == '已采纳' and not re.search(r'\b[A-Z0-9]+-[A-Z0-9-]+\b', ' '.join((task, evidence))):
+        die('已采纳需要挂接任务 ID')
 
 
 def cmd_add(a, db):
-    if a.status not in STATUSES:
-        die('status 只能是：' + ' / '.join(STATUSES))
-    validate_status(a.status, a.target_task or a.link, ' '.join((a.evidence, a.note)), a.reason)
+    # KOS-SUGGESTION-BACKLOG-SPLIT-001: accept canonical English statuses and
+    # Chinese aliases; store the canonical form in the record.
+    raw_status = a.status
+    if raw_status not in STATUSES and canon_status(raw_status) not in CANON_STATUSES:
+        die('status 只能是：' + ' / '.join(STATUSES) + ' / ' + ' / '.join(CANON_STATUSES))
+    canon = canon_status(raw_status)
+    # Pass the RAW status (not canon) so the 已采纳-needs-task-id guard in
+    # validate_status sees the original Chinese alias and can enforce it.
+    validate_status(raw_status, a.target_task or a.link, ' '.join((a.evidence, a.note)), a.reason)
     reg = a.register or REGISTER
     if a.link and not link_ok(a.link, reg):
         die(f'登记簿里没有 {a.link}（kos-q 或 KOS-IMPROVEMENT-REGISTER.md 的 Oxx 编号）；先登记再 --link')
     if not os.path.exists(a.report):
         die(f'报告不存在：{a.report}')
     rsha = sha8(a.report)
-    t = db['topics'].setdefault(a.topic, {'count': 0, 'status': a.status, 'link': '', 'layer': a.layer, 'first': TODAY, 'sources': []})
+    t = db['topics'].setdefault(a.topic, {'count': 0, 'status': canon, 'link': '', 'layer': a.layer,
+                                          'priority': DEFAULT_PRIORITY, 'first': TODAY, 'sources': []})
+    # Migrate old Chinese-status records to canonical on touch.
+    if t['status'] not in CANON_STATUSES:
+        t['status'] = canon_status(t['status'])
+    if 'priority' not in t:
+        t['priority'] = DEFAULT_PRIORITY
     key = [a.task, rsha, a.text]
     if any(s[:3] == key for s in t['sources']):
         die(f'已登记过（同一报告同一句）：{a.topic}', 0)
@@ -285,11 +342,11 @@ def cmd_add(a, db):
         t['link'] = a.target_task or a.link
     if a.note:
         t['note'] = a.note
-    if grew and t['count'] > 1 and t['status'] in CLOSED:
-        print(f'注意：主题 {a.topic} 原状态为「{t["status"]}」却再次被提出，已改回「新」')
-        t['status'] = '新'
+    if grew and t['count'] > 1 and is_closed(t):
+        print(f'注意：主题 {a.topic} 原状态为「{t["status"]}」却再次被提出，已改回 open')
+        t['status'] = 'open'
     elif grew and t['count'] == 1:
-        t['status'] = a.status
+        t['status'] = canon
     if t['count'] >= 3 and not t['link']:
         # KOS-LINT-PRECHECK-001: 自动批准授予前先对关联报告跑 report-lint 预检
         # （fail-closed）。lint 失败/无法核验 → 扣留批准，条目记 lint-blocked /
@@ -337,7 +394,26 @@ def pending_items(report, db, items):
     return items, matched
 
 
+def _open_topics_sorted(db):
+    """Open topics ordered by priority → repeat count (desc) → age (asc first date)."""
+    def sort_key(kv):
+        k, t = kv
+        pr = PRIORITY_RANK.get(t.get('priority', DEFAULT_PRIORITY), 2)
+        return (pr, -t.get('count', 1), t.get('first', '9999'), k)
+    return sorted(((k, t) for k, t in db['topics'].items() if not is_closed(t)), key=sort_key)
+
+
 def cmd_pending(a, db):
+    # KOS-SUGGESTION-BACKLOG-SPLIT-001: no report arg → list open topics (ordered).
+    if not getattr(a, 'report', None):
+        opens = _open_topics_sorted(db)
+        if not opens:
+            print('无 open 意见（全部 done/rejected）')
+            return 0
+        print(f'open 意见 {len(opens)} 条（按优先级 → 重复次数 → 年龄排序）：')
+        for k, t in opens:
+            print(f'  {t.get("priority", DEFAULT_PRIORITY)}｜{k}｜{t["count"]} 次｜{status_of(t)}｜挂 {t.get("link") or "未挂"}｜{t["sources"][-1][2][:60]}')
+        return 0
     items = section_items(a.report)
     if items is None:
         print('MISSING_SECTION: 缺少观察与改进意见')
@@ -385,16 +461,350 @@ def cmd_check_task(task, db):
 def cmd_digest(db):
     out = []
     for k, t in sorted(db['topics'].items(), key=lambda kv: -kv[1]['count']):
-        if t['status'] in CLOSED:
+        if is_closed(t):
             continue
         if t['count'] >= 2:
-            out.append(f'意见重复 {t["count"]} 次：{k}（{t["status"]}，挂 {t["link"] or "未挂"}）')
-        elif t['status'] == '已采纳' and not t['link']:
-            out.append(f'已采纳但未挂任务：{k}')
+            out.append(f'意见重复 {t["count"]} 次：{k}（{status_of(t)}，挂 {t.get("link") or "未挂"}）')
     for l in out[:6]:
         print('! ' + l)
     if len(out) > 6:
         print(f'! …另有 {len(out) - 6} 条重复或未挂任务的意见（kos-suggest.py topics）')
+
+
+# KOS-SUGGESTION-BACKLOG-SPLIT-001: migrate / render / verify / priority.
+
+ARCHIVE = os.path.join(ROOT, 'PM-LOG', 'suggestions-ledger.archive.md')
+TOPIC_RE = re.compile(r'主题\s+(\S+?)\s+第\s+\d+\s*次')
+LINK_RE = re.compile(r'挂\s+(\S+?)\s*\|?\s*$')
+
+
+def _slugify(text):
+    """Make a short slug from arbitrary text for derived topic keys."""
+    s = re.sub(r'[^\w\u4e00-\u9fff]+', '-', text.strip()).strip('-').lower()
+    return s[:40] or 'topic'
+
+
+def _derive_key(task, text):
+    """Derive a topic key from slugified task+text + 8-char hash."""
+    raw = f'{task}|{text}'
+    h = hashlib.sha256(raw.encode('utf-8')).hexdigest()[:8]
+    return f'{_slugify(task)}-{_slugify(text)[:20]}-{h}'
+
+
+def _parse_ledger_row(line):
+    """Parse one ledger data row into a dict of fields. None for non-data lines.
+
+    Handles three historical formats:
+      8-part: | date | task | sha | text | layer | status-with-topic-marker |
+      7-part: | date | merged-task | text | status... | (various)
+      6-part: | task-with-sha | text | status |
+    """
+    if not line.startswith('| ') or '---' in line or line.startswith('| 日期') or line.startswith('| 报告'):
+        return None
+    parts = [p.strip() for p in line.split('|')]
+    if len(parts) >= 2 and parts[0] == '' and parts[-1] == '':
+        parts = parts[1:-1]
+    if not parts:
+        return None
+
+    date = task = sha = text = layer = status = ''
+    topic = count = link = None
+
+    if len(parts) >= 6:
+        date = parts[0]
+        task = parts[1]
+        sha = parts[2]
+        text = parts[3]
+        layer = parts[4]
+        status = parts[5]
+    elif len(parts) == 3:
+        task = parts[0]
+        text = parts[1]
+        status = parts[2]
+    else:
+        task = parts[0] if parts else ''
+        text = parts[1] if len(parts) > 1 else ''
+        status = parts[-1] if parts else ''
+        layer = parts[2] if len(parts) > 2 else ''
+
+    m = TOPIC_RE.search(status)
+    if m:
+        topic = m.group(1)
+        cm = re.search(r'第\s*(\d+)\s*次', status)
+        count = int(cm.group(1)) if cm else None
+        lm = LINK_RE.search(line)
+        if lm and lm.group(1) != '未挂':
+            link = lm.group(1)
+        status_raw = re.split(r'｜主题\s+', status)[0].strip()
+    else:
+        status_raw = status
+
+    return {
+        'date': date, 'task': task, 'sha': sha, 'text': text,
+        'layer': layer, 'status_raw': status_raw, 'topic': topic,
+        'count': count, 'link': link, 'line': line,
+    }
+
+
+# 否定标记：出现任何一个，这条状态就不是「已完成」。
+# 只看子串「完成」会把「未完成」「待完成」一起吃掉，所以先判否定、再判关键词。
+NEGATION_MARKERS = ('未', '没', '待', '尚未', 'not yet', 'to be', 'pending')
+
+
+def _map_old_status(raw):
+    """Map a free-form historical status string to a canonical status."""
+    raw_l = raw.strip()
+    if not raw_l or raw_l == '—':
+        return 'open'
+    if raw_l in STATUS_ALIAS:
+        return STATUS_ALIAS[raw_l]
+    # 明确表态的关闭方向先判：「不采纳」带「不」但它不是否定式完成状态。
+    for keyword, canon in [('已拒绝', 'rejected'), ('不采纳', 'rejected'), ('拒绝', 'rejected'),
+                           ('需 Human', 'needs-Human'), ('需Human', 'needs-Human')]:
+        if keyword in raw_l:
+            return canon
+    if any(m in raw_l.lower() for m in NEGATION_MARKERS):
+        return 'open'
+    for keyword, canon in [('已完成', 'done'), ('已关闭', 'done'), ('关闭', 'done'),
+                           ('完成', 'done'), ('已处理', 'done'), ('已答', 'done'),
+                           ('已采纳', 'open'), ('采纳', 'open'), ('新', 'open')]:
+        if keyword in raw_l:
+            return canon
+    return 'open'
+
+
+# `render` 生成的台账第一段都带这句；看到它就说明这张表已经不再是旧平表。
+LEDGER_GENERATED_MARK = '工具维护：kos-suggest.py render 生成'
+
+
+def _ledger_is_generated(lines):
+    """True when the ledger looks like `render` output rather than the old flat table."""
+    return any(LEDGER_GENERATED_MARK in l for l in lines[:5])
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(65536), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _archive_path(db):
+    """This tree's archive: the one recorded by migrate, else the default path."""
+    return db.get('_meta', {}).get('archive_path') or ARCHIVE
+
+
+def status_of(t):
+    """Status for display/export: always the canonical token.
+
+    Stored records may still carry legacy aliases (rows written before the
+    canonical model, or hand-edited data). Read-only surfaces canonicalise on the
+    way out so the tool never re-emits the vocabulary this task retired; stored
+    data is not rewritten here (that is `migrate`/`status`' job).
+    """
+    return canon_status(t.get('status', '')) or 'open'
+
+
+def cmd_migrate(a, db):
+    """Parse the flat ledger into the data model, archive history, then verify.
+
+    Registers every row through the tool's own add code path (no hand-written
+    JSON). Rows with a 主题 marker use the parsed key; rows without get a derived
+    key (slugified task + short hash) so nothing is lost.
+    """
+    if not os.path.exists(LEDGER):
+        die(f'台账不存在：{LEDGER}')
+    with open(LEDGER, encoding='utf-8') as f:
+        original = f.read()
+    lines = original.split('\n')
+
+    force = getattr(a, 'force', False)
+    # 一次性迁移只能跑一次。live 树已经是迁移后的状态，再跑一次会把 render
+    # 生成的 9 列表格当成旧平表再解析（r1 实测：917 条 derived 垃圾主题），
+    # 顺便把归档就地覆盖掉。两个判据各自独立 —— 就算 _meta 丢了，台账的
+    # 生成头也还在，所以两条都查。
+    if not force:
+        migrated_at = db.get('_meta', {}).get('migrated')
+        if migrated_at:
+            die(f'已经迁移过（_meta.migrated={migrated_at}）；确需重跑请加 --force')
+        if _ledger_is_generated(lines):
+            die('台账已是 render 生成格式，不能再按旧平表迁移；确需重跑请加 --force')
+
+    # 归档是迁移前历史的唯一副本，绝不就地覆盖：已有就要求 --force，
+    # 且 --force 也只是另写一个带时间戳的归档文件。
+    if os.path.exists(ARCHIVE):
+        if not force:
+            die(f'归档已存在：{ARCHIVE}；先移走，或加 --force（会另写带时间戳的归档，不覆盖它）')
+        archive = ARCHIVE[:-len('.md')] + time.strftime('.%Y%m%dT%H%M%S') + '.md'
+    else:
+        archive = ARCHIVE
+
+    pre_rows = [l for l in lines if _parse_ledger_row(l) is not None]
+    pre_count = len(pre_rows)
+
+    parsed = 0
+    derived = 0
+    migrated_rows = []
+
+    for line in pre_rows:
+        row = _parse_ledger_row(line)
+        canon = _map_old_status(row['status_raw'])
+        topic = row['topic']
+        if not topic:
+            topic = _derive_key(row['task'], row['text'])
+            derived += 1
+        else:
+            parsed += 1
+
+        t = db['topics'].setdefault(topic, {
+            'count': 0, 'status': canon, 'link': row['link'] or '',
+            'layer': row['layer'] or 'KOS 流程', 'priority': DEFAULT_PRIORITY,
+            'first': row['date'] or TODAY, 'sources': []})
+        if 'priority' not in t:
+            t['priority'] = DEFAULT_PRIORITY
+        if t['status'] not in CANON_STATUSES:
+            t['status'] = canon_status(t['status'])
+        key = [row['task'], row['sha'], row['text']]
+        if not any(s[:3] == key for s in t['sources']):
+            if independent(t, row['task'], row['sha']):
+                t['count'] += 1
+            t['last'] = row['date'] or TODAY
+            if row['date'] and row['date'] < t.get('first', '9999'):
+                t['first'] = row['date']
+            t['sources'].append(key + [row['date'] or TODAY])
+        if canon in CANON_CLOSED:
+            t['status'] = canon
+        elif not t.get('link') and row['link']:
+            t['link'] = row['link']
+        migrated_rows.append((line, topic, 'parsed' if row['topic'] else 'derived'))
+
+    with open(archive, 'w', encoding='utf-8') as f:
+        f.write(original)
+        if not original.endswith('\n'):
+            f.write('\n')
+
+    # KOS-SUGGESTION-BACKLOG-SPLIT-001: record the pre-migration row count so the
+    # verify command can assert archive rows == migrated rows without depending on
+    # source-entry counts (which include pre-existing tool-registered sources).
+    # 只记行数等于让 verify 自己确认自己：改一条建议正文行数不变，篡改就看不见。
+    db['_meta'] = {
+        'archive_row_count': pre_count,
+        'archive_path': archive,
+        'archive_sha256': _sha256_file(archive),
+        'migrated': TODAY,
+    }
+    save(db)
+    _render_ledger(db)
+
+    print(f'migrated={len(migrated_rows)} parsed={parsed} derived={derived} '
+          f'pre_rows={pre_count} topics={len(db["topics"])}')
+    print(f'archive={archive}')
+    v = _verify(db, pre_count)
+    if v:
+        print(f'verify=PASS archived_rows={pre_count}')
+    else:
+        print('verify=FAIL', file=sys.stderr)
+        sys.exit(1)
+
+
+def _render_ledger(db):
+    """Regenerate the live ledger from SUGGESTIONS.json — open items only."""
+    opens = _open_topics_sorted(db)
+    lines = [
+        '# 报告改进意见台账（工具维护：kos-suggest.py render 生成）',
+        '状态：open / in-progress / done / rejected / needs-Human。本表仅列 open 条目；',
+        f'历史与已关闭条目见 suggestions-ledger.archive.md。生成于 {TODAY}。',
+        '',
+        '| 优先级 | 主题 | 重复 | 状态 | 挂接 | 影响层 | 首次 | 最近 | 摘要 |',
+        '|---|---|---|---|---|---|---|---|---|',
+    ]
+    for k, t in opens:
+        pr = t.get('priority', DEFAULT_PRIORITY)
+        summary = t['sources'][-1][2][:80].replace('|', '／') if t.get('sources') else ''
+        lines.append(f'| {pr} | {k} | {t["count"]} | {status_of(t)} | {t.get("link") or "未挂"} | {t.get("layer", "")} | {t.get("first", "")} | {t.get("last", "")} | {summary} |')
+    if not opens:
+        lines.append('| — | 无 open 条目 | — | — | — | — | — | — | — |')
+    with open(LEDGER, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+
+
+def cmd_render(a, db):
+    """Regenerate the live ledger from structured data (open items only)."""
+    _render_ledger(db)
+    opens = _open_topics_sorted(db)
+    print(f'render: {len(opens)} open 条目写入 {LEDGER}')
+
+
+def _verify(db, pre_count=None):
+    """Assert archive integrity: recorded SHA-256 matches, and row count holds.
+
+    Return True/False. The SHA check is what makes this an integrity check rather
+    than a self-confirmation: row counts survive an edit to a suggestion's text.
+    """
+    path = _archive_path(db)
+    if not os.path.exists(path):
+        return False
+    recorded_sha = db.get('_meta', {}).get('archive_sha256')
+    if recorded_sha and _sha256_file(path) != recorded_sha:
+        print(f'verify FAIL: archive SHA-256 differs from _meta.archive_sha256 ({path})',
+              file=sys.stderr)
+        return False
+    with open(path, encoding='utf-8') as f:
+        lines = f.read().split('\n')
+    arch_rows = [l for l in lines if _parse_ledger_row(l) is not None]
+    arch_count = len(arch_rows)
+    if pre_count is not None and arch_count != pre_count:
+        print(f'verify FAIL: archive has {arch_count} data rows, expected {pre_count}', file=sys.stderr)
+        return False
+    return True
+
+
+def cmd_verify(a, db):
+    """Verify archive integrity. Exits non-zero on failure.
+
+    Asserts: (a) every archive data row maps to a topic in SUGGESTIONS.json,
+    and (b) the archive data-row count == the pre-migration row count stored in
+    _meta during migrate (so a missing archive row is detected).
+    """
+    archive = _archive_path(db)
+    if not os.path.exists(archive):
+        die(f'archive 不存在：{archive}')
+    recorded_sha = db.get('_meta', {}).get('archive_sha256')
+    if recorded_sha and _sha256_file(archive) != recorded_sha:
+        print(f'verify FAIL: archive SHA-256 differs from _meta.archive_sha256 ({archive})',
+              file=sys.stderr)
+        sys.exit(1)
+    with open(archive, encoding='utf-8') as f:
+        lines = f.read().split('\n')
+    arch_rows = [l for l in lines if _parse_ledger_row(l) is not None]
+    arch_count = len(arch_rows)
+    missing = 0
+    for line in arch_rows:
+        row = _parse_ledger_row(line)
+        topic = row['topic'] or _derive_key(row['task'], row['text'])
+        if topic not in db['topics']:
+            missing += 1
+    expected = db.get('_meta', {}).get('archive_row_count')
+    if missing:
+        print(f'verify FAIL: {missing} archive rows have no topic in SUGGESTIONS.json', file=sys.stderr)
+        sys.exit(1)
+    if expected is not None and arch_count != expected:
+        print(f'verify FAIL: archive has {arch_count} data rows, expected {expected} (stored in _meta)', file=sys.stderr)
+        sys.exit(1)
+    print(f'verify PASS: archive has {arch_count} data rows, all present in SUGGESTIONS.json')
+    print(f'archived_rows={arch_count}')
+
+
+def cmd_priority(a, db):
+    """Set the priority tier of a topic (P0/P1/P2)."""
+    if a.topic not in db['topics']:
+        die(f'没有主题 {a.topic}（kos-suggest.py topics）')
+    if a.priority not in PRIORITIES:
+        die('priority 只能是：' + ' / '.join(PRIORITIES))
+    db['topics'][a.topic]['priority'] = a.priority
+    save(db)
+    print(f'priority: {a.topic} → {a.priority}')
 
 
 def main():
@@ -413,9 +823,15 @@ def main():
     a.add_argument('--register', default='', help='覆盖登记簿路径（默认 KOS_HOME/KOS-IMPROVEMENT-REGISTER.md）')
     a = s.add_parser('status'); a.add_argument('topic'); a.add_argument('status')
     a.add_argument('--task', default=''); a.add_argument('--target-task', default=''); a.add_argument('--evidence', default=''); a.add_argument('--note', default=''); a.add_argument('--reason', default='')
-    a = s.add_parser('pending'); a.add_argument('report')
+    a = s.add_parser('pending'); a.add_argument('report', nargs='?', default='')
     a = s.add_parser('check-task'); a.add_argument('task_dir')
     s.add_parser('digest')
+    a = s.add_parser('priority'); a.add_argument('topic'); a.add_argument('priority')
+    s.add_parser('render')
+    a = s.add_parser('migrate')
+    a.add_argument('--force', action='store_true',
+                   help='已迁移/归档已存在时仍然重跑（会另写带时间戳的归档）')
+    s.add_parser('verify')
     a = p.parse_args()
     db = load()
     if a.cmd == 'add':
@@ -426,13 +842,14 @@ def main():
         hits = {k: t for k, t in sorted(db['topics'].items())
                 if a.word in k or any(a.word in src[2] for src in t['sources'])}
         if getattr(a, 'as_json', False):
-            payload = {k: {'count': t['count'], 'status': t['status'], 'link': t.get('link', ''),
+            payload = {k: {'count': t['count'], 'status': status_of(t), 'link': t.get('link', ''),
+                           'priority': t.get('priority', DEFAULT_PRIORITY),
                            'lint': t.get('lint'), 'lint_rules': t.get('lint_rules', [])}
                        for k, t in hits.items()}
             print(json.dumps(payload, ensure_ascii=False))
         else:
             for k, t in hits.items():
-                line = f'{k}｜{t["count"]} 次｜{t["status"]}｜挂 {t["link"] or "未挂"}｜{t["sources"][-1][2][:50]}'
+                line = f'{k}｜{t["count"]} 次｜{t.get("priority", DEFAULT_PRIORITY)}｜{status_of(t)}｜挂 {t["link"] or "未挂"}｜{t["sources"][-1][2][:50]}'
                 if t.get('lint'):
                     line += f'｜{t["lint"]}'
                 print(line)
@@ -447,10 +864,13 @@ def main():
             db['topics'][a.topic].pop('lint', None)
             db['topics'][a.topic].pop('lint_rules', None)
         else:
-            if a.status not in STATUSES:
-                die('status 只能是：' + ' / '.join(STATUSES))
+            # KOS-SUGGESTION-BACKLOG-SPLIT-001: accept canonical English statuses
+            # and Chinese aliases; store canonical form.
+            if a.status not in STATUSES and canon_status(a.status) not in CANON_STATUSES:
+                die('status 只能是：' + ' / '.join(STATUSES) + ' / ' + ' / '.join(CANON_STATUSES))
+            canon = canon_status(a.status)
             validate_status(a.status, a.target_task or a.task or db['topics'][a.topic].get('link', ''), ' '.join((a.evidence, a.note)), a.reason)
-            db['topics'][a.topic]['status'] = a.status
+            db['topics'][a.topic]['status'] = canon
             if a.target_task or a.task:
                 db['topics'][a.topic]['link'] = a.target_task or a.task
             if a.note:
@@ -466,6 +886,14 @@ def main():
         sys.exit(cmd_check_task(a.task_dir, db))
     elif a.cmd == 'digest':
         cmd_digest(db)
+    elif a.cmd == 'priority':
+        cmd_priority(a, db)
+    elif a.cmd == 'render':
+        cmd_render(a, db)
+    elif a.cmd == 'migrate':
+        cmd_migrate(a, db)
+    elif a.cmd == 'verify':
+        cmd_verify(a, db)
 
 
 if __name__ == '__main__':
