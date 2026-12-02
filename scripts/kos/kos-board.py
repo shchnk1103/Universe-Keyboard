@@ -3,7 +3,8 @@
   kos-board.py set <ROLES目录> <名字> busy|idle <TASK-ID> [状态]
       （busy = PM 登记派发：牌子置「待转达」；仅 worker 会话实际 claim 才翻「工作中」）
   kos-board.py show   （PM 派发前看；标出疑似忘记交卸的牌子；无 claim 时间戳的席位显示「待转达」）
-  kos-board.py lines [--target N]   （PM 回复前出「当前 N 线并行状态」看板块，默认 N=3；
+  kos-board.py lines [--target N]   （PM 回复前出「当前 N 线并行状态」看板块，默认 N 取
+      PARALLEL_LIMIT.json 的 limit（缺失时为 4），--target 显式覆盖；
       并行线只计真正 claim 工作中的席位，待转达席位占槽但不计入线数）
   kos-board.py pick --role <定位> [--exclude <a,b>] [--all]
       按职责定位（ROSTER.md）+ 空闲 + 最久未工作自动推荐人选（默认排除 PM Jack）。
@@ -334,12 +335,35 @@ def _queue_registered(token, queue_text):
         return False
     return re.search(_QUEUE_TOKEN_BOUNDARY.format(re.escape(token)), queue_text) is not None
 
+# KOS-BOARD-PARALLEL-LIMIT-SYNC-001：并行上限的唯一来源是 PARALLEL_LIMIT.json
+# （PM 调的），不是代码里的常量。文件缺失或写坏时回落到 4——既不报错（看板
+# 必须随时可读），也绝不把线数缩到 0/负数（那会让 PM 以为无位可派）。
+DEFAULT_PARALLEL_LIMIT = 4
+PARALLEL_LIMIT_FILE = 'PARALLEL_LIMIT.json'
+
+
+def _parallel_limit():
+    """读 <KOS_HOME>/PARALLEL_LIMIT.json 的 `limit`；任何异常一律回落默认值。"""
+    try:
+        with open(os.path.join(HOME, PARALLEL_LIMIT_FILE), encoding='utf-8') as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return DEFAULT_PARALLEL_LIMIT
+    limit = data.get('limit') if isinstance(data, dict) else None
+    # bool 是 int 的子类，先排除掉，免得 True 被当成 1 线
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        return DEFAULT_PARALLEL_LIMIT
+    return limit
+
+
 def cmd_lines(r, argv):
     """O86：按 BOARD.md 实测出「当前 N 线并行状态」Markdown 块，供 PM 回复直接粘贴。"""
     parser = argparse.ArgumentParser(prog="kos-board.py lines")
-    parser.add_argument("--target", type=int, default=3, help="期望线位总数，低于该数时提示空闲槽位（默认 3）")
+    parser.add_argument("--target", type=int, default=None,
+                        help="期望线位总数，覆盖 PARALLEL_LIMIT.json（默认读该文件的 limit，缺省 4）")
     parser.add_argument('--no-reports', action='store_true', help='不显示近期待核验报告')
     args = parser.parse_args(argv)
+    target = args.target if args.target is not None else _parallel_limit()
 
     rows = load(r)
     busy = []  # 保持 BOARD.md 行序，即挂牌时间顺序；只计真正 claim 工作中的席位
@@ -368,10 +392,10 @@ def cmd_lines(r, argv):
     # 空槽与并行线同一占用口径：待转达席位已占用槽位（保留给其登记任务），
     # 但既不是并行线也不是空闲槽（KOS-BOARD-PENDING-TOOLIZE-001）。
     free = [n for n in names(r) if rows.get(n, [n, "空闲", "", "", ""])[1] == "空闲"]
-    slots = max(0, args.target - len(busy) - len(pending))
-    if len(busy) < args.target:
+    slots = max(0, target - len(busy) - len(pending))
+    if len(busy) < target:
         print()
-        print(f"空闲槽位 {slots} 个（目标 {args.target} 线）：{ '、'.join(free) if free else '无空闲成员' }。")
+        print(f"空闲槽位 {slots} 个（目标 {target} 线）：{ '、'.join(free) if free else '无空闲成员' }。")
     if pending:
         pend_names = "、".join(n for n, _ in pending)
         print(f"另有 {len(pending)} 席待转达（已登记未开工，不计入并行线）：{pend_names}。")
