@@ -20,24 +20,6 @@ assertion in every failure case below.
 """
 from __future__ import annotations
 
-# Roster fixture shared with the O95/O207 dispatch-unify test suite.
-FIXTURE_ROSTER = """# 名册（KOS-DISPATCH-ONE-COMMAND-001 测试夹具）
-| 名字 | 角色 | 当前担任者 | 角色卡 |
-|---|---|---|---|
-| Jack | PM | Fixture | Jack.md |
-| Pete | Preflight | Fixture | Pete.md |
-
-## 部门池与流转规则（测试夹具）
-
-| 部门池 | 全员名单 | 对应单卡 |
-|---|---|---|
-| Preflight 部门 | Pete、Reed | Pete.md、Reed.md |
-| Executor（代码）部门 | Cole、Lucy、Ivy | Cole.md、Lucy.md、Ivy.md |
-| Executor（文档）部门 | Sam、Wendy | Sam.md、Wendy.md |
-| Quality 部门 | Quinn、Maya | Quinn.md、Maya.md |
-| Publish 部门 | Wendy、Sam | Wendy.md、Sam.md |
-| 架构 / 设计 部门 | Nick、Alex | Nick.md、Alex.md |
-"""
 import argparse
 import contextlib
 import hashlib
@@ -57,6 +39,12 @@ sys.path.insert(0, str(KOS_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _kos_pm_next_fixture  # noqa: E402
+
+# Roster fixture shared with the O95/O207 dispatch-unify test suite. Reuse the
+# single 12-member fixture instead of a local 2-member copy: dispatch-one now
+# resolves a department to member-table roles, so a roster whose member table
+# only spells name+role pairs for Jack/Pete cannot satisfy it.
+FIXTURE_ROSTER = _kos_pm_next_fixture.FIXTURE_ROSTER
 
 # The five artifacts a completed dispatch must leave in the task directory.
 # .CURRENT.lock is a lock handle, not an artifact, and is excluded.
@@ -182,7 +170,9 @@ class OneCommandHappyPathTests(_RosterEnvMixin):
         expected_sha = _sha256(self.packet)
         self.assertIn(f"SHA-256：{expected_sha}", result.stdout)
         self.assertIn(f"任务：{self.task_id}", result.stdout)
-        self.assertIn("角色：Executor（代码）部门", result.stdout)
+        # Current main prints the member-table role in the block; the old
+        # department-pool label ("...部门") is no longer a valid role string.
+        self.assertIn("角色：Executor（代码）\n", result.stdout)
         self.assertIn("授权，直接执行", result.stdout)
 
         # params.txt must exist with the measured packet hash.
