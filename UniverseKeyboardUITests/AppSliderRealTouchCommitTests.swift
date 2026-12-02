@@ -77,6 +77,58 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
         XCTAssertTrue(hasNewCommit(before: 3, after: 4))
     }
 
+    /// Controlled integration proof for event attribution: historical commit
+    /// records remain present, the callback fixture suppresses the tap commit,
+    /// and the production tap assertion must fail rather than accept history.
+    func testTapAssertionFailsWhenCompletionCallbackSuppressed() {
+        let app = XCUIApplication()
+        app.launch()
+        dismissWelcomeIfNeeded(in: app)
+
+        backToSettingsRoot(in: app)
+        openFeedback(in: app)
+        let hapticSwitch = app.switches
+            .containing(NSPredicate(format: "label CONTAINS %@", "按键震动"))
+            .firstMatch
+        ensureSwitchOn(hapticSwitch, label: "按键震动", in: app)
+
+        // Produce a real completion event through the production callback so
+        // the relaunch contains matching historical evidence.
+        let initialSlider = requireSlider(in: app)
+        dragSlider(initialSlider)
+        let historicalCount = commitLineCount(in: app)
+        XCTAssertGreaterThan(historicalCount, 0, "Fixture requires one historical commit event")
+
+        // Relaunch with the DEBUG fixture enabled. The callback now returns
+        // before commit diagnostics, while prior journal entries remain.
+        app.terminate()
+        app.launchArguments = ["--ui-test-suppress-haptic-commit-callback"]
+        app.launch()
+        dismissWelcomeIfNeeded(in: app)
+
+        let countBeforeTap = commitLineCount(in: app)
+        XCTAssertGreaterThanOrEqual(countBeforeTap, historicalCount)
+
+        backToSettingsRoot(in: app)
+        openFeedback(in: app)
+        let slider = requireSlider(in: app)
+        let value = slider.value as? String ?? "unknown"
+        let thumb = slider.coordinate(
+            withNormalizedOffset: CGVector(dx: clampedRatio(from: value), dy: 0.5))
+        thumb.tap()
+        let countAfterTap = commitLineCount(in: app)
+
+        XCTExpectFailure("Historical events must not satisfy the tap assertion when the callback is absent") {
+            XCTAssertTrue(
+                hasNewCommit(before: countBeforeTap, after: countAfterTap),
+                """
+                Expected the tap attribution assertion to fail: matching historical events \
+                were present (\(countBeforeTap)) but the suppressed callback emitted no \
+                new \(self.commitEventCode) record.
+                """)
+        }
+    }
+
     private func hasNewCommit(before: Int, after: Int) -> Bool {
         after > before
     }
