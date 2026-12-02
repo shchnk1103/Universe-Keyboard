@@ -84,7 +84,7 @@ def init_home(root: Path) -> Path:
 def run_tool(home: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [PY, "-B", str(TOOL), *args],
-        env={**os.environ, "KOS_HOME": str(home)},
+        env={**os.environ, "KOS_HOME": str(home), "UK_REPO": str(REPO)},
         capture_output=True, text=True, timeout=120)
 
 

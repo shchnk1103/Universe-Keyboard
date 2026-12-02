@@ -135,10 +135,12 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from datetime import date, datetime
+from pathlib import Path
 
 DEFAULT_KOS_WORK_DIR = "/Users/doubleshy0n/.kos-work/Universe-Keyboard"
 KOS_WORK_DIR = os.environ.get("KOS_PM_POLL_WORK_DIR", DEFAULT_KOS_WORK_DIR)
@@ -391,15 +393,45 @@ def _load_board_module():
     Loads kos-board.py from BOARD_TOOL (the same path the subprocess calls
     use), so sandbox tests and the deployed tools/ layout both resolve to the
     live parser — load/_is_running/_parse_ts stay single-sourced, no parsing
-    drift. Returns None (and prints a visible stderr warning) when the file
-    is missing or not importable; badge detection then degrades to "no
-    findings" instead of crashing the poll.
+    drift. If that live entry is an exec forwarder, import the repository
+    implementation named by the forwarder instead: exec semantics use a fresh
+    process, while import semantics would otherwise run the forwarder's
+    ``__main__`` block. Returns None (and prints a visible stderr warning)
+    when the file is missing or not importable; badge detection then degrades
+    to "no findings" instead of crashing the poll.
     """
     if _BOARD_MODULE_CACHE:
         return _BOARD_MODULE_CACHE[0]
     module = None
+    board_tool = BOARD_TOOL
     try:
-        spec = importlib.util.spec_from_file_location("kos_board", BOARD_TOOL)
+        text = Path(board_tool).read_text(encoding="utf-8")
+        marker = "TARGET = os.path.join(os.environ.get("
+        if "os.execv(" in text:
+            start = text.find(marker)
+            if start < 0:
+                raise ValueError("forwarder target declaration not found")
+            line_end = text.find("\n", start)
+            if line_end < 0:
+                raise ValueError("unterminated forwarder target expression")
+            expression = text[start:line_end].strip()
+            if not expression.endswith(")"):
+                raise ValueError("unterminated forwarder target expression")
+            expression = expression[:-1].strip()
+            repository = os.environ.get("UK_REPO")
+            if repository is None:
+                default_match = re.search(
+                    r",\s*(['\"])(.*?)\1\s*$", expression)
+                if not default_match:
+                    raise ValueError("forwarder repository default not found")
+                repository = default_match.group(2)
+            target_match = re.search(
+                r",\s*(['\"])([^'\"]*\.py)\1\s*$", expression)
+            if not target_match:
+                raise ValueError("forwarder script name not found")
+            board_tool = os.path.join(
+                repository, "scripts", "kos", target_match.group(2))
+        spec = importlib.util.spec_from_file_location("kos_board", board_tool)
         if spec is not None and spec.loader is not None:
             loaded = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(loaded)
