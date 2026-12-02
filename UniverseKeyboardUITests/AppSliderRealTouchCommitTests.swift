@@ -1,26 +1,7 @@
 import XCTest
 
-/// PB-FIX-SLIDER-HAPTIC-001 的验收盲区补强：真实触摸 → 抬指 → 完成提交。
-///
-/// 为什么需要它：`AppSliderEditingEventsTests` 用 `sendActions(for:)` 直接派发
-/// 控制事件，只能证明「注册表接线正确」，**证明不了控件真的会发这个事件**。
-/// 那次缺陷恰恰是「注册了一个 UISlider 永不发出的事件族」——正是
-/// `sendActions` 测不到的那一类。
-///
-/// 本用例对「强度」滑轨做两种真实手势，再读诊断日志里由 `commitIntensity`
-/// 写入的事件来判定结束回调有没有跑：
-/// 1. 轻点拇指后抬指（值不变）——触摸结束也必须落定一次；
-/// 2. 按住拇指拖到轨道另一侧后抬指（值改变）。
-///
-/// 因此能区分两个构建：
-/// - 父提交（`.editingDidEnd` 注册）：手势改变数值，但日志里没有任何
-///   `haptic.completion_commit`；
-/// - 修复提交（触摸事件族）：两次手势各写入一条。
-///
-/// 运行前提（见包内说明）：必须**从干净安装开始**跑，
-/// `xcrun simctl uninstall <device> com.DoubleShy0N.Universe-Keyboard` 之后执行，
-/// 否则历史事件会干扰计数；也**不要**用「清空日志」代替——清空会留下 reclaimed
-/// 段，读取器会在残留段上长期停在「正在加载诊断日志」。
+/// Exercises real touch completion, which direct `sendActions(for:)` cannot verify.
+/// Each gesture must add a diagnostic event relative to its preceding baseline.
 @MainActor
 final class AppSliderRealTouchCommitTests: XCTestCase {
     private let commitEventCode = "haptic.completion_commit"
@@ -30,16 +11,17 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
         app.launch()
         dismissWelcomeIfNeeded(in: app)
 
-        // 1. 开启诊断记录。日志默认关闭（`logging_enabled` 缺省 false），
-        //    关闭时写入器直接丢弃事件，任何断言都会假绿。
+        // Enable logging before observing the baseline.
         openDiagnostics(in: app)
         let loggingSwitch = app.switches
             .containing(NSPredicate(format: "label CONTAINS %@", "记录诊断数据"))
             .firstMatch
         ensureSwitchOn(loggingSwitch, label: "记录诊断数据", in: app)
 
-        // 2. 回到设置根，进入「键盘反馈」。强度滑轨在「按键震动」关闭时是
-        //    disabled 的（触摸收不到），所以必须先确保总开关打开。
+        backToSettingsRoot(in: app)
+        let countBeforeTap = commitLineCount(in: app)
+
+        // The intensity slider is disabled while haptics are off.
         backToSettingsRoot(in: app)
         openFeedback(in: app)
         let hapticSwitch = app.switches
@@ -54,15 +36,13 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
             return
         }
 
-        // 3. 第一种手势：轻点拇指后抬指，数值不变。
-        //    UISlider 的 touchDown → touchUpInside 仍会走一次结束回调，
-        //    修复提交因此会落定一次；父提交注册的 `.editingDidEnd` 从不触发。
+        // A tap on the thumb should complete even without a value change.
         let thumb = slider.coordinate(
             withNormalizedOffset: CGVector(dx: clampedRatio(from: before), dy: 0.5))
         thumb.tap()
         let countAfterTap = commitLineCount(in: app)
-        XCTAssertGreaterThanOrEqual(
-            countAfterTap, 1,
+        XCTAssertTrue(
+            hasNewCommit(before: countBeforeTap, after: countAfterTap),
             """
             轻点拇指抬指后诊断日志缺少 \(commitEventCode)。
             说明 AppSlider 的结束回调没有被触摸事件触发（onEditingChanged(false) 未执行），
@@ -70,14 +50,14 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
             \(app.debugDescription)
             """)
 
-        // 4. 第二种手势：按住拇指慢速拖到轨道另一侧后抬指。
+        // Drag the thumb to the opposite side before releasing it.
         backToSettingsRoot(in: app)
         openFeedback(in: app)
         slider = requireSlider(in: app)
         dragSlider(slider)
 
         let after = slider.value as? String ?? "unknown"
-        // 先证明触摸真的送达了控件：否则后面的红是「没拖到」，不是缺陷。
+        // Verify that the gesture reached the control.
         XCTAssertNotEqual(
             after, before,
             "真实拖拽必须改变强度（before=\(before) after=\(after)）——不变说明触摸没送达 UISlider")
@@ -92,23 +72,29 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
             """)
     }
 
-    // MARK: - 手势
+    func testHistoricalEventsDoNotSatisfyTapAssertion() {
+        XCTAssertFalse(hasNewCommit(before: 3, after: 3))
+        XCTAssertTrue(hasNewCommit(before: 3, after: 4))
+    }
 
-    /// 把 "65%" 解析成 0.65；无法解析时返回 nil。
+    private func hasNewCommit(before: Int, after: Int) -> Bool {
+        after > before
+    }
+
+    // MARK: - Gestures
+
+    /// Parse a percentage as a normalized ratio.
     private func normalizedRatio(from value: String) -> Double? {
         guard value.hasSuffix("%"), let percent = Int(value.dropLast()) else { return nil }
         return min(max(Double(percent) / 100.0, 0.0), 1.0)
     }
 
-    /// 拇指中心在两端会向内缩进约半个拇指宽，归一化 0.0 / 1.0 落在控件外面，
-    /// 所以按压点要夹到 [0.04, 0.96]。
+    /// Keep the touch point inside the thumb at either end of the track.
     private func clampedRatio(from value: String) -> Double {
         min(max(normalizedRatio(from: value) ?? 0.5, 0.04), 0.96)
     }
 
-    /// 真实触摸拖拽：从拇指当前位置起手（保证 `beginTracking` 进入控件内部），
-    /// 慢速拖到轨道另一侧，模拟手指而不是瞬移。
-    /// 手势偶发不生效（模拟器触摸投递抖动），因此允许重试一次。
+    /// Drag slowly from the thumb, retrying once if the simulator misses the gesture.
     private func dragSlider(_ slider: XCUIElement) {
         let initial = slider.value as? String ?? "unknown"
         for _ in 0..<2 {
@@ -134,22 +120,19 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
         return slider
     }
 
-    // MARK: - 读数
+    // MARK: - Reading
 
-    /// 打开日志页，数一数当前渲染出的 `haptic.completion_commit` 行数。
-    ///
-    /// 注意两个页面不是一回事：「诊断」是设置页（只有开关与分类），日志列表在它的
-    /// 子页「键盘诊断」（入口行叫「查看记录」，带搜索框）。读错页面会永远看不到行。
+    /// Count rendered commit events on the diagnostics log page.
     private func commitLineCount(in app: XCUIApplication) -> Int {
         openDiagnosticsLog(in: app)
         waitForLogLoad(in: app)
-        for _ in 0..<4 { app.swipeDown() }  // 列表最新记录优先，回到顶部
+        for _ in 0..<4 { app.swipeDown() }  // Return to the newest records.
         return app.staticTexts
             .containing(NSPredicate(format: "label CONTAINS %@", commitEventCode))
             .count
     }
 
-    // MARK: - 导航
+    // MARK: - Navigation
 
     private func dismissWelcomeIfNeeded(in app: XCUIApplication) {
         let deferButton = app.buttons["稍后再说"]
@@ -162,7 +145,7 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
         back.tap()
     }
 
-    /// 逐级返回，直到设置根出现（根上才有「键盘反馈」这一行）。
+    /// Return to the settings root.
     private func backToSettingsRoot(in app: XCUIApplication) {
         app.tabBars.buttons["设置"].tap()
         for _ in 0..<4 {
@@ -173,7 +156,7 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
         }
     }
 
-    /// 把某个按钮行滚动到可见后点击（设置列表按分组排列，需滚动）。
+    /// Scroll a settings row into view before tapping it.
     private func tapRow(containing label: String, in app: XCUIApplication) {
         let row = app.buttons.containing(.staticText, identifier: label).firstMatch
         for _ in 0..<8 {
@@ -191,10 +174,7 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
         }
     }
 
-    /// 打开一个 Form 开关。
-    ///
-    /// 注意：`Toggle` 在无障碍树里会暴露成「整行容器 + 右侧真实控件」两层，
-    /// 点容器中央（文字区）不会切换，必须点行右端控件本体。
+    /// Tap the switch control at the right edge, not the row label.
     private func ensureSwitchOn(_ row: XCUIElement, label: String, in app: XCUIApplication) {
         scrollIntoView(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10), "找不到开关：\(label)\n\(app.debugDescription)")
@@ -229,7 +209,7 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
             "未进入诊断设置页\n\(app.debugDescription)")
     }
 
-    /// 进入真正的日志页：设置 → 关于 → 诊断（设置）→ 查看记录 →「键盘诊断」。
+    /// Navigate from diagnostics settings to the log page.
     private func openDiagnosticsLog(in app: XCUIApplication) {
         openDiagnostics(in: app)
         tapRow(containing: "查看记录", in: app)
@@ -238,10 +218,9 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
             "未进入「键盘诊断」日志页\n\(app.debugDescription)")
     }
 
-    /// 等日志区离开加载态。读取是异步的，且不要做 AX 轮询风暴
-    /// （高频快照会饿死主线程，反而让它更慢）。
+    /// Wait for asynchronous loading without flooding accessibility snapshots.
     private func waitForLogLoad(in app: XCUIApplication, timeout: TimeInterval = 45) {
-        // 加载态的确定性文案（组合元素里的副标题），比 accessibilityLabel 稳。
+        // The loading subtitle is more stable than the composite accessibility label.
         let loading = app.staticTexts
             .containing(NSPredicate(format: "label CONTAINS %@", "正在读取本地记录"))
             .firstMatch
@@ -250,5 +229,6 @@ final class AppSliderRealTouchCommitTests: XCTestCase {
             if !loading.exists { return }
             Thread.sleep(forTimeInterval: 1.0)
         }
+        XCTFail("Diagnostic log did not finish loading")
     }
 }
