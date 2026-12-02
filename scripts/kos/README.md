@@ -302,6 +302,7 @@ python3 -B scripts/kos/kos-reaper.py --repo <仓库> --apply --archive-untracked
 ```
 
 - **作用：** 枚举 worktree 与本地分支，各分 REMOVE / KEEP / UNKNOWN 三类。REMOVE 必须有证据：分支包含在 `--main-ref`（默认 `origin/main`）里，或它的 PR 已 squash 合并并关闭（`--pr-mode auto` 会调 `gh`，`off` 则不查 PR、未合并一律 KEEP）。
+- **结构性分支永不被回收（KOS-REAPER-STRUCTURAL-BRANCH-001）：** `main`、`master`、`develop`、`release/*`、`hotfix/*`、`appstore/*` 无论是否已并入 `origin/main` 一律 KEEP（理由 `structural branch (never reclaimed)`）；这套白名单集中在 `scripts/kos/kos-reaper.py` 的 `STRUCTURAL_BRANCH_PATTERNS` 常量里。另外，`origin/HEAD` 能解析出默认分支时，该分支名也受保护（覆盖默认分支不叫 `main` 的仓库）；解析不到才退回白名单。
 - **`--archive-untracked`（KOS-REAPER-ARCHIVE-VERIFY-001）：** 处理「脏，但脏的恰好全是未跟踪文件」且分支可证明已合并的 worktree——这类 worktree 以前永远回收不掉，只能等人手动打包，而 2026-12-01 21:45 的事故正是手动打包：包被循环覆盖、5 个未跟踪文件在归档校验之前就被删掉，不可恢复。该开关把「归档-校验-删除」做成一个原子动作，顺序写死，任一步不符立即中止且**不删任何东西**：
   1. 每个 worktree 一个独立包 `<归档根>/<YYYYMMDD>/<worktree-slug>-<head12>.tgz`；路径已存在就拒绝（绝不覆盖、不追加）
   2. 打包内容 = `git status --porcelain -uall` 里的未跟踪文件，显式路径清单传给 `tar -C <worktree> -- <文件...>`，不用 `tar -c .`
