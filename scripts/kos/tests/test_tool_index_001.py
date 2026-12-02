@@ -31,7 +31,7 @@ INDEX = KOS / "TOOLS.json"
 ENTRY = KOS / "kos"
 SNAPSHOT = ROOT / "docs" / "kos" / "tool-drift-2026-12-02.json"
 
-EXPECTED_SCRIPTS = 40
+EXPECTED_SCRIPTS = 41
 # Current snapshot: 18 matching names include the Phase 1a forwarders.
 EXPECTED_LIVE_SPLIT = {"forwarder": 13, "identical": 2, "divergent": 3}
 EXPECTED_ABSENT = EXPECTED_SCRIPTS - 18
