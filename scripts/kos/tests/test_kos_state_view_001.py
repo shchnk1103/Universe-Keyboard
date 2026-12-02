@@ -111,13 +111,13 @@ class StateViewTestBase(unittest.TestCase):
 
     # ------------------------------------------------------------ 运行
 
-    def run_state(self, *args):
+    def run_state(self, *args, repo=None):
         env = os.environ.copy()
         env["PATH"] = str(self.bin) + os.pathsep + env.get("PATH", "")
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         return subprocess.run(
             ["python3", "-I", "-B", str(STATE), *args,
-             "--home", str(self.home), "--repo", str(self.repo)],
+             "--home", str(self.home), "--repo", str(repo or self.repo)],
             capture_output=True, text=True, env=env, timeout=120)
 
     def derive(self, task_id):
@@ -230,6 +230,38 @@ class DecisionTableTests(StateViewTestBase):
         derived, _ = self.derive(task)
         self.assertEqual((derived["state"], derived["reason"]), ("WAITING", "human"))
 
+    # ------------------------------------------------------------ B-1 全角括号 PM 交接
+
+    def test_full_width_pm_handoff_is_human_wait(self):
+        """真实交接写 `next_role=Jack（PM）`（全角括号），旧正则读不出 → 假 STALE。"""
+        task = "KOS-STATE-WAIT-HUMAN-FULLWIDTH-001"
+        self.write_report(task, "STOPPED\nNEXT-HANDOFF: next_role=Jack（PM） ; packet_type=decision ; input=x\n")
+        derived, _ = self.derive(task)
+        self.assertEqual((derived["state"], derived["reason"]), ("WAITING", "human"))
+
+    def test_bare_full_width_pm_handoff_is_human_wait(self):
+        task = "KOS-STATE-WAIT-HUMAN-BARE-001"
+        self.write_report(task, "STOPPED\nNEXT-HANDOFF: next_role=（PM） ; packet_type=decision ; input=x\n")
+        derived, _ = self.derive(task)
+        self.assertEqual((derived["state"], derived["reason"]), ("WAITING", "human"))
+
+    def test_pm_handoff_ascii_and_full_width_agree(self):
+        """表驱动：同一交接的 ASCII / 全角写法必须得到同一判定。"""
+        for i, role in enumerate(["PM", "（PM）", "Jack(PM)", "Jack（PM）"]):
+            with self.subTest(role=role):
+                task = f"KOS-STATE-WAIT-HUMAN-CANON-{i:03d}"
+                self.write_report(
+                    task, f"STOPPED\nNEXT-HANDOFF: next_role={role} ; packet_type=decision ; input=x\n")
+                derived, _ = self.derive(task)
+                self.assertEqual((derived["state"], derived["reason"]), ("WAITING", "human"))
+
+    def test_handoff_to_someone_else_is_not_human_wait(self):
+        """`交给 Ivy` 不是 PM 交接，不能被读成等 Human。"""
+        task = "KOS-STATE-WAIT-HUMAN-NOT-001"
+        self.write_report(task, "STOPPED\nNEXT-HANDOFF: next_role=交给 Ivy ; packet_type=fix ; input=x\n")
+        derived, _ = self.derive(task)
+        self.assertNotEqual(derived["reason"], "human")
+
     def test_fresh_ready_registration_is_dispatch_wait(self):
         task = "KOS-STATE-WAIT-DISPATCH-001"
         self.write_current(task, state="READY_TO_DISPATCH")
@@ -324,6 +356,58 @@ class DecisionTableTests(StateViewTestBase):
         self.assertTrue(body)
         self.assertTrue(all(" STALE " in l for l in body))
         self.assertTrue(any(stale in l for l in body))
+
+
+class GateUnknownTests(StateViewTestBase):
+    """B-2：外部命令失败 → 门禁 UNKNOWN，绝不落 DONE。"""
+
+    SUCCESS_NO_GATE = "DONE\nNEXT-HANDOFF: next_role=PM ; packet_type=none ; input=x\n"
+
+    def _success_task_with_branch(self, task):
+        self.branch("feat/" + task.lower())
+        return self.write_report(task, self.SUCCESS_NO_GATE)
+
+    def test_gh_failure_does_not_fabricate_done(self):
+        """同一份任务，只把 gh 桩改成失败 → 旧代码 DONE，新代码 STALE gate-unknown。"""
+        task = "KOS-STATE-GATE-GH-FAIL-001"
+        self._success_task_with_branch(task)
+        self._write_stub("gh", 'echo "gh: could not connect" >&2; exit 1')
+        derived, entry = self.derive(task)
+        self.assertNotEqual(derived["state"], "DONE")
+        self.assertEqual(entry["gate"]["kind"], "UNKNOWN")
+        self.assertEqual((derived["state"], derived["reason"]), ("STALE", "gate-unknown"))
+        self.assertTrue(any("gh unavailable" in e for e in entry["evidence"]))
+
+    def test_git_failure_does_not_fabricate_done(self):
+        """git 不可用（仓库目录不再是 git 仓库）→ 门禁未知，不是「没有分支」。"""
+        task = "KOS-STATE-GATE-GIT-FAIL-001"
+        self.write_report(task, self.SUCCESS_NO_GATE)
+        shutil.rmtree(self.repo / ".git")
+        derived, entry = self.derive(task)
+        self.assertNotEqual(derived["state"], "DONE")
+        self.assertEqual(entry["gate"]["kind"], "UNKNOWN")
+        self.assertEqual((derived["state"], derived["reason"]), ("STALE", "gate-unknown"))
+        self.assertTrue(any("git unavailable" in e for e in entry["evidence"]))
+
+    def test_non_repo_path_does_not_fabricate_done(self):
+        """--repo 指向非仓库 → 同样不能读成「没有 PR 门禁」。"""
+        task = "KOS-STATE-GATE-NONREPO-001"
+        self.write_report(task, self.SUCCESS_NO_GATE)
+        r = self.run_state(task, "--json", repo=self.base / "not-a-repo")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        entry = json.loads(r.stdout)
+        derived = entry["derived"]
+        self.assertNotEqual(derived["state"], "DONE")
+        self.assertEqual(entry["gate"]["kind"], "UNKNOWN")
+        self.assertEqual((derived["state"], derived["reason"]), ("STALE", "gate-unknown"))
+
+    def test_genuinely_missing_branch_is_still_none(self):
+        """对照组：git/gh 都正常、确实没有分支 → 门禁 NONE，DONE 规则 3 照常成立。"""
+        task = "KOS-STATE-GATE-NONE-001"
+        self.write_report(task, self.SUCCESS_NO_GATE)
+        derived, entry = self.derive(task)
+        self.assertEqual(entry["gate"]["kind"], "NONE")
+        self.assertEqual((derived["state"], derived["reason"]), ("DONE", "report-terminal"))
 
 
 class BlockFailClosedTests(unittest.TestCase):

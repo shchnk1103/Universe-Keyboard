@@ -12,7 +12,8 @@
 #   kos-block.sh <名字（角色）> <步骤说明> <包路径> <参数文件路径> <块文件路径> [--next "<下一步首行>"] [键=值 ...]
 # 键名以 _path 结尾的值按文件路径处理：参数文件里写成  键: 路径（SHA-256 实测）；其余键原样写成  键: 值。
 # 例：kos-block.sh "Quinn（Quality·原独立质量会话）" "A3 质量复核 M2" /…/Universe-Keyboard/TASK-X/task-package-quality.md /…/params-q1.txt /…/next-block-q1.txt \
-#       --next "下一步：贴给 Quinn（Quality·原独立质量会话）" --task-id TASK-X executor_report_path=/…/executor-report-impl.md commit=3513… N=1 K=1
+#       --task-id TASK-X --task-dir /…/Universe-Keyboard/TASK-X --next "下一步：贴给 Quinn（Quality·原独立质量会话）" executor_report_path=/…/executor-report-impl.md commit=3513… N=1 K=1
+#   （派发形态必须带 --task-dir，否则 fail-closed 退出 2；上面这条是可照抄的合规形态。）
 set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 who="$1"; step="$2"; pkg="$3"; params="$4"; block="$5"; shift 5
