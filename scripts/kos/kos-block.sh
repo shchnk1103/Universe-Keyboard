@@ -129,7 +129,7 @@ fi
 # 政策的交点。块的角色行统一由共享渲染器（kos_handoff.format_dispatch_block）按
 # ROSTER 部门池归一化；词表闸门（scripts/kos/kos_roles.py，唯一事实源）保证落进块里
 # 的角色真的可领岗。所以顺序是「先渲染到变量 → 拿归一化后的角色过闸 → 再落盘」：
-# 调用方传部门池名（如「Executor（代码）部门」）会被归一到可领岗的角色；归一不了
+# 调用方传部门池全名会被归一到可领岗的角色；归一不了
 # （渲染器 ValueError）或归一后仍无可领岗角色（闸门）都 exit 2，且失败时磁盘上
 # 不会留下半张块。
 block_text="$(python3 -I -B "${SCRIPT_DIR}/kos_dispatch_render.py" "$task_id" "$_role" "$pkg" "$(h "$pkg")")" || exit 2

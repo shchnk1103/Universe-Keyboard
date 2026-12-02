@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import _kos_pm_next_fixture
+
 KOS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KOS))
 import kos_handoff
@@ -17,9 +19,15 @@ spec.loader.exec_module(board)
 
 
 class DispatchMemberRoleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
+
+    def tearDown(self) -> None:
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
+
     def test_pools_match_actual_roster_and_claim_predicate(self):
         pools = kos_handoff.load_department_pools()
-        rows = dict(board.roster(str(kos_handoff._default_roster_path().parent.parent)))
+        rows = dict(board.roster(str(KOS), roster_path=str(kos_handoff._default_roster_path())))
         expected = {"Executor（代码）", "Quality", "Preflight", "架构 / 设计", "Executor（记录/文档）"}
         rendered = set()
         for pool, people in pools.items():

@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import _kos_pm_next_fixture
+
 KOS = Path(__file__).resolve().parents[1]
 PY_EXE = sys.executable
 
@@ -227,6 +229,7 @@ class PkgLintTests(unittest.TestCase):
 
 class BlockTests(unittest.TestCase):
     def setUp(self) -> None:
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         # 包路径带 .../Universe-Keyboard/<TASK-ID>/... 段，任务 ID 由路径推导；
@@ -236,6 +239,7 @@ class BlockTests(unittest.TestCase):
         self.pkg = _write(pkg_dir / "pkg.md", "# package\n")
 
     def tearDown(self) -> None:
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self.tmp.cleanup()
 
     def _block(self, params: Path, block: Path, *, env: dict | None = None, extra: list[str] | None = None,

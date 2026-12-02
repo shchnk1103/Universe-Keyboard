@@ -65,6 +65,7 @@ def _run_py(script: str, args: list[str], env: dict[str, str] | None = None):
 
 class O41CurrentStateMachineTests(unittest.TestCase):
     def setUp(self) -> None:
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.task_a = self.root / "TASK-A"
@@ -76,6 +77,7 @@ class O41CurrentStateMachineTests(unittest.TestCase):
         self.auth = _write(self.task_a / "auth.md", "Human auth\n")
 
     def tearDown(self) -> None:
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self.tmp.cleanup()
 
     def _dispatch(self, task_dir: Path, task_id: str, role: str, pkg: Path, params: Path, auth: Path, expect_rev: int = 0, claim_id: str | None = None):
@@ -307,6 +309,7 @@ class O41ClausesAndLintTests(unittest.TestCase):
 
 class O41ActivationGapFixTests(unittest.TestCase):
     def setUp(self) -> None:
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.task_dir = self.root / "TASK-FIX"
@@ -316,6 +319,7 @@ class O41ActivationGapFixTests(unittest.TestCase):
         self.auth = _write(self.task_dir / "auth.md", "auth\n")
 
     def tearDown(self) -> None:
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self.tmp.cleanup()
 
     def test_claim_rechecks_input_hashes_inside_lock(self) -> None:

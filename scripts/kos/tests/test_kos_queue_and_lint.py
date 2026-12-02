@@ -7,6 +7,8 @@ import time
 import unittest
 from pathlib import Path
 
+import _kos_pm_next_fixture
+
 ROOT = Path(__file__).resolve().parents[3]
 KOS = ROOT / "scripts" / "kos"
 LINT = KOS / "kos-report-lint.py"
@@ -178,6 +180,7 @@ class QueueTests(unittest.TestCase):
 
 class BlockGateTests(unittest.TestCase):
     def setUp(self):
+        self._pm_next_saved = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         # 包路径带 .../Universe-Keyboard/<TASK-ID>/... 段，任务 ID 由路径推导，
@@ -188,6 +191,7 @@ class BlockGateTests(unittest.TestCase):
         self.pkg.write_text("packet\n", encoding="utf-8")
 
     def tearDown(self):
+        _kos_pm_next_fixture.uninstall(self._pm_next_saved)
         self.tmp.cleanup()
 
     def block(self, *extra, env=None):
