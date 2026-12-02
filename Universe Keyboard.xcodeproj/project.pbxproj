@@ -280,6 +280,8 @@
 				C2F000000000000000000002 /* Keyboard/Services/KeyboardHostLifecycleRecoveryGate.swift */,
 				C2F000000000000000000005 /* Keyboard/Controllers/KeyboardViewController+CandidatePaging.swift */,
 				D31950000000000000000001 /* Keyboard/Controllers/KeyboardViewController+T9InputRecovery.swift */,
+				D31980000000000000000002 /* Keyboard/Controllers/RimeSessionCommandGateway.swift */,
+				D31980000000000000000004 /* Keyboard/Views/QuickMenuPanelView.swift */,
 				D213F0000000000000000001 /* Keyboard/Controllers/KeyboardKeyButton.swift */,
 				D213F0000000000000000002 /* Keyboard/Controllers/KeyVisualStyle.swift */,
 				D213F0000000000000000003 /* Keyboard/Controllers/KeyboardViewController+KeyAccessibility.swift */,
@@ -296,7 +298,6 @@
 				ADA900000000000000000004 /* KeyboardLayoutIntegrationTests */,
 				7A6400102FD0000000000001 /* Keyboard/Controllers */,
 				793AC84B2FB0BDB000DAE835 /* Products */,
-				79EF948630BBDD7600A8D00D /* Recovered References */,
 			);
 			sourceTree = "<group>";
 		};
@@ -313,15 +314,6 @@
 				D32120000000000000000001 /* KeyboardLayoutIntegrationTests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		79EF948630BBDD7600A8D00D /* Recovered References */ = {
-			isa = PBXGroup;
-			children = (
-				D31980000000000000000002 /* Keyboard/Controllers/RimeSessionCommandGateway.swift */,
-				D31980000000000000000004 /* Keyboard/Views/QuickMenuPanelView.swift */,
-			);
-			name = "Recovered References";
 			sourceTree = "<group>";
 		};
 		7A6400102FD0000000000001 /* Keyboard/Controllers */ = {
