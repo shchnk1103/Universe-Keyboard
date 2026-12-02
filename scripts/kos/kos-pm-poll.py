@@ -1195,8 +1195,35 @@ def _lint_gate_report(report_path: str) -> int:
     return 1
 
 
+def _check_badge_guard(task_id: str) -> list[str]:
+    """KOS-ACK-WORKTREE-GUARD-001: return names of workers whose badge is
+    ``working`` on *task_id* in BOARD.md.  Returns an empty list when
+    BOARD.md is absent (treat as no active badge so isolated unit tests
+    without a board are unaffected).
+    """
+    # 看板不存在即无活动 badge：先查文件再加载解析模块，沙箱内无看板时
+    # 不触发 _load_board_module 的 BADGE-SCAN-SKIPPED 噪声告警。
+    if not os.path.isfile(os.path.join(ROLES_DIR, "BOARD.md")):
+        return []
+    module = _load_board_module()
+    if module is None:
+        return []
+    try:
+        rows = module.load(ROLES_DIR)
+        worker_names = module.names(ROLES_DIR)
+    except (OSError, AttributeError):
+        return []
+    blockers: list[str] = []
+    for name in worker_names:
+        row = rows.get(name, [name, "空闲", "", "", ""])
+        if module._is_running(row) and (row[2] if len(row) > 2 else "") == task_id:
+            blockers.append(name)
+    return blockers
+
+
 def cmd_ack(report_arg: str | None, ack_all: bool = False,
-            reack: bool = False, no_lint_gate: bool = False) -> int:
+            reack: bool = False, no_lint_gate: bool = False,
+            force_while_working: bool = False) -> int:
     if ack_all:
         return _cmd_ack_all()
     if report_arg is None:
@@ -1244,6 +1271,21 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
         if _lint_gate_report(report_path) != 0:
             return 1
         lint_gate = LINT_GATE_PASSED
+    # KOS-ACK-WORKTREE-GUARD-001：冻结前检查 BOARD.md 是否有工作中的 badge。
+    # rel 格式为 <TASK-ID>/reports/<file>.md；取第一路径段得任务 ID。
+    if not force_while_working:
+        task_id = rel.split(os.sep)[0].split("/")[0]
+        blockers = _check_badge_guard(task_id)
+        if blockers:
+            names_str = ", ".join(blockers)
+            print(
+                f"ERROR: BADGE-WORKING-GUARD {task_id} — worker(s) {names_str} "
+                f"still have badge ``working`` on {task_id}; ack refused to "
+                f"prevent premature hash freeze. Release the badge first, or "
+                f"pass --force-while-working to override.",
+                file=sys.stderr,
+            )
+            return 1
     digest = sha256_of(report_path)
     os.makedirs(os.path.dirname(REPORT_ACK_LOCK), exist_ok=True)
     with open(REPORT_ACK_LOCK, "w") as lock:
@@ -1344,6 +1386,10 @@ def main() -> int:
     ack_p.add_argument("--no-lint-gate", dest="no_lint_gate", action="store_true",
                        help="KOS-ACK-LINT-GATE-001：跳过销账前的报告 lint 门禁"
                             "（仅 PM 在 grandfather/例外时使用）")
+    ack_p.add_argument("--force-while-working", dest="force_while_working",
+                       action="store_true",
+                       help="KOS-ACK-WORKTREE-GUARD-001：强制跳过工作中 badge 守卫"
+                            "（仅 PM 在已确认 badge 释放延迟时使用）")
     drift_p = sub.add_parser("drift",
                              help="KOS-FROZEN-HASH-GUARD-TOOLIZE-001：只读列出全部冻结哈希"
                                   "漂移条目（旧/新 SHA）；--json 输出机器可读 JSON")
@@ -1384,7 +1430,8 @@ def main() -> int:
             print("ERROR: --reack 与 --all 互斥（重冻结须逐份显式授权）", file=sys.stderr)
             return 2
         return cmd_ack(args.report, ack_all=args.ack_all, reack=args.reack,
-                       no_lint_gate=args.no_lint_gate)
+                       no_lint_gate=args.no_lint_gate,
+                       force_while_working=args.force_while_working)
     if args.cmd == "drift":
         return cmd_drift(args.as_json)
     if args.unacked:
