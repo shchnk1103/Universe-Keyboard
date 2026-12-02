@@ -324,7 +324,7 @@ class BlockGenerationRoleTests(unittest.TestCase):
         block = self.root / (name + ".block.txt")
         return subprocess.run(
             ["bash", str(BLOCK), "Quinn（Quality）", "step", str(self.pkg),
-             str(params), str(block), "--task-id", "TASK-1", "--role", role],
+             str(params), str(block), "--role", role],
             capture_output=True, text=True,
             env=_env_with_roster(self.roster_file), timeout=120)
 
@@ -349,7 +349,7 @@ class BlockGenerationRoleTests(unittest.TestCase):
         block = self.root / "warn.block.txt"
         r = subprocess.run(
             ["bash", str(BLOCK), "Quinn（Quality）", "step", str(self.pkg),
-             str(params), str(block), "--task-id", "TASK-1", "--role", "Quality 部门"],
+             str(params), str(block), "--role", "Quality 部门"],
             capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("正名", r.stderr)
@@ -374,7 +374,7 @@ class BlockGenerationRoleTests(unittest.TestCase):
                 ["bash", str(BLOCK), "Quinn（Quality）", "step", str(self.pkg),
                  str(self.root / (name + ".params.txt")),
                  str(self.root / (name + ".block.txt")),
-                 "--task-id", "TASK-1", "--role", role],
+                 "--role", role],
                 capture_output=True, text=True, env=env, timeout=120)
 
         ok = run("Cole", "no-roster-member")

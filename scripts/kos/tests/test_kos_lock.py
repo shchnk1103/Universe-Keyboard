@@ -139,17 +139,36 @@ class BlockResourceTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def block(self, *extra):
+    def block(self, *extra, with_task=True):
         self.n += 1
         params = self.base / f"params-{self.n}.txt"
         block = self.base / f"block-{self.n}.txt"
+        # KOS-TASK-STATE-VIEW-001：带 --task-id 的块生成现在必须有 --task-dir（否则
+        # 不登记 CURRENT，kos-block.sh fail-closed），所以这里补齐 O41 派发参数；
+        # 每次调用用独立任务 id + 独立任务目录，避开重复登记守卫。
+        # with_task=False 用于「不给任务 id」的用例，此时也不补派发参数。
+        dispatch = []
+        if with_task:
+            task_id = f"TASK-A{self.n}"
+            self.last_task_id = task_id
+            task_dir = self.base / "tasks" / task_id
+            task_dir.mkdir(parents=True, exist_ok=True)
+            auth = task_dir / "auth.md"
+            auth.write_text("授权，直接执行\n", encoding="utf-8")
+            dispatch = [
+                "--task-id", task_id,
+                "--task-dir", str(task_dir),
+                "--active-step", "step",
+                "--auth-path", str(auth),
+                "--updated-by", "test",
+            ]
         env = os.environ.copy()
         env["KOS_QUEUE_ROOT"] = str(self.root)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env.pop("KOS_Q_GATE", None)
         env.pop("KOS_BLOCK_FORCE", None)
         result = subprocess.run(
-            ["bash", str(BLOCK), "Lucy", "step", str(self.pkg), str(params), str(block), *extra],
+            ["bash", str(BLOCK), "Lucy", "step", str(self.pkg), str(params), str(block), *dispatch, *extra],
             capture_output=True, text=True, env=env)
         return result, params, block
 
@@ -165,28 +184,28 @@ class BlockResourceTests(unittest.TestCase):
         return json.loads((self.root / "RESOURCES.json").read_text(encoding="utf-8"))
 
     def test_without_resource_writes_dispatch_and_does_not_touch_lock_dir(self):
-        result, params, block = self.block("--task-id", "TASK-A", "--role", "Lucy")
+        result, params, block = self.block("--role", "Lucy")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(params.is_file() and block.is_file())
         self.assertFalse(self.root.exists())
 
     def test_sim_resource_acquires_lock_and_writes_dispatch(self):
-        result, params, block = self.block("--task-id", "TASK-A", "--role", "Lucy", "--resource", "sim")
+        result, params, block = self.block("--role", "Lucy", "--resource", "sim")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(params.is_file() and block.is_file())
         held = self.data()["resources"]["sim"]
-        self.assertEqual(held["task"], "TASK-A")
+        self.assertEqual(held["task"], self.last_task_id)
         self.assertEqual(held["session"], "Lucy")
 
     def test_held_sim_blocks_dispatch_without_writing_files(self):
         self.assertEqual(self.lock("acquire", "sim", "--task", "TASK-B", "--session", "other").returncode, 0)
-        result, params, block = self.block("--task-id", "TASK-A", "--role", "Lucy", "--resource", "sim")
+        result, params, block = self.block("--role", "Lucy", "--resource", "sim")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(params.exists() or block.exists())
         self.assertEqual(self.data()["resources"]["sim"]["task"], "TASK-B")
 
     def test_resource_without_task_id_exits_2_without_writing(self):
-        result, params, block = self.block("--resource", "sim")
+        result, params, block = self.block("--resource", "sim", with_task=False)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertFalse(params.exists() or block.exists())
         self.assertFalse(self.root.exists())
@@ -195,21 +214,21 @@ class BlockResourceTests(unittest.TestCase):
         self.assertEqual(self.lock("acquire", "sim", "--task", "TASK-B", "--session", "other").returncode, 0)
         before = (self.root / "RESOURCES.json").read_bytes()
         result, params, block = self.block(
-            "--task-id", "TASK-A", "--role", "Lucy", "--resource", "main", "--resource", "sim")
+            "--role", "Lucy", "--resource", "main", "--resource", "sim")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(params.exists() or block.exists())
         self.assertEqual((self.root / "RESOURCES.json").read_bytes(), before)
         self.assertIsNone(self.data()["resources"]["main"])
 
     def test_illegal_resource_exits_without_dispatch(self):
-        result, params, block = self.block("--task-id", "TASK-A", "--role", "Lucy", "--resource", "foo")
+        result, params, block = self.block("--role", "Lucy", "--resource", "foo")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(params.exists() or block.exists())
         self.assertFalse((self.root / "RESOURCES.json").exists())
 
     def test_missing_package_with_resource_exits_2_without_lock(self):
         self.pkg = self.base / "missing-pkg.md"
-        result, params, block = self.block("--task-id", "TASK-A", "--role", "Lucy", "--resource", "sim")
+        result, params, block = self.block("--role", "Lucy", "--resource", "sim")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertFalse(params.exists() or block.exists())
         self.assertFalse((self.root / "RESOURCES.json").exists())
@@ -217,7 +236,7 @@ class BlockResourceTests(unittest.TestCase):
     def test_missing_note_path_with_resource_exits_2_without_lock(self):
         missing = self.base / "missing-note.md"
         result, params, block = self.block(
-            "--task-id", "TASK-A", "--role", "Lucy", "--resource", "main", f"note_path={missing}")
+            "--role", "Lucy", "--resource", "main", f"note_path={missing}")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertFalse(params.exists() or block.exists())
         self.assertFalse((self.root / "RESOURCES.json").exists())

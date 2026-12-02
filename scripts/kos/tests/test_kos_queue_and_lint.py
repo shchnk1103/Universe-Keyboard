@@ -170,7 +170,11 @@ class BlockGateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        self.pkg = self.dir / "packet.md"
+        # 包路径带 .../Universe-Keyboard/<TASK-ID>/... 段，任务 ID 由路径推导，
+        # 不再传 --task-id（KOS-TASK-STATE-VIEW-001：带 --task-id 就必须带 --task-dir）。
+        pkg_dir = self.dir / "Universe-Keyboard" / "TASK-A"
+        pkg_dir.mkdir(parents=True)
+        self.pkg = pkg_dir / "packet.md"
         self.pkg.write_text("packet\n", encoding="utf-8")
 
     def tearDown(self):
@@ -179,9 +183,8 @@ class BlockGateTests(unittest.TestCase):
     def block(self, *extra, env=None):
         params = self.dir / f"params-{len(list(self.dir.iterdir()))}.txt"
         block = self.dir / f"block-{len(list(self.dir.iterdir()))}.txt"
-        # 包路径无 Universe-Keyboard 段，默认补 --task-id 以满足 kos-block 的任务 ID 要求。
         result = run(["bash", str(BLOCK), "Cole", "step", str(self.pkg), str(params), str(block),
-                      "--task-id", "TASK-A", *extra], env=env)
+                      *extra], env=env)
         return result, params, block
 
     def seed(self, root: Path):
@@ -225,19 +228,20 @@ class BlockGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(params.is_file() and block.is_file())
 
-    def test_task_id_gate_skips_files_until_reason_or_gate_off(self):
+    def test_queue_gate_skips_files_until_reason_or_gate_off(self):
         root = self.dir / "queue"
         root.mkdir()
         self.seed(root)
         queued = {"KOS_QUEUE_ROOT": str(root)}
-        blocked, params, block = self.block("--task-id", "LATER", env={**queued, "KOS_Q_GATE": "1"})
+        blocked, params, block = self.block("--queue-id", "LATER", env={**queued, "KOS_Q_GATE": "1"})
         self.assertEqual(blocked.returncode, 3)
         self.assertFalse(params.exists() or block.exists())
         allowed, params, block = self.block(
-            "--task-id", "LATER", "--queue-why", "explicit", env={**queued, "KOS_Q_GATE": "1"})
+            "--queue-id", "LATER", "--queue-why", "explicit", env={**queued, "KOS_Q_GATE": "1"})
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
         self.assertTrue(params.is_file() and block.is_file())
-        ungated, params, block = self.block("--task-id", "LATER", env=queued)
+        # 不开闸门时，普通块生成照旧成功（任务 ID 由包路径推导）
+        ungated, params, block = self.block(env=queued)
         self.assertEqual(ungated.returncode, 0, ungated.stderr)
         self.assertTrue(params.is_file() and block.is_file())
 
