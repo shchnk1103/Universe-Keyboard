@@ -139,10 +139,10 @@ class ParseReviewFocusTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIn("Check everything", result)
 
-    # 5. No bold markers — NOT supported (bold is part of the section-heading contract)
-    def test_05_no_bold_not_supported(self) -> None:
+    # 5. No bold markers — supported after #541 made bold optional in the live heading contract
+    def test_05_no_bold_matches_live_tolerance(self) -> None:
         result = self._parse(PKT_NO_BOLD)
-        self.assertIsNone(result)
+        self.assertEqual(result, INDENTED_BODY.rstrip("\n"))
 
     # 6. No indentation — fail (indentation is a format contract)
     def test_06_no_indentation_fails(self) -> None:
