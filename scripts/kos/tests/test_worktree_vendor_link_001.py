@@ -316,6 +316,146 @@ class ReaperVendorLinkTests(unittest.TestCase):
         self.assert_no_vendor_keys(payload)
 
 
+class ReaperArchivePathVendorLinkTests(unittest.TestCase):
+    """Case 11 (code-r3): the ARCHIVE path must not take the Vendor link.
+
+    The two pins in `ReaperVendorLinkTests` both miss the archive route:
+
+    - the new-pattern case drives `--apply` WITHOUT `--archive-untracked`, so the
+      worktree is classified REMOVE and goes through `apply_removals`;
+    - the old-pattern case drives a dry run, where the worktree is classified
+      KEEP before any hook could run.
+
+    A hook placed only in `archive_and_remove_worktree()` is invisible to both.
+    With the new `.gitignore` the link is *ignored* (so it is not an untracked
+    file at all), and a worktree holding the link plus one ordinary untracked
+    file classifies ARCHIVE -- that route is normal, not an edge case. The
+    reviewer reproduced the harm there by re-inserting the round-1 archive
+    hook verbatim: every test in the repository passed, yet the Vendor link
+    disappeared while the worktree survived.
+
+    This case drives the archive route for real (a real `git worktree`
+    fixture, so the classification is what makes the difference) and pins:
+      (a) the archive path actually ran -- the row says ARCHIVE and a package
+          exists under the archive root;
+      (b) the shared Vendor content in the main checkout survives intact, and
+          the archived package holds the worktree's own untracked file;
+      (c) no vendor_link_* key appears in the row or in the `applied` section.
+
+    On (b): the link lives *inside* the worktree, and a successful archive
+    removes that worktree, so the link necessarily goes with the directory --
+    that is `git worktree remove` removing a directory, not the reaper
+    touching Vendor. What must never happen is the main checkout's Vendor
+    (whose bytes the link pointed at) being harmed, and that is asserted
+    directly. The harm the round-1 hook caused was different in kind: it
+    unlinked the link *as a separate action* before the removal was known to
+    succeed, so a removal that then refused left a live worktree without its
+    Vendor link. (c) is the observable signature of that hook, and it is what
+    this case pins alongside the source-level pin below.
+    """
+
+    VENDOR_KEYS = ("vendor_link_unlinked", "vendor_link_note", "vendor_link_error")
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="kos-reaper-archive-001-")
+        self.root = Path(self._tmp.name).resolve()
+        base = self.root / "archived"
+        base.mkdir()
+        self.fx = Fixture(base)
+        self.archive_root = self.root / "archives"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def row_for(self, payload):
+        rows = [row for row in payload["worktrees"]
+                if row["path"] == str(self.fx.worktree)]
+        self.assertEqual(len(rows), 1, rows)
+        return rows[0]
+
+    def test_archive_route_keeps_the_main_vendor_and_records_no_vendor_key(self):
+        # The new .gitignore ignores the link, so it is not an untracked file.
+        self.assertEqual(self.fx.link().returncode, 0)
+        self.assertTrue(os.path.islink(self.fx.target))
+        # One ordinary untracked file makes the dirty source exactly
+        # "untracked files only", which is what upgrades the row to ARCHIVE.
+        stray = self.fx.worktree / "notes.txt"
+        stray.write_text("scratch\n", encoding="utf-8")
+        self.assertEqual(self.fx.status_porcelain(), "?? notes.txt\n")
+
+        r = run_reaper(self.fx.main, "--apply", "--archive-untracked",
+                       "--archive-root", str(self.archive_root),
+                       "--pr-mode", "off", "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        payload = json.loads(r.stdout)
+        row = self.row_for(payload)
+
+        # (a) the archive path really ran: ARCHIVE classified, package written.
+        self.assertEqual(row["state"], "ARCHIVE", row)
+        applied = [a for a in payload.get("applied", [])
+                   if a.get("target") == str(self.fx.worktree)]
+        self.assertEqual(len(applied), 1, applied)
+        self.assertEqual(applied[0]["result"], "removed", applied[0])
+        package = applied[0].get("package")
+        self.assertTrue(package, "the archive path must report its package")
+        self.assertTrue(Path(package).is_file(),
+                        "an archive package must exist on disk: %s" % package)
+        self.assertTrue(str(package).startswith(str(self.archive_root)),
+                        "the package must live under the archive root")
+        self.assertGreater(Path(package).stat().st_size, 0)
+        listing = subprocess.run(["tar", "-tzf", str(package)],
+                                 capture_output=True, text=True)
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn("notes.txt", listing.stdout)
+
+        # (b) the shared Vendor content in the main checkout is untouched.
+        self.assertTrue(self.fx.vendor.is_dir(), "main Vendor must survive")
+        self.assertTrue((self.fx.vendor / "rime.xcframework").is_file())
+        self.assertTrue((self.fx.vendor / "librime.a").is_file())
+
+        # (c) no Vendor key may appear anywhere in the reaper output.
+        for key in self.VENDOR_KEYS:
+            self.assertNotIn(key, json.dumps(payload),
+                             "reaper rows must not mention Vendor links")
+            self.assertNotIn(key, row)
+            for entry in payload.get("applied", []):
+                self.assertNotIn(key, entry)
+
+
+class ReaperSourceHasNoVendorHookTests(unittest.TestCase):
+    """Case 12 (code-r3): a second, source-level pin on the same invariant.
+
+    A source-text assertion is acceptable here on purpose. The invariant is
+    not "the reaper handles Vendor in some particular way" -- it is "the
+    reaper must not know about Vendor at all". Any hook, any recording key and
+    any vendor path constant inside `kos-reaper.py` is a violation, whether or
+    not a behavioural test happens to trip over it. The reviewer's third
+    mutant confirmed the gap: a hook that records nothing still passes every
+    behavioural case in the suite.
+
+    The path is resolved relative to this test file, so it stays a sibling
+    script reference rather than an absolute local path and
+    `check_no_local_paths.py` remains green.
+    """
+
+    FORBIDDEN = (
+        "vendor_link_unlinked",
+        "vendor_link_note",
+        "vendor_link_error",
+        "unlink_vendor_link_before_removal",
+        "VENDOR_REL",
+        "VENDOR_LINK_NOTE",
+    )
+
+    def test_reaper_source_mentions_no_vendor_hook(self):
+        source = REAPER.read_text(encoding="utf-8")
+        for token in self.FORBIDDEN:
+            self.assertNotIn(
+                token, source,
+                "kos-reaper.py must not know about Vendor (found %r); the "
+                "reaper neither unlinks nor records Vendor links" % token)
+
+
 class GitignoreVendorLinkTests(unittest.TestCase):
     """Case 10: the committed pattern covers a symlink, not just a directory."""
 
