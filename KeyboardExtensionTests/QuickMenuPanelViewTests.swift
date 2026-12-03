@@ -23,15 +23,17 @@ nonisolated
         panel.layoutIfNeeded()
 
         let elements = panel.accessibilityElements?.compactMap { $0 as? UIView } ?? []
-        XCTAssertEqual(elements.count, 4, "each menu row is one VoiceOver element, in row order")
         XCTAssertEqual(
             elements.compactMap(\.accessibilityIdentifier),
             [
+                "quickMenu.openAppSettings",
                 "quickMenu.row.layoutToggle",
                 "quickMenu.row.simplification",
                 "quickMenu.row.keyClick",
                 "quickMenu.row.haptic",
             ])
+        XCTAssertFalse(
+            elements.contains { $0.accessibilityIdentifier?.hasPrefix("quickMenu.geometrySlot") == true })
         XCTAssertFalse(panel.isAccessibilityElement, "the container itself must not steal focus")
     }
 
@@ -53,11 +55,13 @@ nonisolated
         let panel = QuickMenuPanelView(models: models)
         panel.layoutIfNeeded()
 
-        guard case let rows = panel.accessibilityElements?.compactMap({ $0 as? UIControl }) ?? [],
-            rows.count == 4
-        else { return XCTFail("panel must expose its four rows") }
+        let rows = (panel.accessibilityElements?.compactMap { $0 as? UIControl } ?? []).filter {
+            $0.accessibilityIdentifier?.hasPrefix("quickMenu.row.") == true
+        }
+        XCTAssertEqual(rows.count, 4, "panel must expose its four rows")
         XCTAssertFalse(rows[1].isEnabled, "capability-gated row must be disabled (ambiguity fail-closed)")
         XCTAssertEqual(rows[1].accessibilityValue, nil, "disabled row reads no state value")
+        XCTAssertTrue(rows[1].accessibilityTraits.contains(.notEnabled))
     }
 
     // MARK: - Four-state machine (r3 §4.2 forceDismiss table)
@@ -265,5 +269,267 @@ extension QuickMenuPanelViewTests {
     func testLocalToggleOutcomeAutoClosePolicy() {
         XCTAssertTrue(QuickMenuToggleOutcome.applied.shouldAutoDismissMenu)
         XCTAssertFalse(QuickMenuToggleOutcome.failedOrNoOp.shouldAutoDismissMenu)
+    }
+}
+
+extension QuickMenuPanelViewTests {
+    func testRowBuilderUsesConfirmedValuesAndFailClosedUnavailable() {
+        let confirmed = QuickMenuRowModelBuilder.models(
+            layoutStyle: .nineKey,
+            canPersistLayoutChange: true,
+            simplification: .confirmed(isTraditional: true),
+            keyClick: .confirmed(isOn: true),
+            haptic: .confirmed(isOn: false))
+        XCTAssertEqual(confirmed.map(\.title), ["切换布局", "简繁切换", "按键音", "按键震动"])
+        XCTAssertEqual(confirmed.map(\.valueText), ["九宫格", "繁体", "已开启", "已关闭"])
+        XCTAssertEqual(confirmed.map(\.accessibilityHint), ["切换到全键盘", "切换到简体", "关闭按键音", "打开按键震动"])
+        XCTAssertTrue(confirmed.allSatisfy(\.isEnabled))
+        XCTAssertEqual(confirmed.map(\.isSelected), [true, true, true, false])
+
+        let unavailable = QuickMenuRowModelBuilder.models(
+            layoutStyle: .twentySixKey,
+            canPersistLayoutChange: false,
+            simplification: .unavailable,
+            keyClick: .unavailable,
+            haptic: .unavailable)
+        XCTAssertTrue(unavailable.allSatisfy { !$0.isEnabled && $0.valueText == nil && $0.accessibilityHint == nil })
+        XCTAssertEqual(
+            QuickMenuRowModelBuilder.models(
+                layoutStyle: .twentySixKey, canPersistLayoutChange: true,
+                simplification: .confirmed(isTraditional: false),
+                keyClick: .confirmed(isOn: false), haptic: .confirmed(isOn: true)
+            ).map(\.valueText),
+            ["全键盘", "简体", "已关闭", "已开启"])
+    }
+
+    @MainActor
+    func testGridPinsFourEqualTilesAndEmptySecondRow() throws {
+        let panel = try Self.host(
+            QuickMenuPanelView(models: Self.confirmedModels()), size: CGSize(width: 390, height: 320))
+        XCTAssertEqual(panel.layer.borderWidth, 0)
+        XCTAssertFalse(panel.clipsToBounds)
+        let tiles = try Self.rowTiles(in: panel)
+        XCTAssertEqual(Set(tiles.map { $0.bounds.width }).count, 1)
+        XCTAssertGreaterThanOrEqual(tiles[0].bounds.width, 44)
+        XCTAssertGreaterThanOrEqual(tiles[0].bounds.height, 44)
+        let first = tiles[0].convert(tiles[0].bounds, to: panel)
+        XCTAssertEqual(first.minX, KeyboardDesignTokens.QuickMenu.outerMargin, accuracy: 1)
+        for index in 1..<tiles.count {
+            let previous = tiles[index - 1].convert(tiles[index - 1].bounds, to: panel)
+            let current = tiles[index].convert(tiles[index].bounds, to: panel)
+            XCTAssertEqual(current.minX - previous.maxX, KeyboardDesignTokens.QuickMenu.gridSpacing, accuracy: 1)
+            XCTAssertEqual(current.height, previous.height, accuracy: 1)
+        }
+        XCTAssertEqual(tiles[0].layer.cornerRadius, 14)
+        XCTAssertEqual(tiles[0].layer.cornerCurve, .continuous)
+        let slots = (0..<4).map { Self.find("quickMenu.geometrySlot.\($0)", in: panel) }
+        XCTAssertEqual(slots.compactMap { $0 }.count, 4)
+        for slot in slots.compactMap({ $0 }) {
+            XCTAssertFalse(slot is UIButton)
+            XCTAssertFalse(slot.isAccessibilityElement)
+            XCTAssertFalse(slot.isUserInteractionEnabled)
+            XCTAssertNil(slot.accessibilityLabel)
+        }
+        let settings = try XCTUnwrap(Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: panel))
+        XCTAssertGreaterThanOrEqual(settings.bounds.width, 44)
+        XCTAssertGreaterThanOrEqual(settings.bounds.height, 44)
+        let settingsFrame = settings.convert(settings.bounds, to: panel)
+        XCTAssertEqual(
+            settingsFrame.maxX, panel.bounds.width - KeyboardDesignTokens.CandidateBar.actionZoneWidth, accuracy: 1)
+        XCTAssertNotNil((settings as? UIButton)?.image(for: .normal))
+        XCTAssertEqual(
+            tiles.map { Self.stateText(in: $0) },
+            ["九宫格", "繁体", "已开启", "已关闭"])
+        XCTAssertNotNil(Self.symbolImage(in: tiles[0]))
+    }
+
+    @MainActor
+    func testShortAndNarrowSurfacesScrollInsteadOfShrinkingHits() throws {
+        let shortPanel = try Self.host(
+            QuickMenuPanelView(models: Self.confirmedModels()), size: CGSize(width: 390, height: 100))
+        let shortTiles = try Self.rowTiles(in: shortPanel)
+        XCTAssertGreaterThanOrEqual(shortTiles[0].bounds.height, 44)
+        let shortScroll = try XCTUnwrap(shortPanel.subviews.compactMap { $0 as? UIScrollView }.first)
+        XCTAssertGreaterThan(shortScroll.contentSize.height, shortScroll.bounds.height + 1)
+
+        let narrowPanel = try Self.host(
+            QuickMenuPanelView(models: Self.confirmedModels()), size: CGSize(width: 180, height: 320))
+        let narrowTiles = try Self.rowTiles(in: narrowPanel)
+        XCTAssertGreaterThanOrEqual(narrowTiles[0].bounds.width, 44)
+        let narrowScroll = try XCTUnwrap(narrowPanel.subviews.compactMap { $0 as? UIScrollView }.first)
+        XCTAssertGreaterThanOrEqual(narrowScroll.contentSize.width, KeyboardDesignTokens.QuickMenu.minimumContentWidth)
+        XCTAssertGreaterThan(narrowScroll.contentSize.width, narrowScroll.bounds.width + 1)
+    }
+
+    @MainActor
+    func testUnoccupiedBackgroundDismissesWithoutCancellingTileHits() throws {
+        let panel = QuickMenuPanelView(models: Self.confirmedModels())
+        var dismissed = 0
+        var selected: QuickMenuRow?
+        panel.onDismissRequest = { dismissed += 1 }
+        panel.onSelectRow = { selected = $0 }
+        let tile = try XCTUnwrap(Self.rowTiles(in: try Self.host(panel, size: CGSize(width: 390, height: 320))).first)
+        XCTAssertFalse(panel.shouldRouteUnoccupiedTap(from: tile))
+        XCTAssertTrue(panel.shouldRouteUnoccupiedTap(from: panel))
+        let slot = try XCTUnwrap(Self.find("quickMenu.geometrySlot.0", in: panel))
+        XCTAssertTrue(panel.shouldRouteUnoccupiedTap(from: slot))
+        let tap = try XCTUnwrap(panel.gestureRecognizers?.compactMap { $0 as? UITapGestureRecognizer }.first)
+        XCTAssertFalse(tap.cancelsTouchesInView)
+        panel.unoccupiedBackgroundTapped()
+        XCTAssertEqual(dismissed, 1)
+        // UIControl.sendActions needs a host UIApplication, which this bundle does not have.
+        panel.rowTapped(tile)
+        XCTAssertEqual(selected, .layoutToggle)
+        XCTAssertEqual(dismissed, 1)
+    }
+
+    @MainActor
+    func testManualInstructionStaysAccessibleWithoutClaimingSuccess() throws {
+        let panel = try Self.host(
+            QuickMenuPanelView(models: Self.confirmedModels()), size: CGSize(width: 390, height: 320))
+        panel.setManualOpenInstruction(QuickMenuContainingAppLink.manualInstruction)
+        let label = try XCTUnwrap(Self.find(KeyboardDesignTokens.QuickMenu.manualInstructionIdentifier, in: panel))
+        XCTAssertEqual(label.accessibilityLabel, QuickMenuContainingAppLink.manualInstruction)
+        XCTAssertFalse(QuickMenuContainingAppLink.manualInstruction.contains("已打开"))
+        XCTAssertTrue(label.isAccessibilityElement)
+        let ids = (panel.accessibilityElements ?? []).compactMap { ($0 as? UIView)?.accessibilityIdentifier }
+        XCTAssertTrue(ids.contains(KeyboardDesignTokens.QuickMenu.manualInstructionIdentifier))
+        XCTAssertTrue(try Self.rowTiles(in: panel)[0].isEnabled)
+        panel.setManualOpenInstruction(nil)
+        XCTAssertFalse(label.isAccessibilityElement)
+    }
+
+    @MainActor
+    func testMissingSymbolFallsBackToAVisibleGlyph() throws {
+        var models = Self.confirmedModels()
+        models[0] = QuickMenuRowModel(
+            row: .layoutToggle, title: "切换布局", valueText: "九宫格", isEnabled: true,
+            symbolName: "not.a.real.symbol.kbquickmenu", isSelected: true)
+        let panel = try Self.host(QuickMenuPanelView(models: models), size: CGSize(width: 390, height: 280))
+        let tile = try Self.rowTiles(in: panel)[0]
+        XCTAssertNotNil(Self.symbolImage(in: tile))
+    }
+
+    @MainActor
+    func testOpenerFakeCoversAcceptedRejectedNilContextAndDuplicateTap() {
+        let accepted = DeferredOpener()
+        accepted.accepted = true
+        let acceptedCoordinator = QuickMenuSettingsOpenCoordinator(opener: accepted)
+        acceptedCoordinator.openSettings()
+        XCTAssertEqual(accepted.calls, 1)
+        XCTAssertNil(acceptedCoordinator.manualInstruction)
+        XCTAssertFalse(QuickMenuContainingAppLink.manualInstruction.contains("已打开"))
+
+        let rejected = DeferredOpener()
+        rejected.accepted = false
+        let rejectedCoordinator = QuickMenuSettingsOpenCoordinator(opener: rejected)
+        rejectedCoordinator.openSettings()
+        XCTAssertEqual(rejectedCoordinator.manualInstruction, QuickMenuContainingAppLink.manualInstruction)
+
+        let deferred = DeferredOpener()
+        deferred.completesImmediately = false
+        let duplicate = QuickMenuSettingsOpenCoordinator(opener: deferred)
+        duplicate.openSettings()
+        duplicate.openSettings()
+        XCTAssertEqual(deferred.calls, 1)
+        deferred.finish(true)
+        XCTAssertNil(duplicate.manualInstruction)
+        duplicate.openSettings()
+        XCTAssertEqual(deferred.calls, 2)
+
+        let missing = QuickMenuExtensionContextOpener()
+        let missingCoordinator = QuickMenuSettingsOpenCoordinator(opener: missing)
+        missingCoordinator.openSettings()
+        XCTAssertEqual(missingCoordinator.manualInstruction, QuickMenuContainingAppLink.manualInstruction)
+    }
+
+    private static func confirmedModels() -> [QuickMenuRowModel] {
+        QuickMenuRowModelBuilder.models(
+            layoutStyle: .nineKey, canPersistLayoutChange: true, simplification: .confirmed(isTraditional: true),
+            keyClick: .confirmed(isOn: true), haptic: .confirmed(isOn: false))
+    }
+
+    @MainActor
+    private static func host(_ panel: QuickMenuPanelView, size: CGSize) throws -> QuickMenuPanelView {
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.frame = window.bounds
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        host.view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: host.view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: host.view.bottomAnchor),
+        ])
+        host.view.layoutIfNeeded()
+        return panel
+    }
+
+    @MainActor
+    private static func rowTiles(in panel: UIView) throws -> [UIButton] {
+        try [
+            "quickMenu.row.layoutToggle", "quickMenu.row.simplification", "quickMenu.row.keyClick",
+            "quickMenu.row.haptic",
+        ]
+        .map { try XCTUnwrap(find($0, in: panel) as? UIButton) }
+    }
+
+    @MainActor
+    private static func find(_ identifier: String, in root: UIView) -> UIView? {
+        if root.accessibilityIdentifier == identifier { return root }
+        for subview in root.subviews {
+            if let found = find(identifier, in: subview) { return found }
+        }
+        return nil
+    }
+
+    @MainActor
+    private static func stateText(in tile: UIView) -> String? {
+        tile.subviews.compactMap { $0 as? UILabel }.compactMap(\.text).dropFirst().first
+            ?? nestedLabels(in: tile).compactMap(\.text).dropFirst().first
+    }
+
+    @MainActor
+    private static func nestedLabels(in view: UIView) -> [UILabel] {
+        view.subviews.flatMap { subview -> [UILabel] in
+            (subview as? UILabel).map { [$0] } ?? nestedLabels(in: subview)
+        }
+    }
+
+    @MainActor
+    private static func symbolImage(in tile: UIView) -> UIImage? {
+        if let image = (tile as? UIButton)?.image(for: .normal) { return image }
+        for subview in tile.subviews {
+            if let image = (subview as? UIImageView)?.image { return image }
+            if let image = symbolImage(in: subview) { return image }
+        }
+        return nil
+    }
+}
+
+@MainActor
+private final class DeferredOpener: QuickMenuContainingAppOpening {
+    var calls = 0
+    var accepted = true
+    var completesImmediately = true
+    private var completion: (@MainActor (Bool) -> Void)?
+
+    func openSettings(_ url: URL, completion: @escaping @MainActor (Bool) -> Void) {
+        calls += 1
+        XCTAssertEqual(url.scheme, "universekeyboard")
+        XCTAssertEqual(url.host, "settings")
+        if completesImmediately {
+            completion(accepted)
+        } else {
+            self.completion = completion
+        }
+    }
+
+    func finish(_ accepted: Bool) {
+        completion?(accepted)
+        completion = nil
     }
 }

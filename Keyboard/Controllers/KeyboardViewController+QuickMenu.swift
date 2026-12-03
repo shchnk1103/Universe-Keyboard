@@ -25,6 +25,7 @@ final class QuickMenuStateBox {
     /// Last known engine simplification value (fallback when no synchronous
     /// engine read-back is available, e.g. thread-affine owner not ready).
     var simplificationEngineValue: Bool?
+    var settingsOpenCoordinator = QuickMenuSettingsOpenCoordinator(opener: QuickMenuExtensionContextOpener())
 
     private static nonisolated(unsafe) var storageKey: UInt8 = 0
 
@@ -104,22 +105,23 @@ extension KeyboardViewController {
 
         let scrim = UIView()
         scrim.translatesAutoresizingMaskIntoConstraints = false
-        scrim.backgroundColor = keyboardSurfaceFillView.backgroundColor ?? .systemBackground
+        scrim.backgroundColor = keyboardBackgroundColor
         scrim.accessibilityElementsHidden = true
-        let outsideTap = UITapGestureRecognizer()
-        outsideTap.cancelsTouchesInView = false
-        outsideTap.addTarget(self, action: #selector(quickMenuScrimTapped))
-        scrim.addGestureRecognizer(outsideTap)
         view.addSubview(scrim)
 
         let panel = QuickMenuPanelView(models: quickMenuRowModels())
+        panel.applySurfaceColor(keyboardBackgroundColor)
         panel.onSelectRow = { [weak self] row in
             self?.handleQuickMenuRowTap(row)
         }
         panel.onDismissRequest = { [weak self] in
-            // Dismiss path #3: VoiceOver escape.
+            // Dismiss paths #2 and #3: unoccupied background and VoiceOver escape.
             self?.forceDismissQuickMenu()
         }
+        panel.onOpenAppSettings = { [weak self] in
+            self?.openQuickMenuAppSettings()
+        }
+        panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
 
         NSLayoutConstraint.activate([
@@ -128,22 +130,31 @@ extension KeyboardViewController {
             scrim.topAnchor.constraint(equalTo: bar.bottomAnchor),
             scrim.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
 
-            panel.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 8),
-            panel.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -8),
-            panel.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 6),
+            panel.leadingAnchor.constraint(equalTo: scrim.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: scrim.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: scrim.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: scrim.bottomAnchor),
         ])
 
         box.scrim = scrim
         box.panel = panel
+        updateExpandButtonAppearance()
         // VoiceOver: covered rows hide while the compact T9 path bar stays
         // focusable and interactive outside the overlay (r3 §4.3).
         box.coveredAccessibilityViews = hideCoveredAccessibility(in: rootStack, keeping: t9PinyinPathBarView)
-        UIAccessibility.post(notification: .layoutChanged, argument: panel)
+        UIAccessibility.post(notification: .layoutChanged, argument: panel.preferredInitialAccessibilityElement)
     }
 
-    @objc private func quickMenuScrimTapped() {
-        // Dismiss path #2: tapping outside the menu.
-        forceDismissQuickMenu()
+    private func openQuickMenuAppSettings() {
+        let box = QuickMenuStateBox.box(for: self)
+        if let contextOpener = box.settingsOpenCoordinator.opener as? QuickMenuExtensionContextOpener {
+            contextOpener.extensionContext = extensionContext
+        }
+        let panel = box.panel
+        box.settingsOpenCoordinator.openSettings { [weak panel] accepted in
+            let instruction = accepted ? nil : QuickMenuContainingAppLink.manualInstruction
+            panel?.setManualOpenInstruction(instruction)
+        }
     }
 
     /// r3 §4.2 forceDismiss table. Idempotent: `.idle` with a completed
@@ -158,6 +169,7 @@ extension KeyboardViewController {
         case .menuOpening, .closing, .layoutSwitching:
             teardownQuickMenuPanel()
             box.state = .idle
+            updateExpandButtonAppearance()
             refreshQuickMenuEntryVisibility()
             restoreQuickMenuEntryFocus()
         }
@@ -179,11 +191,12 @@ extension KeyboardViewController {
     // MARK: - VoiceOver coverage (r3 §4.3, +ExpandedCandidatePanel precedent)
 
     private func restoreQuickMenuEntryFocus() {
-        guard UIAccessibility.isVoiceOverRunning,
-            let entryButton = (candidateBar as? CandidateBarView)?.ukQuickMenuEntryButton,
-            !entryButton.isHidden
-        else { return }
-        UIAccessibility.post(notification: .layoutChanged, argument: entryButton)
+        guard UIAccessibility.isVoiceOverRunning, let bar = candidateBar as? CandidateBarView else { return }
+        if !bar.ukQuickMenuEntryButton.isHidden {
+            UIAccessibility.post(notification: .layoutChanged, argument: bar.ukQuickMenuEntryButton)
+        } else if !bar.expandButton.isHidden {
+            UIAccessibility.post(notification: .layoutChanged, argument: bar.expandButton)
+        }
     }
 
     // MARK: - Rows
@@ -234,40 +247,25 @@ extension KeyboardViewController {
     }
 
     private func quickMenuRowModels() -> [QuickMenuRowModel] {
-        let target: KeyboardLayoutStyle = cachedLayoutStyle == .nineKey ? .twentySixKey : .nineKey
         let capability = QuickMenuSimplificationCapability.resolve(schemaID: activeQuickMenuSchemaID())
         let engineValue = currentSimplificationEngineValue(capability: capability)
-        let displayText = engineValue.map { value -> String in
-            let traditional = capability?.engineValueMeansTraditional(value) ?? value
-            return traditional ? "繁" : "简"
+        let simplification: QuickMenuSimplificationDisplayState
+        if let capability, let engineValue {
+            simplification = .confirmed(isTraditional: capability.engineValueMeansTraditional(engineValue))
+        } else {
+            simplification = .unavailable
         }
-        return [
-            QuickMenuRowModel(
-                row: .layoutToggle,
-                title: target == .nineKey ? "切换布局（九键）" : "切换布局（26键）",
-                valueText: nil,
-                isEnabled: true
-            ),
-            QuickMenuRowModel(
-                row: .simplification,
-                title: "简繁切换",
-                valueText: displayText,
-                // Capability gate (r3 §2.1): unregistered schemas fail closed.
-                isEnabled: capability != nil
-            ),
-            QuickMenuRowModel(
-                row: .keyClick,
-                title: "按键音",
-                valueText: cachedKeyClickEnabled ? "开" : "关",
-                isEnabled: true
-            ),
-            QuickMenuRowModel(
-                row: .haptic,
-                title: QuickMenuRow.haptic.title,
-                valueText: cachedHapticEnabled ? "开" : "关",
-                isEnabled: true
-            ),
-        ]
+        let canPersist = sharedDefaults != nil
+        let keyClick: QuickMenuLocalToggleState =
+            canPersist ? .confirmed(isOn: cachedKeyClickEnabled) : .unavailable
+        let haptic: QuickMenuLocalToggleState =
+            canPersist ? .confirmed(isOn: cachedHapticEnabled) : .unavailable
+        return QuickMenuRowModelBuilder.models(
+            layoutStyle: cachedLayoutStyle,
+            canPersistLayoutChange: canPersist,
+            simplification: simplification,
+            keyClick: keyClick,
+            haptic: haptic)
     }
 
     // MARK: - Layout switch (existing realized-selection pipeline)
@@ -286,6 +284,7 @@ extension KeyboardViewController {
         // reloadKeyboard (which force-dismisses and releases the state).
         refreshCachedSettings(source: "quickMenuLayoutSwitch")
         box.state = .idle
+        updateExpandButtonAppearance()
     }
 
     // MARK: - Simplification (PR1 gateway, r3 §5.1 three-state)

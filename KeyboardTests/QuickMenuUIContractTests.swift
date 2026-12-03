@@ -175,14 +175,21 @@ final class QuickMenuUIContractTests: XCTestCase {
         let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
         XCTAssertTrue(source.contains("ukQuickMenuEntryButton"), "the leading entry button exists")
         XCTAssertTrue(
-            source.contains("KeyboardDesignTokens.CandidateBar.ukQuickMenuEntryWidth"),
-            "entry width is the frozen 56pt brand-badge slot token"
-        )
+            source.contains("wordmarkPointSize"), "entry width follows the Universe wordmark, not a fixed badge")
+        XCTAssertFalse(source.contains("ukQuickMenuEntrySeparator"), "the leading entry separator is gone")
+        XCTAssertFalse(source.contains("ukEntrySeparator"), "the leading entry separator is gone")
+        XCTAssertTrue(source.contains("\"Universe\""), "the idle mark is the Universe wordmark")
         let visibilityBody = try body(ofFunction: "func setUkQuickMenuVisible", in: source)
         XCTAssertTrue(
-            visibilityBody.contains("candidateLeadingConstraint"),
+            visibilityBody.contains("updateUniverseWordmarkFit"),
+            "visibility requests must recompute the wordmark slot before showing it"
+        )
+        let swapBody = try body(ofFunction: "func applyUkQuickMenuEntryVisibility", in: source)
+        XCTAssertTrue(
+            swapBody.contains("candidateLeadingConstraint"),
             "visibility must release the width and move the candidate viewport clip edge"
         )
+        XCTAssertTrue(swapBody.contains("candidateLeadingToBarEdgeConstraint"))
     }
 
     func testEntryButtonIsExcludedFromTheGestureBridge() throws {
@@ -267,5 +274,46 @@ final class QuickMenuUIContractTests: XCTestCase {
             outcomeBody.contains("shouldWritePreferenceBack"),
             "preference write-back must be gated on the confirmed branch of the three-state policy"
         )
+    }
+
+    func testTrailingButtonClosesQuickMenuBeforeDismissingTheKeyboard() throws {
+        let body = try body(
+            ofFunction: "func handleCandidateBarTrailingButton()",
+            file: "Keyboard/Controllers/KeyboardViewController+CandidateBar.swift")
+        let force = try XCTUnwrap(body.range(of: "forceDismissQuickMenu()"))
+        let dismiss = try XCTUnwrap(body.range(of: "dismissKeyboard()"))
+        XCTAssertLessThan(force.lowerBound, dismiss.lowerBound)
+        let beforeKeyboardDismiss = body[..<dismiss.lowerBound]
+        XCTAssertTrue(beforeKeyboardDismiss.contains("quickMenuState"))
+        XCTAssertTrue(beforeKeyboardDismiss.contains("return"))
+        XCTAssertFalse(beforeKeyboardDismiss.contains("dismissKeyboard"))
+    }
+
+    func testOpenMenuReusesTrailingChevronAndPinsThePanelToTheScrim() throws {
+        let appearance = try body(
+            ofFunction: "func updateExpandButtonAppearance",
+            file: "Keyboard/Controllers/KeyboardViewController+ExpandedCandidatePanel.swift")
+        XCTAssertTrue(appearance.contains("chevron.up") || appearance.contains("quickMenuCollapseImage"))
+        XCTAssertTrue(appearance.contains("关闭快捷设置"))
+        let source = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
+        XCTAssertTrue(source.contains("panel.bottomAnchor.constraint(equalTo: scrim.bottomAnchor)"))
+        XCTAssertTrue(source.contains("preferredInitialAccessibilityElement"))
+        XCTAssertTrue(source.contains("keyboardBackgroundColor"))
+        XCTAssertFalse(source.contains("heightAnchor"))
+        let focus = try body(ofFunction: "func restoreQuickMenuEntryFocus", in: source)
+        XCTAssertTrue(focus.contains("expandButton"))
+    }
+
+    func testContainingAppOpenerUsesOnlyThePublicExtensionContext() throws {
+        let opener = try sourceFile("Keyboard/Views/QuickMenuPanelView.swift")
+        XCTAssertTrue(opener.contains("extensionContext.open"))
+        XCTAssertTrue(opener.contains("completionHandler") || opener.contains("open(url)"))
+        XCTAssertFalse(opener.contains("openURL"))
+        XCTAssertFalse(opener.contains("UIApplication"))
+        let controller = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
+        XCTAssertTrue(controller.contains("QuickMenuExtensionContextOpener"))
+        XCTAssertTrue(controller.contains("setManualOpenInstruction"))
+        XCTAssertFalse(controller.contains("openURL"))
+        XCTAssertFalse(controller.contains("UIApplication"))
     }
 }

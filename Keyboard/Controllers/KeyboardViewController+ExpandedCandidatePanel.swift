@@ -361,6 +361,16 @@ final class ExpandedCandidatePanelContainerView: UIView {
 extension KeyboardViewController {
     func updateExpandButtonAppearance(canExpand: Bool? = nil) {
         guard let button = candidateExpandButton else { return }
+        if quickMenuState == .menuOpening || quickMenuState == .closing {
+            button.configuration = nil
+            button.backgroundColor = UIColor.systemGray.withAlphaComponent(0.001)
+            button.tintColor = KeyboardDesignTokens.CandidateActionAppearance.symbolColor
+            button.setImage(CandidateBarView.quickMenuCollapseImage(), for: .normal)
+            button.imageView?.transform = .identity
+            button.accessibilityLabel = "关闭快捷设置"
+            button.accessibilityHint = "双击以关闭快捷设置菜单"
+            return
+        }
         let expands =
             canExpand
             ?? presentedCandidates.contains { $0.kind.expandsCandidateBarPanel }

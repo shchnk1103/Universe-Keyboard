@@ -134,6 +134,9 @@ struct Universe_KeyboardApp: App {
                 #endif
             }
             .onAppear { DiagnosticsAppLifecycle.apply(scenePhase) }
+            .onOpenURL { url in
+                UniverseKeyboardSettingsRouteCenter.shared.receive(url)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             DiagnosticsAppLifecycle.apply(phase)

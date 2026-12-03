@@ -237,6 +237,25 @@ struct ContentView: View {
                     await rimeSettingsStore.triggerPendingDeploymentIfNeeded()
                 }
             }
+            .onOpenURL { url in
+                applyIncomingSettingsURL(url)
+            }
+            .onAppear {
+                applyPendingSettingsRoute()
+            }
+    }
+
+    /// Selects Settings only for `universekeyboard://settings`. Other URLs and the
+    /// activation sheet are left untouched.
+    private func applyIncomingSettingsURL(_ url: URL) {
+        UniverseKeyboardSettingsRouteCenter.shared.receive(url)
+        applyPendingSettingsRoute()
+    }
+
+    private func applyPendingSettingsRoute() {
+        if UniverseKeyboardSettingsRouteCenter.shared.consumeLatestRequest() {
+            selectedTab = .settings
+        }
     }
 
     private func updateDeploymentToast(for state: RimeDeploymentState) {
