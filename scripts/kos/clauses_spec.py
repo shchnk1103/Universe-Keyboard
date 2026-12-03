@@ -42,7 +42,14 @@ SUGGEST_SECTION_HEADING = SUGGEST_SECTION_HEADINGS[0]
 # tail note. `none` = chain ends, the report returns to PM as FINAL. Shared
 # single source of truth between kos-report-lint.py (R5) and kos-relay.py
 # (draft scans the same note).
-NEXT_HANDOFF_PACKET_TYPES = ("quality-review", "publish", "fix", "none")
+#
+# KOS-HYGIENE-POLISH-001 (2026-12-04): `code` joins the vocabulary. Before it,
+# a design review that handed off to an Executor（代码） had to write `fix` and
+# mean something else — the report said one thing and pointed at another, and
+# no test noticed because the lint grammar was a second copy of this list.
+# `code` = the next station is an Executor（代码） fix packet. `fix` stays
+# accepted so historical reports keep linting.
+NEXT_HANDOFF_PACKET_TYPES = ("quality-review", "publish", "fix", "code", "none")
 # next_role may contain spaces（如 "Quality 部门"）——captured lazily up to the
 # " ; packet_type=" separator; input must be a whitespace-free path token.
 # KOS-RELAY-R5-POSITION-LINT-001: the dispatch template renders the tail as
@@ -50,8 +57,12 @@ NEXT_HANDOFF_PACKET_TYPES = ("quality-review", "publish", "fix", "none")
 # annotation is part of the template, so the optional suffix is tolerated
 # (otherwise real reports like REL-105-D3B-HAPTIC-DIAG-FIX-001 parse as
 # malformed and their chains are silently dropped).
+#
+# The alternation is built from the tuple above so the grammar cannot drift
+# away from the vocabulary again.
+_PACKET_TYPE_ALTERNATION = "|".join(NEXT_HANDOFF_PACKET_TYPES)
 NEXT_HANDOFF_RE = re.compile(
-    r"^NEXT-HANDOFF: next_role=(.+?) ; packet_type=(quality-review|publish|fix|none)"
+    r"^NEXT-HANDOFF: next_role=(.+?) ; packet_type=(" + _PACKET_TYPE_ALTERNATION + r")"
     r" ; input=(\S+)\+([0-9a-f]{64})(?:\s+\(no spaces in path\))?\s*$")
 
 # Specifications describe packet content; they do not certify execution or CI results.
