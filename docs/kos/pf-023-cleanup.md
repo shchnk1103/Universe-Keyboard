@@ -12,6 +12,20 @@
 - 受保护对象：B-001 工作区与分支、`preserve/`、`local/`、`backup`、有未提交改动的、进行中任务的、其它工具目录。
 - 远程分支是否在合并时自动删除，取决于 GitHub 仓库设置（由 Human 决定）。
 
+## 删除前的归档校验闸门（KOS-HYGIENE-POLISH-001）
+
+只要删除前需要先归档（未跟踪文件、evidence、过程文档），归档校验就是**删除的前置条件**，不是可选项：
+
+1. 归档，然后用 `tar -tzf` 列出成员；
+2. 成员集合必须与待删清单**完全相等**（多一个、少一个都不行）；
+3. 逐成员再比一次字节（解出 sha256 与磁盘原文件一致）。
+
+`tar` 返回 0、包非空、归档目录里有文件，这些都**不构成校验**——它们只证明「写了点什么」。任一步不符即停止，不删任何对象。
+
+实现见 `scripts/kos/kos-reaper.py` 的 `archive_and_remove_worktree()`；新增归档路径复用该函数，不要另写一套。
+
+- [ ] 归档包已用 `tar -tzf` 核对成员集合与字节，且结果与待删清单完全一致。
+
 ## Task hygiene after merge
 
 Run `python3 scripts/kos/kos-reaper.py --task TASK-ID --merged-pr PR --hygiene-report PATH` to preview; add `--apply` to act. An unavailable GitHub query requires `--merged-evidence` pointing to a terminal report in that task's `reports/` directory with its PR number and merge SHA. The merge commit must be in local `main` history. `--hygiene-sweep` examines task reports using the same proof.
