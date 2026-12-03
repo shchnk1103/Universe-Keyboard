@@ -65,6 +65,68 @@ Reviewer 越界时先报一个定位、标记未覆盖并停止依赖部分；�
 lane；既有 Assignment 和已经分配的 lane 不自动迁移。完整的可选 agent-orchestration 包、
 provider/model 路由规则及全局 ORCHESTRATION_PLAN 均未采用。细节与生效边界见
 [升级状态](kos/UPGRADE_STATUS.md)；执行时不从线程状态推断权威。
+## 验收通道与 Human 真机闸门
+
+任务按「能否只靠机器判对」分两条验收通道，由 PM 写包时判定，并写进任务包头部紧跟
+`包头档位` 行之后的 `验收通道` 行：`验收通道：A（人测闸门）` 或 `验收通道：B（按档位）`。
+行格式以 [pm-packet-clauses.md](kos/pm-packet-clauses.md)「包头档位与复核重点」为唯一定义。
+
+- **Lane A — UI / 交互 / 真机依赖类**，站点链
+  `预检（按本档要求） → 实现 → Human 真机/模拟器体验确认 → Quality 独立终审 → PM 终审 → Publish* → 合并*`。
+  `预检` 与 `PM 终审` 来自任务所属档位，Lane A 不跳过它们；`发布*` 与 `合并*` 是 Human
+  授权决定，仍在人测确认之后。
+- **Lane B — 其余**（纯脚本、纯文档、`KeyboardCore` 纯逻辑）：不改动任何站点，任务按其档位
+  走既有站点表。`doc-light` 仍免预检、免独立复核；本闸门只对 Lane A 增加人测确认，
+  对 Lane B 不增加任何站点。
+
+任一条件成立即走 Lane A：
+
+- 改动影响用户所见、按键 / 手势手感，或任何动画 / 布局；
+- 验收必须运行 App（模拟器或真机）：键盘扩展、输入法行为、TextInput 集成、触感、
+  设置 UI、引导页；
+- 只能用特定 OS 版本、设备类别或语言环境验证。
+
+拿不准时选 A：多摸一次只多花几分钟，漏掉一次就把缺陷发出去。
+
+验收通道只与改动类型有关，与档位大小无关。唯一会反过来影响档位判断的情形：任务按 `doc-light`
+立项、实际却是 UI / 真机改动——那是**分档错误**，应重新定档，不能「升到 Lane A 却保留
+`doc-light`」。
+
+Human 结论是**证据，不是站点报告**，落在 `<KOS 任务目录>/reports/human-verify.md`，
+由 PM 转述 Human 原话，执行者不写。必填六行：
+
+```
+VERDICT: APPROVED | REJECTED
+APPROVER: <Human 姓名>
+VERIFIED_AT: <YYYY-MM-DD HH:MM Asia/Shanghai>
+BUILD: <git sha> @ <configuration> <build number>
+ENVIRONMENT: <设备型号 + iOS 版本，或模拟器名称 + 版本>
+NOTES: <一到两行，尽量用 Human 自己的话>
+```
+
+`BUILD` 由 PM 从 Human 实际运行的那份产物的 `Info.plist` 抄录（`CFBundleVersion` 等字段、Quality 的产物身份核对与 Publish 的重读规则，见
+[pm-packet-clauses.md](kos/pm-packet-clauses.md)「人测闸门（Lane A：UI / 交互 / 真机依赖类包）」）。
+
+由此产生六条规则：
+
+1. 没有 `VERDICT: APPROVED` 的 `human-verify.md`，PM 不得为 Lane A 任务冻结 Quality 包。
+2. `VERDICT: REJECTED` 以批文原文为冻结输入，回执行者出新的 `-rN` 包。
+3. Quality 复读该文件，并在受审 head 的构建产物上重读 `BUILD` 字段，核对**产物身份**（配置 +
+   构建号，不只 sha）；缺文件、缺行、产物不可得或 `BUILD` 不符一律 `STOPPED` 回 PM——旧批文
+   不算批文。
+4. 执行者报告不得声称人测通过；自己在模拟器上的冒烟属于工程证据，不是这道闸门。
+5. Human 无法及时给结论时，Lane A 任务停在闸门（park）：不降级成 Lane B、不用
+   「Quality PASS」替代、不派发 Publish；停等不是错误状态，超时不自动变成批准。
+6. Publish 包冻结批文的 `BUILD`，在发货产物上重读同一字段并记录读到的值，与冻结值**逐字
+   一致**才可发布；读不到或对不上返回 `BLOCKED`、不发布，由 PM 在新产物上重跑人测闸门。
+   失败模式是**被挡住**，绝不是「没跑过就发出去」。
+
+人测确认在 Lane A 上只做一次，发生在独立复核之前；发布后的 `真机(Human)*` 站不属于 Lane A
+路线（档位表 Lane A 行已写明）。squash 合并保留的是被审**内容**，不是被审**产物**——这正是规则
+绑在 `BUILD` 上而不是只绑在 sha 上的原因。
+
+之所以要这道闸：自动检查只能证明「编得过、逻辑对」，证明不了「在它上面打字感觉对」。
+
 ## 推荐角色
 
 | 角色 | 执行手册 |
@@ -91,7 +153,9 @@ provider/model 路由规则及全局 ORCHESTRATION_PLAN 均未采用。细节与
 ## 交接与输出
 
 交接包含目标/范围、精确基线、完成输出、证据、开放 findings、环境、副作用、授权边界与下一
-合法动作。跨任务/新会话将这些放进仓库记录；不能只靠聊天重建。
+合法动作。跨任务/新会话将这些放进仓库记录；不能只靠聊天重建。Lane A 任务在 `Quality` 之前
+还必须有 `reports/human-verify.md`（`VERDICT: APPROVED`，`BUILD` 的 git sha 与被审 head
+一致），站点与必填字段见上文「验收通道与 Human 真机闸门」。
 当新 Assignment 显式选择 P-01 时，交接必须包含
 [`ASSIGNMENT_POLICY`](ASSIGNMENT_POLICY.md) 的发布事实表，且不得把不同 SHA 上的
 hosted 绿灯写成 `same-head`。当显式选择 D-01 时，必须在最后一次文档改动之后重跑

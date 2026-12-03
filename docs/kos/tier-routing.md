@@ -13,6 +13,12 @@
 
 `scripts/kos/kos_handoff.py` 的 `relay-exec` / `relay-quality` 两处直通已按部门池出块，只写部门名（Executor（代码）部门 / Executor（文档）部门 / Quality 部门），并附 `kos-board.py claim --role <code|doc|quality> --task <TASK-ID>`；前序参与者只出现在 `--exclude` 提示里，不再指定接班人。这两处直通不再调用 `kos-board.py pick`，也不以 `PICK [` 为出块门禁。
 
+**Lane A 的直通门（Human 2026-12-03）**：Lane A 任务在 `reports/human-verify.md` 达到
+`VERDICT: APPROVED` 之前，不得出 `relay-quality` 直通块；执行者拿到 `DONE` 就直通 Quality
+属于越过人测站。这是 **PM 在出块前检查的内容前置条件**，不是 `TIER_PROFILES` 变更——
+`kos_handoff.py` 的代码未改动，也不声称脚本会强制它。通道判定见上一节的「验收通道与 4 档
+正交」。
+
 ## 会话复用边界与强制领牌收尾（Human 2026-11-28 批准）
 
 - **空白会话 vs 空闲会话复用**：独立审查 / 门禁角色（架构、质量、预检）**必须**用全新空白会话，或一个未参与目标任务撰写与实现的会话；Executor（代码 / 文档）与 Publish 不要求每包新开空白会话，可在同部门内复用上下文干净的空闲会话。
@@ -38,10 +44,40 @@
 | `doc-rule`（规则文档） | 改手册、`AGENTS.md`、KOS 规则、对外文案、隐私 / 官网 | `PM 写包 → 预检 → 实现·文档 → PM 终审 → 发布* → 合并*` |
 | `code-fix`（小型代码修复） | 单个 PR；不碰数据格式 / 存储 / 同步 / 网络 / 权限 / 隐私承诺 / RIME 方案语义 | `PM 写包 → 预检 → 实现·代码（红测）→ 独立复核 → PM 终审 → 发布* → 真机(Human)* → 合并*` |
 | `feature`（大型功能） | 多 PR、跨模块，或触及上述核心 / 语义边界 | `设计(Nick) → 架构审查(Alex) → PM 写包 → 预检 → 实现·代码 → 独立复核 → PM 终审 → 发布* → 真机(Human)* → 合并*`；架构审查 PASS 报告进入包冻结输入后，预检→实现 与 实现→独立复核 两处可 relay 直通 |
+| `Lane A`（验收通道 A；跨档位，其余站点按任务所属档位） | UI / 交互 / 真机依赖：影响所见、手感或动画 / 布局；须运行 App 验证；或只能特定 OS / 设备 / 语言验证 | `PM 写包 → 预检（按本档要求） → 实现 → Human 真机/模拟器体验确认 → Quality 独立终审 → PM 终审 → Publish* → 合并*` |
+| `Lane B`（验收通道 B） | 纯脚本、纯文档、`KeyboardCore` 纯逻辑 | 按本档位原站点表执行，不增不减（`doc-light` 仍免预检、免独立复核；档位要求 `真机(Human)*` 时照旧） |
 
-表内「设计(Nick)」「架构审查(Alex)」保留 Human 2026-11-14 批准原文。自 O125 起两人同属「架构 / 设计」部门池：两站仍都必须有人做且不自审，派发不预绑个人，按空闲与 `--exclude` 分配。本表不改批准原文。
+表内「设计(Nick)」「架构审查(Alex)」保留 Human 2026-11-14 批准原文。自 O125 起两人同属「架构 / 设计」部门池：两站仍都必须有人做且不自审，派发不预绑个人，按空闲与 `--exclude` 分配。本表不改批准原文。`Lane A` 行即 2026-12-03 批准的人测闸门：Lane A 的任务，`真机(Human)*` 站不出现，改由复核前的人测确认承担；`code-fix` / `feature` 行里的 `真机(Human)*` 只对 Lane B 任务生效。
 
 另保留两类单站任务：**只读诊断**（只读 → PM）与**纯 Human 事务**（不过流程）。表末“`code-fix` 档按 Human 决定在下一个新的代码缺陷任务试行，一个任务跑完前不转正”的措辞已过时：该档位已在仓库内被广泛使用。此处不编造新的 Human 转正日期或政策变更，只标明该试行表述相对现行用法已经陈旧；也不推翻 2026-11-06 小任务口径。
+
+### 验收通道与 4 档正交（Human 2026-12-03）
+
+验收通道由**改动类型**决定，与 4 档**正交**：档位不变、只决定 Human 体验站放在哪一段。
+`code-fix` 改键盘布局是 Lane A，而 `feature` 只动 `scripts/kos/` 是 Lane B。两行已并入上方
+站点表；本节只写判定口径与产物。
+
+任一条件成立即 Lane A：
+
+- 改动影响用户所见、按键 / 手势手感，或任何动画 / 布局；
+- 验收必须运行 App（模拟器或真机）：键盘扩展、输入法行为、TextInput 集成、触感、
+  设置 UI、引导页；
+- 只能用特定 OS 版本、设备类别或语言环境验证。
+
+Lane A 的路线里没有发布后的 `真机(Human)*` 站：人测确认在独立复核之前做一次，`BUILD` 从产物
+读出、Quality 在受审产物上重读核对（规则见 [pm-packet-clauses.md](pm-packet-clauses.md)「人测闸门
+（Lane A：UI / 交互 / 真机依赖类包）」）；Publish 在发货产物上再读一次，读不到或对不上返回
+`BLOCKED`，由 PM 重跑人测闸门。Lane B 不改动任何站点，按档位原表执行。拿不准选 A。
+
+若任务按 `doc-light` 立项、实际却是 UI / 真机改动，那是分档错误：重新定档，不能「升到
+Lane A 却保留 `doc-light`」。
+
+PM 在任务包头部紧跟 `包头档位` 行之后写 `验收通道：A（人测闸门）` 或 `验收通道：B（按档位）`；
+行格式与必填规则以 [pm-packet-clauses.md](pm-packet-clauses.md)「包头档位与复核重点」为唯一定义。
+人测产物为 `<KOS 任务目录>/reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` /
+`BUILD` / `ENVIRONMENT` / `NOTES` 六行），由 PM 转述 Human 结论；没有 `VERDICT: APPROVED`，
+PM 不冻结 Quality 包。字段全文与派生规则见 [AI_WORKFLOW.md](../AI_WORKFLOW.md)「验收通道与
+Human 真机闸门」。
 
 ## 两个已实操的子型（外置工具 code-fix 与 ops-approved 单站维护）
 

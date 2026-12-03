@@ -15,6 +15,7 @@
 适用场景：所有 4 档执行包，以及单站只读诊断包。依据 Human 2026-11-14「按你的建议定」与 KOS-WORKFLOW-001 设计稿 v1 第 7 节。
 
 - 包首部必须写 `档位：doc-light | doc-rule | code-fix | feature | 单站只读诊断`，并写 `复核重点：` 后跟 PM 最关心的 1–3 点；P17 与 AGENTS.md 4 档表为选档依据。
+- **验收通道行（Human 2026-12-03，本库是唯一定义处）**：每个包都必须有 `验收通道` 行，两条通道都要，位置**紧跟 `包头档位` 行之后**（例如 `包头档位：code-fix` 的下一行写 `验收通道：A（人测闸门）`）。只允许两个字符串：`验收通道：A（人测闸门）` / `验收通道：B（按档位）`，不缩写、不改标点，必须可 grep。没有 `包头档位` 行的包已经不合规（本库要求头部带档位），验收通道行不为此新开例外。
 - 升档只升不降：执行中发现范围超档，报告写「请求升档：<目标档>，理由…」；降档仅 PM 或 Human 决定。
 - 选人按职责选「空闲 + 最久未工作」，排除忙碌与独立性冲突；不改变已有隔离规则或 Human 授权闸门。
 - 本轮不新增 `kos-handoff.sh` 仓库脚本依赖；继续使用现行 `scripts/kos/kos_handoff.py` 与外置 `kos-board.py pick --role ...`。
@@ -61,6 +62,22 @@ KeyboardCore：`swift test --package-path Packages/KeyboardCore --scratch-path <
 
 ## 判定用语（有测试时）
 “失败”= 断言不成立或运行报错；“未运行”= 整组没有执行或中途中断；“自行跳过”= 测试因缺外部资源或仅限真机主动跳过。本包点名要求的测试若被跳过 → 未完成。其它既有测试的自行跳过逐项列出，不算失败，不阻止 DONE。DONE 所需回归都在最终提交上运行；日志开头写完整命令、HEAD、`git status --porcelain`，末尾 `EXIT:<码>` 与 HEAD。PARTIAL 可提交当前内容并逐项列出未运行项。STOPPED 优先于其它状态。
+
+## 人测闸门（Lane A：UI / 交互 / 真机依赖类包）
+适用场景：本包属 UI / 交互 / 真机依赖类（验收通道 A），执行者 `DONE` 之后不得直接进 Quality。
+
+本包若属 UI / 交互 / 真机依赖类（任务包头 `包头档位` 行之后写 `验收通道：A（人测闸门）`），执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。
+
+`BUILD` 是**从产物读出来的，不是打字写出来的**：模拟器或本地构建，取被运行的那份 `.app` 的 `Info.plist` 里 `CFBundleVersion`（与 `CFBundleShortVersionString` 不同时一并记）；分发构建取 TestFlight / App Store 上显示的构建号。**PM 不亲手填这个值**——PM 照抄 Human 报告所运行产物的字段值，并在报告里记下读取的文件路径。格式仍写成 `BUILD: <git sha> @ <configuration> <build number>`（如 `BUILD: 74b9c310 @ Debug 1.0.5(167)`）。
+
+Quality 的核对不止 sha：必须在受审 head 的构建产物上重读同一字段，比较**产物身份**（配置 + 构建号），只看提交不算；Quality 拿不到构建产物即 `STOPPED`，不是通过。Publish 在发货产物上再读一次并把它读到的值写进发布报告；读不出来就得返回 `BLOCKED`，不发布，由 PM 在新产物上重跑人测闸门。
+
+这条规则能强制「每个站点都从产物读一次产物身份」，**不能证明 Human 真的运行了那个二进制**。保护来自这个值被推导三次（Human 的运行、Quality 的读取、Publish 的读取），而不是被转录一次。squash 合并保留的是被审内容，不是被审产物。
+
+- `VERDICT: REJECTED`：PM 把批文原文冻结为同一执行者新 `-rN` 包的输入；不派发 Quality，任务不进入复核。
+- Human 无法及时给结论：任务停在闸门（park），不降级成 Lane B、不用「Quality PASS」替代、不派发 Publish；停等只报 Human 一次，不是错误状态，超时不自动变批准。
+
+执行者不得在报告里声称人测通过；自己跑模拟器冒烟属于工程证据，不替代 Human 批文。
 
 ## 激活与报告（必有）
 授权原文另存 `reports/human-authorization-<名>-issued.md` 并算 SHA-256。报告 `reports/<名>.md`：第一行状态（DONE/PARTIAL/BLOCKED/STOPPED），第二行运行时身份；…；预算：<分钟>。
