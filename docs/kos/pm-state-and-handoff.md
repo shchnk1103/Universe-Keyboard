@@ -22,7 +22,7 @@
 | `<TASK-ID>/packets/` | 复核 / 预检用的包 | PM | 同冻结包 |
 | `<TASK-ID>/reports/` | 报告与授权回执 `*-authorization-issued.md` | 执行或复核会话；回执由收到授权的会话另存 | 新报告写新文件；同名重跑须在开头说明覆盖了哪一份 |
 | `<TASK-ID>/scratch/` | 临时文件与工具输出 | 执行或复核会话 | — |
-| `<TASK-ID>/worktree/` | 任务 worktree | Executor 创建 | 合并后清理按 [AGENTS.md「合并后清理（PF-023）」](../../AGENTS.md) |
+| `<TASK-ID>/worktree/` | 任务 worktree | Executor 创建 | 合并后清理按 [AGENTS.md「GitHub 发布、分支清理与合并后清理（PF-023）」](../../AGENTS.md) |
 | `PM-LOG/YYYY-MM-DD-NN.md` | PM 会话日志，格式按 `PM-LOG/TEMPLATE.md` 的五节（见第 4 节） | PM | 增量写；一个会话一个文件 |
 | `PM-LOG/TEMPLATE.md` | 会话日志模板 | PM | — |
 | `PM-LOG/daily/` | 日报（见 [PM 手册](pm-playbook.md) P3） | PM | — |

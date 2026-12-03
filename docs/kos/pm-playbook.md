@@ -9,7 +9,7 @@
   - 不写代码，不 push，不开 PR，不建 worktree；这些交给 Executor 会话按任务包执行。
   - 派发由 Human 手工完成：PM 只给可粘贴的派发块。
 - **接手时先读：**
-  - [AGENTS.md](../../AGENTS.md)（尤其「KOS 协作约定」与「合并后清理（PF-023）」）；
+  - [AGENTS.md](../../AGENTS.md)（尤其「KOS 协作约定」与「GitHub 发布、分支清理与合并后清理（PF-023）」）；
   - 本手册；
   - [scripts/kos/README.md](../../scripts/kos/README.md)（工具）；
   - [固定条款库](pm-packet-clauses.md)。
@@ -26,9 +26,9 @@
 | H1 | 派发只按角色与会话约束，不指定哪个 AI。见 [AGENTS.md「KOS 协作约定」](../../AGENTS.md) | dispatch-role-not-ai（Human 2026-10-26） |
 | H2 | 每日复盘与 PM 大白话日报。见 [AGENTS.md「KOS 协作约定」](../../AGENTS.md) | daily-retro-and-pm-report（Human 2026-10-27） |
 | H3 | PM 会话保持相对独立。见 [AGENTS.md「KOS 协作约定」](../../AGENTS.md) | pm-session-independence（Human 2026-10-28） |
-| H4 | 合并后主检出 `main` 只做 `--ff-only` 快进，条件见 [AGENTS.md「合并后清理（PF-023）」](../../AGENTS.md) | post-merge-main-fast-forward（Human 2026-10-28） |
-| H5 | 任务包首行角色、写入被拒即停、`.git` 白名单、发包前自审、冻结冲突修订、短授权格式。见 [AGENTS.md「任务包与派发」](../../AGENTS.md) | kos-rules-approved-20261028（Human 2026-10-28“全部批准”） |
-| H6 | 按 4 档任务流程选择设计与复核站点；仅 `feature` 档必走 Nick 设计 + Alex 架构审查。见 [AGENTS.md「设计、预检与复核分级」](../../AGENTS.md) | kos-process-rules-20261028b；KOS-WORKFLOW-001 设计稿 v1 / Human 2026-11-14「按你的建议定」 |
+| H4 | 合并后主检出 `main` 只做 `--ff-only` 快进，条件见 [AGENTS.md「GitHub 发布、分支清理与合并后清理（PF-023）」](../../AGENTS.md) | post-merge-main-fast-forward（Human 2026-10-28） |
+| H5 | 任务包首行角色、写入被拒即停、`.git` 白名单、发包前自审、冻结冲突修订、短授权格式。见 [AGENTS.md「KOS 协作约定」](../../AGENTS.md) | kos-rules-approved-20261028（Human 2026-10-28“全部批准”） |
+| H6 | 按 4 档任务流程选择设计与复核站点；仅 `feature` 档必走设计 + 架构审查（2026-11-14 历史措辞为「Nick 设计 / Alex 架构审查」；操作规则是 O125「架构 / 设计」部门池，Nick 与 Alex 均可承担，派发不预绑个人）。见 [AGENTS.md「KOS 协作约定」](../../AGENTS.md) | kos-process-rules-20261028b；KOS-WORKFLOW-001 设计稿 v1 / Human 2026-11-14「按你的建议定」 |
 | H7 | Human 自己启动 Executor 与 Reviewer 会话；PM 给可直接粘贴的指令，不自己启动会话 | pm-role-and-dispatch-workflow（Human 选择手工派发） |
 | H8 | 派发 = 角色 + 文件路径 + SHA-256，不把长指令贴进聊天；先把包写成文件再算 SHA | pm-role-and-dispatch-workflow（Human 2026-10-23 纠正） |
 | H9 | 授权与派发合并成一条消息；每个派发块单独放在一个可一键复制的代码块里；批准项写进包内“Human 预批准项”。短格式见 H5 | combined-authorization-dispatch（Human 2026-10-24 采用；2026-10-25 要求代码块；2026-10-27 提醒） |
@@ -44,7 +44,7 @@
 | H19 | Human 要求 PM 用通俗易懂的语言指引其操作 | human-statements-2026-11-10 第 2 条（Human 2026-11-10：「你能不能用通俗易懂的语言来指引我啊！」） |
 | H20 | Human 要求把新规则记到 KOS 系统里 PM 这个角色的设定，而不是只记在个人长期记忆里 | human-statements-2026-11-10 第 4 条（Human 2026-11-10：「不要只是记到你的长期记忆里，而是要记到 KOS 系统中你这个角色的设定里才不会丢！」） |
 | H21 | Human 对 ~/.kos-work/ 存储的常设决定：阶段报告核完（DONE/PASS）的同一回合，PM 清理该子任务可再生构建产物，日志、报告与 worktree 不动；实验原始输出保留 14 天，之后压缩归档或删除仍按任务请 Human 确认；新任务开工时不预估体积 | human-statements-2026-11-12b 第 2 条（Human 2026-11-12：「两点都按你的建议定，保留期 14 天。但是新任务开工时就不要预估了…」）；PM-LOG/2026-11-06-01.md 第 344 条（建议内容及执行边界） |
-| H22 | Human 批准 4 档流程（`doc-light` / `doc-rule` / `code-fix` / `feature`）与职责路由：轻文档免预检免独立复核，规则文档进预检，小型代码修复保留红测 / 独立复核，大型功能才必走设计 + 架构审查；权威表见 [AGENTS.md「设计、预检与复核分级」](../../AGENTS.md) | KOS-WORKFLOW-001 设计稿 v1；human-decision-20261114.md（Human 2026-11-14「按你的建议定」） |
+| H22 | Human 批准 4 档流程（`doc-light` / `doc-rule` / `code-fix` / `feature`）与职责路由：轻文档免预检免独立复核，规则文档进预检，小型代码修复保留红测 / 独立复核，大型功能才必走设计 + 架构审查；权威表见 [AGENTS.md「KOS 协作约定」](../../AGENTS.md) 与 [tier-routing.md](tier-routing.md) | KOS-WORKFLOW-001 设计稿 v1；human-decision-20261114.md（Human 2026-11-14「按你的建议定」） |
 
 ### 2.2 PM 惯例
 
@@ -66,7 +66,7 @@
 | P14 | 落实 H20：收到 Human 的新做事规则，当天写进 KOS 家目录的 PM 文件（检查表、PM-STATE，`PM-LOG/human-statements-<日期>.md` 放原话），并出文档包落进本手册 2.1 节；个人长期记忆只作索引 | PM 惯例（2026-11-10，非 Human 原话；对应 H20） |
 | P15 | 角色领取（kos-role-claim）的独立性只指「自产自验」：本会话不得审查或验证自己产出的包、设计或代码；同角色续做自己先前轮次的执行与未提交代码允许，并在报告第二行「既往」中写明 | PM 惯例（2026-11-12，非 Human 原话；依据 Human 在 KEYBOARD-PASTE-UI-B2-001 中对执行者的澄清）；对应 H1 |
 | P16 | PM 不读码找原因：PM 定方向、验收标准、范围与预算，并用证据核对报告；找原因、读实现细节交给执行者（写红测并证明原因）与预检 / 质量复核。PM 只可列文件以划定允许路径、读报告引用的行、读 `docs/CODE_MAP.md`；包里不写 PM 自己读码得到的原因猜测，必要时只写「原因未知，由你用测试证明」加观察到的事实。 | PM 惯例（2026-11-13，Human 认可；非 Human 原话） |
-| P17 | 写执行包时定档位、写包头「复核重点」（PM 最关心 1–3 点），按职责选「空闲 + 最久未工作」且排除忙碌 / 独立性冲突；升档只升不降，降档仅 PM 或 Human 决定。使用现行 `scripts/kos/kos_handoff.py` 与外置 `kos-board.py pick --role ...`，本轮不新增 `kos-handoff.sh` 仓库脚本依赖。 | KOS-WORKFLOW-001 设计稿 v1 第 5、7 节；human-decision-20261114.md（Human 2026-11-14「按你的建议定」） |
+| P17 | 写执行包时定档位、写包头「复核重点」（PM 最关心 1–3 点），按职责选「空闲 + 最久未工作」且排除忙碌 / 独立性冲突；升档只升不降，降档仅 PM 或 Human 决定。使用现行 `scripts/kos/kos_handoff.py`；`python3 scripts/kos/kos-board.py pick --role ...`（`tools/` 转发器仍兼容）仅用于仍走自动选人的路径（例如 `kos_handoff.py final`）。`relay-exec` / `relay-quality` 按 O129 部门池出块，不以 `pick` 为门禁。本轮不新增 `kos-handoff.sh` 仓库脚本依赖。 | KOS-WORKFLOW-001 设计稿 v1 第 5、7 节；human-decision-20261114.md（Human 2026-11-14「按你的建议定」） |
 
 ### 2.3 待 Human 确认
 
@@ -83,13 +83,13 @@
 
 4 档的绑定红线在 [AGENTS.md](../../AGENTS.md)；站点表、选人与 O129 直通的操作全文在 [tier-routing.md](tier-routing.md)。本手册不另建流程副本，只写 PM 操作摘要：
 
-1. PM 写包先定档：`doc-light` 只改说明 / 台账，免预检免独立复核；`doc-rule` 改手册、`AGENTS.md`、规则或对外文案，进预检；`code-fix` 单 PR 且不碰核心语义，进预检、红测与独立复核；`feature` 多 PR、跨模块或碰核心语义，先经 Nick 设计与 Alex 架构审查。
-2. 保留两类单站任务：只读诊断（只读 → PM）、纯 Human 事务（不过流程）。`code-fix` 按 Human 决定在下一个新的代码缺陷任务试行，一个任务跑完前不转正；不推翻 2026-11-06 小任务口径。
+1. PM 写包先定档：`doc-light` 只改说明 / 台账，免预检免独立复核；`doc-rule` 改手册、`AGENTS.md`、规则或对外文案，进预检；`code-fix` 单 PR 且不碰核心语义，进预检、红测与独立复核；`feature` 多 PR、跨模块或碰核心语义，先经设计与架构审查（2026-11-14 历史措辞为「Nick 设计 / Alex 架构审查」；操作规则是 O125「架构 / 设计」部门池，派发不预绑个人）。
+2. 保留两类单站任务：只读诊断（只读 → PM）、纯 Human 事务（不过流程）。`code-fix` 表末“试行，一个任务跑完前不转正”的措辞已过时：该档位已在仓库内被广泛使用。此处不编造新的 Human 转正日期或政策变更，只标明该试行表述相对现行用法已经陈旧；也不推翻 2026-11-06 小任务口径。
 3. 站点结果按 AGENTS.md：PASS / DONE 进下一站；FAIL 回 PM 出 `-rN` 修订包并由同一审查者复检；PARTIAL 交 PM 判断；STOPPED / BLOCKED 升级 PM；同一站连续 FAIL 3 轮升级 Human。发布、真机、合并等 `*` 站仍要 Human 授权。
 4. 升降级只升不降；发现范围超档写「请求升档：<目标档>，理由…」，按重一档剩余站点继续。降档仅 PM 或 Human 决定；拿不定选更重档。
-5. 选人按职责而非固定 AI 品牌：用外置 `/Users/doubleshy0n/.kos-work/Universe-Keyboard/tools/kos-board.py pick --role ...` 在同职责内优先选「空闲 + 最久未工作」，排除忙碌与独立性冲突；无人空闲则升级 PM，Human 可改派。
+5. 选人按职责而非固定 AI 品牌：对仍走自动选人的路径（例如 `kos_handoff.py final`），用 `python3 scripts/kos/kos-board.py pick --role ...`（`tools/` 转发器仍兼容）在同职责内优先选「空闲 + 最久未工作」，排除忙碌与独立性冲突；无人空闲则升级 PM，Human 可改派。`relay-exec` / `relay-quality` 按 O129 部门池出块，不以 `pick` 为门禁。
 6. 执行包首部必填「包头档位」与「复核重点」（PM 最关心 1–3 点）；固定条款库见 [pm-packet-clauses.md](pm-packet-clauses.md)。
-7. 本轮只落库已批准的 4 档流程与路由规则。设计稿第 6 节外部新工具 `kos-handoff.sh`、第 10 节 `docs/kos/workflow-profiles.md` 与 KOS 家目录名册职责列不在本轮仓库改动内；继续使用现行 `scripts/kos/kos_handoff.py` 与外置 `kos-board.py pick --role ...`。4 档只分流程站点，不改变 `AGENTS.md` 既有 Swift 格式、本地门禁与 [CI 分级](../CI_CHANGE_CLASSIFICATION.md) 分类要求。
+7. 本轮只落库已批准的 4 档流程与路由规则。设计稿第 6 节外部新工具 `kos-handoff.sh`、第 10 节 `docs/kos/workflow-profiles.md` 与 KOS 家目录名册职责列不在本轮仓库改动内；继续使用现行 `scripts/kos/kos_handoff.py`；`kos-board.py pick` 仅用于仍走自动选人的路径（例如 `kos_handoff.py final`）。4 档只分流程站点，不改变 `AGENTS.md` 既有 Swift 格式、本地门禁与 [CI 分级](../CI_CHANGE_CLASSIFICATION.md) 分类要求。
 8. 直通以 [tier-routing.md](tier-routing.md) 的 O129 / `TIER_PROFILES` 为准，不用过期摘要：`relay-exec` 允许 `doc-rule` / `code-fix`，`relay-quality` 允许 `code-fix`；`feature` 仅在架构审查 PASS 且复算冻结 `arch-*` 报告 SHA 与首行 PASS 之后放开两处直通，缺项或非 PASS 一律 STOPPED 回 PM；`doc-light` 严禁越级直通。查询用 `python3 scripts/kos/kos_handoff.py profile --grade <档位> [--action <relay-exec|relay-quality>]`。`relay-exec` / `relay-quality` 按部门池出块并附 `kos-board.py claim`，不再以 `pick` 为出块门禁（O129）。Publish 排队超过 10 分钟可用 `scripts/kos/ci_watch.sh`（退出码 3 = `WAITING_CI`，O110）。
 9. 执行者可自主用 `subagent` / `herdr`（Human 2026-11-20 批准），报告如实申报，独立审查跨会话独立性不变；PM 只定目标、边界、不变量与验收门禁，技术实现交架构师 / 代码执行者，合并后 `PORTFOLIO.md` 与 `docs/releases/vX.Y.Z.md` 台账同步交文档执行者。
 
@@ -97,11 +97,12 @@
 
 实名领牌与禁止代领的绑定表述在 [AGENTS.md](../../AGENTS.md)；名册、轮询、`WAITING_CI` 与 O129 直通出块见 [tier-routing.md](tier-routing.md)。本手册只写 PM 操作摘要：
 
-1. **派发块只写部门名（O113）**：按部门池派发时写 `Executor（代码）部门`、`Quality 部门`、`Publish 部门` 等，不点名具体员工；接单者通过 `kos-board.py claim --role <部门> --task <TASK-ID>` 原子领取空闲牌，实名写报告、收尾 `set <名字> idle` 释放。PM 写包时 `--role` 参数须与外置 `ROSTER.md` 的角色列口径一致（可用别名 `doc` / `code` / `preflight` / `quality`），避免领牌命令与名册不匹配。
+1. **派发块只写部门名（O113）**：按部门池派发时写 `Executor（代码）部门`、`Quality 部门`、`Publish 部门` 等，不点名具体员工；接单者通过 `python3 scripts/kos/kos-board.py claim --role <部门> --task <TASK-ID>`（`tools/` 转发器仍兼容）原子领取空闲牌，实名写报告、收尾 `set <名字> idle` 释放。PM 写包时 `--role` 参数须与外置 `ROSTER.md` 的角色列口径一致（可用别名 `doc` / `code` / `preflight` / `quality`），避免领牌命令与名册不匹配。
 2. **子代理不重复领牌（O118）**：`claim` 与 `set ... idle` 仅由顶层主会话各执行一次；主会话派生的 `subagent` 沿用父会话员工身份，严禁重复领牌或释放第二张牌。
 3. **并行状态表带 `部门` 列（O113）**：PM 回复中的并行状态表包含 `部门` 列；查返报统一走外置 `kos-pm-poll.py`（及 `kos-report-lint` / 技能入口），不逐会话私查。
 4. **Publish 排队兜底（O110）**：接受 Publish 交回 `WAITING_CI` 状态——托管 CI 连续 `queued` 超 10 分钟可交回并释放看板，CI 恢复后重新领牌继续。可用 `scripts/kos/ci_watch.sh`（`--queued-limit-min` 默认 10，退出码 3 = `WAITING_CI`）。
 5. **直通出块（O129）**：`relay-exec` / `relay-quality` 只写部门名并附 `claim --role <code|doc|quality>`；前序参与者只放 `--exclude`，不再指定接班人，也不再以 `kos-board.py pick` 为出块门禁。条件见 [tier-routing.md](tier-routing.md)。
+6. **执行者直通冻结下一站（`prepare-next`）**：执行者在报告达到 `DONE` / `PASS`、且本人已交牌之后，可运行 `python3 scripts/kos/kos_handoff.py prepare-next` 冻结下一站包并打印正式派发块，不得手写下一站包。Quality 是 `DONE` / `PASS` 之后的默认下一站；转向 Publish 必须有 Quality `PASS` 报告，并带显式 Human `--authorized-publish`。任务上仍有「工作中」牌子时该命令拒绝执行。
 6. **会话复用与必定释放（Human 2026-11-28 批准）**：独立审查（架构 / 质量 / 预检）必须用空白或零参与会话；Executor / Publish 可复用同部门上下文干净的空闲会话。顶层会话开工先 `claim`，交任何终态报告（含 `WAITING_CI`）前必须 `set <名字> idle`。Publish 池领牌别名是 `--role "Publish"`，不是 `"Publish 部门"`（后者返回 `CLAIM: NONE`）。全文见 [tier-routing.md](tier-routing.md)「会话复用边界与强制领牌收尾」。
 7. **写包验收加代码复用条款（Human 2026-11-28 批准）**：代码 / 测试类包的验收写明：先检索复用既有生产辅助与共享测试夹具，不复制样板；可复用探针 / 测试提升进测试套件（不写死本地路径或 UDID）；新增或修改源文件约 300–400 行软上限，纯逻辑下沉 `Packages/KeyboardCore`，超长文件按 PF-055 渐进拆分。
 8. **定向测试选择器写全限定名（Quality 建议，2026-11-28）**：Executor / Quality 包里指定 `-only-testing:` 时一律写带 target 的完整选择器（`-only-testing:<Target>/<Class>`，必要时含方法名），不写裸类名——不带 target 的选择器可能被 xcodebuild 静默跳过而不报错。验收里同时写明"核对日志 / xcresult 中每个被请求套件实际执行用例数 > 0"，防止"命令通过但用例没跑"的假绿。触Swift 6 / `KeyboardCore` 的包按 [local-ci-commands.md](local-ci-commands.md) 带上严格并发参数（`SWIFT_STRICT_CONCURRENCY=complete` 等）。
@@ -141,7 +142,7 @@
   3. **`### 2. 新派发块`**（如有新派发）：每条先写一句任务简述，再写明**可复用同部门空闲会话还是需新建空白独立会话**（边界按 [tier-routing.md](tier-routing.md)「会话复用边界与强制领牌收尾」：独立审查须空白 / 零参与会话，Executor / Publish 可复用干净空闲会话），给出任务包与 `DISPATCH.txt` 链接，最后原样给 5 行派发块。
   4. **`### 当前 N 线并行状态`**（O86，Human 2026-11-23 批准）：紧接在「下一步建议」之前（见下条）。
   5. **`**下一步建议**`**：结尾简短给出当前并发态势与下一步行动建议。
-- **每次 PM 回复末尾，在「下一步建议」前附带 `### 当前 N 线并行状态` 区块**（O86，Human 2026-11-23 批准）：N 按实际在跑线数动态确定；区块数据**必须**来自 `python3 /Users/doubleshy0n/.kos-work/Universe-Keyboard/tools/kos-board.py lines`（或 `show`）实测输出，直接粘贴，严禁凭记忆手编在跑成员与任务。0 人在跑时输出 `当前无在跑线位`；实际在跑线数低于目标线位时，`lines` 会附空闲槽位提示，可一并粘贴。
+- **每次 PM 回复末尾，在「下一步建议」前附带 `### 当前 N 线并行状态` 区块**（O86，Human 2026-11-23 批准）：N 按实际在跑线数动态确定；区块数据**必须**来自 `python3 scripts/kos/kos-board.py lines`（或 `show`；`tools/` 转发器仍兼容）实测输出，直接粘贴，严禁凭记忆手编在跑成员与任务。`lines` 的默认 `--target` 取自 live `<KOS_HOME>/PARALLEL_LIMIT.json` 的 `"limit"`（2026-12-02 实测为 `8`）；文件缺失或无效时回落到 4，`--target` 可显式覆盖。0 人在跑时输出 `当前无在跑线位`；实际在跑线数低于目标线位时，`lines` 会附空闲槽位提示，可一并粘贴。
 - 下一步按优先级列表给出（H14）。
 - 只上报产品取舍与授权（H11、P8）。
 - 按角色派发，不点名 AI（H1）。
@@ -153,13 +154,20 @@
 1. 有先后依赖的任务（预检→执行、诊断→修复等）一次只给 Human 当前能派的那个派发块；后一个包可先冻结但不给块，前一个报告核完再给，并说明后包是否要改。互相独立的任务才可同时给多个块（带任务标签）。
 2. 预检 FAIL 的修订：只逐字采纳预检给出的替换句，写成新文件并写明取代哪份（含旧 SHA）；PM 自己另加的句子要先窄预检。
 3. 写包时 PM 只写目标、验收标准和必须固定措辞的文字；行数、出现次数、行号、diff 统计、SHA 等派生事实一律不手算写入，写“以报告实测为准”，由执行者核查并在报告里贴实测值。
-4. 每个派发块第一行写「派给：<名字>（角色）」，名字见 `roles.md`；按角色而不是按 AI 品牌派发。
-6. 轻取证边界：`doc-light`、带上游审定输入的 `doc-rule` 及发布/合并清理任务，禁止全库扫描写大体积 `source-recon.log` 或自建数十份零碎过程 log；提交后在 `scripts/kos/` 下运行 `doc_verify.sh [base_ref]` 一键校验并留一份摘要。报告正文不写自引用 SHA-256（避免改报告后哈希失效），最终回复原样输出 `python3 scripts/kos/kos_handoff.py final --report <report_path>` 打印的单行。
-
-5. 仅 `feature` 档（或该包明确带独立 Architecture 复核的设计范围）适用：审查或预检意见中，若已给出关闭句且可做成阻断测试，在不改变已通过独立 Architecture 复核的设计范围和现行合同的前提下，直接写进实现包，不再另开设计轮；超出原设计范围的改动（例如改冻结哈希）单独走设计、审查、授权。`code-fix` / `doc-rule` / `doc-light` 按各自档位执行。
-6. 只向 Human 问产品取舍和授权（push、merge、删除、角色确认）；技术方案、范围、拆包由 PM 自己定；不问“要不要派”，直接给块。
-7. 已知失败不得静默跳过：分出来并标注原因；不宣称没验证的东西（真机、未做的阶段）。
-8. Human 说“报告已返”时，先核预期路径、SHA、修改时间，再运行报告核对脚本，缺什么就明说；PM 自己不 push、不开 PR、不 merge。
+4. 派发块由 `scripts/kos/kos-block.sh` 生成官方 5 行部门池块（角色写部门名，不写个人名字）：
+   ```text
+   任务：<TASK-ID>
+   角色：<部门>
+   包路径：<包绝对路径>
+   SHA-256：<对包实测的 SHA-256>
+   授权，直接执行
+   ```
+   旧规则「派给：<名字>（角色）」已作废，不得再作为现行派发格式。
+5. 轻取证边界：`doc-light`、带上游审定输入的 `doc-rule` 及发布/合并清理任务，禁止全库扫描写大体积 `source-recon.log` 或自建数十份零碎过程 log；提交后在 `scripts/kos/` 下运行 `doc_verify.sh [base_ref]` 一键校验并留一份摘要。报告正文不写自引用 SHA-256（避免改报告后哈希失效），最终回复原样输出 `python3 scripts/kos/kos_handoff.py final --report <report_path>` 打印的单行。
+6. 仅 `feature` 档（或该包明确带独立 Architecture 复核的设计范围）适用：审查或预检意见中，若已给出关闭句且可做成阻断测试，在不改变已通过独立 Architecture 复核的设计范围和现行合同的前提下，直接写进实现包，不再另开设计轮；超出原设计范围的改动（例如改冻结哈希）单独走设计、审查、授权。`code-fix` / `doc-rule` / `doc-light` 按各自档位执行。
+7. 只向 Human 问产品取舍和授权（push、merge、删除、角色确认）；技术方案、范围、拆包由 PM 自己定；不问“要不要派”，直接给块。
+8. 已知失败不得静默跳过：分出来并标注原因；不宣称没验证的东西（真机、未做的阶段）。
+9. Human 说“报告已返”时，先核预期路径、SHA、修改时间，再运行报告核对脚本，缺什么就明说；PM 自己不 push、不开 PR、不 merge。
 
 ## 7. 2026-11-08 LUNA 实现与发布的教训
 

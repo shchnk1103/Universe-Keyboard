@@ -1,8 +1,18 @@
 # Phase 1b frozen live state and rollout
 
-This is a proposed post-merge rollout, not authorization to deploy. Until the
-main checkout is fast-forwarded to the reviewed fix, keep the restored live
-copies in place. Do not remove the two shared modules in this rollout.
+This is the completed rollout record for Phase 1b. The rollout completed on
+2026-12-02 via `KOS-MAIN-FF-AND-PHASE1B-ROLLOUT-001`. Packaging-time `main`
+for this documentation alignment (`KOS-DOCS-DRIFT-AUDIT-001`) was
+`c5c07ee1dcb0d680bb45db0b2f2ca6b6f9c991f5`. Canonical copies live in
+`scripts/kos/`. The live files
+`~/.kos-work/Universe-Keyboard/tools/{kos-board.py,kos-pm-poll.py,kos-seat-preflight.py}`
+are Phase 1b forwarders. Their bytes match the “after” column in the frozen
+table below and the templates under `docs/kos/phase1b-forwarders/`.
+
+Do not conflate this completed forwarder rollout with
+`scripts/kos/TOOLS.json` / `kos about`, which still report `phase: 0`. That
+value is a different index / verb-wiring axis, not a claim that the Phase 1b
+forwarders are unrolled.
 
 ## Frozen bytes
 
@@ -20,6 +30,11 @@ be checked before any deployment. Any hash mismatch requires a new review,
 not a replacement value calculated during deployment.
 
 ## Ordered procedure
+
+The following was the authorized rollout sequence. It is retained as the
+historical record of how the live forwarders were installed. It is not a
+new authorization to repeat the swap, and it must not be run again without
+a fresh, separately authorized task.
 
 1. Obtain separate rollout authorization. Stop live callers during the swap,
    and do not run this procedure concurrently with any live-tools change.

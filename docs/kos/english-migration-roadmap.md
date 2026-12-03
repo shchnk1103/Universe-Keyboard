@@ -11,17 +11,22 @@ Human 2026-11-27 批准：「切成英文吧，员工报告与指令包也可以
 - 历史冻结报告与已冻结包的字节不回改（改字节即破坏 SHA-256 冻结）。
 - 安全红线（Swift 格式、禁止强制删除、写入被拒即停等）的语义不因语言切换改变；改红线文本仍走 `doc-rule` 预检。
 
-## Phase 1 · 工具与模板支持英文
+## Phase 1 · 工具与模板支持英文（已完成）
 
-- `kos-report-template.py`、`kos-pm-next.py`、`kos_handoff.py` 等外置工具的模板字符串支持英文输出（双语或按参数选择）。
+- `kos-report-template.py`、`kos-pm-next.py`、`kos_handoff.py` 等工具的模板字符串支持英文输出（双语或按参数选择）。
 - `kos-report-lint.py` / `kos-pkg-lint.py` 校验规则同时接受英文状态词与结构。
 - 验收：英文报告与英文包能通过现有 lint 与冻结工具，不破坏 O118/O113 领牌链路。
 
 ## Phase 2 · 指令包与报告正文切英文
 
-- 新任务的指令包与员工报告默认英文（包内可保留中文标题便于 Human 扫读）。
-- PM 写包模板、固定条款库（`pm-packet-clauses.md`）出英文版。
-- 验收：连续若干包全英文跑通，报告 lint 零误报，再转默认。
+已完成（强制默认自 2026-11-28 起生效）：
+
+- 新任务的指令包与员工报告默认英文（包内可保留中文标题便于 Human 扫读）。依据 [AGENTS.md](../../AGENTS.md)「基本沟通规则」中的语言边界（Human 2026-11-27 批准，2026-11-28 起对 KOS 内部产物改为强制默认）。
+- `kos-report-lint.py` R6 强制检查报告正文为英文（任务 `KOS-REPORT-ENGLISH-LINT-001`）。
+
+仍待完成：
+
+- PM 写包模板、固定条款库（`docs/kos/pm-packet-clauses.md`）出英文版。该条款库目前仍为中文；本任务不翻译它。
 
 ## Phase 3 · 员工角色设定与 `docs/kos/` 内部规则逐步译英
 

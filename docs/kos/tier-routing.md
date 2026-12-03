@@ -4,9 +4,9 @@
 
 ## 部门池派发细节（O113 / O118 / O110）
 
-- **部门池派发与实名领岗（O113）**：按部门池派发时，派发块只写部门名（如 `Executor（代码）部门`、`Quality 部门`、`Publish 部门`），不点名具体员工。部门全员名单与流转规则见外置 KOS 家目录 `KOS-ROLES-001/roles/ROSTER.md`（`KOS_HOME`，默认 `~/.kos-work/Universe-Keyboard`）。接单者开工前运行 `python3 <KOS_HOME>/tools/kos-board.py claim --role <部门> --task <TASK-ID>`，在排他锁下原子领取一个空闲牌；报告以领到的真实姓名署名，收尾以同一实名运行 `kos-board.py set <名字> idle <TASK-ID>`。严禁代领或冒用同部门同事名字。
+- **部门池派发与实名领岗（O113）**：按部门池派发时，派发块只写部门名（如 `Executor（代码）部门`、`Quality 部门`、`Publish 部门`），不点名具体员工。部门全员名单与流转规则见外置 KOS 家目录 `KOS-ROLES-001/roles/ROSTER.md`（`KOS_HOME`，默认 `~/.kos-work/Universe-Keyboard`）。接单者开工前运行 `python3 scripts/kos/kos-board.py claim --role <部门> --task <TASK-ID>`（`~/.kos-work/Universe-Keyboard/tools/` 下的 Phase 1b 转发器对 `kos-board.py`、`kos-pm-poll.py`、`kos-seat-preflight.py` 三个入口仍可选且有效），在排他锁下原子领取一个空闲牌；报告以领到的真实姓名署名，收尾以同一实名运行 `python3 scripts/kos/kos-board.py set <名字> idle <TASK-ID>`。严禁代领或冒用同部门同事名字。
 - **子代理沿用父会话身份（O118）**：`claim` 与 `set ... idle` 仅由顶层主会话各执行一次；主会话派生的 `subagent` 沿用父会话已领取的员工身份开展工作，严禁重复运行 `claim` 或 `set ... idle` 占用第二张牌。
-- **PM 状态表与轮询入口（O113）**：PM 回复中的并行状态表包含 `部门` 列；查返报统一通过外置 `kos-pm-poll.py`（及 `kos-report-lint` / 技能入口）完成，不逐会话私查。
+- **PM 状态表与轮询入口（O113）**：PM 回复中的并行状态表包含 `部门` 列；查返报统一通过 `python3 scripts/kos/kos-pm-poll.py`（`tools/` 转发器仍可选且有效；及 `kos-report-lint` / 技能入口）完成，不逐会话私查。
 - **Publish 排队兜底（O110）**：Publish 支持交回 `WAITING_CI`——托管 CI 连续 `queued` 超过 10 分钟时，Publish 可交回报告并释放看板；CI 恢复运行后重新领牌继续，不长期占牌等待。落实本条时可用仓库脚本 `scripts/kos/ci_watch.sh`（`--queued-limit-min` 默认 10 分钟，退出码 3 表示 `WAITING_CI`）。
 
 ## 直通接力开工领牌（O129）
@@ -41,7 +41,7 @@
 
 表内「设计(Nick)」「架构审查(Alex)」保留 Human 2026-11-14 批准原文。自 O125 起两人同属「架构 / 设计」部门池：两站仍都必须有人做且不自审，派发不预绑个人，按空闲与 `--exclude` 分配。本表不改批准原文。
 
-另保留两类单站任务：**只读诊断**（只读 → PM）与**纯 Human 事务**（不过流程）。`code-fix` 档按 Human 决定在下一个新的代码缺陷任务试行，一个任务跑完前不转正；这保留当前试行边界，不推翻 2026-11-06 小任务口径。
+另保留两类单站任务：**只读诊断**（只读 → PM）与**纯 Human 事务**（不过流程）。表末“`code-fix` 档按 Human 决定在下一个新的代码缺陷任务试行，一个任务跑完前不转正”的措辞已过时：该档位已在仓库内被广泛使用。此处不编造新的 Human 转正日期或政策变更，只标明该试行表述相对现行用法已经陈旧；也不推翻 2026-11-06 小任务口径。
 
 ## 两个已实操的子型（外置工具 code-fix 与 ops-approved 单站维护）
 
@@ -49,12 +49,14 @@
 
 ### `code-fix`（外置 KOS 工具子型）
 
-适用：修改外置 KOS 工具脚本（如 `~/.kos-work/Universe-Keyboard/tools/*.py`）等外置产物，且不涉及主仓库 Swift / CI / 规则文本的小修。站点序列：
+适用面已收窄。凡是权威副本已在 `scripts/kos/` 的脚本（包括 Phase 1b 的 `kos-board.py`、`kos-pm-poll.py`、`kos-seat-preflight.py`，以及其他已入库的 KOS 工具），对其修改属于仓库内改动，要走标准的 in-repo `code-fix` / `doc-rule` / `feature` 档，不再适用「外置文件不入主仓库」、免预检 / 免发布的本子型。
 
-`PM 写包 → 实现·代码（/tmp 隔离红测）→ 独立复核（Quality）→ PM 闭环`
+本子型仅适用于仍只存在于仓库之外、且权威副本不在 `scripts/kos/` 的外置产物的小修，并且不涉及主仓库 Swift / CI / 规则文本。站点序列：
 
-- **免 `预检` 站、免 `发布/真机/合并` 站**：外置文件不入主仓库，无 push / PR 动作；包经 `kos-pm-next.py freeze-and-dispatch` 校验（含冻结 SHA 与互斥检查）后即可派发。
-- 红测在 `/tmp` 等仓库外隔离目录进行，不写主检出。
+`PM 写包 → 实现·代码（仓库外隔离红测）→ 独立复核（Quality）→ PM 闭环`
+
+- **免 `预检` 站、免 `发布/真机/合并` 站**：仅当改动确实不入主仓库、无 push / PR 动作时成立；包经 `kos-pm-next.py freeze-and-dispatch` 校验（含冻结 SHA 与互斥检查）后即可派发。
+- 红测在仓库外隔离目录进行，不写主检出。
 - 一旦改动触及主仓库文件（Swift、`scripts/kos/`、`AGENTS.md`、`docs/**`），本子型不再适用，回到标准 `code-fix` / `doc-rule` / `feature` 档。
 
 ### 单站授权维护（`ops-approved`）
@@ -74,13 +76,17 @@
 
 **升降级只升不降**：任一站发现范围超出当前档位时，在报告写「请求升档：<目标档>，理由…」，PM 按更重一档的剩余站点继续；拿不准时选更重一档。降档仅限 PM 或 Human 决定。
 
-**选人路由与必填字段**：派发按职责而非固定 AI 品牌；同职责内优先选「空闲 + 最久未工作」（配合外置 `kos-board.py pick --role ...`），排除忙碌人员和存在独立性冲突的人员；无人空闲则写「无人空闲」并升级 PM，Human 可改派。执行包首部必须写明**包头档位**与**复核重点**（PM 最关心的 1–3 点）。其中 `scripts/kos/kos_handoff.py` 的 `relay-exec` / `relay-quality` 两处直通已改为 O129 部门池 + 开工领牌，不适用本段的 pick 选人，也不把人名写入派发块；`kos-board.py pick` 仅适用于仍走 pick 的路径（例如 `kos_handoff.py final` 的自动选下一站）。
+**选人路由与必填字段**：派发按职责而非固定 AI 品牌；同职责内优先选「空闲 + 最久未工作」（配合 `python3 scripts/kos/kos-board.py pick --role ...`，`tools/` 转发器仍兼容），排除忙碌人员和存在独立性冲突的人员；无人空闲则写「无人空闲」并升级 PM，Human 可改派。执行包首部必须写明**包头档位**与**复核重点**（PM 最关心的 1–3 点）。其中 `scripts/kos/kos_handoff.py` 的 `relay-exec` / `relay-quality` 两处直通已改为 O129 部门池 + 开工领牌，不适用本段的 pick 选人，也不把人名写入派发块；`kos-board.py pick` 仅适用于仍走 pick 的路径（例如 `kos_handoff.py final` 的自动选下一站）。
 
 **本轮未含范围**：设计稿第 6 节外部新工具 `kos-handoff.sh`、第 10 节的 `docs/kos/workflow-profiles.md` 与 KOS 家目录名册职责列不在本轮写入仓库，也不新增仓库脚本依赖。继续使用现行 `scripts/kos/kos_handoff.py`：`relay-exec` / `relay-quality` 按 O129 部门池 + `kos-board.py claim` 出块；`kos-board.py pick` 仍用于上述仍走 pick 的路径（例如 `final` 自动选下一站），并非已废弃。后续工具 / 名册改造须另包授权并经同样预检。
 
 **执行者自主权（Human 2026-11-20 批准）**：执行者可自主使用 `subagent`、`herdr` 等工具完成任务，在报告如实写明是否使用；独立审查（预检 / 架构 / 质检）保持跨会话独立性声明不变。
 
 **PM 职责边界与台账同步（Human 2026-11-20 批准）**：PM 只定目标、边界、不变量与验收门禁，具体技术实现交由架构 / 设计部门与代码执行者决定；合并后的 `PORTFOLIO.md` 与 `docs/releases/vX.Y.Z.md` 台账同步交由文档执行者处理。
+
+### 执行者直通冻结下一站（`prepare-next`）
+
+执行者在本站报告达到 `DONE` / `PASS`、且本人已交牌之后，运行 `python3 scripts/kos/kos_handoff.py prepare-next` 冻结下一站指令包并打印正式派发块。不得手写下一站包。Quality 是通过态报告之后的默认下一站；转向 Publish 必须有 Quality `PASS` 报告，并带显式 Human `--authorized-publish`。任务上仍有「工作中」牌子时该命令拒绝执行。本命令不授予派发权，也不替代 Publish 所需的 Human 授权。
 
 4 档流程已同步固化为 `scripts/kos/kos_handoff.py` 的 `TIER_PROFILES`（`kos_handoff.py profile --grade <档位> [--action <relay-exec|relay-quality>]`）：`relay-exec` 允许 `doc-rule` / `code-fix`，`relay-quality` 允许 `code-fix`；`feature` 档架构审查 PASS 后放开两处 relay 直通（`relay-exec` 与 `relay-quality` 均强制复算冻结输入中 `arch-*` 报告的 SHA-256 与首行 PASS，缺项/篡改/非 PASS 一律 STOPPED 回 PM）；`doc-light` 严禁越级直通。工具子命令与该表同源校验。
 
