@@ -71,9 +71,8 @@ provider/model 路由规则及全局 ORCHESTRATION_PLAN 均未采用。细节与
 `包头档位` 行之后的 `验收通道` 行：`验收通道：A（人测闸门）` 或 `验收通道：B（按档位）`。
 行格式以 [pm-packet-clauses.md](kos/pm-packet-clauses.md)「包头档位与复核重点」为唯一定义。
 
-- **Lane A — UI / 交互 / 真机依赖类**：
-  `Executor（代码）` → **预检（按本档要求）** → **Human 真机 / 模拟器体验确认** →
-  `Quality` 独立终审 → **PM 终审** → `Publish*` → `合并*`。
+- **Lane A — UI / 交互 / 真机依赖类**，站点链
+  `预检（按本档要求） → 实现 → Human 真机/模拟器体验确认 → Quality 独立终审 → PM 终审 → Publish* → 合并*`。
   `预检` 与 `PM 终审` 来自任务所属档位，Lane A 不跳过它们；`发布*` 与 `合并*` 是 Human
   授权决定，仍在人测确认之后。
 - **Lane B — 其余**（纯脚本、纯文档、`KeyboardCore` 纯逻辑）：不改动任何站点，任务按其档位
@@ -105,20 +104,21 @@ ENVIRONMENT: <设备型号 + iOS 版本，或模拟器名称 + 版本>
 NOTES: <一到两行，尽量用 Human 自己的话>
 ```
 
-`BUILD` 必须写**构建产物**，不只是提交：例如 `BUILD: 74b9c310 @ Debug 1.0.5(167)`。
-只写裸 sha 不算合规值。
+`BUILD` 由 PM 从 Human 实际运行的那份产物的 `Info.plist` 抄录（`CFBundleVersion` 等字段、Quality 的产物身份核对与 Publish 的重读规则，见
+[pm-packet-clauses.md](kos/pm-packet-clauses.md)「人测闸门（Lane A：UI / 交互 / 真机依赖类包）」）。
 
 由此产生六条规则：
 
 1. 没有 `VERDICT: APPROVED` 的 `human-verify.md`，PM 不得为 Lane A 任务冻结 Quality 包。
 2. `VERDICT: REJECTED` 以批文原文为冻结输入，回执行者出新的 `-rN` 包。
-3. Quality 复读该文件并核对 `BUILD` 中的 git sha 与被审 head 一致；缺文件、缺行或 `BUILD`
-   不符一律 `STOPPED` 回 PM——旧批文不算批文。
+3. Quality 复读该文件，并在受审 head 的构建产物上重读 `BUILD` 字段，核对**产物身份**（配置 +
+   构建号，不只 sha）；缺文件、缺行、产物不可得或 `BUILD` 不符一律 `STOPPED` 回 PM——旧批文
+   不算批文。
 4. 执行者报告不得声称人测通过；自己在模拟器上的冒烟属于工程证据，不是这道闸门。
 5. Human 无法及时给结论时，Lane A 任务停在闸门（park）：不降级成 Lane B、不用
    「Quality PASS」替代、不派发 Publish；停等不是错误状态，超时不自动变成批准。
-6. Publish 包冻结批文的 `BUILD` 字符串，发布产物必须与它**逐字一致**；配置、构建号或签名后
-   重建导致不一致时，Publish 返回 `BLOCKED`、不发布，由 PM 在新产物上重跑人测闸门。
+6. Publish 包冻结批文的 `BUILD`，在发货产物上重读同一字段并记录读到的值，与冻结值**逐字
+   一致**才可发布；读不到或对不上返回 `BLOCKED`、不发布，由 PM 在新产物上重跑人测闸门。
    失败模式是**被挡住**，绝不是「没跑过就发出去」。
 
 人测确认在 Lane A 上只做一次，发生在独立复核之前；发布后的 `真机(Human)*` 站不属于 Lane A

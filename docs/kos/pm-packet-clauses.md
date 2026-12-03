@@ -68,7 +68,11 @@ KeyboardCore：`swift test --package-path Packages/KeyboardCore --scratch-path <
 
 本包若属 UI / 交互 / 真机依赖类（任务包头 `包头档位` 行之后写 `验收通道：A（人测闸门）`），执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。
 
-`BUILD` 写构建产物而非裸提交：`BUILD: <git sha> @ <configuration> <build number>`（如 `BUILD: 74b9c310 @ Debug 1.0.5(167)`）。Publish 包冻结该字符串，发布产物必须逐字一致；配置、构建号或签名后重建导致不一致时 Publish 返回 `BLOCKED`、不发布，由 PM 在新产物上重跑人测闸门。squash 合并保留的是被审内容，不是被审产物。
+`BUILD` 是**从产物读出来的，不是打字写出来的**：模拟器或本地构建，取被运行的那份 `.app` 的 `Info.plist` 里 `CFBundleVersion`（与 `CFBundleShortVersionString` 不同时一并记）；分发构建取 TestFlight / App Store 上显示的构建号。**PM 不亲手填这个值**——PM 照抄 Human 报告所运行产物的字段值，并在报告里记下读取的文件路径。格式仍写成 `BUILD: <git sha> @ <configuration> <build number>`（如 `BUILD: 74b9c310 @ Debug 1.0.5(167)`）。
+
+Quality 的核对不止 sha：必须在受审 head 的构建产物上重读同一字段，比较**产物身份**（配置 + 构建号），只看提交不算；Quality 拿不到构建产物即 `STOPPED`，不是通过。Publish 在发货产物上再读一次并把它读到的值写进发布报告；读不出来就得返回 `BLOCKED`，不发布，由 PM 在新产物上重跑人测闸门。
+
+这条规则能强制「每个站点都从产物读一次产物身份」，**不能证明 Human 真的运行了那个二进制**。保护来自这个值被推导三次（Human 的运行、Quality 的读取、Publish 的读取），而不是被转录一次。squash 合并保留的是被审内容，不是被审产物。
 
 - `VERDICT: REJECTED`：PM 把批文原文冻结为同一执行者新 `-rN` 包的输入；不派发 Quality，任务不进入复核。
 - Human 无法及时给结论：任务停在闸门（park），不降级成 Lane B、不用「Quality PASS」替代、不派发 Publish；停等只报 Human 一次，不是错误状态，超时不自动变批准。
