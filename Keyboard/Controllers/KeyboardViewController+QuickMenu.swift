@@ -224,6 +224,12 @@ extension KeyboardViewController {
 
     /// Key rows under the open menu. The candidate bar and the compact T9 path
     /// bar stay visible and interactive.
+    ///
+    /// Do not set `isHidden`. These rows are arranged in `rootStack`, and a
+    /// hidden arranged subview drops out of the stack's layout, collapsing the
+    /// surface (and the clear menu panel pinned to it) to the candidate bar.
+    /// Alpha and hit-testing hide the keys without changing that height.
+    /// Teardown restores both from the snapshot.
     private func hideQuickMenuCoveredKeyRows() -> [QuickMenuCoveredKeyRowSnapshot] {
         guard let rootStack else { return [] }
         let covered = rootStack.arrangedSubviews.filter { !isQuickMenuChromeRow($0) }
@@ -233,7 +239,6 @@ extension KeyboardViewController {
                 isUserInteractionEnabled: $0.isUserInteractionEnabled)
         }
         for row in covered {
-            row.isHidden = true
             row.alpha = 0
             row.isUserInteractionEnabled = false
         }
@@ -393,17 +398,31 @@ extension KeyboardViewController {
     }
 
     private enum LayoutSchemaRequest {
-        /// Engine accepted, or there is no live session to select on.
+        /// Engine accepted, or there is demonstrably no live session to select on.
         case applied
         /// Gate-on work was scheduled. Chrome updates now; the result may roll back.
         case deferred
-        /// The active session rejected the schema. The preference must roll back.
+        /// The active session rejected the schema, or an owner could not confirm it.
         case failed
+    }
+
+    /// True only when nothing installed can hold a session: no engine, no
+    /// gate-on owner, and neither responsive gate is armed. An engine or owner
+    /// that cannot confirm the schema is active or indeterminate, not absent.
+    private func quickMenuSessionIsDemonstrablyAbsent() -> Bool {
+        if controller.threadAffineRimeCoordinator != nil || controller.responsiveRimeCoordinator != nil {
+            return false
+        }
+        if controller.isResponsiveRimePipelineEnabled || controller.isThreadAffineRimeOwnerEnabled {
+            return false
+        }
+        return controller.rimeEngine == nil
     }
 
     private func requestLayoutSchema(_ schemaID: String, generation: UInt64) -> LayoutSchemaRequest {
         guard let gateway = controller.quickMenuSessionCommandConsumer as? RimeSessionCommandGateway else {
-            return .applied
+            // Missing gateway cannot prove a live owner selected the schema.
+            return quickMenuSessionIsDemonstrablyAbsent() ? .applied : .failed
         }
         gateway.onLayoutSchemaResult = { [weak self] resultGeneration, succeeded in
             self?.applyQuickMenuLayoutSchemaResult(succeeded: succeeded, generation: resultGeneration)
@@ -417,8 +436,9 @@ extension KeyboardViewController {
             gateway.enqueueLayoutSchemaWaiter(generation)
             return .deferred
         case .unavailable, .option:
-            // No accepting owner. The keyboard chrome still follows the preference.
-            return .applied
+            // Unavailable is not confirmation. Fail closed unless the session
+            // is demonstrably absent and there is nothing live to desynchronize.
+            return quickMenuSessionIsDemonstrablyAbsent() ? .applied : .failed
         }
     }
 
@@ -525,6 +545,11 @@ extension KeyboardViewController {
     /// option is first: a missing gateway or `.unavailable` returns
     /// `.bridgeError` before any companion write, so failure stays fail-closed.
     /// A queued command is not success — the ordered `setOption` result is.
+    ///
+    /// Companions are written after the primary. If a later assignment fails,
+    /// already-confirmed options are written back to the values read before
+    /// the transaction, so the session is not left partially mutated while
+    /// the caller reports failure and skips the preference write.
     private func dispatchSimplificationOption(
         capability: QuickMenuSimplificationCapability,
         value: Bool,
@@ -535,16 +560,39 @@ extension KeyboardViewController {
             let primary = assignments.remove(at: primaryIndex)
             assignments.insert(primary, at: 0)
         }
+        let priors = assignments.map { assignment in
+            (name: assignment.name, value: readBackSimplificationValue(optionName: assignment.name))
+        }
+        var confirmed: [(name: String, value: Bool)] = []
         var primaryResult: RimeOptionResult = .bridgeError
         for (index, assignment) in assignments.enumerated() {
             let result = dispatchSingleSimplificationOption(
                 name: assignment.name, value: assignment.value, allowRecoveryRetry: allowRecoveryRetry)
-            guard result == .confirmed(assignment.value) else { return .bridgeError }
+            guard result == .confirmed(assignment.value) else {
+                rollbackConfirmedSimplificationWrites(confirmed, priors: priors)
+                return .bridgeError
+            }
+            confirmed.append((name: assignment.name, value: assignment.value))
             if index == 0 {
                 primaryResult = result
             }
         }
         return primaryResult
+    }
+
+    /// Compensating writes for a simplification transaction that failed after
+    /// at least one confirmed assignment. Unknown priors are left untouched;
+    /// the transaction still returns failure so the preference is not updated.
+    private func rollbackConfirmedSimplificationWrites(
+        _ confirmed: [(name: String, value: Bool)],
+        priors: [(name: String, value: Bool?)]
+    ) {
+        for write in confirmed.reversed() {
+            guard let prior = priors.first(where: { $0.name == write.name })?.value, prior != write.value
+            else { continue }
+            _ = dispatchSingleSimplificationOption(
+                name: write.name, value: prior, allowRecoveryRetry: false)
+        }
     }
 
     /// Apply once on the active owner and use its result to confirm the change.

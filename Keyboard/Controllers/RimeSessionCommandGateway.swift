@@ -61,14 +61,37 @@ final class RimeSessionCommandGateway: RimeSessionCommandConsuming {
             return .schema(succeeded)
         }
         if let owner = controller.responsiveRimeCoordinator {
-            guard controller.isResponsiveRimePipelineEnabled, !controller.isThreadAffineRimeOwnerEnabled,
-                let snapshot = owner.performOrderedNow(
-                    .reselectSchema(requested), actionIDPrefix: "command-schema"),
-                let succeeded = snapshot.schemaSelectionSucceeded
+            guard controller.isResponsiveRimePipelineEnabled, !controller.isThreadAffineRimeOwnerEnabled
             else { return .unavailable }
-            return .schema(succeeded)
+            // A non-empty queue must stay FIFO. Draining it here publishes the
+            // schema result before the caller can arm a layout waiter, so a
+            // later failure would be dropped. Schedule instead and let the
+            // publication path finish the transaction.
+            if owner.hasPendingWork {
+                return reselectSchema(requested: requested)
+            }
+            _ = owner.performOrderedNow(
+                .reselectSchema(requested), actionIDPrefix: "command-schema")
+            // `performOrderedNow` does not publish `lastAcceptReceipt`, and a
+            // successful reselect clears `lastPublished` when it advances the
+            // epoch. The retained step completion is the confirmation.
+            if let succeeded = schemaSelectionSucceeded(on: owner) {
+                return .schema(succeeded)
+            }
+            return .unavailable
         }
         return reselectSchema(requested: requested)
+    }
+
+    /// Schema bool for the ordered reselect, preferring the step completion
+    /// that survives the success-path epoch advance.
+    private func schemaSelectionSucceeded(on owner: ResponsiveRimeSessionCoordinator) -> Bool? {
+        let snapshots = [owner.sessionOwner.lastStepCompletion, owner.sessionOwner.lastPublished]
+        for snapshot in snapshots {
+            guard let snapshot, snapshot.actionID.hasPrefix("command-schema") else { continue }
+            return snapshot.schemaSelectionSucceeded
+        }
+        return nil
     }
 
     /// FIFO generations for schema results that were scheduled instead of

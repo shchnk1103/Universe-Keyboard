@@ -179,6 +179,197 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
     }
 
     @MainActor
+    func testPresentQuickMenuKeepsCoveredRowsUnhiddenAtFullHeight() throws {
+        let sut = try installedKeyboard()
+        sut.view.layoutIfNeeded()
+        sut.presentQuickMenu()
+        sut.view.layoutIfNeeded()
+
+        XCTAssertGreaterThan(sut.rootStack.bounds.height, 200)
+        let panel = try XCTUnwrap(findQuickMenuPanel(in: sut.view))
+        XCTAssertGreaterThan(panel.bounds.height, 150)
+        let covered = coveredKeyRows(in: sut)
+        XCTAssertFalse(covered.isEmpty)
+        for row in covered {
+            XCTAssertEqual(row.alpha, 0, accuracy: 0.001)
+            XCTAssertFalse(row.isHidden)
+            XCTAssertFalse(row.isUserInteractionEnabled)
+        }
+
+        sut.forceDismissQuickMenu()
+        sut.view.layoutIfNeeded()
+        XCTAssertGreaterThan(sut.rootStack.bounds.height, 200)
+        for row in covered {
+            XCTAssertFalse(row.isHidden)
+            XCTAssertEqual(row.alpha, 1, accuracy: 0.001)
+            XCTAssertTrue(row.isUserInteractionEnabled)
+        }
+    }
+
+    @MainActor
+    func testLayoutSwitchFailsClosedWhenTheOwnerCannotConfirmSchema() throws {
+        let suite = "uk.quickmenu.schema.unavailable.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(KeyboardLayoutStyle.nineKey.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = .nineKey
+        let probe = QuickMenuOptionProbe()
+        sut.controller.isResponsiveRimePipelineEnabled = true
+        sut.controller.isThreadAffineRimeOwnerEnabled = false
+        sut.controller.rimeEngine = probe
+        sut.controller.rebuildResponsiveRimeCoordinatorIfNeeded()
+        // Owner is installed, but the affine gate no longer matches it, so the
+        // ordered command is unavailable. That must not count as schema success.
+        sut.controller.isThreadAffineRimeOwnerEnabled = true
+        sut.controller.quickMenuSessionCommandConsumer = RimeSessionCommandGateway(controller: sut.controller)
+
+        sut.presentQuickMenu()
+        sut.handleQuickMenuRowTap(.layoutToggle)
+
+        XCTAssertTrue(probe.schemaSelections.isEmpty)
+        XCTAssertEqual(
+            defaults.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
+            KeyboardLayoutStyle.nineKey.rawValue)
+        XCTAssertEqual(sut.cachedLayoutStyle, .nineKey)
+    }
+
+    @MainActor
+    func testLayoutSwitchAppliesWhenTheSessionIsDemonstrablyAbsent() throws {
+        let suite = "uk.quickmenu.schema.absent.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(KeyboardLayoutStyle.nineKey.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = .nineKey
+        sut.controller.isResponsiveRimePipelineEnabled = false
+        sut.controller.isThreadAffineRimeOwnerEnabled = false
+        sut.controller.rimeEngine = nil
+        sut.controller.quickMenuSessionCommandConsumer = nil
+
+        sut.presentQuickMenu()
+        sut.handleQuickMenuRowTap(.layoutToggle)
+
+        XCTAssertEqual(
+            defaults.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
+            KeyboardLayoutStyle.twentySixKey.rawValue)
+        XCTAssertEqual(sut.cachedLayoutStyle, .twentySixKey)
+    }
+
+    @MainActor
+    func testLayoutSwitchFailsClosedWhenGatewayIsMissingButEngineExists() throws {
+        let suite = "uk.quickmenu.schema.nogateway.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(KeyboardLayoutStyle.nineKey.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = .nineKey
+        let probe = QuickMenuOptionProbe()
+        sut.controller.isResponsiveRimePipelineEnabled = false
+        sut.controller.isThreadAffineRimeOwnerEnabled = false
+        sut.controller.rimeEngine = probe
+        sut.controller.quickMenuSessionCommandConsumer = nil
+
+        sut.presentQuickMenu()
+        sut.handleQuickMenuRowTap(.layoutToggle)
+
+        XCTAssertTrue(probe.schemaSelections.isEmpty)
+        XCTAssertEqual(
+            defaults.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
+            KeyboardLayoutStyle.nineKey.rawValue)
+        XCTAssertEqual(sut.cachedLayoutStyle, .nineKey)
+    }
+
+    @MainActor
+    func testQueuedSchemaFailureRollsBackTheLayoutPreference() throws {
+        let suite = "uk.quickmenu.schema.queued.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(KeyboardLayoutStyle.nineKey.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = .nineKey
+        let probe = QuickMenuOptionProbe()
+        probe.acceptSchema = false
+        sut.controller.isResponsiveRimePipelineEnabled = true
+        sut.controller.isThreadAffineRimeOwnerEnabled = false
+        sut.controller.rimeEngine = probe
+        sut.controller.rebuildResponsiveRimeCoordinatorIfNeeded()
+        let gateway = RimeSessionCommandGateway(controller: sut.controller)
+        sut.controller.quickMenuSessionCommandConsumer = gateway
+        // Real gate-on owner with work already queued, so schema selection is
+        // scheduled instead of confirmed on the caller stack.
+        sut.controller.responsiveRimeCoordinator?.scheduleProcessKey("n")
+
+        sut.presentQuickMenu()
+        sut.handleQuickMenuRowTap(.layoutToggle)
+        sut.controller.responsiveRimeCoordinator?.flushPending()
+
+        XCTAssertEqual(probe.schemaSelections, ["luna_pinyin"])
+        XCTAssertEqual(
+            defaults.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
+            KeyboardLayoutStyle.nineKey.rawValue)
+        XCTAssertEqual(sut.cachedLayoutStyle, .nineKey)
+    }
+
+    @MainActor
+    func testGateOnSchemaSuccessStillAppliesTheLayout() throws {
+        let suite = "uk.quickmenu.schema.gateon.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(KeyboardLayoutStyle.nineKey.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = .nineKey
+        let probe = QuickMenuOptionProbe()
+        sut.controller.isResponsiveRimePipelineEnabled = true
+        sut.controller.isThreadAffineRimeOwnerEnabled = false
+        sut.controller.rimeEngine = probe
+        sut.controller.rebuildResponsiveRimeCoordinatorIfNeeded()
+        sut.controller.quickMenuSessionCommandConsumer = RimeSessionCommandGateway(controller: sut.controller)
+
+        sut.presentQuickMenu()
+        sut.handleQuickMenuRowTap(.layoutToggle)
+
+        XCTAssertEqual(probe.schemaSelections, ["luna_pinyin"])
+        XCTAssertEqual(
+            defaults.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
+            KeyboardLayoutStyle.twentySixKey.rawValue)
+        XCTAssertEqual(sut.cachedLayoutStyle, .twentySixKey)
+    }
+
+    @MainActor
+    func testSimplificationRollsBackSessionAndPreferenceAfterPartialWrite() throws {
+        let suite = "uk.quickmenu.simplification.rollback.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "rime_simplification")
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        let probe = QuickMenuOptionProbe()
+        probe.runtimeSelection = RimeRuntimeSelection(
+            baseSchemaID: "luna_pinyin", layoutStyle: .twentySixKey, t9ReadinessMatched: false)
+        XCTAssertEqual(probe.setOption("zh_hans", value: false), .confirmed(false))
+        probe.failingOptionNames = ["zh_hant"]
+        sut.controller.isResponsiveRimePipelineEnabled = false
+        sut.controller.isThreadAffineRimeOwnerEnabled = false
+        sut.controller.rimeEngine = probe
+        sut.controller.quickMenuSessionCommandConsumer = RimeSessionCommandGateway(controller: sut.controller)
+
+        sut.presentQuickMenu()
+        sut.handleQuickMenuRowTap(.simplification)
+
+        XCTAssertEqual(probe.getOption("zh_hans"), .confirmed(false))
+        XCTAssertEqual(probe.optionWrites["zh_hans"], false)
+        XCTAssertNil(probe.optionWrites["zh_hant"])
+        XCTAssertEqual(defaults.object(forKey: "rime_simplification") as? Bool, false)
+        XCTAssertEqual(sut.quickMenuState, .menuOpening)
+    }
+
+    @MainActor
     func testDismissRestoresCoveredKeyRows() throws {
         let sut = try installedKeyboard()
         let before = visibleKeyButtons(in: sut.rootStack)
@@ -284,6 +475,24 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         }
         return nil
     }
+
+    @MainActor
+    private func findQuickMenuPanel(in root: UIView) -> QuickMenuPanelView? {
+        if let panel = root as? QuickMenuPanelView { return panel }
+        for subview in root.subviews {
+            if let found = findQuickMenuPanel(in: subview) { return found }
+        }
+        return nil
+    }
+
+    @MainActor
+    private func coveredKeyRows(in sut: KeyboardViewController) -> [UIView] {
+        sut.rootStack.arrangedSubviews.filter { row in
+            if row === sut.t9PinyinPathBarView { return false }
+            if let bar = sut.candidateBar, row === bar || bar.isDescendant(of: row) { return false }
+            return true
+        }
+    }
 }
 
 @MainActor
@@ -293,8 +502,13 @@ private final class QuickMenuOptionProbe: RimeEngine {
     private(set) var optionWrites: [String: Bool] = [:]
     private(set) var schemaSelections: [String] = []
     var acceptSchema = true
+    /// Option names whose next `setOption` fails without mutating session state.
+    var failingOptionNames: Set<String> = []
 
     func setOption(_ name: String, value: Bool) -> RimeOptionResult {
+        if failingOptionNames.contains(name) {
+            return .bridgeError
+        }
         optionWrites[name] = value
         return .confirmed(value)
     }
