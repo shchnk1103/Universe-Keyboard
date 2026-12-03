@@ -6,6 +6,7 @@ import plistlib
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "kos_hygiene_derived_data.py"
 SPEC = importlib.util.spec_from_file_location("hygiene_dd", SCRIPT)
@@ -14,6 +15,53 @@ SPEC.loader.exec_module(DD)
 
 
 class DerivedDataTests(unittest.TestCase):
+    def test_mutation_after_intent_prevents_removal(self):
+        for mutation in ("freshness", "owner", "identity"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                kos = root / "kos"
+                worktree = kos / "TASK-001" / "worktree"
+                main = root / "main"
+                main.mkdir()
+                dd = root / "derived"
+                dd.mkdir()
+                directory = dd / "Universe_Keyboard-test"
+                directory.mkdir()
+                info = directory / "info.plist"
+                info.write_bytes(plistlib.dumps({"WorkspacePath": str(worktree / "App.xcodeproj")}))
+                old = time.time() - 7200
+                os.utime(info, (old, old))
+                os.utime(directory, (old, old))
+                original = info.read_bytes()
+                outcomes = []
+
+                def action(row, operation):
+                    # Simulate state changing after the durable intent record.
+                    if mutation == "freshness":
+                        os.utime(info, None)
+                    elif mutation == "owner":
+                        info.write_bytes(plistlib.dumps({"WorkspacePath": str(main / "App.xcodeproj")}))
+                    else:
+                        directory.rename(dd / "old")
+                        directory.mkdir()
+                        (directory / "info.plist").write_bytes(original)
+                        os.utime(directory / "info.plist", (old, old))
+                        os.utime(directory, (old, old))
+                    try:
+                        operation()
+                    except Exception:
+                        outcomes.append("ERROR")
+                    else:
+                        outcomes.append(row["decision"])
+
+                with patch.object(DD.shutil, "rmtree") as remove:
+                    rows = DD.collect_derived_data(dd, "Universe Keyboard", kos, worktree,
+                                                   main, 30, True, action)
+                remove.assert_not_called()
+                self.assertEqual(outcomes, ["ERROR"])
+                self.assertEqual(rows[0]["decision"], "KEEP")
+                self.assertTrue(rows[0]["reason"])
+
     def test_orphan_only_and_exact_task_ownership(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

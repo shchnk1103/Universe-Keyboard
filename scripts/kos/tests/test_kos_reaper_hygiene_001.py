@@ -38,7 +38,7 @@ class HygieneMergeProofTests(unittest.TestCase):
         reports.mkdir(parents=True)
         self.report = reports / "publish.md"
         self.sha = "a" * 40
-        self.report.write_text(f"DONE\nPR #12 merged at {self.sha}\n")
+        self.report.write_text(f"DONE\nPR #12 merged.\nMerge commit: {self.sha}\n")
 
     def proof(self, response, report=True, ancestor=True, pr="12"):
         with patch.object(REAPER, "_run", return_value=response), patch.object(
@@ -48,6 +48,18 @@ class HygieneMergeProofTests(unittest.TestCase):
                 self.root, self.root, "TASK-001", pr,
                 self.report if report else None,
             )
+
+    def test_offline_rejects_unmerged_or_unrelated_commit(self):
+        offline = SimpleNamespace(returncode=1, stdout="")
+        for text in (
+            f"DONE\nPR #12 was CLOSED without merge.\nBase commit: {self.sha}\n",
+            f"DONE\nPR #12 merged.\nBase commit: {self.sha}\n",
+            f"DONE\nPR #12 not merged.\nMerge commit: {self.sha}\n",
+            f"DONE\nPR #12 merged.\nMerge commit: {self.sha}\nBLOCKED\n",
+        ):
+            with self.subTest(text=text):
+                self.report.write_text(text)
+                self.assertIsNone(self.proof(offline)[0])
 
     def test_open_and_closed_override_evidence(self):
         for state in ("OPEN", "CLOSED"):
@@ -95,7 +107,7 @@ class HygieneMergeProofTests(unittest.TestCase):
         git("add", "tracked")
         git("commit", "-m", "initial")
         sha = git("rev-parse", "HEAD")
-        self.report.write_text(f"DONE\nPR #12 merged {sha}\n")
+        self.report.write_text(f"DONE\nPR #12 merged.\nMerge commit: {sha}\n")
         scratch = self.root / "TASK-001" / "scratch" / "foo"
         scratch.mkdir(parents=True)
         (scratch / "cache.bin").write_bytes(b"cache")

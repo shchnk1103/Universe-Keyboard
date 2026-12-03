@@ -761,6 +761,12 @@ def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh"):
             if len(prs) != 1 or len(shas) != 1:
                 return None, "ambiguous evidence"
             report_pr, report_sha = next(iter(prs)), next(iter(shas)).lower()
+            if re.search(r"\b(?:not|never|no|without)\s+(?:\w+\s+){0,2}merg\w*\b|\bunmerged\b|\b(?:STOPPED|BLOCKED|CHANGES_REQUESTED)\b", text, re.I):
+                return None, "contradictory evidence"
+            pr_merged = re.search(r"\bPR\s*#\s*" + report_pr + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I)
+            merge_commit = re.search(r"\b(?:merge\s+commit|merged\s+commit|squash\s+merge(?:\s+commit)?|mergeCommit)\s*[:=]?\s*`?" + report_sha + r"\b", text, re.I)
+            if not pr_merged or not merge_commit:
+                return None, "missing explicit merge evidence"
             if pr is not None and str(pr) != report_pr:
                 return None, "evidence PR mismatch"
         except (OSError, UnicodeError, ValueError):

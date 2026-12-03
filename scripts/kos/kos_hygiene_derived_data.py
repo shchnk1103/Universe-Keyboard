@@ -67,10 +67,26 @@ def collect_derived_data(root, repo_name, kos_root, task_worktree, main_checkout
         row = _inspect(directory, kos_root, task_worktree, main_checkout, active_minutes * 60)
         rows.append(row)
         if apply and row["decision"] == "PRUNE":
-            # Recheck ownership and freshness immediately before the action.
-            current = _inspect(directory, kos_root, task_worktree, main_checkout, active_minutes * 60)
-            if current["decision"] != "PRUNE" or current["owner"] != row["owner"]:
-                row.update(decision="KEEP", reason="ownership or freshness changed")
+            try:
+                stat = directory.lstat()
+                identity = (stat.st_dev, stat.st_ino, directory.resolve(strict=True))
+            except OSError:
+                row.update(decision="KEEP", reason="unreadable directory identity")
                 continue
-            action(row, lambda directory=directory: shutil.rmtree(directory))
+
+            def remove_checked():
+                try:
+                    stat = directory.lstat()
+                    current_identity = (stat.st_dev, stat.st_ino, directory.resolve(strict=True))
+                    current = _inspect(directory, kos_root, task_worktree, main_checkout, active_minutes * 60)
+                    if (current_identity != identity or current["decision"] != "PRUNE"
+                            or current["workspace_path"] != row["workspace_path"]
+                            or current["owner"] != row["owner"]):
+                        raise ValueError("directory identity, ownership or freshness changed")
+                except Exception as exc:
+                    row.update(decision="KEEP", reason=str(exc))
+                    raise RuntimeError("DerivedData reinspection failed: %s" % exc) from exc
+                shutil.rmtree(directory)
+
+            action(row, remove_checked)
     return rows
