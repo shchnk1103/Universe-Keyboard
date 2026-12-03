@@ -49,8 +49,12 @@ ROLES_DIRNAME = "KOS-ROLES-001"
 
 REPORT_SUCCESS = ("DONE", "PASS")
 REPORT_TERMINAL = ("DONE", "PASS", "FAIL", "STOPPED", "PARTIAL", "BLOCKED", "CHANGES_REQUESTED")
-# 设计表 W5：交付后链条继续的 packet_type
-NEXT_STAGE_PACKET_TYPES = ("quality-review", "publish", "fix")
+# 设计表 W5：交付后链条继续的 packet_type。
+# KOS-HYGIENE-POLISH-001：权威词表在 clauses_spec.NEXT_HANDOFF_PACKET_TYPES；
+# 这里只列「链条继续」的那部分。`code`（下一站 Executor（代码）修复包）同样让链
+# 条继续，否则 state 会把它当成链终点。两处集合的一致性由
+# tests/test_next_handoff_packet_types_001.py 守住。
+NEXT_STAGE_PACKET_TYPES = ("quality-review", "publish", "fix", "code")
 
 # RUNNING 的 mtime 阈值（设计第 3 节：≤30 分钟算还活着）
 RUNNING_MTIME_SECONDS = 30 * 60

@@ -49,7 +49,12 @@ DEFAULT_KOS_WORK_DIR = "/Users/doubleshy0n/.kos-work/Universe-Keyboard"
 CHAIN_STATUSES = ("DONE", "PASS", "FAIL")
 BADGE_LATE_MINUTES = 30
 INCIDENT_TYPES = ("pm-reject", "badge-late", "precheck-fail")
-PTYPE_SUFFIX = {"quality-review": "REVIEW", "publish": "PUBLISH", "fix": "FIX"}
+# KOS-HYGIENE-POLISH-001: `code` (next station is an Executor（代码） fix
+# packet) gets its own suffix so a code handoff does not borrow FIX's name.
+# Every accepted non-`none` packet type must appear here, or the next packet
+# would raise KeyError when the chain is drafted.
+PTYPE_SUFFIX = {"quality-review": "REVIEW", "publish": "PUBLISH", "fix": "FIX",
+                "code": "CODE"}
 # PILOT（冻结 2026-11-30 15:52）：新机制默认 PILOT；ADOPTED 需 >=3 次干净真实
 # run + Human 确认（--human-confirmed），缺一即拒。
 ADOPT_MIN_CLEAN_RUNS = 3

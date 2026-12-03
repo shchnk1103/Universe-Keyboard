@@ -7,7 +7,13 @@
 import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE,
-                         SUGGEST_SECTION_HEADING, THREE_LINE_FINAL_LABELS)
+                         NEXT_HANDOFF_PACKET_TYPES, SUGGEST_SECTION_HEADING,
+                         THREE_LINE_FINAL_LABELS)
+# KOS-HYGIENE-POLISH-001: the error text below lists the accepted packet types.
+# It is rendered from the single source, not typed out again, so a new value
+# can never be accepted by the grammar while the message still tells workers
+# to write an old one.
+PACKET_TYPE_HINT = "|".join(NEXT_HANDOFF_PACKET_TYPES)
 # KOS-ROLE-VOCAB-ONE-SOURCE-001：角色词表只有一个源。正名、别名（部门池名、
 # 旧职责名）与部门名正则都来自 kos_roles；本文件不再自带第二份角色清单。
 from kos_roles import (RoleError, department_name_pattern,
@@ -192,12 +198,12 @@ if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _grandfathe
                    "说明文字等；报告本体应先交牌收尾、尾注压轴）")
     elif not tail.startswith("NEXT-HANDOFF:"):
         bad.append("R5_NEXT_HANDOFF_MISSING：终态报告（" + status + "）缺机器可读 NEXT-HANDOFF 尾注——"
-                   "须以一行结尾：NEXT-HANDOFF: next_role=<部门> ; packet_type=<quality-review|publish|fix|none> ; "
+                   "须以一行结尾：NEXT-HANDOFF: next_role=<部门> ; packet_type=<" + PACKET_TYPE_HINT + "> ; "
                    "input=<report path>+<SHA256>（none = 链终止，报告作为 FINAL 回到 PM；"
                    "本合并前已 ack 的旧报告按 REPORT_ACK.json acked_at grandfather）")
     elif not NEXT_HANDOFF_RE.match(tail.strip()):
         bad.append("R5_NEXT_HANDOFF_MALFORMED：NEXT-HANDOFF 尾注格式错误——"
-                   "格式：NEXT-HANDOFF: next_role=<部门> ; packet_type=<quality-review|publish|fix|none> ; "
+                   "格式：NEXT-HANDOFF: next_role=<部门> ; packet_type=<" + PACKET_TYPE_HINT + "> ; "
                    "input=<report path>+<SHA256>")
     else:
         m5 = NEXT_HANDOFF_RE.match(tail.strip())
