@@ -65,6 +65,47 @@ Reviewer 越界时先报一个定位、标记未覆盖并停止依赖部分；�
 lane；既有 Assignment 和已经分配的 lane 不自动迁移。完整的可选 agent-orchestration 包、
 provider/model 路由规则及全局 ORCHESTRATION_PLAN 均未采用。细节与生效边界见
 [升级状态](kos/UPGRADE_STATUS.md)；执行时不从线程状态推断权威。
+## 验收通道与 Human 真机闸门
+
+任务按「能否只靠机器判对」分两条验收通道，由 PM 写包时判定，并写进包首行
+`验收通道：A（人测闸门）` 或 `验收通道：B（纯逻辑）`：
+
+- **Lane A — UI / 交互 / 真机依赖类**：`Executor（代码）` → **Human 真机 / 模拟器体验确认** →
+  `Quality` 独立终审 → `Publish`。
+- **Lane B — 其余**（纯脚本、纯文档、`KeyboardCore` 纯逻辑）：`Executor（代码）` /
+  `Executor（记录/文档）` → `Quality` → `Publish`，维持现状。
+
+任一条件成立即走 Lane A：
+
+- 改动影响用户所见、按键 / 手势手感，或任何动画 / 布局；
+- 验收必须运行 App（模拟器或真机）：键盘扩展、输入法行为、TextInput 集成、触感、
+  设置 UI、引导页；
+- 只能用特定 OS 版本、设备类别或语言环境验证。
+
+拿不准时选 A：多摸一次只多花几分钟，漏掉一次就把缺陷发出去。
+
+Human 结论是**证据，不是站点报告**，落在 `<KOS 任务目录>/reports/human-verify.md`，
+由 PM 转述 Human 原话，执行者不写。必填六行：
+
+```
+VERDICT: APPROVED | REJECTED
+APPROVER: <Human 姓名>
+VERIFIED_AT: <YYYY-MM-DD HH:MM Asia/Shanghai>
+BUILD: <实际运行的 git sha 或构建号>
+ENVIRONMENT: <设备型号 + iOS 版本，或模拟器名称 + 版本>
+NOTES: <一到两行，尽量用 Human 自己的话>
+```
+
+由此产生四条规则：
+
+1. 没有 `VERDICT: APPROVED` 的 `human-verify.md`，PM 不得为 Lane A 任务冻结 Quality 包。
+2. `VERDICT: REJECTED` 以批文原文为冻结输入，回执行者出新的 `-rN` 包。
+3. Quality 复读该文件并核对 `BUILD` 与被审 head 一致；缺文件、缺行或 `BUILD` 不符一律
+   `STOPPED` 回 PM——旧批文不算批文。
+4. 执行者报告不得声称人测通过；自己在模拟器上的冒烟属于工程证据，不是这道闸门。
+
+之所以要这道闸：自动检查只能证明「编得过、逻辑对」，证明不了「在它上面打字感觉对」。
+
 ## 推荐角色
 
 | 角色 | 执行手册 |
@@ -91,7 +132,9 @@ provider/model 路由规则及全局 ORCHESTRATION_PLAN 均未采用。细节与
 ## 交接与输出
 
 交接包含目标/范围、精确基线、完成输出、证据、开放 findings、环境、副作用、授权边界与下一
-合法动作。跨任务/新会话将这些放进仓库记录；不能只靠聊天重建。
+合法动作。跨任务/新会话将这些放进仓库记录；不能只靠聊天重建。Lane A 任务在 `Quality` 之前
+还必须有 `reports/human-verify.md`（`VERDICT: APPROVED`，`BUILD` 与被审 head 一致），
+站点与必填字段见上文「验收通道与 Human 真机闸门」。
 当新 Assignment 显式选择 P-01 时，交接必须包含
 [`ASSIGNMENT_POLICY`](ASSIGNMENT_POLICY.md) 的发布事实表，且不得把不同 SHA 上的
 hosted 绿灯写成 `same-head`。当显式选择 D-01 时，必须在最后一次文档改动之后重跑

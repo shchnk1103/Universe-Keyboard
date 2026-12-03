@@ -62,6 +62,11 @@ KeyboardCore：`swift test --package-path Packages/KeyboardCore --scratch-path <
 ## 判定用语（有测试时）
 “失败”= 断言不成立或运行报错；“未运行”= 整组没有执行或中途中断；“自行跳过”= 测试因缺外部资源或仅限真机主动跳过。本包点名要求的测试若被跳过 → 未完成。其它既有测试的自行跳过逐项列出，不算失败，不阻止 DONE。DONE 所需回归都在最终提交上运行；日志开头写完整命令、HEAD、`git status --porcelain`，末尾 `EXIT:<码>` 与 HEAD。PARTIAL 可提交当前内容并逐项列出未运行项。STOPPED 优先于其它状态。
 
+## 人测闸门（Lane A：UI / 交互 / 真机依赖类包）
+适用场景：本包属 UI / 交互 / 真机依赖类（验收通道 A），执行者 `DONE` 之后不得直接进 Quality。
+
+本包若属 UI / 交互 / 真机依赖类，执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。执行者不得在报告里声称人测通过；自己跑模拟器冒烟属于工程证据，不替代 Human 批文。
+
 ## 激活与报告（必有）
 授权原文另存 `reports/human-authorization-<名>-issued.md` 并算 SHA-256。报告 `reports/<名>.md`：第一行状态（DONE/PARTIAL/BLOCKED/STOPPED），第二行运行时身份；…；预算：<分钟>。
 

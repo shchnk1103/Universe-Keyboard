@@ -13,6 +13,12 @@
 
 `scripts/kos/kos_handoff.py` 的 `relay-exec` / `relay-quality` 两处直通已按部门池出块，只写部门名（Executor（代码）部门 / Executor（文档）部门 / Quality 部门），并附 `kos-board.py claim --role <code|doc|quality> --task <TASK-ID>`；前序参与者只出现在 `--exclude` 提示里，不再指定接班人。这两处直通不再调用 `kos-board.py pick`，也不以 `PICK [` 为出块门禁。
 
+**Lane A 的直通门（Human 2026-12-03）**：Lane A 任务在 `reports/human-verify.md` 达到
+`VERDICT: APPROVED` 之前，不得出 `relay-quality` 直通块；执行者拿到 `DONE` 就直通 Quality
+属于越过人测站。这是 **PM 在出块前检查的内容前置条件**，不是 `TIER_PROFILES` 变更——
+`kos_handoff.py` 的代码未改动，也不声称脚本会强制它。通道判定见上一节的「验收通道与 4 档
+正交」。
+
 ## 会话复用边界与强制领牌收尾（Human 2026-11-28 批准）
 
 - **空白会话 vs 空闲会话复用**：独立审查 / 门禁角色（架构、质量、预检）**必须**用全新空白会话，或一个未参与目标任务撰写与实现的会话；Executor（代码 / 文档）与 Publish 不要求每包新开空白会话，可在同部门内复用上下文干净的空闲会话。
@@ -42,6 +48,22 @@
 表内「设计(Nick)」「架构审查(Alex)」保留 Human 2026-11-14 批准原文。自 O125 起两人同属「架构 / 设计」部门池：两站仍都必须有人做且不自审，派发不预绑个人，按空闲与 `--exclude` 分配。本表不改批准原文。
 
 另保留两类单站任务：**只读诊断**（只读 → PM）与**纯 Human 事务**（不过流程）。表末“`code-fix` 档按 Human 决定在下一个新的代码缺陷任务试行，一个任务跑完前不转正”的措辞已过时：该档位已在仓库内被广泛使用。此处不编造新的 Human 转正日期或政策变更，只标明该试行表述相对现行用法已经陈旧；也不推翻 2026-11-06 小任务口径。
+
+### 验收通道与 4 档正交（Human 2026-12-03）
+
+验收通道由**改动类型**决定，与 4 档**正交**：档位不变、站点不变，只决定独立复核之前是否插入
+Human 体验站。`code-fix` 改键盘布局是 Lane A，而 `feature` 只动 `scripts/kos/` 是 Lane B。
+
+| 验收通道 | 判定 | 站点 |
+|---|---|---|
+| A（人测闸门） | UI / 交互 / 真机依赖：影响所见、手感或动画 / 布局；验收须运行 App（键盘扩展、输入法行为、TextInput 集成、触感、设置 UI、引导页）；只能特定 OS / 设备 / 语言验证 | `实现·代码 → Human 真机/模拟器确认 → 独立复核 → …`（其余站点同本档） |
+| B（纯逻辑） | 纯脚本、纯文档、`KeyboardCore` 纯逻辑 | 本档原站点不变 |
+
+PM 在包首写 `验收通道：A（人测闸门）` 或 `验收通道：B（纯逻辑）`，拿不准选 A。人测产物为
+`<KOS 任务目录>/reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` /
+`ENVIRONMENT` / `NOTES` 六行），由 PM 转述 Human 结论；没有 `VERDICT: APPROVED`，PM 不冻结
+Quality 包。字段全文与四条派生规则见 [AI_WORKFLOW.md](../AI_WORKFLOW.md)「验收通道与
+Human 真机闸门」。
 
 ## 两个已实操的子型（外置工具 code-fix 与 ops-approved 单站维护）
 

@@ -92,6 +92,7 @@
 7. 本轮只落库已批准的 4 档流程与路由规则。设计稿第 6 节外部新工具 `kos-handoff.sh`、第 10 节 `docs/kos/workflow-profiles.md` 与 KOS 家目录名册职责列不在本轮仓库改动内；继续使用现行 `scripts/kos/kos_handoff.py`；`kos-board.py pick` 仅用于仍走自动选人的路径（例如 `kos_handoff.py final`）。4 档只分流程站点，不改变 `AGENTS.md` 既有 Swift 格式、本地门禁与 [CI 分级](../CI_CHANGE_CLASSIFICATION.md) 分类要求。
 8. 直通以 [tier-routing.md](tier-routing.md) 的 O129 / `TIER_PROFILES` 为准，不用过期摘要：`relay-exec` 允许 `doc-rule` / `code-fix`，`relay-quality` 允许 `code-fix`；`feature` 仅在架构审查 PASS 且复算冻结 `arch-*` 报告 SHA 与首行 PASS 之后放开两处直通，缺项或非 PASS 一律 STOPPED 回 PM；`doc-light` 严禁越级直通。查询用 `python3 scripts/kos/kos_handoff.py profile --grade <档位> [--action <relay-exec|relay-quality>]`。`relay-exec` / `relay-quality` 按部门池出块并附 `kos-board.py claim`，不再以 `pick` 为出块门禁（O129）。Publish 排队超过 10 分钟可用 `scripts/kos/ci_watch.sh`（退出码 3 = `WAITING_CI`，O110）。
 9. 执行者可自主用 `subagent` / `herdr`（Human 2026-11-20 批准），报告如实申报，独立审查跨会话独立性不变；PM 只定目标、边界、不变量与验收门禁，技术实现交架构师 / 代码执行者，合并后 `PORTFOLIO.md` 与 `docs/releases/vX.Y.Z.md` 台账同步交文档执行者。
+10. **验收通道在写包时判定（Human 2026-12-03）**：包首写 `验收通道：A（人测闸门）` 或 `验收通道：B（纯逻辑）`。Lane A 是 UI / 交互 / 真机依赖类，站点为「实现 → Human 真机/模拟器确认 → 独立复核」；Lane B 维持「实现 → 独立复核」。Lane A 的 `reports/human-verify.md` 由 PM 拥有并转述 Human 原话——**PM 只在真人给出结论后写 `APPROVED`，绝不拿「Quality PASS」冒充 Human 批文**。判定口径见 [tier-routing.md](tier-routing.md)「验收通道与 4 档正交」。
 
 ### 2.5 部门池派发、原子领牌与子代理身份（外置 O113 / O118 / O110，经 KOS-RULES-SYNC-001 同步入库）
 
@@ -123,6 +124,7 @@
 ## 4. 核对报告
 
 - 先运行：`python3 -B scripts/kos/check_report.py <报告绝对路径> [--worktree <路径>] [--base <提交>]`，用法见 [scripts/kos/README.md](../../scripts/kos/README.md)。
+- **Lane A（人测闸门）的核对顺序（Human 2026-12-03）**：执行者的 `DONE` **不是**派发 Quality 的绿灯。PM 先取得 Human 的真机 / 模拟器体验结论并落 `reports/human-verify.md`，再以该文件为冻结输入（参数文件写其 SHA-256）冻结 Quality 包。要避免的失败模式：提前把 Quality 包发出去、让复核者「等人测」——那等于对一个没人批准过的构建做审查。
 - `kos-report-lint.py` 只对 `design-*.md` 与 `arch-review-*.md` 放宽到 24 KB（16 KB 提醒）；其余执行回执维持 12 KB（8 KB 提醒）。来源：Human 2026-11-19 认同方案 A。
 - `scripts/kos/kos-q.py` 是未完成工作登记（O54）。需要队列门禁时，`kos-block.sh --queue-id <ID> [--queue-why <理由>]` 会在写派发文件前校验；不传该参数时行为不变。
 - 脚本“全部一致”只说明引用的文件对得上，不说明报告内容正确。PM 再自己抽查：提交身份、文件集合、哈希、报告引用的关键代码行；结论有没有超出证据（例如把“自行跳过”当通过）。
