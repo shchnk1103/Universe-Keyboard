@@ -684,6 +684,22 @@
         "scripts/kos/tests/test_kos_dispatch_one_command_001.py"
       ],
       "deprecated_names": []
+    },
+    {
+      "id": "vendor-link",
+      "script": "kos-vendor-link.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "worktrees"
+      ],
+      "mutating_precondition": "link creates one symlink inside the worktree it is pointed at; unlink removes only that symlink -- never a real directory and never the main checkout",
+      "owner": "executor",
+      "tests": [
+        "scripts/kos/tests/test_worktree_vendor_link_001.py"
+      ],
+      "deprecated_names": []
     }
   ],
   "notes": {
