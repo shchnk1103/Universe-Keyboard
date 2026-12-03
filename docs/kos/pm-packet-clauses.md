@@ -15,6 +15,7 @@
 适用场景：所有 4 档执行包，以及单站只读诊断包。依据 Human 2026-11-14「按你的建议定」与 KOS-WORKFLOW-001 设计稿 v1 第 7 节。
 
 - 包首部必须写 `档位：doc-light | doc-rule | code-fix | feature | 单站只读诊断`，并写 `复核重点：` 后跟 PM 最关心的 1–3 点；P17 与 AGENTS.md 4 档表为选档依据。
+- **验收通道行（Human 2026-12-03，本库是唯一定义处）**：每个包都必须有 `验收通道` 行，两条通道都要，位置**紧跟 `包头档位` 行之后**（例如 `包头档位：code-fix` 的下一行写 `验收通道：A（人测闸门）`）。只允许两个字符串：`验收通道：A（人测闸门）` / `验收通道：B（按档位）`，不缩写、不改标点，必须可 grep。没有 `包头档位` 行的包已经不合规（本库要求头部带档位），验收通道行不为此新开例外。
 - 升档只升不降：执行中发现范围超档，报告写「请求升档：<目标档>，理由…」；降档仅 PM 或 Human 决定。
 - 选人按职责选「空闲 + 最久未工作」，排除忙碌与独立性冲突；不改变已有隔离规则或 Human 授权闸门。
 - 本轮不新增 `kos-handoff.sh` 仓库脚本依赖；继续使用现行 `scripts/kos/kos_handoff.py` 与外置 `kos-board.py pick --role ...`。
@@ -65,7 +66,9 @@ KeyboardCore：`swift test --package-path Packages/KeyboardCore --scratch-path <
 ## 人测闸门（Lane A：UI / 交互 / 真机依赖类包）
 适用场景：本包属 UI / 交互 / 真机依赖类（验收通道 A），执行者 `DONE` 之后不得直接进 Quality。
 
-本包若属 UI / 交互 / 真机依赖类（在任务包第二行写 `验收通道：A（人测闸门）`），执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。
+本包若属 UI / 交互 / 真机依赖类（任务包头 `包头档位` 行之后写 `验收通道：A（人测闸门）`），执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。
+
+`BUILD` 写构建产物而非裸提交：`BUILD: <git sha> @ <configuration> <build number>`（如 `BUILD: 74b9c310 @ Debug 1.0.5(167)`）。Publish 包冻结该字符串，发布产物必须逐字一致；配置、构建号或签名后重建导致不一致时 Publish 返回 `BLOCKED`、不发布，由 PM 在新产物上重跑人测闸门。squash 合并保留的是被审内容，不是被审产物。
 
 - `VERDICT: REJECTED`：PM 把批文原文冻结为同一执行者新 `-rN` 包的输入；不派发 Quality，任务不进入复核。
 - Human 无法及时给结论：任务停在闸门（park），不降级成 Lane B、不用「Quality PASS」替代、不派发 Publish；停等只报 Human 一次，不是错误状态，超时不自动变批准。

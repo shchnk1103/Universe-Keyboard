@@ -92,9 +92,10 @@
 7. 本轮只落库已批准的 4 档流程与路由规则。设计稿第 6 节外部新工具 `kos-handoff.sh`、第 10 节 `docs/kos/workflow-profiles.md` 与 KOS 家目录名册职责列不在本轮仓库改动内；继续使用现行 `scripts/kos/kos_handoff.py`；`kos-board.py pick` 仅用于仍走自动选人的路径（例如 `kos_handoff.py final`）。4 档只分流程站点，不改变 `AGENTS.md` 既有 Swift 格式、本地门禁与 [CI 分级](../CI_CHANGE_CLASSIFICATION.md) 分类要求。
 8. 直通以 [tier-routing.md](tier-routing.md) 的 O129 / `TIER_PROFILES` 为准，不用过期摘要：`relay-exec` 允许 `doc-rule` / `code-fix`，`relay-quality` 允许 `code-fix`；`feature` 仅在架构审查 PASS 且复算冻结 `arch-*` 报告 SHA 与首行 PASS 之后放开两处直通，缺项或非 PASS 一律 STOPPED 回 PM；`doc-light` 严禁越级直通。查询用 `python3 scripts/kos/kos_handoff.py profile --grade <档位> [--action <relay-exec|relay-quality>]`。`relay-exec` / `relay-quality` 按部门池出块并附 `kos-board.py claim`，不再以 `pick` 为出块门禁（O129）。Publish 排队超过 10 分钟可用 `scripts/kos/ci_watch.sh`（退出码 3 = `WAITING_CI`，O110）。
 9. 执行者可自主用 `subagent` / `herdr`（Human 2026-11-20 批准），报告如实申报，独立审查跨会话独立性不变；PM 只定目标、边界、不变量与验收门禁，技术实现交架构师 / 代码执行者，合并后 `PORTFOLIO.md` 与 `docs/releases/vX.Y.Z.md` 台账同步交文档执行者。
-10. **验收通道在写包时判定（Human 2026-12-03）**：在任务包**第二行**（紧跟 `#` 标题）写 `验收通道：A（人测闸门）` 或 `验收通道：B（按档位）`。Lane A 是 UI / 交互 / 真机依赖类，站点为「实现 → Human 真机/模拟器确认 → 独立复核」；Lane B 不改动任何站点，任务按档位走既有站点表（`doc-light` 仍免预检、免独立复核）。Lane A 的 `reports/human-verify.md` 由 PM 拥有并转述 Human 原话——**PM 只在真人给出结论后写 `APPROVED`，绝不拿「Quality PASS」冒充 Human 批文**。两条配套规则：
+10. **验收通道在写包时判定（Human 2026-12-03）**：在任务包头部紧跟 `包头档位` 行之后写 `验收通道：A（人测闸门）` 或 `验收通道：B（按档位）`（行格式以 [pm-packet-clauses.md](pm-packet-clauses.md)「包头档位与复核重点」为唯一定义）。Lane A 是 UI / 交互 / 真机依赖类，站点为「实现 → Human 真机/模拟器确认 → 独立复核」；Lane B 不改动任何站点，任务按档位走既有站点表（`doc-light` 仍免预检、免独立复核）。Lane A 的 `reports/human-verify.md` 由 PM 拥有并转述 Human 原话——**PM 只在真人给出结论后写 `APPROVED`，绝不拿「Quality PASS」冒充 Human 批文**。三条配套规则：
     - `VERDICT: REJECTED`：PM 把批文原文冻结为同一执行者新 `-rN` 包的输入；不派发 Quality，任务不进入复核。
     - Human 无法及时给结论：Lane A 任务**停在闸门**（park）。PM 不降级成 Lane B、不用「Quality PASS」替代、不派发 Publish；停等只向 Human 报一次，它不是错误状态，任何超时都不自动变成批准。
+    - Publish：包内冻结批文的 `BUILD` 字符串（形如 `<git sha> @ <configuration> <build number>`），发布产物必须逐字一致；配置、构建号或签名后重建导致对不上时，Publish 返回 `BLOCKED`、不发布，由 PM 在新产物上重跑人测闸门。squash 合并保留的是被审内容，不是被审产物。
 
     判定口径见 [tier-routing.md](tier-routing.md)「验收通道与 4 档正交」。
 
