@@ -36,7 +36,9 @@ Icon
 !.claude/skills/
 
 # RIME xcframework binaries (too large, download/build separately)
-Packages/RimeBridge/Vendor/
+# No trailing slash: the task worktrees symlink this path to the main checkout,
+# and a directory-only pattern would leave that symlink untracked.
+Packages/RimeBridge/Vendor
 
 # Main App vendor stubs
 Universe Keyboard/Vendor/

@@ -241,6 +241,12 @@ def untracked_only(worktree_path):
 
 
 # ---- 归档-校验-删除：原子六步 ------------------------------------------------
+# Note (KOS-WORKTREE-VENDOR-LINK-001 code-r2): the reaper deliberately does NOT
+# unlink a Vendor symlink before removal. Measured on both .gitignore
+# configurations the hook either bought nothing (link ignored, remove already
+# succeeds) or never fired (link untracked, worktree classified KEEP first), and
+# unlinking before a refused removal could strand a live worktree without its
+# Vendor link. See scripts/kos/README.md for the documented operator path.
 def _run_bytes(cmd, cwd=None):
     """需要原始字节（sha256 比对）时用这个；不解码、不抛异常。"""
     return subprocess.run(cmd, cwd=cwd, capture_output=True)
@@ -373,27 +379,31 @@ def archive_and_remove_worktree(repo, row, archive_root):
     # 删完后 worktree 必须完全干净，`git worktree remove`（不带 --force）才肯删。
     check = _run(["git", "-C", str(wt), "status", "--porcelain"])
     if check.returncode != 0 or check.stdout.strip():
-        return {"result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
-                "detail": "worktree not clean after deleting verified files; "
-                          "worktree remove skipped (archive kept): %s"
-                          % (check.stdout.strip() or check.stderr.strip())}
+        return {
+            "result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
+            "detail": "worktree not clean after deleting verified files; "
+                      "worktree remove skipped (archive kept): %s"
+                      % (check.stdout.strip() or check.stderr.strip())}
 
     r = git(repo, "worktree", "remove", str(wt))
     if r.returncode != 0:
-        return {"result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
-                "detail": "worktree remove refused after archive verification: %s"
-                          % (r.stderr or r.stdout or "").strip()}
+        return {
+            "result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
+            "detail": "worktree remove refused after archive verification: %s"
+                      % (r.stderr or r.stdout or "").strip()}
 
     # ---- 第 6 步：删完再解一次包，确认仍可解压且字节未变 ---------------
     for name in files:
         r = _run_bytes(["tar", "-xOzf", str(pkg), "--", name])
         if r.returncode != 0 or sha256_bytes(r.stdout) != disk_sha[name]:
-            return {"result": "error", "step": 6, "package": str(pkg), "deleted": deleted,
-                    "detail": "post-delete verification failed for %s "
-                              "(package may be corrupt)" % name}
+            return {
+                "result": "error", "step": 6, "package": str(pkg), "deleted": deleted,
+                "detail": "post-delete verification failed for %s "
+                          "(package may be corrupt)" % name}
 
-    return {"result": "removed", "step": 6, "package": str(pkg),
-            "deleted": deleted, "files": len(files)}
+    return {
+        "result": "removed", "step": 6, "package": str(pkg),
+        "deleted": deleted, "files": len(files)}
 
 
 # ---- PR 状态（squash merge 的分支在祖先关系上看不出来，要问 gh） ---------------

@@ -31,9 +31,9 @@ INDEX = KOS / "TOOLS.json"
 ENTRY = KOS / "kos"
 SNAPSHOT = ROOT / "docs" / "kos" / "tool-drift-2026-12-02.json"
 
-EXPECTED_SCRIPTS = 43
-# The historical snapshot predates the two hygiene modules.
-SNAPSHOT_SCRIPTS = 41
+EXPECTED_SCRIPTS = 44
+# The historical snapshot predates the two hygiene modules and the vendor-link helper.
+SNAPSHOT_SCRIPTS = 42
 EXPECTED_LIVE_SPLIT = {"forwarder": 13, "identical": 2, "divergent": 3}
 EXPECTED_ABSENT = SNAPSHOT_SCRIPTS - 18
 
