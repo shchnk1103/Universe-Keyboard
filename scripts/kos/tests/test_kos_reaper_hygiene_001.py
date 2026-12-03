@@ -243,3 +243,196 @@ class HygieneMergeProofTests(unittest.TestCase):
         self.assertIsNone(self.proof(response("b" * 40))[0])
         self.assertIsNone(self.proof(response(self.sha), ancestor=False)[0])
         self.assertIsNone(self.proof(response(""))[0])
+
+
+class HygieneMergeProofEvidenceTests(unittest.TestCase):
+    """D1-D3: base+merge quoting, squash reachability and the clean-merge phrase.
+
+    These cases consult real git history, so each one runs against a temporary
+    repository instead of a patched `is_ancestor`. The fixture has three useful
+    commits: `base` and `merge` are both reachable from `origin/main`, and the
+    local `main` deliberately lags at `base`; `side` is reachable from nothing.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        reports = self.root / "TASK-001" / "reports"
+        reports.mkdir(parents=True)
+        self.report = reports / "publish.md"
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.git("init", "-b", "main")
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.invalid")
+        (self.repo / "a").write_text("a")
+        self.git("add", "a")
+        self.git("commit", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        (self.repo / "b").write_text("b")
+        self.git("add", "b")
+        self.git("commit", "-m", "merge")
+        self.merge = self.git("rev-parse", "HEAD")
+        # origin/main already has the merge; local main still points at base.
+        self.git("update-ref", "refs/remotes/origin/main", self.merge)
+        self.git("update-ref", "refs/heads/main", self.base)
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        self.side = self.git("commit-tree", tree, "-m", "side")
+        self.other = self.git("commit-tree", tree, "-m", "other")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def proof(self, text, response=None):
+        """Run the proof against real git.
+
+        `is_ancestor` goes through the same `_run` helper as the gh call, so the
+        offline case points `gh_bin` at a path that does not exist instead of
+        patching `_run` — that keeps the reachability check honest. The one case
+        that needs a GitHub answer patches `_run` on purpose: it only asserts a
+        refusal that happens before reachability is consulted.
+        """
+        self.report.write_text(text, encoding="utf-8")
+        offline = SimpleNamespace(returncode=1, stdout="")
+        if response is None:
+            return REAPER.hygiene_merge_proof(
+                self.repo, self.root, "TASK-001", "12", self.report,
+                gh_bin=str(self.root / "no-gh"))
+        with patch.object(REAPER, "_run", return_value=response):
+            return REAPER.hygiene_merge_proof(
+                self.repo, self.root, "TASK-001", "12", self.report,
+                gh_bin=str(self.root / "no-gh"))
+
+    def test_base_plus_merge_prefers_the_reachable_commit(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.side}\nmerge commit: {self.merge}\n")
+        self.assertIsNone(problem)
+        self.assertEqual(proof["commit"], self.merge)
+        self.assertNotEqual(proof["commit"], self.side)
+
+    def test_base_plus_merge_with_no_reachable_commit_is_refused(self):
+        # The report names `other` as the merge; that label is trusted, so the
+        # refusal is about the labelled commit not being on main.
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.side}\nmerge commit: {self.other}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "merge commit not in main")
+
+    def test_labelled_merge_wins_when_base_is_also_reachable(self):
+        # F1: the ordinary report. The base is an ancestor of origin/main (it is
+        # where the branch was cut), so both SHAs are reachable and a
+        # reachability count cannot separate them. The label must decide.
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.base}\nmerge commit: {self.merge}\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+    def test_labelled_merge_is_read_before_the_sha_too(self):
+        for tail in (f"merge commit {self.merge}\n",
+                     f"{self.merge} is the merge commit\n",
+                     f"mergeCommit: `{self.merge}`\n"):
+            with self.subTest(tail=tail):
+                proof, problem = self.proof(
+                    "DONE\nPR #12 squash merged.\n"
+                    f"base commit: {self.base}\n" + tail)
+                self.assertIsNone(problem, problem)
+                self.assertEqual(proof["commit"], self.merge)
+
+    def test_labelled_but_unreachable_merge_is_refused(self):
+        # The base is on main, the labelled merge is not: the gate exists for
+        # exactly this shape, so the label must not be swapped for a reachable
+        # candidate.
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.base}\nmerge commit: {self.other}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "merge commit not in main")
+
+    def test_no_label_two_reachable_commits_are_refused(self):
+        # code-r3 accepted this by picking the reachable one; D13 refuses it.
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"commits {self.base} and {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "missing explicit merge evidence")
+
+    def test_no_label_one_reachable_one_dangling_is_refused(self):
+        # Reversed on purpose. This case used to be accepted; an unlabelled SHA
+        # is not a statement that this commit is the merge, so it no longer
+        # authorises a cleanup even when it happens to be on main.
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"commits {self.side} and {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "missing explicit merge evidence")
+
+    def test_no_label_single_sha_is_refused(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "missing explicit merge evidence")
+
+    def test_two_distinct_labelled_commits_are_contradictory(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.base}\nsquash merge commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertIn("contradictory evidence", problem)
+        self.assertIn("2 distinct", problem)
+
+    def test_same_commit_labelled_twice_is_not_a_contradiction(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\nsquash merge commit: {self.merge}\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+    def test_clean_merge_phrase_is_not_a_contradiction(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\nno merge conflicts\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+    def test_unmerged_is_still_refused(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\nleft unmerged by mistake\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "contradictory evidence")
+
+    def test_blocked_first_line_is_still_refused(self):
+        proof, problem = self.proof(
+            "BLOCKED\n"
+            f"PR #12 squash merged.\nmerge commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "evidence is not terminal")
+
+    def test_open_pr_overrides_supplied_evidence(self):
+        response = SimpleNamespace(returncode=0, stdout=json.dumps({"state": "OPEN"}))
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\n", response=response)
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "NOT_MERGED")
+
+    def test_squash_merge_reachable_only_from_origin_main(self):
+        # The fixture's whole point: local main lags, so a check against "main"
+        # alone would refuse a merge that really happened.
+        self.assertFalse(REAPER.is_ancestor(self.repo, self.merge, "main"))
+        self.assertTrue(REAPER.is_ancestor(self.repo, self.merge, "origin/main"))
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+
+if __name__ == "__main__":
+    unittest.main()

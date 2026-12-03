@@ -745,7 +745,100 @@ def apply_archives(repo, result, archive_root):
     return result
 
 
-def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh"):
+MERGE_SHA_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{40}(?![0-9a-fA-F])")
+# "no merge conflicts" describes a *clean* merge, but a negation scan that only
+# looks for "no … merg*" reads it as its opposite and refuses the report. Strip
+# the phrase first, then look for a negation that actually governs the merge.
+CLEAN_MERGE_PHRASE = re.compile(r"\bmerg\w*\s+conflicts?\b", re.I)
+# A refusal needs a negation over a merge outcome. `merged`/`merging`/`merge`
+# not followed by `conflict` is the outcome; `merge-ready` is not, because the
+# lookahead only rejects the conflict noun.
+MERGE_NEGATION = re.compile(
+    r"\b(?:not|never|no|without)\s+(?:[\w-]+\s+){0,2}(?:merged|merging|merge)\b(?!\s+conflict)"
+    r"|\bunmerged\b|\b(?:STOPPED|BLOCKED|CHANGES_REQUESTED)\b", re.I)
+
+
+# Wording a report uses when it *names* the merge commit. Reachability alone
+# cannot tell a merge SHA from a base SHA: in the ordinary report both are
+# ancestors of main, because the base is where the branch was cut. The label is
+# what separates them, so it is read first and the reachability check then
+# verifies the labelled commit instead of choosing between candidates.
+MERGE_LABEL_RE = re.compile(
+    r"merge\s*commit|merged\s+commit|squash\s+merge(?:\s+commit)?|mergeCommit", re.I)
+# How far from the label a SHA may sit and still be "named by" it. Enough for
+# "merge commit: <sha>", "<sha> is the merge commit", "squash merge <sha>".
+MERGE_LABEL_WINDOW = 48
+
+
+def labelled_shas(text, label_re):
+    """The SHA each label match names, one entry per label match.
+
+    One label names one commit. Without that rule a second SHA on the line above
+    ("base commit: <x>" immediately before "merge commit: <y>") would also count
+    as labelled by the same phrase, and every ordinary report would look like a
+    contradiction.
+
+    The SHA may come before or after the label. A candidate is dropped when the
+    text between it and the label crosses a clause or paragraph boundary: a SHA
+    two sentences away was not named by that label.
+    """
+    tokens = [(m.start(), m.end(), m.group(0).lower()) for m in MERGE_SHA_RE.finditer(text)]
+    winners = []
+    for label in label_re.finditer(text):
+        best = None
+        for start, end, sha in tokens:
+            before = end <= label.start()
+            if before:
+                gap, between = label.start() - end, text[end:label.start()]
+            elif start >= label.end():
+                gap, between = start - label.end(), text[label.end():start]
+            else:
+                continue
+            if gap > MERGE_LABEL_WINDOW:
+                continue
+            if "\n\n" in between or re.search(r"[.;。；]", between):
+                continue
+            # "base commit: <x>" on the line above ends one character before
+            # "merge commit", so raw distance would hand this label to the base.
+            # Rank a same-line gap first, then the usual "label: <sha>" order,
+            # and only then closeness.
+            score = ("\n" in between, before, gap)
+            if best is None or score < best[0]:
+                best = (score, sha)
+        if best is not None:
+            winners.append(best)
+    winners.sort(key=lambda pair: pair[0])
+    return [sha for _, sha in winners]
+
+
+def merge_target_refs(main_ref=None):
+    """Refs to test merge reachability against, most current first.
+
+    A squash merge updates `origin/main` before a local `main` is fast-forwarded,
+    and this workflow deliberately leaves the fast-forward to a later round, so a
+    local `main` is regularly hours behind. Prefer the caller's ref, then
+    `origin/main`, then `main`.
+    """
+    ordered = []
+    for ref in (main_ref, "origin/main", "main"):
+        if ref and ref not in ordered:
+            ordered.append(ref)
+    return ordered
+
+
+def reachable_ref(repo, sha, refs):
+    """First ref in `refs` that contains `sha`; None when none does.
+
+    `is_ancestor` returns None on a git error, which is treated as "not
+    reachable" here: an unanswerable question must not become evidence.
+    """
+    for ref in refs:
+        if is_ancestor(repo, sha, ref) is True:
+            return ref
+    return None
+
+
+def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh", main_ref=None):
     """Prove a merge using GitHub or a report belonging to this task."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", task or ""):
         return None, "invalid task id"
@@ -767,15 +860,35 @@ def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh"):
             if not text.splitlines() or text.splitlines()[0] not in ("PASS", "DONE"):
                 return None, "evidence is not terminal"
             prs = set(re.findall(r"\bPR\s*#\s*([1-9][0-9]*)\b", text, re.I))
-            shas = set(re.findall(r"(?<![0-9a-fA-F])[0-9a-fA-F]{40}(?![0-9a-fA-F])", text))
-            if len(prs) != 1 or len(shas) != 1:
+            shas = {sha.lower() for sha in MERGE_SHA_RE.findall(text)}
+            if len(prs) != 1 or not shas:
                 return None, "ambiguous evidence"
-            report_pr, report_sha = next(iter(prs)), next(iter(shas)).lower()
-            if re.search(r"\b(?:not|never|no|without)\s+(?:\w+\s+){0,2}merg\w*\b|\bunmerged\b|\b(?:STOPPED|BLOCKED|CHANGES_REQUESTED)\b", text, re.I):
+            report_pr = next(iter(prs))
+            # Stage 1: trust the label, not the reachability count. An honest
+            # report quotes its base SHA beside the merge SHA and both are on
+            # main, so counting reachable candidates would refuse the ordinary
+            # case. Stage 2 (below, after the gh branch) verifies that the
+            # labelled commit is really on main; a labelled-but-unreachable SHA
+            # is a refusal, never a quiet swap for another candidate.
+            labelled_set = set(labelled_shas(text, MERGE_LABEL_RE))
+            if len(labelled_set) > 1:
+                # Two different commits both called "the merge" is not evidence.
+                return None, "contradictory evidence (%d distinct labelled merge commits)" % (
+                    len(labelled_set))
+            if not labelled_set:
+                # Deliberate trade-off: the gate may refuse an honest report (PM
+                # can re-issue evidence); it may not accept a wrong commit. Do
+                # NOT restore a fallback that picks an unlabelled SHA.
+                return None, "missing explicit merge evidence"
+            report_sha = next(iter(labelled_set))
+            if MERGE_NEGATION.search(CLEAN_MERGE_PHRASE.sub(" ", text)):
                 return None, "contradictory evidence"
-            pr_merged = re.search(r"\bPR\s*#\s*" + report_pr + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I)
-            merge_commit = re.search(r"\b(?:merge\s+commit|merged\s+commit|squash\s+merge(?:\s+commit)?|mergeCommit)\s*[:=]?\s*`?" + report_sha + r"\b", text, re.I)
-            if not pr_merged or not merge_commit:
+            # The report must still say this PR was merged, and that is separate
+            # from naming the commit: a label proves "which commit", this proves
+            # "the PR landed". The labelled commit is verified against main
+            # afterwards.
+            if not re.search(r"\bPR\s*#\s*" + report_pr
+                             + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I):
                 return None, "missing explicit merge evidence"
             if pr is not None and str(pr) != report_pr:
                 return None, "evidence PR mismatch"
@@ -805,7 +918,7 @@ def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh"):
         if not report_sha:
             return None, "NOT_MERGED"
         sha, source = report_sha, "evidence"
-    if not is_ancestor(repo, sha, "main"):
+    if reachable_ref(repo, sha, merge_target_refs(main_ref)) is None:
         return None, "merge commit not in main"
     return {"source": source, "pr": query_pr, "commit": sha.lower()}, None
 
@@ -840,7 +953,8 @@ def run_hygiene(args, repo):
             sys.stderr.write("receipt must be outside task artifacts\n")
             return 2
     proof, problem = hygiene_merge_proof(repo, root, args.task, args.merged_pr,
-                                         args.merged_evidence, args.gh)
+                                         args.merged_evidence, args.gh,
+                                         main_ref=args.main_ref)
     if problem:
         sys.stderr.write("NOT_MERGED: %s\n" % problem)
         if args.apply:
@@ -963,7 +1077,8 @@ def run_hygiene_sweep(args, repo):
         if reports.is_symlink() or not reports.is_dir():
             continue
         for evidence in sorted(reports.glob("*.md")):
-            proof, _ = hygiene_merge_proof(repo, root, task.name, None, evidence, args.gh)
+            proof, _ = hygiene_merge_proof(repo, root, task.name, None, evidence, args.gh,
+                                           main_ref=args.main_ref)
             if proof:
                 task_args = argparse.Namespace(**vars(args))
                 task_args.task = task.name
