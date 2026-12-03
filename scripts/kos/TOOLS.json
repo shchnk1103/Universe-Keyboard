@@ -44,6 +44,30 @@
   "drift_mode": "warn",
   "tools": [
     {
+      "id": "hygiene-artifacts",
+      "script": "kos_hygiene_artifacts.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "may_mutate": ["task-artifacts"],
+      "mutating_precondition": "Caller authorizes apply after merge proof and provides a durable action callback",
+      "owner": "executor",
+      "tests": ["scripts/kos/tests/test_kos_hygiene_artifacts.py"],
+      "deprecated_names": []
+    },
+    {
+      "id": "hygiene-derived-data",
+      "script": "kos_hygiene_derived_data.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "may_mutate": ["derived-data"],
+      "mutating_precondition": "Caller authorizes apply after merge proof and provides a durable action callback",
+      "owner": "executor",
+      "tests": ["scripts/kos/tests/test_kos_reaper_derived_data_001.py"],
+      "deprecated_names": []
+    },
+    {
       "id": "board",
       "verbs": [
         "board"
@@ -319,14 +343,19 @@
       "deploy": "repo-only",
       "may_mutate": [
         "worktrees",
-        "branches"
+        "branches",
+        "derived-data",
+        "task-artifacts"
       ],
-      "mutating_precondition": "--apply; dry-run by default",
+      "mutating_precondition": "--apply; dry-run by default; task hygiene requires a receipt",
       "owner": "executor",
       "tests": [
         "scripts/kos/tests/test_kos_reaper_001.py",
         "scripts/kos/tests/test_kos_reaper_archive_001.py",
-        "scripts/kos/tests/test_kos_reaper_structural_001.py"
+        "scripts/kos/tests/test_kos_reaper_structural_001.py",
+        "scripts/kos/tests/test_kos_reaper_hygiene_001.py",
+        "scripts/kos/tests/test_kos_reaper_derived_data_001.py",
+        "scripts/kos/tests/test_kos_hygiene_artifacts.py"
       ],
       "deprecated_names": []
     },

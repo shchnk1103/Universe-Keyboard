@@ -733,17 +733,22 @@ def _task_id_error(task_id: str) -> "str | None":
     return None
 
 
-def _run_auto_cleanup(args, runner) -> None:
-    """Best-effort cache recycle after a merged+ff land. Never fatal."""
-    tool = getattr(args, "cleanup_tool", None)
+def _cleanup_task_id(args) -> str | None:
     task_id = getattr(args, "task_id", None)
-    clock = _wait_clock()
     if task_id is None and getattr(args, "cleanup_worktree", None):
         parent = Path(args.cleanup_worktree).resolve().parent.name
         # only infer for KOS-style task dirs (uppercase hyphenated ids like
         # KOS-XXX-001); temp dirs and plain names must never trigger a sweep
         if parent and re.fullmatch(r"[A-Z][A-Z0-9]*(-[A-Za-z0-9]+)+", parent) and not _task_id_error(parent):
             task_id = parent
+    return task_id
+
+
+def _run_auto_cleanup(args, runner) -> None:
+    """Best-effort legacy cache recycle after a merged+ff land."""
+    tool = getattr(args, "cleanup_tool", None)
+    task_id = _cleanup_task_id(args)
+    clock = _wait_clock()
     if task_id is None:
         return
     error = _task_id_error(task_id)
@@ -761,6 +766,57 @@ def _run_auto_cleanup(args, runner) -> None:
         )
     else:
         clock.print(f"cleanup-done: {tool} r {task_id} --apply")
+
+
+def _run_hygiene(args, runner) -> None:
+    """Run the receipt-producing reaper as a best-effort post-merge action."""
+    clock = _wait_clock()
+    task_id = _cleanup_task_id(args)
+    if task_id is None:
+        return
+    error = _task_id_error(task_id)
+    if error:
+        clock.print(f"hygiene-warning: skipped ({error})")
+        return
+    tool = getattr(args, "hygiene_tool", None) or str(Path(__file__).resolve().with_name("kos-reaper.py"))
+    if not Path(tool).is_file():
+        clock.print(f"hygiene-warning: tool missing ({tool})")
+        return
+    if not getattr(args, "log_dir", None):
+        clock.print("hygiene-warning: --log-dir required for hygiene receipt")
+        return
+    receipt = Path(args.log_dir) / f"hygiene-{task_id}.json"
+    try:
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        receipt_offset = receipt.stat().st_size if receipt.exists() else 0
+        result = runner.run([
+            sys.executable, str(tool), "--repo", str(args.main_checkout),
+            "--task", task_id, "--merged-pr", str(args.pr),
+            "--apply", "--json", "--hygiene-report", str(receipt),
+        ])
+    except OSError as exc:
+        clock.print(f"hygiene-warning: {exc}")
+        return
+    if result.code:
+        clock.print(f"hygiene-warning: {tool} exited {result.code}; merged state kept")
+    else:
+        clock.print(f"hygiene-done: {receipt}")
+    # Only outcomes appended by this invocation can justify skipping explicit cleanup.
+    outcomes = set()
+    try:
+        with receipt.open("rb") as stream:
+            stream.seek(receipt_offset)
+            for line in stream:
+                entry = json.loads(line)
+                action = entry.get("action")
+                if (entry.get("phase") == "outcome" and entry.get("task") == task_id
+                        and entry.get("result") == "removed" and isinstance(action, dict)
+                        and action.get("class") in ("worktree", "branch")
+                        and isinstance(action.get("path"), str)):
+                    outcomes.add((action["class"], action["path"]))
+    except (OSError, ValueError, AttributeError):
+        return set()
+    return outcomes
 
 
 def cmd_land(args, runner) -> int:
@@ -1041,7 +1097,7 @@ def cmd_land(args, runner) -> int:
             if _git(runner, args.main_checkout, "merge-base", "--is-ancestor", commit, "origin/main").code != 0:
                 return stop("unreachable", "merge or task commit not reachable; cleanup stopped")
 
-        if _cleanup_requested(args):
+        if _cleanup_requested(args) and getattr(args, "no_hygiene", False):
             payload["cleanup"] = _run_cleanup(args, runner, args.expect_head)
             if payload["cleanup"] != "worktree-removed":
                 return stop("cleanup-stopped", "worktree cleanup stopped")
@@ -1070,14 +1126,43 @@ def cmd_land(args, runner) -> int:
                     return stop("ff-failed", "new HEAD unknown; cleanup stopped")
                 payload["ff"] = f"ff-only {old.text.strip()} -> {new.text.strip()}"
 
+        hygiene_outcomes = set()
+        if str(payload["ff"]).startswith("ff-only"):
+            if getattr(args, "no_hygiene", False):
+                _run_auto_cleanup(args, runner)
+            else:
+                if _cleanup_requested(args):
+                    _wait_clock().print("hygiene: running before requested explicit cleanup")
+                hygiene_outcomes = _run_hygiene(args, runner) or set()
+
         if _cleanup_requested(args) and str(payload["ff"]).startswith("ff-only"):
+            worktree_removed = any(
+                kind == "worktree" and Path(path).resolve() == Path(args.cleanup_worktree).resolve()
+                for kind, path in hygiene_outcomes
+            )
+            branch_removed = ("branch", args.cleanup_branch) in hygiene_outcomes
+            if worktree_removed:
+                payload["cleanup"] = "worktree-removed"
+                if branch_removed:
+                    payload["cleanup"] = "local-branch-deleted"
+            elif not getattr(args, "no_hygiene", False):
+                payload["cleanup"] = _run_cleanup(args, runner, args.expect_head)
+                if payload["cleanup"] != "worktree-removed":
+                    return stop("cleanup-stopped", "worktree cleanup stopped")
+            if branch_removed and not worktree_removed:
+                return stop("cleanup-stopped", "hygiene removed branch without matching worktree outcome")
+            if worktree_removed and not branch_removed:
+                return stop("cleanup-stopped", "hygiene removed worktree but not branch")
+            if branch_removed:
+                payload["cleanup"] = "local-branch-deleted"
             # Delete only after a real fast-forward. git branch -d is the final
             # safety check; a skipped or failed ff leaves the local branch alone.
-            if _git(runner, args.main_checkout, "merge-base", "--is-ancestor", args.cleanup_branch, "origin/main").code:
-                return stop("cleanup-stopped", "branch no longer reachable")
-            deleted = _git(runner, args.main_checkout, "branch", "-d", args.cleanup_branch)
-            if deleted.code:
-                return stop("cleanup-stopped", "branch deletion failed: " + deleted.text.strip())
+            if not branch_removed:
+                if _git(runner, args.main_checkout, "merge-base", "--is-ancestor", args.cleanup_branch, "origin/main").code:
+                    return stop("cleanup-stopped", "branch no longer reachable")
+                deleted = _git(runner, args.main_checkout, "branch", "-d", args.cleanup_branch)
+                if deleted.code:
+                    return stop("cleanup-stopped", "branch deletion failed: " + deleted.text.strip())
             payload["cleanup"] = "local-branch-deleted"
             remote = _git(runner, args.main_checkout, "ls-remote", "--heads", "origin", f"refs/heads/{args.cleanup_branch}")
             if remote.code:
@@ -1098,8 +1183,6 @@ def cmd_land(args, runner) -> int:
             todo = _portfolio_todo_from_land(args, opened_info)
             if todo:
                 print(todo)
-        if payload["status"] == "merged" and not args.dry_run:
-            _run_auto_cleanup(args, runner)
         return 0
     finally:
         fcntl.flock(lock_fd, fcntl.LOCK_UN)
@@ -1214,6 +1297,8 @@ def _parser() -> argparse.ArgumentParser:
         "--cleanup-tool",
         default="/Users/doubleshy0n/.kos-work/Universe-Keyboard/tools/kos-cleanup.sh",
     )
+    land_cmd.add_argument("--hygiene-tool", default=str(Path(__file__).resolve().with_name("kos-reaper.py")))
+    land_cmd.add_argument("--no-hygiene", action="store_true")
     land_cmd.add_argument("--lock-file")
     land_cmd.add_argument("--log-dir")
     land_cmd.add_argument("--cleanup-worktree")

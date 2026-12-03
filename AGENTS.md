@@ -40,6 +40,7 @@ Task Workspace（opt-in，UK-007）只对 Assignment 明确采用的新任务生
 
 - **合并前须通过本机定向快验及适用的 GitHub Actions 托管 CI 质量门**（见「本地 CI 门禁」与 [docs/kos/local-ci-commands.md](docs/kos/local-ci-commands.md)）。未通过适用门禁不得请求合并；若用户明确说「只推不合并 / 草稿 PR」，须在报告中写明未跑或未绿的步骤。**例外不豁免 Swift 格式：** 只要本次提交/推送包含 `.swift` 变更，无论是否草稿 PR、是否只推不合并，都必须先通过「Swift 格式硬门槛」；格式失败不得 push。
 - “已推送功能分支”不等于可以清理。PR 未合并、检查失败或远端状态无法确认时，必须同时保留本地和远端功能分支。禁止用强制删除掩盖未合并状态。
+- 任务合并后的分层清理、持久回执和提示项见 [任务卫生清理](docs/kos/pf-023-cleanup.md#task-hygiene-after-merge)。
 - **squash 双验前全局禁止 `git branch -D`（O123）。** 仅当 [docs/kos/pf-023-cleanup.md](docs/kos/pf-023-cleanup.md) 的三条硬条件同时满足，才允许对该单一已合并功能分支带证据删除。受保护对象（B-001、`preserve/`、`local/`、`backup`、未提交改动、进行中任务、在用分支）严格豁免。`worktree remove` 不加 `--force`。任何删除命令失败或被拒，立即停止整批并保留检查点。
 - 真机验收或 Xcode 装机前，必须核对当前构建目录 `HEAD` 与 PM 提供的目标封版 SHA 一致（O122-D）。核对命令、沙箱认证对照、清理回执与快进条件见 [docs/kos/github-publish.md](docs/kos/github-publish.md) 与 [docs/kos/pf-023-cleanup.md](docs/kos/pf-023-cleanup.md)。
 - 发布按用户授权的具体动作推进：commit、push、PR、merge、Release 分别核对范围。仅要求本地提交不推送。技能不能扩展外部动作权限。任一步失败都停止并保留可恢复检查点。

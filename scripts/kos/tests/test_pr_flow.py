@@ -900,7 +900,7 @@ class LandTests(unittest.TestCase):
             (has("ls-remote"), ok()),
         ])
         runner = Queue(steps)
-        extra = ["--cleanup-worktree", "/wt", "--cleanup-branch", "feature/x"]
+        extra = ["--no-hygiene", "--cleanup-worktree", "/wt", "--cleanup-branch", "feature/x"]
         self.assertEqual(FLOW.main(self._land(["--merge"] + extra), runner=runner), 0)
         names = []
         for call in runner.calls:
@@ -927,7 +927,7 @@ class LandTests(unittest.TestCase):
             (lambda a: "rev-parse" in a and "--abbrev-ref" not in a, ok("d" * 40 + "\n")),
         ])
         runner = Queue(steps)
-        extra = ["--cleanup-worktree", "/wt", "--cleanup-branch", "feature/x"]
+        extra = ["--no-hygiene", "--cleanup-worktree", "/wt", "--cleanup-branch", "feature/x"]
         self.assertEqual(FLOW.main(self._land(["--merge"] + extra), runner=runner), 0)
         self.assertFalse(any("branch" in call and "-d" in call for call in runner.calls))
         self.assertFalse(any("-D" in call for call in runner.calls))
@@ -1300,7 +1300,7 @@ class LandAutoCleanupTests(unittest.TestCase):
         self._write_stub()
         runner = self._happy_queue()
         code = FLOW.main(self._land([
-            "--merge", "--task-id", "KOS-DEMO-001",
+            "--merge", "--no-hygiene", "--task-id", "KOS-DEMO-001",
             "--cleanup-tool", str(self.tool),
         ]), runner=runner)
         self.assertEqual(code, 0)
@@ -1343,7 +1343,7 @@ class LandAutoCleanupTests(unittest.TestCase):
             (lambda a: "rev-parse" in a and "--abbrev-ref" not in a, ok("d" * 40 + "\n")),
         ])
         code = FLOW.main(self._land([
-            "--merge", "--task-id", "KOS-DEMO-001", "--cleanup-tool", str(self.tool)
+            "--merge", "--no-hygiene", "--task-id", "KOS-DEMO-001", "--cleanup-tool", str(self.tool)
         ]), runner=runner)
         self.assertEqual(code, 0)  # dirty main -> ff skipped, not fatal
         self.assertFalse(any("stub-cleanup.sh" in str(part) for c in runner.calls for part in c))
@@ -1362,7 +1362,7 @@ class LandAutoCleanupTests(unittest.TestCase):
     def test_missing_tool_warns_not_fatal(self) -> None:
         runner = self._happy_queue()
         code = FLOW.main(self._land([
-            "--merge", "--task-id", "KOS-DEMO-001",
+            "--merge", "--no-hygiene", "--task-id", "KOS-DEMO-001",
             "--cleanup-tool", str(self.root / "nope.sh"),
         ]), runner=runner)
         self.assertEqual(code, 0)
@@ -1374,7 +1374,7 @@ class LandAutoCleanupTests(unittest.TestCase):
         runner = self._happy_queue()
         runner.steps[-1] = (has("bash"), fail("", 4))
         code = FLOW.main(self._land([
-            "--merge", "--task-id", "KOS-DEMO-001",
+            "--merge", "--no-hygiene", "--task-id", "KOS-DEMO-001",
             "--cleanup-tool", str(self.tool),
         ]), runner=runner)
         self.assertEqual(code, 0)

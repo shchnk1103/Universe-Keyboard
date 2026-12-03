@@ -192,6 +192,7 @@ class LandCleanupTests(unittest.TestCase):
             "--known-flaky",
             str(FLAKY),
             "--merge",
+            "--no-hygiene",
         ] + (extra or [])
 
     def _pre_cleanup(self):

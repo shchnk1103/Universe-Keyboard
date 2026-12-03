@@ -12,6 +12,14 @@
 - 受保护对象：B-001 工作区与分支、`preserve/`、`local/`、`backup`、有未提交改动的、进行中任务的、其它工具目录。
 - 远程分支是否在合并时自动删除，取决于 GitHub 仓库设置（由 Human 决定）。
 
+## Task hygiene after merge
+
+Run `python3 scripts/kos/kos-reaper.py --task TASK-ID --merged-pr PR --hygiene-report PATH` to preview; add `--apply` to act. An unavailable GitHub query requires `--merged-evidence` pointing to a terminal report in that task's `reports/` directory with its PR number and merge SHA. The merge commit must be in local `main` history. `--hygiene-sweep` examines task reports using the same proof.
+
+The tool handles worktrees and branches first, task artifacts second, and orphaned task-owned DerivedData last. Each attempted action has a flushed and fsynced JSONL intent and outcome. Protected files and evidence remain in place; oversized evidence and results outside scratch are advisory only. Inspect the receipt and verify retained reports before closing the task.
+
+- [ ] Review the task hygiene receipt and any advisories after merge.
+
 ## 主检出快进
 
 在该任务合并清理包明确授权下，由合并清理 Executor 执行。合并并 fetch 后，若主检出在 `main`、没有本地改动或未跟踪文件、且 `HEAD` 是已 fetch 的 `origin/main` 的祖先，执行 `git merge --ff-only origin/main` 并报告新旧 SHA；任一条件不满足则不动主检出，并告诉 Human。真机装机前的 HEAD 核对见 [github-publish.md](github-publish.md)（O122-D）。
