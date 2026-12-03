@@ -243,3 +243,130 @@ class HygieneMergeProofTests(unittest.TestCase):
         self.assertIsNone(self.proof(response("b" * 40))[0])
         self.assertIsNone(self.proof(response(self.sha), ancestor=False)[0])
         self.assertIsNone(self.proof(response(""))[0])
+
+
+class HygieneMergeProofEvidenceTests(unittest.TestCase):
+    """D1-D3: base+merge quoting, squash reachability and the clean-merge phrase.
+
+    These cases consult real git history, so each one runs against a temporary
+    repository instead of a patched `is_ancestor`. The fixture has three useful
+    commits: `base` and `merge` are both reachable from `origin/main`, and the
+    local `main` deliberately lags at `base`; `side` is reachable from nothing.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        reports = self.root / "TASK-001" / "reports"
+        reports.mkdir(parents=True)
+        self.report = reports / "publish.md"
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.git("init", "-b", "main")
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.invalid")
+        (self.repo / "a").write_text("a")
+        self.git("add", "a")
+        self.git("commit", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        (self.repo / "b").write_text("b")
+        self.git("add", "b")
+        self.git("commit", "-m", "merge")
+        self.merge = self.git("rev-parse", "HEAD")
+        # origin/main already has the merge; local main still points at base.
+        self.git("update-ref", "refs/remotes/origin/main", self.merge)
+        self.git("update-ref", "refs/heads/main", self.base)
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        self.side = self.git("commit-tree", tree, "-m", "side")
+        self.other = self.git("commit-tree", tree, "-m", "other")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def proof(self, text, response=None):
+        """Run the proof against real git.
+
+        `is_ancestor` goes through the same `_run` helper as the gh call, so the
+        offline case points `gh_bin` at a path that does not exist instead of
+        patching `_run` — that keeps the reachability check honest. The one case
+        that needs a GitHub answer patches `_run` on purpose: it only asserts a
+        refusal that happens before reachability is consulted.
+        """
+        self.report.write_text(text, encoding="utf-8")
+        offline = SimpleNamespace(returncode=1, stdout="")
+        if response is None:
+            return REAPER.hygiene_merge_proof(
+                self.repo, self.root, "TASK-001", "12", self.report,
+                gh_bin=str(self.root / "no-gh"))
+        with patch.object(REAPER, "_run", return_value=response):
+            return REAPER.hygiene_merge_proof(
+                self.repo, self.root, "TASK-001", "12", self.report,
+                gh_bin=str(self.root / "no-gh"))
+
+    def test_base_plus_merge_prefers_the_reachable_commit(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.side}\nmerge commit: {self.merge}\n")
+        self.assertIsNone(problem)
+        self.assertEqual(proof["commit"], self.merge)
+        self.assertNotEqual(proof["commit"], self.side)
+
+    def test_base_plus_merge_with_no_reachable_commit_is_refused(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.side}\nmerge commit: {self.other}\n")
+        self.assertIsNone(proof)
+        self.assertIn("no merge commit reachable", problem)
+
+    def test_two_reachable_commits_stay_ambiguous(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.base}\nmerge commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertIn("ambiguous: several merge candidates", problem)
+
+    def test_clean_merge_phrase_is_not_a_contradiction(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\nno merge conflicts\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+    def test_unmerged_is_still_refused(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\nleft unmerged by mistake\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "contradictory evidence")
+
+    def test_blocked_first_line_is_still_refused(self):
+        proof, problem = self.proof(
+            "BLOCKED\n"
+            f"PR #12 squash merged.\nmerge commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "evidence is not terminal")
+
+    def test_open_pr_overrides_supplied_evidence(self):
+        response = SimpleNamespace(returncode=0, stdout=json.dumps({"state": "OPEN"}))
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\n", response=response)
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "NOT_MERGED")
+
+    def test_squash_merge_reachable_only_from_origin_main(self):
+        # The fixture's whole point: local main lags, so a check against "main"
+        # alone would refuse a merge that really happened.
+        self.assertFalse(REAPER.is_ancestor(self.repo, self.merge, "main"))
+        self.assertTrue(REAPER.is_ancestor(self.repo, self.merge, "origin/main"))
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+
+if __name__ == "__main__":
+    unittest.main()
