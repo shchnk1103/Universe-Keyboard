@@ -2,16 +2,58 @@ import KeyboardCore
 import SwiftUI
 import UIKit
 
+/// Live state of the draggable keyboard-height preview well.
+///
+/// Contract (UI4-HEIGHT-001 keeps clamping `40...upper` and App Group persistence):
+/// - a continuous drag only moves `wellHeight`; `UserDefaults` is touched once, on
+///   finger-up, by `commit`;
+/// - `commit` maps the current well through `KeyboardHeightSettings.rowHeight` against
+///   the scene geometry reported *at that moment*, so a rotation or window resize
+///   during the drag cannot persist a row height that no longer fits;
+/// - rejected geometry restores the last committed preview and leaves storage alone.
 struct KeyboardAppearanceHeightDraft {
     static let key = "keyboard_private_row_height"
+    /// Draggable well range; mirrors the `80...160` well the row-height mapping expects.
+    static let minimumWellHeight: CGFloat = 80
+    static let maximumWellHeight: CGFloat = 160
+
     var wellHeight: CGFloat = 120
     private(set) var committedWellHeight: CGFloat = 120
+    private var dragStartWellHeight: CGFloat?
+
+    /// True between `beginDrag()` and `endDrag(...)`; a scene-geometry change during a
+    /// drag must not overwrite the preview the finger is still controlling.
+    var isDragging: Bool { dragStartWellHeight != nil }
 
     mutating func restore(_ height: CGFloat) {
         wellHeight = height
         committedWellHeight = height
     }
 
+    /// Finger-down: remembers the preview the drag started from (idempotent).
+    mutating func beginDrag() {
+        if dragStartWellHeight == nil { dragStartWellHeight = wellHeight }
+    }
+
+    /// Finger-moving: moves the preview only. Never writes to `UserDefaults`.
+    mutating func updateDrag(translation: CGFloat) {
+        guard let start = dragStartWellHeight else { return }
+        wellHeight = min(
+            max(start + translation, Self.minimumWellHeight),
+            Self.maximumWellHeight
+        )
+    }
+
+    /// Finger-up: commits the preview once and ends the drag.
+    @discardableResult
+    mutating func endDrag(sceneHeight: Double, defaults: UserDefaults?) -> Bool {
+        dragStartWellHeight = nil
+        return commit(sceneHeight: sceneHeight, defaults: defaults)
+    }
+
+    /// Commits the current preview; called on finger-up and by the accessibility
+    /// increment/decrement actions. Returns false when the geometry is rejected.
+    @discardableResult
     mutating func commit(sceneHeight: Double, defaults: UserDefaults?) -> Bool {
         guard let defaults,
             let value = try? KeyboardHeightSettings.rowHeight(wellHeight: Double(wellHeight), sceneHeight: sceneHeight)
@@ -29,7 +71,6 @@ struct KeyboardAppearanceSettingsView: View {
     var anchor: String? = nil
     @State private var sceneHeight: Double = 0
     @State private var heightDraft = KeyboardAppearanceHeightDraft()
-    @State private var dragStart: CGFloat?
     @State private var segment = 0
     @State private var fontModel = CandidateFontSettingsPageModel()
     @State private var keySize = 17
@@ -39,8 +80,8 @@ struct KeyboardAppearanceSettingsView: View {
     @State private var english26 = "followShift"
     private let heightKey = "keyboard_private_row_height"
     private var defaults: UserDefaults? { UserDefaults(suiteName: universeAppGroupID) }
-    private let minWell = 4 * AppSpacing.section
-    private let maxWell = 8 * AppSpacing.section
+    private var minWell: CGFloat { KeyboardAppearanceHeightDraft.minimumWellHeight }
+    private var maxWell: CGFloat { KeyboardAppearanceHeightDraft.maximumWellHeight }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -60,14 +101,11 @@ struct KeyboardAppearanceSettingsView: View {
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
-                                    if dragStart == nil { dragStart = heightDraft.wellHeight }
-                                    heightDraft.wellHeight = min(
-                                        max((dragStart ?? heightDraft.wellHeight) + value.translation.height, minWell),
-                                        maxWell)
+                                    heightDraft.beginDrag()
+                                    heightDraft.updateDrag(translation: value.translation.height)
                                 }
                                 .onEnded { _ in
-                                    dragStart = nil
-                                    commitHeight()
+                                    heightDraft.endDrag(sceneHeight: sceneHeight, defaults: defaults)
                                 }
                         )
                         .accessibilityElement(children: .ignore)
@@ -165,7 +203,9 @@ struct KeyboardAppearanceSettingsView: View {
         }
         .background(SceneHeightReader(height: $sceneHeight).frame(width: 0, height: 0))
         .onChange(of: sceneHeight) { _, _ in
-            if dragStart == nil { restoreHeightPreview() }
+            // The drag owns the preview until finger-up; only a settled page re-derives
+            // it from the saved row height and the new geometry.
+            if !heightDraft.isDragging { restoreHeightPreview() }
         }
         .navigationTitle("键盘外观")
     }

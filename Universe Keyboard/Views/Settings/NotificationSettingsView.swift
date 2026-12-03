@@ -7,23 +7,30 @@ struct NotificationSettingsView: View {
     @Bindable var model: AppNotificationSettingsModel
     /// Matches RIME 云同步 page: notification scopes only apply after a sync method is chosen.
     var isRimeSyncMethodConfigured: Bool = false
+    /// Search deep link target (`notify.allow` / `notify.status` / `notify.system`).
+    var anchor: String? = nil
 
     private var rimeSyncNotificationsAvailable: Bool {
         model.notificationsEnabled && isRimeSyncMethodConfigured
     }
 
     var body: some View {
-        Form {
-            systemNotificationsSection
-            operationToastSection
-        }
-        .navigationTitle("通知与提醒")
-        .navigationBarTitleDisplayMode(.inline)
-        .tint(.primary)
-        .task { await model.refreshAuthorizationStatus() }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            Task { await model.refreshAuthorizationStatus() }
+        ScrollViewReader { proxy in
+            Form {
+                systemNotificationsSection
+                operationToastSection
+            }
+            .navigationTitle("通知与提醒")
+            .navigationBarTitleDisplayMode(.inline)
+            .tint(.primary)
+            .onAppear {
+                if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+            }
+            .task { await model.refreshAuthorizationStatus() }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await model.refreshAuthorizationStatus() }
+            }
         }
     }
 
@@ -39,6 +46,7 @@ struct NotificationSettingsView: View {
                 )
             )
             .toggleStyle(.appSwitch)
+            .id("notify.allow")
 
             // Always mounted + disabled when master off or sync method unset (no Form remount).
             RimeSyncNotificationControls(
@@ -66,6 +74,8 @@ struct NotificationSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            // Only mounted when authorization is denied — the single state in which the
+            // deep link is actionable, so `notify.system` resolves exactly when it exists.
             if model.authorizationStatus == .denied {
                 Button("前往系统设置", systemImage: "gearshape") {
                     guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else {
@@ -73,6 +83,7 @@ struct NotificationSettingsView: View {
                     }
                     openURL(url)
                 }
+                .id("notify.system")
             }
         } header: {
             Text("系统通知")
@@ -106,6 +117,7 @@ struct NotificationSettingsView: View {
                 }
             }
             .toggleStyle(.appSwitch)
+            .id("notify.status")
         } header: {
             Text("App 内提示")
         } footer: {

@@ -176,13 +176,20 @@ struct SearchTab: View {
         .contentShape(Rectangle())
     }
 
+    /// Resolves a search result to its destination page.
+    ///
+    /// `anchor` carries `SettingsSearchItem.anchor` into the page so the deep link
+    /// scrolls to the searched control instead of landing at the top. Every catalog
+    /// entry that declares an anchor must keep both halves wired: this forwarding
+    /// here and the matching `.id` in the destination page
+    /// (`AppPR4StructuralConsolidationTests` pins both).
     @ViewBuilder
     func destinationView(for destination: SettingsSearchItem.Destination, anchor: String? = nil) -> some View {
         switch destination {
         case .typingHabits:
             TypingHabitsSettingsView(anchor: anchor)
         case .keyboardLayout:
-            KeyboardLayoutSettingsView(rimeStore: rimeStore)
+            KeyboardLayoutSettingsView(rimeStore: rimeStore, anchor: anchor)
         case .candidateFont:
             KeyboardAppearanceSettingsView(anchor: anchor ?? "style.candidate")
         case .keyboardHeight:
@@ -194,9 +201,9 @@ struct SearchTab: View {
         case .typoCorrection:
             TypoCorrectionBenchmarkView()
         case .typingIntelligence:
-            TypingIntelligenceView()
+            TypingIntelligenceView(anchor: anchor)
         case .rimeSchemes:
-            RimeSettingsView(store: rimeStore)
+            RimeSettingsView(store: rimeStore, anchor: anchor)
         case .advancedInput:
             RimeAdvancedInputSettingsView(store: rimeStore)
         case .fuzzyPinyin:
@@ -210,7 +217,8 @@ struct SearchTab: View {
         case .notifications:
             NotificationSettingsView(
                 model: notificationSettings,
-                isRimeSyncMethodConfigured: syncModel.provider != .none
+                isRimeSyncMethodConfigured: syncModel.provider != .none,
+                anchor: anchor
             )
         case .about:
             AboutSettingsView(notificationSettings: notificationSettings)
@@ -221,7 +229,7 @@ struct SearchTab: View {
         case .localDictionary:
             DictionaryBrowserView()
         case .diagnostics:
-            DiagnosticsSettingsView(notificationSettings: notificationSettings)
+            DiagnosticsSettingsView(notificationSettings: notificationSettings, anchor: anchor)
         case .activationHelp:
             EmptyView()
         }

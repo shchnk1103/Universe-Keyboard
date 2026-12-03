@@ -24,11 +24,13 @@ enum SettingsTabCopy {
 ///
 /// 原 Settings 根页 Group 1 的 5 张内联开关卡整体迁入 `TypingHabitsSettingsView`；
 /// `@AppStorage` 键、App Group store、默认值与描述文案保持不变，仅承载位置变化。
-/// 图标与标题钉在此处，`TypingHabitsSettingsView` 与
+/// 图标、标题与搜索锚点钉在此处，`TypingHabitsSettingsView` 与
 /// `AppPR4StructuralConsolidationTests` 共同回归。
 struct ToggleManifestEntry {
     let title: String
     let systemImage: String
+    /// 该开关在子页内的滚动目标；与 `SettingsSearchCatalog` 的 `anchor` 一字不差。
+    let anchor: String
 }
 
 enum SettingsRootLayout {
@@ -47,11 +49,12 @@ enum SettingsRootLayout {
     )
 
     static let typingHabitsPageToggles: [ToggleManifestEntry] = [
-        ToggleManifestEntry(title: "显示剪贴板预览", systemImage: "doc.on.clipboard"),
-        ToggleManifestEntry(title: "上屏后联想", systemImage: "text.append"),
-        ToggleManifestEntry(title: "中英混排自动加空格", systemImage: "textformat.space"),
-        ToggleManifestEntry(title: "英文候选自动补空格", systemImage: "character.cursor.ibeam"),
-        ToggleManifestEntry(title: "成对符号自动匹配", systemImage: "parentheses"),
+        ToggleManifestEntry(title: "显示剪贴板预览", systemImage: "doc.on.clipboard", anchor: "habits.clipboard"),
+        ToggleManifestEntry(title: "上屏后联想", systemImage: "text.append", anchor: "habits.continuation"),
+        ToggleManifestEntry(title: "中英混排自动加空格", systemImage: "textformat.space", anchor: "habits.mixedSpace"),
+        ToggleManifestEntry(
+            title: "英文候选自动补空格", systemImage: "character.cursor.ibeam", anchor: "habits.englishSpace"),
+        ToggleManifestEntry(title: "成对符号自动匹配", systemImage: "parentheses", anchor: "habits.paired"),
     ]
 
     static let rimeSchemes = Group(
@@ -378,7 +381,7 @@ struct TypingHabitsSettingsView: View {
                                     toggleRow(for: entry.title)
                                 }
                             }
-                            .id(anchorForTitle(entry.title))
+                            .id(entry.anchor)
                         }
                     }
                 }
@@ -389,17 +392,6 @@ struct TypingHabitsSettingsView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(SettingsRootLayout.typingHabits.title)
-    }
-
-    private func anchorForTitle(_ title: String) -> String {
-        switch title {
-        case "显示剪贴板预览": return "habits.clipboard"
-        case "上屏后联想": return "habits.continuation"
-        case "中英混排自动加空格": return "habits.mixedSpace"
-        case "英文候选自动补空格": return "habits.englishSpace"
-        case "成对符号自动匹配": return "habits.paired"
-        default: return title
-        }
     }
 
     @ViewBuilder

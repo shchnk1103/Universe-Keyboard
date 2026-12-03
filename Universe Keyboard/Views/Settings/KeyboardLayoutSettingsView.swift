@@ -56,6 +56,8 @@ struct ShuangpinSublegendSettingsRow: View {
 /// accent selection ring. Key silhouettes mirror Extension chrome (placeholder fills only).
 struct KeyboardLayoutSettingsView: View {
     @Bindable var rimeStore: RimeSettingsStore
+    /// Search deep link target (`layout.t9Numbers` / `layout.shuangpin`).
+    var anchor: String? = nil
 
     @State private var selectedLayout: KeyboardLayoutStyle = .twentySixKey
     @State private var selectedTwentySixSchemeID = ""
@@ -69,88 +71,95 @@ struct KeyboardLayoutSettingsView: View {
     private let previewSize = CGSize(width: 148, height: 112)
 
     var body: some View {
-        Form {
-            Section {
-                mainKeyboardChooser
-            } header: {
-                Text("主键盘")
-            } footer: {
-                Text("选择主键盘外形后，下方只显示该布局使用的输入方案。九宫格列出已安装家族的九键方案；启用前会检查安装与部署。全键盘方案与九键方案互相独立。英文与自动英文在九键偏好下仍用 26 键。")
-            }
-
-            Section {
-                TwentySixKeyNumberPadSettingsRow()
-            }
-
-            Section {
-                ShuangpinSublegendSettingsRow()
-            } header: {
-                Text("双拼键帽")
-            } footer: {
-                Text("选择双拼方案（小鹤双拼 / 自然码双拼）后，键帽下方会显示对应的全拼韵母副标；关闭后仅显示主字符。")
-            }
-
-            // PB-015 PR-4（M2）：键盘高度 / 候选字大小 Entry 已迁入「显示与外观」页；
-            // PB-015 SETTINGS-POLISH §1：字符键样式 Entry 亦迁入「显示与外观」页。
-            // 下方方案槽切换链留在本页（设计 r2 §2 定稿）。
-
-            // Only show the scheme picker for the layout currently selected as 主键盘.
-            // Showing both slots at once misleads when 26-key is 万象 (no nine-key pack)
-            // while nine-key still uses fog T9 independently.
-            if selectedLayout == .twentySixKey {
+        ScrollViewReader { proxy in
+            Form {
                 Section {
-                    ForEach(rimeStore.twentySixKeySchemeChoices) { schema in
-                        schemeRow(
-                            title: schema.name,
-                            subtitle: KeyboardLayoutSettingsCopy.schemeSubtitle(name: schema.name),
-                            schemeID: schema.schemaID,
-                            isSelected: selectedTwentySixSchemeID == schema.schemaID
-                        ) {
-                            Task { await switchTwentySixKeyScheme(schema.schemaID) }
-                        }
-                    }
+                    mainKeyboardChooser
                 } header: {
-                    Text("输入方案")
+                    Text("主键盘")
                 } footer: {
-                    Text("仅作用于全键盘中文。切换到九宫格时使用已安装的九键方案，与这里选择的全键盘方案互相独立。")
+                    Text("选择主键盘外形后，下方只显示该布局使用的输入方案。九宫格列出已安装家族的九键方案；启用前会检查安装与部署。全键盘方案与九键方案互相独立。英文与自动英文在九键偏好下仍用 26 键。")
                 }
-            } else {
+
                 Section {
-                    if rimeStore.nineKeySchemeChoices.isEmpty {
-                        Text("九键方案尚未安装。请先安装带九键方案的家族；启用时会自动准备并验证。")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(rimeStore.nineKeySchemeChoices, id: \.id) { row in
+                    TwentySixKeyNumberPadSettingsRow()
+                        .id("layout.t9Numbers")
+                }
+
+                Section {
+                    ShuangpinSublegendSettingsRow()
+                        .id("layout.shuangpin")
+                } header: {
+                    Text("双拼键帽")
+                } footer: {
+                    Text("选择双拼方案（小鹤双拼 / 自然码双拼）后，键帽下方会显示对应的全拼韵母副标；关闭后仅显示主字符。")
+                }
+
+                // PB-015 PR-4（M2）：键盘高度 / 候选字大小 Entry 已迁入「显示与外观」页；
+                // PB-015 SETTINGS-POLISH §1：字符键样式 Entry 亦迁入「显示与外观」页。
+                // 下方方案槽切换链留在本页（设计 r2 §2 定稿）。
+
+                // Only show the scheme picker for the layout currently selected as 主键盘.
+                // Showing both slots at once misleads when 26-key is 万象 (no nine-key pack)
+                // while nine-key still uses fog T9 independently.
+                if selectedLayout == .twentySixKey {
+                    Section {
+                        ForEach(rimeStore.twentySixKeySchemeChoices) { schema in
                             schemeRow(
-                                title: row.name,
-                                subtitle: KeyboardLayoutSettingsCopy.schemeSubtitle(name: row.name),
-                                schemeID: row.id,
-                                isSelected: selectedNineKeySchemeID == row.id
+                                title: schema.name,
+                                subtitle: KeyboardLayoutSettingsCopy.schemeSubtitle(name: schema.name),
+                                schemeID: schema.schemaID,
+                                isSelected: selectedTwentySixSchemeID == schema.schemaID
                             ) {
-                                Task { await switchNineKeyScheme(id: row.id, name: row.name) }
+                                Task { await switchTwentySixKeyScheme(schema.schemaID) }
                             }
                         }
+                    } header: {
+                        Text("输入方案")
+                    } footer: {
+                        Text("仅作用于全键盘中文。切换到九宫格时使用已安装的九键方案，与这里选择的全键盘方案互相独立。")
                     }
-                } header: {
-                    Text("输入方案")
-                } footer: {
-                    Text("九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。")
+                } else {
+                    Section {
+                        if rimeStore.nineKeySchemeChoices.isEmpty {
+                            Text("九键方案尚未安装。请先安装带九键方案的家族；启用时会自动准备并验证。")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(rimeStore.nineKeySchemeChoices, id: \.id) { row in
+                                schemeRow(
+                                    title: row.name,
+                                    subtitle: KeyboardLayoutSettingsCopy.schemeSubtitle(name: row.name),
+                                    schemeID: row.id,
+                                    isSelected: selectedNineKeySchemeID == row.id
+                                ) {
+                                    Task { await switchNineKeyScheme(id: row.id, name: row.name) }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("输入方案")
+                    } footer: {
+                        Text("九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。")
+                    }
                 }
-            }
 
-            if isBusy {
-                Section {
-                    LoadingStateView(message: "正在处理…", font: .body)
+                if isBusy {
+                    Section {
+                        LoadingStateView(message: "正在处理…", font: .body)
+                    }
                 }
             }
+            .navigationTitle("键盘布局")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                reload()
+                if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+            }
+            .onDisappear { switchingSchemeID = nil }
+            .disabled(isBusy)
+            .animation(.easeInOut(duration: 0.2), value: switchingSchemeID)
         }
-        .navigationTitle("键盘布局")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: reload)
-        .onDisappear { switchingSchemeID = nil }
-        .disabled(isBusy)
-        .animation(.easeInOut(duration: 0.2), value: switchingSchemeID)
         .sheet(item: $presentedLicense) { presentation in
             SchemeLicenseView(
                 license: presentation.license,

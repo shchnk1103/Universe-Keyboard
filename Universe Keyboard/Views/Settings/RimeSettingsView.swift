@@ -21,9 +21,27 @@ func commitRimeCandidatePreference(_ store: RimeSettingsStore) {
 
 struct RimeSettingsView: View {
     @Bindable var store: RimeSettingsStore
+    /// Search deep link target (`rime.pageSize` / `rime.simplified`).
+    var anchor: String? = nil
     @State private var logExpanded = false
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onAppear {
+                    store.load()
+                    if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+                }
+        }
+        .onDisappear {
+            store.stop()
+            // PB-015 PR-4：并入区块原先在各自独立页的 onDisappear 触发；
+            // 并入后由方案页统一承担（无待部署变更时为 no-op）。
+            Task { await store.triggerPendingDeploymentIfNeeded() }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 ForEach(store.schemas) { schema in
@@ -59,13 +77,6 @@ struct RimeSettingsView: View {
         }
         .navigationTitle("RIME 方案设置")
         .tint(.primary)
-        .onAppear { store.load() }
-        .onDisappear {
-            store.stop()
-            // PB-015 PR-4：并入区块原先在各自独立页的 onDisappear 触发；
-            // 并入后由方案页统一承担（无待部署变更时为 no-op）。
-            Task { await store.triggerPendingDeploymentIfNeeded() }
-        }
     }
 
     /// PB-015 PR-4（M3）：候选数量滑杆 + 默认简体开关，从根设置页迁入。
@@ -96,6 +107,7 @@ struct RimeSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.vertical, 2)
+            .id("rime.pageSize")
 
             ToggleRow(
                 title: "默认简体",
@@ -104,6 +116,7 @@ struct RimeSettingsView: View {
                     : "关闭后保留词典原始字形。",
                 isOn: $store.simplified
             )
+            .id("rime.simplified")
         } header: {
             Text(RimeSettingsPageCopy.preferenceSectionHeader)
         } footer: {
