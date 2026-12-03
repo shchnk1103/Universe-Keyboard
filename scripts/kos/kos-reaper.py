@@ -770,22 +770,22 @@ MERGE_LABEL_RE = re.compile(
 MERGE_LABEL_WINDOW = 48
 
 
-# A SHA the report names as the *base* must never be read as the merge. Without
-# this, dropping the label requirement would let a report that only says
-# "Base commit: <sha>" pass as merge evidence.
-BASE_LABEL_RE = re.compile(r"base\s*(?:commit|sha)|baseCommit|基线", re.I)
-
-
 def labelled_shas(text, label_re):
-    """SHAs sitting next to one of `label_re`'s matches, best match first.
+    """The SHA each label match names, one entry per label match.
+
+    One label names one commit. Without that rule a second SHA on the line above
+    ("base commit: <x>" immediately before "merge commit: <y>") would also count
+    as labelled by the same phrase, and every ordinary report would look like a
+    contradiction.
 
     The SHA may come before or after the label. A candidate is dropped when the
     text between it and the label crosses a clause or paragraph boundary: a SHA
     two sentences away was not named by that label.
     """
     tokens = [(m.start(), m.end(), m.group(0).lower()) for m in MERGE_SHA_RE.finditer(text)]
-    scored = []
+    winners = []
     for label in label_re.finditer(text):
+        best = None
         for start, end, sha in tokens:
             before = end <= label.start()
             if before:
@@ -799,18 +799,16 @@ def labelled_shas(text, label_re):
             if "\n\n" in between or re.search(r"[.;。；]", between):
                 continue
             # "base commit: <x>" on the line above ends one character before
-            # "merge commit", so raw distance would hand the label to the base.
+            # "merge commit", so raw distance would hand this label to the base.
             # Rank a same-line gap first, then the usual "label: <sha>" order,
             # and only then closeness.
-            scored.append((("\n" in between, before, gap), sha))
-    scored.sort(key=lambda pair: pair[0])
-    return [sha for _, sha in scored]
-
-
-def labelled_merge_sha(text):
-    """The 40-hex token this report names as its merge commit, or None."""
-    found = labelled_shas(text, MERGE_LABEL_RE)
-    return found[0] if found else None
+            score = ("\n" in between, before, gap)
+            if best is None or score < best[0]:
+                best = (score, sha)
+        if best is not None:
+            winners.append(best)
+    winners.sort(key=lambda pair: pair[0])
+    return [sha for _, sha in winners]
 
 
 def merge_target_refs(main_ref=None):
@@ -872,29 +870,23 @@ def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh", main_re
             # case. Stage 2 (below, after the gh branch) verifies that the
             # labelled commit is really on main; a labelled-but-unreachable SHA
             # is a refusal, never a quiet swap for another candidate.
-            refs = merge_target_refs(main_ref)
-            labelled = labelled_merge_sha(text)
-            # A SHA the report itself calls the base is never a merge candidate,
-            # so the fallback below cannot promote one by elimination.
-            candidates = shas - set(labelled_shas(text, BASE_LABEL_RE))
-            if labelled is not None:
-                report_sha = labelled
-            elif not candidates:
-                return None, "evidence names no merge commit"
-            elif len(candidates) == 1:
-                report_sha = next(iter(candidates))
-            else:
-                reachable = sorted(sha for sha in candidates if reachable_ref(repo, sha, refs))
-                if len(reachable) != 1:
-                    return None, "ambiguous evidence (%d candidates, %d reachable)" % (
-                        len(candidates), len(reachable))
-                report_sha = reachable[0]
+            labelled_set = set(labelled_shas(text, MERGE_LABEL_RE))
+            if len(labelled_set) > 1:
+                # Two different commits both called "the merge" is not evidence.
+                return None, "contradictory evidence (%d distinct labelled merge commits)" % (
+                    len(labelled_set))
+            if not labelled_set:
+                # Deliberate trade-off: the gate may refuse an honest report (PM
+                # can re-issue evidence); it may not accept a wrong commit. Do
+                # NOT restore a fallback that picks an unlabelled SHA.
+                return None, "missing explicit merge evidence"
+            report_sha = next(iter(labelled_set))
             if MERGE_NEGATION.search(CLEAN_MERGE_PHRASE.sub(" ", text)):
                 return None, "contradictory evidence"
-            # The report must still say this PR was merged. The merge SHA no
-            # longer has to sit immediately after a label: it is either the
-            # labelled token found above or the fallback candidate, and both are
-            # verified against main afterwards.
+            # The report must still say this PR was merged, and that is separate
+            # from naming the commit: a label proves "which commit", this proves
+            # "the PR landed". The labelled commit is verified against main
+            # afterwards.
             if not re.search(r"\bPR\s*#\s*" + report_pr
                              + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I):
                 return None, "missing explicit merge evidence"

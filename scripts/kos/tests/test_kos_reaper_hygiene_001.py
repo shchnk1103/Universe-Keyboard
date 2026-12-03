@@ -353,19 +353,43 @@ class HygieneMergeProofEvidenceTests(unittest.TestCase):
         self.assertIsNone(proof)
         self.assertEqual(problem, "merge commit not in main")
 
-    def test_no_label_two_reachable_commits_stay_ambiguous(self):
+    def test_no_label_two_reachable_commits_are_refused(self):
+        # code-r3 accepted this by picking the reachable one; D13 refuses it.
         proof, problem = self.proof(
             "DONE\nPR #12 squash merged.\n"
             f"commits {self.base} and {self.merge}\n")
         self.assertIsNone(proof)
-        self.assertIn("ambiguous evidence", problem)
-        self.assertIn("2 candidates", problem)
-        self.assertIn("2 reachable", problem)
+        self.assertEqual(problem, "missing explicit merge evidence")
 
-    def test_no_label_one_reachable_one_dangling_is_accepted(self):
+    def test_no_label_one_reachable_one_dangling_is_refused(self):
+        # Reversed on purpose. This case used to be accepted; an unlabelled SHA
+        # is not a statement that this commit is the merge, so it no longer
+        # authorises a cleanup even when it happens to be on main.
         proof, problem = self.proof(
             "DONE\nPR #12 squash merged.\n"
             f"commits {self.side} and {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "missing explicit merge evidence")
+
+    def test_no_label_single_sha_is_refused(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertEqual(problem, "missing explicit merge evidence")
+
+    def test_two_distinct_labelled_commits_are_contradictory(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.base}\nsquash merge commit: {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertIn("contradictory evidence", problem)
+        self.assertIn("2 distinct", problem)
+
+    def test_same_commit_labelled_twice_is_not_a_contradiction(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"merge commit: {self.merge}\nsquash merge commit: {self.merge}\n")
         self.assertIsNone(problem, problem)
         self.assertEqual(proof["commit"], self.merge)
 
