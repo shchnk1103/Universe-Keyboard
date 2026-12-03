@@ -419,67 +419,12 @@ extension QuickMenuPanelViewTests {
     }
 
     @MainActor
-    func testOpenerFakeCoversAcceptedRejectedNilContextAndDuplicateTap() {
-        let accepted = DeferredOpener()
-        accepted.accepted = true
-        let acceptedCoordinator = QuickMenuSettingsOpenCoordinator(opener: accepted)
-        acceptedCoordinator.openSettings()
-        XCTAssertEqual(accepted.calls, 1)
-        XCTAssertNil(acceptedCoordinator.manualInstruction)
-        XCTAssertFalse(QuickMenuContainingAppLink.manualInstruction.contains("已打开"))
-
-        let rejected = DeferredOpener()
-        rejected.accepted = false
-        let rejectedCoordinator = QuickMenuSettingsOpenCoordinator(opener: rejected)
-        rejectedCoordinator.openSettings()
-        XCTAssertEqual(rejectedCoordinator.manualInstruction, QuickMenuContainingAppLink.manualInstruction)
-
-        let deferred = DeferredOpener()
-        deferred.completesImmediately = false
-        let duplicate = QuickMenuSettingsOpenCoordinator(opener: deferred)
-        duplicate.openSettings()
-        duplicate.openSettings()
-        XCTAssertEqual(deferred.calls, 1)
-        deferred.finish(true)
-        XCTAssertNil(duplicate.manualInstruction)
-        duplicate.openSettings()
-        XCTAssertEqual(deferred.calls, 2)
-
-        let missing = QuickMenuResponderChainOpener()
-        let missingCoordinator = QuickMenuSettingsOpenCoordinator(opener: missing)
-        missingCoordinator.openSettings()
-        XCTAssertEqual(missingCoordinator.manualInstruction, QuickMenuContainingAppLink.manualInstruction)
-    }
-
-    @MainActor
-    func testResponderChainOpenerRoutesAcceptedRejectedAndMissingHost() {
-        let acceptedHost = QuickMenuOpenHostSpy()
-        acceptedHost.accepted = true
-        let child = UIView()
-        acceptedHost.addSubview(child)
-        let opener = QuickMenuResponderChainOpener()
-        opener.start = child
-        var acceptedResult: Bool?
-        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { acceptedResult = $0 }
-        XCTAssertEqual(acceptedHost.calls, 1)
-        XCTAssertEqual(acceptedHost.lastURL, QuickMenuContainingAppLink.settingsURL)
-        XCTAssertEqual(acceptedResult, true)
-
-        let rejectedHost = QuickMenuOpenHostSpy()
-        rejectedHost.accepted = false
-        let rejectedChild = UIView()
-        rejectedHost.addSubview(rejectedChild)
-        opener.start = rejectedChild
-        var rejectedResult: Bool?
-        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { rejectedResult = $0 }
-        XCTAssertEqual(rejectedResult, false)
-
-        let orphan = UIView()
-        opener.start = orphan
-        var missingResult: Bool?
-        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { missingResult = $0 }
-        XCTAssertEqual(missingResult, false)
-        XCTAssertEqual(rejectedHost.calls, 1)
+    func testSettingsLinkDestinationIsTheContainingAppSettingsURL() {
+        XCTAssertEqual(QuickMenuSettingsLink.destination, QuickMenuContainingAppLink.settingsURL)
+        XCTAssertEqual(QuickMenuSettingsLink.destination.absoluteString, "universekeyboard://settings")
+        XCTAssertNil(QuickMenuSettingsLink.destination.query)
+        XCTAssertNil(QuickMenuSettingsLink.destination.fragment)
+        XCTAssertTrue(QuickMenuSettingsLink.destination.path.isEmpty)
     }
 
     private static func confirmedModels() -> [QuickMenuRowModel] {
@@ -621,43 +566,5 @@ extension QuickMenuPanelViewTests {
         XCTAssertEqual(Self.stateText(in: tiles[2]), "已开启")
         XCTAssertNotEqual(tiles[1].accessibilityValue, "简体")
         XCTAssertNotEqual(tiles[1].accessibilityValue, "繁体")
-    }
-}
-
-@MainActor
-private final class QuickMenuOpenHostSpy: UIView {
-    var accepted = false
-    private(set) var calls = 0
-    private(set) var lastURL: URL?
-
-    @objc(openURL:options:completionHandler:)
-    func openURL(_ url: URL, options: NSDictionary, completionHandler: @escaping (Bool) -> Void) {
-        calls += 1
-        lastURL = url
-        completionHandler(accepted)
-    }
-}
-
-@MainActor
-private final class DeferredOpener: QuickMenuContainingAppOpening {
-    var calls = 0
-    var accepted = true
-    var completesImmediately = true
-    private var completion: (@MainActor (Bool) -> Void)?
-
-    func openSettings(_ url: URL, completion: @escaping @MainActor (Bool) -> Void) {
-        calls += 1
-        XCTAssertEqual(url.scheme, "universekeyboard")
-        XCTAssertEqual(url.host, "settings")
-        if completesImmediately {
-            completion(accepted)
-        } else {
-            self.completion = completion
-        }
-    }
-
-    func finish(_ accepted: Bool) {
-        completion?(accepted)
-        completion = nil
     }
 }

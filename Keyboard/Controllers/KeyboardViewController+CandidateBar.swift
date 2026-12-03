@@ -59,9 +59,6 @@ extension KeyboardViewController {
         view.onQuickMenuEntryTap = { [weak self] in
             self?.toggleQuickMenu()
         }
-        view.onOpenQuickMenuSettings = { [weak self] in
-            self?.openQuickMenuAppSettings()
-        }
         return view
     }
 

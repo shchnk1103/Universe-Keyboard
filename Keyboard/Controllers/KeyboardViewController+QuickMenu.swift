@@ -47,7 +47,6 @@ final class QuickMenuStateBox {
     var layoutSwitchGeneration: UInt64 = 0
     var layoutSwitchPreviousRaw: String?
     var layoutSwitchPreviousT9Matched = false
-    var settingsOpenCoordinator = QuickMenuSettingsOpenCoordinator(opener: QuickMenuResponderChainOpener())
 
     private static nonisolated(unsafe) var storageKey: UInt8 = 0
 
@@ -172,18 +171,6 @@ extension KeyboardViewController {
             return (row, previous)
         }
         UIAccessibility.post(notification: .layoutChanged, argument: panel.preferredInitialAccessibilityElement)
-    }
-
-    func openQuickMenuAppSettings() {
-        let box = QuickMenuStateBox.box(for: self)
-        if let responderOpener = box.settingsOpenCoordinator.opener as? QuickMenuResponderChainOpener {
-            responderOpener.start = self
-        }
-        let panel = box.panel
-        box.settingsOpenCoordinator.openSettings { [weak panel] accepted in
-            let instruction = accepted ? nil : QuickMenuContainingAppLink.manualInstruction
-            panel?.setManualOpenInstruction(instruction)
-        }
     }
 
     /// r3 §4.2 forceDismiss table. Idempotent: `.idle` with a completed

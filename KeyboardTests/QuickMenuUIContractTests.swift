@@ -195,13 +195,17 @@ final class QuickMenuUIContractTests: XCTestCase {
     func testEntryButtonIsExcludedFromTheGestureBridge() throws {
         let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
         let bridgeBody = try body(
-            ofFunction:
-                "func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch)",
+            ofFunction: "func receivesTouch(on touched: UIView, for gestureRecognizer: UIGestureRecognizer)",
             in: source)
         XCTAssertTrue(
             bridgeBody.contains("ukQuickMenuEntryButton"),
             "drags/swipes starting on the entry must not be received by bar gestures"
         )
+        let shouldReceive = try body(
+            ofFunction:
+                "func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch)",
+            in: source)
+        XCTAssertTrue(shouldReceive.contains("receivesTouch"))
     }
 
     // MARK: - Idle-only entry (PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001)
@@ -297,10 +301,10 @@ final class QuickMenuUIContractTests: XCTestCase {
         XCTAssertTrue(tint.contains(".label"))
         XCTAssertFalse(tint.contains("secondaryLabel"))
         XCTAssertTrue(source.contains("setQuickMenuSettingsVisible"))
-        XCTAssertTrue(source.contains("onOpenQuickMenuSettings"))
+        XCTAssertTrue(source.contains("UIHostingController"))
+        XCTAssertFalse(source.contains("onOpenQuickMenuSettings"))
         let bridge = try body(
-            ofFunction:
-                "func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch)",
+            ofFunction: "func receivesTouch(on touched: UIView, for gestureRecognizer: UIGestureRecognizer)",
             in: source)
         XCTAssertTrue(bridge.contains("touchHitsQuickMenuSettings"))
     }
@@ -336,16 +340,41 @@ final class QuickMenuUIContractTests: XCTestCase {
         XCTAssertTrue(focus.contains("expandButton"))
     }
 
-    func testContainingAppOpenerUsesTheResponderChain() throws {
-        let opener = try sourceFile("Keyboard/Views/QuickMenuPanelView.swift")
-        XCTAssertTrue(opener.contains("openURL:options:completionHandler:"))
-        XCTAssertTrue(opener.contains("UIResponder"))
-        XCTAssertFalse(opener.contains("extensionContext.open"))
-        XCTAssertFalse(opener.contains("UIApplication"))
+    func testSettingsLinkReplacesTheResponderChainOpener() throws {
+        let bar = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        XCTAssertTrue(bar.contains("UIHostingController"))
+        XCTAssertTrue(bar.contains("Link(destination:"))
+        XCTAssertTrue(bar.contains("universekeyboard://settings"))
+        XCTAssertTrue(bar.contains("gearshape"))
+        XCTAssertTrue(bar.contains("slider.horizontal.3"))
+        XCTAssertTrue(bar.contains(".renderingMode(.template)"))
+        XCTAssertTrue(bar.contains("Color(uiColor: .label)"))
+        XCTAssertTrue(bar.contains("打开设置"))
+        XCTAssertTrue(bar.contains("openSettingsIdentifier"))
+        XCTAssertTrue(bar.contains("touchHitsQuickMenuSettings"))
+        XCTAssertTrue(bar.contains("barGesturesReceiveTouch"))
+        XCTAssertFalse(bar.contains("gestureBridge.quickMenuSettings"))
+        XCTAssertFalse(bar.contains("unsafeBitCast"))
+        XCTAssertFalse(bar.contains("QuickMenuResponderChainOpener"))
+        XCTAssertFalse(bar.contains("QuickMenuOpenIMP"))
+        let panel = try sourceFile("Keyboard/Views/QuickMenuPanelView.swift")
+        XCTAssertFalse(panel.contains("QuickMenuResponderChainOpener"))
+        XCTAssertFalse(panel.contains("QuickMenuOpenIMP"))
+        XCTAssertFalse(panel.contains("unsafeBitCast"))
+        XCTAssertFalse(panel.contains("openURL:options:completionHandler:"))
+        XCTAssertFalse(panel.contains("UIApplication"))
+        XCTAssertTrue(panel.contains("universekeyboard://settings"))
         let controller = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
-        XCTAssertTrue(controller.contains("QuickMenuResponderChainOpener"))
-        XCTAssertTrue(controller.contains("setManualOpenInstruction"))
+        XCTAssertFalse(controller.contains("QuickMenuResponderChainOpener"))
+        XCTAssertFalse(controller.contains("unsafeBitCast"))
         XCTAssertFalse(controller.contains("UIApplication"))
         XCTAssertTrue(controller.contains("reapplyStoredSimplificationPreference"))
+        let candidateBar = try sourceFile("Keyboard/Controllers/KeyboardViewController+CandidateBar.swift")
+        XCTAssertFalse(candidateBar.contains("openQuickMenuAppSettings"))
+        let plist = try sourceFile("config/Info.plist")
+        XCTAssertTrue(plist.contains("universekeyboard"))
+        let content = try sourceFile("Universe Keyboard/App/ContentView.swift")
+        XCTAssertTrue(content.contains(".onOpenURL"))
+        XCTAssertTrue(content.contains("selectedTab = .settings"))
     }
 }

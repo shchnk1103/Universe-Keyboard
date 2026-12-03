@@ -325,107 +325,12 @@ nonisolated enum QuickMenuRowModelBuilder {
     }
 }
 
-/// Containing-app opener. Completion means the host accepted the URL, not that
-/// the Settings tab rendered. Keyboard extensions cannot use
-/// `NSExtensionContext.open`, so the host is reached through the responder chain.
-@MainActor
-protocol QuickMenuContainingAppOpening: AnyObject {
-    func openSettings(_ url: URL, completion: @escaping @MainActor (Bool) -> Void)
-}
-
+/// URL opened by the candidate-bar SwiftUI `Link`. The keyboard extension does
+/// not reference the shared application type or walk the responder chain.
 nonisolated enum QuickMenuContainingAppLink {
     static let settingsURLString = "universekeyboard://settings"
     static var settingsURL: URL { URL(string: settingsURLString)! }
     static let manualInstruction = "无法从键盘直接打开设置。请手动打开 Universe Keyboard。"
-}
-
-/// Walks `UIResponder.next` for `openURL:options:completionHandler:`.
-/// The deprecated single-argument `openURL:` selector is not used: iOS 18+
-/// force-returns false for it. The shared application type is not referenced,
-/// so `APPLICATION_EXTENSION_API_ONLY` stays on.
-@MainActor
-final class QuickMenuResponderChainOpener: QuickMenuContainingAppOpening {
-    weak var start: UIResponder?
-    static let openSelector = NSSelectorFromString("openURL:options:completionHandler:")
-
-    func openSettings(_ url: URL, completion: @escaping @MainActor (Bool) -> Void) {
-        guard let target = Self.host(from: start),
-            let implementation = target.method(for: Self.openSelector)
-        else {
-            completion(false)
-            return
-        }
-        let relay = QuickMenuOpenCompletionRelay(completion)
-        let handler: @convention(block) (Bool) -> Void = { accepted in
-            relay.deliver(accepted)
-        }
-        let function = unsafeBitCast(implementation, to: QuickMenuOpenIMP.self)
-        function(target, Self.openSelector, url as NSURL, NSDictionary(), handler)
-    }
-
-    static func host(from start: UIResponder?) -> UIResponder? {
-        var current = start
-        while let responder = current {
-            if responder.responds(to: openSelector) { return responder }
-            current = responder.next
-        }
-        return nil
-    }
-}
-
-private typealias QuickMenuOpenIMP =
-    @convention(c) (
-        AnyObject,
-        Selector,
-        NSURL,
-        NSDictionary,
-        @convention(block) (Bool) -> Void
-    ) -> Void
-
-/// Keeps the host's completion on the main actor without an unchecked sendable box.
-private final class QuickMenuOpenCompletionRelay {
-    private let completion: @MainActor (Bool) -> Void
-
-    init(_ completion: @escaping @MainActor (Bool) -> Void) {
-        self.completion = completion
-    }
-
-    func deliver(_ accepted: Bool) {
-        if Thread.isMainThread {
-            MainActor.assumeIsolated {
-                completion(accepted)
-            }
-        } else {
-            let completion = completion
-            Task { @MainActor in
-                completion(accepted)
-            }
-        }
-    }
-}
-
-/// Duplicate taps while a request is in flight are ignored. Rejection and a
-/// missing context surface the manual instruction and leave the menu usable.
-@MainActor
-final class QuickMenuSettingsOpenCoordinator {
-    var opener: QuickMenuContainingAppOpening
-    private(set) var manualInstruction: String?
-    private var isInFlight = false
-
-    init(opener: QuickMenuContainingAppOpening) {
-        self.opener = opener
-    }
-
-    func openSettings(onFinish: (@MainActor (Bool) -> Void)? = nil) {
-        guard !isInFlight else { return }
-        isInFlight = true
-        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { [weak self] accepted in
-            guard let self else { return }
-            self.isInFlight = false
-            self.manualInstruction = accepted ? nil : QuickMenuContainingAppLink.manualInstruction
-            onFinish?(accepted)
-        }
-    }
 }
 
 /// Full-surface quick menu: four real tiles and four geometry-only slots,

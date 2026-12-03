@@ -183,27 +183,46 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
     // QuickMenuPanelViewTests + the QuickMenuUIContractTests source contract.
 
     @MainActor
-    func testOpenMenuSettingsSitsBesideTheExpandButtonAndStartsHidden() throws {
+    func testOpenMenuSettingsLinkHostSitsBesideTheExpandButtonAndStartsHidden() throws {
         let f = Fixture(width: 390)
         let settings = try XCTUnwrap(
-            Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: f.bar) as? UIButton)
+            Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: f.bar) as? QuickMenuSettingsLinkSlot)
         XCTAssertTrue(settings.isHidden)
-        var opened = 0
-        f.bar.onOpenQuickMenuSettings = { opened += 1 }
+        XCTAssertEqual(settings.accessibilityIdentifier, KeyboardDesignTokens.QuickMenu.openSettingsIdentifier)
+        XCTAssertEqual(settings.accessibilityLabel, "打开设置")
+        XCTAssertEqual(settings.linkDestination, QuickMenuSettingsLink.destination)
+        XCTAssertEqual(settings.linkDestination, QuickMenuContainingAppLink.settingsURL)
+        XCTAssertEqual(settings.linkDestination.absoluteString, "universekeyboard://settings")
+        XCTAssertTrue(settings.hostedView.isDescendant(of: settings))
+        XCTAssertFalse(settings.isDescendant(of: f.bar.collectionView))
+        XCTAssertFalse(f.bar.barGesturesReceiveTouch(on: settings))
+        XCTAssertFalse(f.bar.barGesturesReceiveTouch(on: settings.hostedView))
+        XCTAssertTrue(f.bar.barGesturesReceiveTouch(on: f.bar.collectionView))
+        for recognizer in f.bar.gestureRecognizers ?? [] {
+            XCTAssertFalse(recognizer.view === settings || recognizer.view === settings.hostedView)
+        }
+
         f.bar.setQuickMenuSettingsVisible(true)
         f.host.view.layoutIfNeeded()
         XCTAssertFalse(settings.isHidden)
-        XCTAssertGreaterThanOrEqual(settings.bounds.width, 44)
-        XCTAssertGreaterThanOrEqual(settings.bounds.height, 44)
+        XCTAssertEqual(settings.bounds.width, 44, accuracy: 0.5)
+        XCTAssertEqual(settings.bounds.height, 46, accuracy: 0.5)
         XCTAssertEqual(settings.frame.maxX, f.bar.expandButton.frame.minX, accuracy: 1)
         XCTAssertEqual(f.bar.collectionView.frame.maxX, settings.frame.minX, accuracy: 1)
-        XCTAssertNotNil(settings.image(for: .normal))
-        XCTAssertNotNil(f.bar.onOpenQuickMenuSettings)
-        _ = opened
+        XCTAssertTrue(settings.hostingParent === f.host)
+        let point = CGPoint(x: settings.frame.midX, y: settings.frame.midY)
+        let hit = try XCTUnwrap(f.bar.hitTest(point, with: nil))
+        XCTAssertTrue(hit === settings.hostedView || hit.isDescendant(of: settings.hostedView))
+        XCTAssertFalse(hit === f.bar.expandButton)
+        XCTAssertFalse(hit.isDescendant(of: f.bar.collectionView))
+        XCTAssertFalse(f.bar.barGesturesReceiveTouch(on: hit))
+
         f.bar.setQuickMenuSettingsVisible(false)
         f.host.view.layoutIfNeeded()
         XCTAssertTrue(settings.isHidden)
         XCTAssertEqual(f.bar.collectionView.frame.maxX, f.bar.expandButton.frame.minX, accuracy: 1)
+        let closedHit = f.bar.hitTest(point, with: nil)
+        XCTAssertFalse(closedHit === settings || closedHit?.isDescendant(of: settings) == true)
     }
 
     // MARK: - Helpers
