@@ -128,7 +128,7 @@ struct SearchTab: View {
                     .buttonStyle(.plain)
                 } else {
                     NavigationLink {
-                        destinationView(for: item.destination)
+                        destinationView(for: item.destination, anchor: item.anchor)
                     } label: {
                         searchResultRow(item)
                     }
@@ -177,14 +177,16 @@ struct SearchTab: View {
     }
 
     @ViewBuilder
-    func destinationView(for destination: SettingsSearchItem.Destination) -> some View {
+    func destinationView(for destination: SettingsSearchItem.Destination, anchor: String? = nil) -> some View {
         switch destination {
+        case .typingHabits:
+            TypingHabitsSettingsView(anchor: anchor)
         case .keyboardLayout:
             KeyboardLayoutSettingsView(rimeStore: rimeStore)
         case .candidateFont:
-            CandidateFontSettingsView()
+            KeyboardAppearanceSettingsView(anchor: anchor ?? "style.candidate")
         case .keyboardHeight:
-            KeyboardHeightSettingsView()
+            KeyboardAppearanceSettingsView(anchor: anchor ?? "appearance.height")
         case .feedback:
             FeedbackSettingsView()
         case .deleteKey:

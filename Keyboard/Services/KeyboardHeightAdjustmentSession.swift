@@ -1,19 +1,25 @@
 import Foundation
 import KeyboardCore
 
-/// 扩展进程自己的偏好域；不访问 App Group，也不以完全访问为前提。
+/// Prefers the shared setting while retaining the private full-access-free path.
 @MainActor
 struct KeyboardHeightPreferenceStore {
     static let rowHeightKey = "keyboard_private_row_height"
     let defaults: UserDefaults
+    var sharedDefaults: UserDefaults? = UserDefaults(suiteName: KeyboardViewController.appGroupID)
 
-    func read() -> Int? { defaults.object(forKey: Self.rowHeightKey) as? Int }
+    func read() -> Int? {
+        (sharedDefaults?.object(forKey: Self.rowHeightKey) as? Int)
+            ?? (defaults.object(forKey: Self.rowHeightKey) as? Int)
+    }
 
     func write(_ value: Int?) {
         if let value {
             defaults.set(value, forKey: Self.rowHeightKey)
+            sharedDefaults?.set(value, forKey: Self.rowHeightKey)
         } else {
             defaults.removeObject(forKey: Self.rowHeightKey)
+            sharedDefaults?.removeObject(forKey: Self.rowHeightKey)
         }
     }
 }

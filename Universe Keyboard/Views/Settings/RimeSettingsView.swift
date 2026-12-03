@@ -512,10 +512,6 @@ private struct RimeAdvancedInputStatusContent: View {
             }
             .font(.subheadline)
 
-            NavigationLink(destination: DiagnosticsView()) {
-                Label("查看诊断日志", systemImage: "doc.text.magnifyingglass")
-            }
-            .font(.subheadline)
         }
         .onAppear {
             guard !hasLoggedDiagnostic else { return }

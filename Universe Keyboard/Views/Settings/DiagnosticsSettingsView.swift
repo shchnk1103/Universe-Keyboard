@@ -45,6 +45,10 @@ struct DiagnosticsSettingsView: View {
     #if DEBUG
         @State private var highFidelityEnabled = false
         @State private var keyHitboxOverlayEnabled = false
+        @AppStorage(
+            KeyboardAppearanceSettingsKey.liquidGlassMaterialEnabled,
+            store: UserDefaults(suiteName: universeAppGroupID)
+        ) private var liquidGlassMaterialEnabled = false
 
         @AppStorage(
             TypoCorrectionExperimentalSettings.insertionEnabledKey,
@@ -244,6 +248,11 @@ struct DiagnosticsSettingsView: View {
         /// 智能纠错页迁入的内部实验开关（整块带 `#if DEBUG` 边界迁移，键名不改）。
         private var developerExperimentSection: some View {
             Section {
+                ToggleRow(
+                    title: "实验性 Liquid Glass 材质",
+                    description: "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。",
+                    isOn: $liquidGlassMaterialEnabled
+                )
                 Text("仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -453,6 +462,12 @@ struct DiagnosticsSettingsView: View {
                     Text("实时预览")
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            NavigationLink {
+                TypoCorrectionBenchmarkView()
+            } label: {
+                Label("智能纠错", systemImage: "wand.and.stars")
             }
 
             NavigationLink {

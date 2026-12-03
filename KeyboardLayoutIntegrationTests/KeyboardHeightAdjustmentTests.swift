@@ -6,6 +6,30 @@ import XCTest
 /// 真正的 Controller/UIKit 层级与文本代理 spy；不启动 RIME，不冒充系统扩展或真机验证。
 nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
     @MainActor
+    func testHeightStorePrefersSharedAndWritesAndRemovesBoth() throws {
+        let privateName = "height-private-" + UUID().uuidString
+        let sharedName = "height-shared-" + UUID().uuidString
+        let privateDefaults = try XCTUnwrap(UserDefaults(suiteName: privateName))
+        let sharedDefaults = try XCTUnwrap(UserDefaults(suiteName: sharedName))
+        defer {
+            privateDefaults.removePersistentDomain(forName: privateName)
+            sharedDefaults.removePersistentDomain(forName: sharedName)
+        }
+        let store = KeyboardHeightPreferenceStore(defaults: privateDefaults, sharedDefaults: sharedDefaults)
+        privateDefaults.set(50, forKey: KeyboardHeightPreferenceStore.rowHeightKey)
+        XCTAssertEqual(store.read(), 50)
+        sharedDefaults.set(60, forKey: KeyboardHeightPreferenceStore.rowHeightKey)
+        XCTAssertEqual(store.read(), 60)
+        store.write(70)
+        XCTAssertEqual(privateDefaults.integer(forKey: KeyboardHeightPreferenceStore.rowHeightKey), 70)
+        XCTAssertEqual(sharedDefaults.integer(forKey: KeyboardHeightPreferenceStore.rowHeightKey), 70)
+        store.write(nil)
+        XCTAssertNil(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
+        XCTAssertNil(sharedDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
+        XCTAssertNil(store.read())
+    }
+
+    @MainActor
     func testMarkerRequiresExactDocumentAndValidIdentity() {
         let owner = makeOwner()
         let marker = freshMarker()
@@ -58,7 +82,7 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertFalse(KeyboardHeightAdjustmentTokenStore(defaults: reopened).consume(token))
         XCTAssertEqual(
             reopened.stringArray(forKey: KeyboardHeightAdjustmentTokenStore.consumedTokensKey), [token.uuidString])
-        XCTAssertNil(KeyboardHeightPreferenceStore(defaults: reopened).read())
+        XCTAssertNil(KeyboardHeightPreferenceStore(defaults: reopened, sharedDefaults: nil).read())
     }
 
     @MainActor

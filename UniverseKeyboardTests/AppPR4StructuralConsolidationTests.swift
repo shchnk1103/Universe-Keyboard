@@ -25,9 +25,10 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     func testAllNineteenNavigableSearchDestinationsResolveToTheirRealPages() {
         let tab = makeSearchTab()
         let expectations: [(SettingsSearchItem.Destination, String)] = [
+            (.typingHabits, "TypingHabitsSettingsView"),
             (.keyboardLayout, "KeyboardLayoutSettingsView"),
-            (.candidateFont, "CandidateFontSettingsView"),
-            (.keyboardHeight, "KeyboardHeightSettingsView"),
+            (.candidateFont, "KeyboardAppearanceSettingsView"),
+            (.keyboardHeight, "KeyboardAppearanceSettingsView"),
             (.feedback, "FeedbackSettingsView"),
             (.deleteKey, "DeleteKeySettingsView"),
             (.typoCorrection, "TypoCorrectionBenchmarkView"),
@@ -45,8 +46,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             (.localDictionary, "DictionaryBrowserView"),
             (.diagnostics, "DiagnosticsSettingsView"),
         ]
-        XCTAssertEqual(expectations.count, 19, "非 activationHelp 的 destination 应恰好 19 个")
-        XCTAssertEqual(SettingsSearchCatalog.all.count, 20)
+        XCTAssertEqual(expectations.count, 20)
+        XCTAssertEqual(SettingsSearchCatalog.all.count, 41)
 
         for (destination, expectedTypeName) in expectations {
             let leafName = concreteTypeName(tab.destinationView(for: destination))
@@ -68,7 +69,7 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         var firedCount = 0
         let observingTab = makeSearchTab { firedCount += 1 }
         let items = SettingsSearchCatalog.all
-        XCTAssertEqual(items.count, 20)
+        XCTAssertEqual(items.count, 41)
         for item in items {
             observingTab.activate(item)
         }
@@ -79,14 +80,9 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         let item = try catalogItem(id: "appearance")
         XCTAssertEqual(item.destination, .appearance)
         XCTAssertEqual(item.title, "显示与外观")
-        XCTAssertTrue(
-            item.subtitle.contains("字符键样式"),
-            "显示与外观搜索条目副标应提及迁入的字符键样式（SETTINGS-POLISH §1）"
-        )
-        XCTAssertTrue(
-            item.keywords.contains("字符键样式"),
-            "搜索「字符键样式」应命中显示与外观条目"
-        )
+        XCTAssertEqual(item.subtitle, "浅色、深色与跟随系统")
+        XCTAssertFalse(item.keywords.contains("字符键样式"))
+        XCTAssertEqual(try catalogItem(id: "characterKeyStyle").destination, .candidateFont)
     }
 
     // MARK: - Search coverage: 按键气泡 (SETTINGS-POLISH §3)
@@ -119,13 +115,13 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             SettingsRootLayout.groups.flatMap(\.navigationTitles),
             [
                 // 打字习惯
-                "打字习惯", "键盘布局", "键盘反馈", "删除键",
+                "剪贴板、联想与符号", "键盘布局", "键盘反馈", "删除键", "键盘外观",
                 // 输入方案
-                "RIME 方案设置", "用户词典",
+                "RIME 方案设置",
                 // 数据与工具
-                "RIME 云同步", "词典文件",
+                "用户词典", "词典文件", "RIME 云同步", "输入洞察",
                 // 通用
-                "显示与外观", "通知与提醒", "智能纠错", "输入洞察", "关于",
+                "显示与外观", "通知与提醒", "关于",
             ],
             "根页 13 条 Nav 行按 4 组固定顺序排列；打字习惯开关卡并入子页（SETTINGS-POLISH §2）"
         )
@@ -134,7 +130,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             [],
             "根页不再保留内联开关卡：5 张打字习惯开关卡全部迁入「打字习惯」子页"
         )
-        XCTAssertEqual(SettingsRootLayout.groups[0].navigationTitles.count, 4)
+        XCTAssertEqual(SettingsRootLayout.groups[0].navigationTitles.count, 5)
+        XCTAssertFalse(SettingsRootLayout.groups.flatMap(\.navigationTitles).contains("智能纠错"))
     }
 
     func testTypingHabitsSubpageDeclaresFiveTogglesWithIcons() {
@@ -172,7 +169,7 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
 
     func testRelocatedSettingsAreSignpostedInGroupFooters() {
         XCTAssertTrue(
-            SettingsRootLayout.groups[1].footer.contains("高级输入功能"),
+            SettingsRootLayout.groups[1].footer.contains("高级输入"),
             "输入方案组页脚应指引高级输入功能并入方案设置页"
         )
         XCTAssertTrue(SettingsRootLayout.groups[1].footer.contains("模糊音"))
@@ -188,8 +185,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         XCTAssertEqual(DisplayAppearanceCopy.navigationTitle, "显示与外观")
         XCTAssertEqual(
             DisplayAppearanceCopy.relocatedEntryTitles,
-            ["键盘高度", "候选字大小", "字符键样式"],
-            "键盘高度、候选字大小与字符键样式 Entry 迁入「显示与外观」页（SETTINGS-POLISH §1）"
+            [],
+            "Keyboard controls now live on the keyboard appearance page."
         )
     }
 

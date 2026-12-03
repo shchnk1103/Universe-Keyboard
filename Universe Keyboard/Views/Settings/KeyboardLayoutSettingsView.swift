@@ -1,6 +1,12 @@
 import KeyboardCore
 import SwiftUI
 
+enum KeyboardLayoutSettingsCopy {
+    static func schemeSubtitle(name: String) -> String {
+        name.isEmpty ? "未命名方案" : name
+    }
+}
+
 struct TwentySixKeyNumberPadSettingsRow: View {
     @AppStorage private var enabled: Bool
 
@@ -96,7 +102,7 @@ struct KeyboardLayoutSettingsView: View {
                     ForEach(rimeStore.twentySixKeySchemeChoices) { schema in
                         schemeRow(
                             title: schema.name,
-                            subtitle: schema.schemaID,
+                            subtitle: KeyboardLayoutSettingsCopy.schemeSubtitle(name: schema.name),
                             schemeID: schema.schemaID,
                             isSelected: selectedTwentySixSchemeID == schema.schemaID
                         ) {
@@ -118,7 +124,7 @@ struct KeyboardLayoutSettingsView: View {
                         ForEach(rimeStore.nineKeySchemeChoices, id: \.id) { row in
                             schemeRow(
                                 title: row.name,
-                                subtitle: row.id,
+                                subtitle: KeyboardLayoutSettingsCopy.schemeSubtitle(name: row.name),
                                 schemeID: row.id,
                                 isSelected: selectedNineKeySchemeID == row.id
                             ) {

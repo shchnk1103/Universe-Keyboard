@@ -25,29 +25,28 @@ public struct SettingsNavigationLink<Destination: View>: View {
 
     public var body: some View {
         NavigationLink(destination: destination) {
-            AppCard {
-                HStack(spacing: 12) {
-                    AppIconTile(systemImage: systemImage)
+            HStack(spacing: 12) {
+                AppIconTile(systemImage: systemImage)
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
                 }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
+            .padding(.vertical, AppSpacing.cardRowVertical)
             .contentShape(Rectangle())
         }
         .buttonStyle(AppPressableButtonStyle())

@@ -5,10 +5,35 @@ import XCTest
 
 nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
     @MainActor
+    func testDraftOnlyWritesOnSuccessfulCommitAndRestoresAfterFailures() throws {
+        let suite = "height-draft-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var draft = KeyboardAppearanceHeightDraft()
+        draft.wellHeight = 160
+        XCTAssertNil(defaults.object(forKey: KeyboardAppearanceHeightDraft.key))
+        XCTAssertTrue(draft.commit(sceneHeight: 844, defaults: defaults))
+        XCTAssertEqual(defaults.integer(forKey: KeyboardAppearanceHeightDraft.key), 78)
+        draft.wellHeight = 80
+        XCTAssertFalse(draft.commit(sceneHeight: .nan, defaults: defaults))
+        XCTAssertEqual(draft.wellHeight, 160)
+        XCTAssertEqual(defaults.integer(forKey: KeyboardAppearanceHeightDraft.key), 78)
+        draft.wellHeight = 120
+        XCTAssertFalse(draft.commit(sceneHeight: 535, defaults: defaults))
+        XCTAssertEqual(draft.wellHeight, 160)
+        XCTAssertFalse(draft.commit(sceneHeight: 844, defaults: nil))
+        XCTAssertEqual(draft.wellHeight, 160)
+        draft.wellHeight = 120
+        XCTAssertTrue(draft.commit(sceneHeight: 800, defaults: defaults))
+        XCTAssertEqual(defaults.integer(forKey: KeyboardAppearanceHeightDraft.key), 57)
+    }
+
+    @MainActor
     func testEntryAndSearchUseHeightDestinationAndFixedFullAccessCopy() throws {
-        let entries = SettingsSearchCatalog.all.filter { $0.destination == .keyboardHeight }
+        let entries = SettingsSearchCatalog.all.filter { $0.id == "keyboardHeight" }
         XCTAssertEqual(entries.count, 1)
         let item = try XCTUnwrap(entries.first)
+        XCTAssertEqual(item.destination, .keyboardHeight)
         XCTAssertEqual(item.id, "keyboardHeight")
         XCTAssertEqual(item.title, "键盘高度")
         XCTAssertEqual(KeyboardHeightSettingsCopy.title, item.title)
