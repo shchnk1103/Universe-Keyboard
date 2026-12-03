@@ -146,7 +146,7 @@ final class QuickMenuUIContractTests: XCTestCase {
     func testMenuOpenHidesCoveredAccessibilityKeepingPathBar() throws {
         let source = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
         XCTAssertTrue(
-            source.contains("hideCoveredAccessibility(in: rootStack, keeping: t9PinyinPathBarView)"),
+            source.contains("box.coveredAccessibilityViews = box.coveredKeyRows.compactMap"),
             "covered rows hide from VoiceOver while the compact T9 path bar stays focusable"
         )
         XCTAssertTrue(
@@ -235,17 +235,18 @@ final class QuickMenuUIContractTests: XCTestCase {
     func testSimplificationRowDispatchesThroughTheGateway() throws {
         let source = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
         XCTAssertTrue(
-            source.contains("quickMenuSessionCommandConsumer") && source.contains("setOption(name:"),
+            source.contains("quickMenuSessionCommandConsumer") && source.contains("setOptionOrdered(name:"),
             "the T/S row must ride the PR1 gateway"
         )
     }
 
-    func testLayoutSwitchDoesNotReselectSchemaAndRidesTheRealizedPipeline() throws {
+    func testLayoutSwitchReselectsSchemaThenRenders() throws {
         let source = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
-        XCTAssertFalse(
-            source.contains("reselectSchema"),
-            "layout switch is a local preference on the realized-selection chain, never an engine reselect"
+        XCTAssertTrue(
+            source.contains("reselectSchemaOrdered"),
+            "layout switch reselects the resolved schema on the active session"
         )
+        XCTAssertTrue(source.contains("applyQuickMenuLayoutSchemaResult"))
         XCTAssertTrue(
             source.contains("KeyboardLayoutSettingsKey.layoutStyle"),
             "layout switch writes the shared layout preference"
@@ -254,6 +255,20 @@ final class QuickMenuUIContractTests: XCTestCase {
             source.contains("refreshCachedSettings"),
             "layout switch rides the existing resolveRegistered → applyRealizedRuntimeSelection → reload pipeline"
         )
+        let switchBody = try body(ofFunction: "func beginQuickMenuLayoutSwitch", in: source)
+        let persist = try XCTUnwrap(switchBody.range(of: "KeyboardLayoutSettingsKey.layoutStyle"))
+        let teardown = try XCTUnwrap(switchBody.range(of: "teardownQuickMenuPanel()"))
+        let idle = try XCTUnwrap(switchBody.range(of: "box.state = .idle"))
+        let reload = try XCTUnwrap(switchBody.range(of: "presentSwitchedLayout"))
+        let schema = try XCTUnwrap(switchBody.range(of: "requestLayoutSchema"))
+        XCTAssertLessThan(persist.lowerBound, teardown.lowerBound)
+        XCTAssertLessThan(teardown.lowerBound, idle.lowerBound)
+        XCTAssertLessThan(idle.lowerBound, schema.lowerBound)
+        XCTAssertLessThan(schema.lowerBound, reload.lowerBound)
+        let present = try body(ofFunction: "func presentSwitchedLayout", in: source)
+        XCTAssertTrue(present.contains("refreshCachedSettings"))
+        XCTAssertTrue(present.contains("reloadKeyboard()"))
+        XCTAssertTrue(present.contains("reapplyStoredSimplificationPreference()"))
     }
 
     // MARK: - Three-state T/S semantics (r3 §5.1)
@@ -274,6 +289,20 @@ final class QuickMenuUIContractTests: XCTestCase {
             outcomeBody.contains("shouldWritePreferenceBack"),
             "preference write-back must be gated on the confirmed branch of the three-state policy"
         )
+    }
+
+    func testLightModeWordmarkUsesLabelTint() throws {
+        let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        let tint = try body(ofFunction: "private static var ukQuickMenuEntryTint", in: source)
+        XCTAssertTrue(tint.contains(".label"))
+        XCTAssertFalse(tint.contains("secondaryLabel"))
+        XCTAssertTrue(source.contains("setQuickMenuSettingsVisible"))
+        XCTAssertTrue(source.contains("onOpenQuickMenuSettings"))
+        let bridge = try body(
+            ofFunction:
+                "func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch)",
+            in: source)
+        XCTAssertTrue(bridge.contains("touchHitsQuickMenuSettings"))
     }
 
     func testTrailingButtonClosesQuickMenuBeforeDismissingTheKeyboard() throws {
@@ -298,22 +327,25 @@ final class QuickMenuUIContractTests: XCTestCase {
         let source = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
         XCTAssertTrue(source.contains("panel.bottomAnchor.constraint(equalTo: scrim.bottomAnchor)"))
         XCTAssertTrue(source.contains("preferredInitialAccessibilityElement"))
-        XCTAssertTrue(source.contains("keyboardBackgroundColor"))
+        XCTAssertTrue(source.contains(".clear"))
+        XCTAssertFalse(source.contains("keyboardBackgroundColor"))
+        XCTAssertTrue(source.contains("hideQuickMenuCoveredKeyRows"))
+        XCTAssertTrue(source.contains("restoreQuickMenuCoveredKeyRows"))
         XCTAssertFalse(source.contains("heightAnchor"))
         let focus = try body(ofFunction: "func restoreQuickMenuEntryFocus", in: source)
         XCTAssertTrue(focus.contains("expandButton"))
     }
 
-    func testContainingAppOpenerUsesOnlyThePublicExtensionContext() throws {
+    func testContainingAppOpenerUsesTheResponderChain() throws {
         let opener = try sourceFile("Keyboard/Views/QuickMenuPanelView.swift")
-        XCTAssertTrue(opener.contains("extensionContext.open"))
-        XCTAssertTrue(opener.contains("completionHandler") || opener.contains("open(url)"))
-        XCTAssertFalse(opener.contains("openURL"))
+        XCTAssertTrue(opener.contains("openURL:options:completionHandler:"))
+        XCTAssertTrue(opener.contains("UIResponder"))
+        XCTAssertFalse(opener.contains("extensionContext.open"))
         XCTAssertFalse(opener.contains("UIApplication"))
         let controller = try sourceFile("Keyboard/Controllers/KeyboardViewController+QuickMenu.swift")
-        XCTAssertTrue(controller.contains("QuickMenuExtensionContextOpener"))
+        XCTAssertTrue(controller.contains("QuickMenuResponderChainOpener"))
         XCTAssertTrue(controller.contains("setManualOpenInstruction"))
-        XCTAssertFalse(controller.contains("openURL"))
         XCTAssertFalse(controller.contains("UIApplication"))
+        XCTAssertTrue(controller.contains("reapplyStoredSimplificationPreference"))
     }
 }

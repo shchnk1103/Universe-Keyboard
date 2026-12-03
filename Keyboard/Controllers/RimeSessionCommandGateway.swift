@@ -44,6 +44,62 @@ final class RimeSessionCommandGateway: RimeSessionCommandConsuming {
         dispatch(.setOption(name, value: value))
     }
 
+    /// Ordered schema reselect. A returned snapshot is the transaction result.
+    /// `.queued` is only the gate-on schedule path, completed later by
+    /// `consumeCommandResult` in waiter order. A newer layout switch that
+    /// enqueues another waiter must not apply an older result: each waiter
+    /// carries the generation captured when that command was issued.
+    func reselectSchemaOrdered(requested: String) -> DispatchResult {
+        guard let controller else { return .unavailable }
+        if let owner = controller.threadAffineRimeCoordinator {
+            guard controller.isResponsiveRimePipelineEnabled,
+                controller.isThreadAffineRimeOwnerEnabled, owner.isOwnerReady,
+                let snapshot = owner.performOrderedNow(
+                    .reselectSchema(requested), actionIDPrefix: "command-schema"),
+                let succeeded = snapshot.schemaSelectionSucceeded
+            else { return .unavailable }
+            return .schema(succeeded)
+        }
+        if let owner = controller.responsiveRimeCoordinator {
+            guard controller.isResponsiveRimePipelineEnabled, !controller.isThreadAffineRimeOwnerEnabled,
+                let snapshot = owner.performOrderedNow(
+                    .reselectSchema(requested), actionIDPrefix: "command-schema"),
+                let succeeded = snapshot.schemaSelectionSucceeded
+            else { return .unavailable }
+            return .schema(succeeded)
+        }
+        return reselectSchema(requested: requested)
+    }
+
+    /// FIFO generations for schema results that were scheduled instead of
+    /// completed inside `reselectSchemaOrdered`.
+    func enqueueLayoutSchemaWaiter(_ generation: UInt64) {
+        layoutSchemaWaiters.append(generation)
+    }
+
+    /// `(generation, succeeded)`. Invoked once per queued schema result.
+    var onLayoutSchemaResult: ((UInt64, Bool) -> Void)?
+
+    func setOptionOrdered(name: String, value: Bool) -> DispatchResult {
+        guard let controller else { return .unavailable }
+        if let owner = controller.threadAffineRimeCoordinator {
+            guard controller.isResponsiveRimePipelineEnabled,
+                controller.isThreadAffineRimeOwnerEnabled, owner.isOwnerReady,
+                let result = owner.performOrderedNow(.setOption(name, value: value), actionIDPrefix: "command-option")?
+                    .optionResult
+            else { return .unavailable }
+            return .option(result)
+        }
+        if let owner = controller.responsiveRimeCoordinator {
+            guard controller.isResponsiveRimePipelineEnabled, !controller.isThreadAffineRimeOwnerEnabled,
+                let result = owner.performOrderedNow(.setOption(name, value: value), actionIDPrefix: "command-option")?
+                    .optionResult
+            else { return .unavailable }
+            return .option(result)
+        }
+        return setOption(name: name, value: value)
+    }
+
     /// Begins a tracked selection at the live owner epoch. Fail-closed has
     /// no asynchronous owner work to track, so it starts none.
     func beginSelection() -> Selection? {
@@ -73,6 +129,10 @@ final class RimeSessionCommandGateway: RimeSessionCommandConsuming {
         // Option results carry no selection lifecycle (§3.1: setOption is
         // non-lifecycle, published in the same epoch); the replayed
         // candidates flow through the ordinary presentation path.
+        if let succeeded = snapshot.schemaSelectionSucceeded, !layoutSchemaWaiters.isEmpty {
+            let generation = layoutSchemaWaiters.removeFirst()
+            onLayoutSchemaResult?(generation, succeeded)
+        }
         guard snapshot.schemaSelectionSucceeded != nil else { return }
         // #4/#5/#6 already released: the completion lands untracked.
         guard let tracked = selection else { return }
@@ -136,4 +196,5 @@ final class RimeSessionCommandGateway: RimeSessionCommandConsuming {
     }
 
     private(set) var selection: Selection?
+    private var layoutSchemaWaiters: [UInt64] = []
 }

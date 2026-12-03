@@ -360,6 +360,7 @@ final class ExpandedCandidatePanelContainerView: UIView {
 
 extension KeyboardViewController {
     func updateExpandButtonAppearance(canExpand: Bool? = nil) {
+        (candidateBar as? CandidateBarView)?.setQuickMenuSettingsVisible(quickMenuState == .menuOpening)
         guard let button = candidateExpandButton else { return }
         if quickMenuState == .menuOpening || quickMenuState == .closing {
             button.configuration = nil

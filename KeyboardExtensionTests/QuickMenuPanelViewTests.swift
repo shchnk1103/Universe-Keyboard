@@ -26,7 +26,6 @@ nonisolated
         XCTAssertEqual(
             elements.compactMap(\.accessibilityIdentifier),
             [
-                "quickMenu.openAppSettings",
                 "quickMenu.row.layoutToggle",
                 "quickMenu.row.simplification",
                 "quickMenu.row.keyClick",
@@ -60,7 +59,10 @@ nonisolated
         }
         XCTAssertEqual(rows.count, 4, "panel must expose its four rows")
         XCTAssertFalse(rows[1].isEnabled, "capability-gated row must be disabled (ambiguity fail-closed)")
-        XCTAssertEqual(rows[1].accessibilityValue, nil, "disabled row reads no state value")
+        XCTAssertEqual(
+            rows[1].accessibilityValue, QuickMenuPanelView.unavailableIndication,
+            "disabled row shows unavailable, not a fabricated setting")
+        XCTAssertNotEqual(rows[1].accessibilityValue, "开")
         XCTAssertTrue(rows[1].accessibilityTraits.contains(.notEnabled))
     }
 
@@ -165,8 +167,14 @@ nonisolated
 
     func testSimplificationCapabilityForLunaMapsSimplificationStates() {
         let capability = QuickMenuSimplificationCapability.resolve(schemaID: "luna_pinyin")
-        XCTAssertEqual(capability?.optionName, "simplification")
-        XCTAssertEqual(capability?.engineValueMeansTraditional, false, "luna: value true → 简")
+        XCTAssertEqual(capability?.optionName, "zh_hans")
+        XCTAssertEqual(capability?.engineValueMeansTraditional, false, "luna: zh_hans true → 简")
+        XCTAssertEqual(
+            capability?.liveOptionAssignments(engineValue: true).map(\.name),
+            ["zh_hans", "zh_hant", "zh_hant_hk", "zh_hant_tw", "simplification"])
+        XCTAssertEqual(
+            capability?.liveOptionAssignments(engineValue: true).map(\.value),
+            [true, false, false, false, true])
     }
 
     func testSimplificationCapabilityNormalizesNineKeyBindingToIceFamily() {
@@ -180,7 +188,12 @@ nonisolated
         // Empty schema IDs normalize to the builtin luna fallback (shared
         // `RimeSchemeCapabilityMatrix` semantics), never to a disabled row.
         XCTAssertEqual(
-            QuickMenuSimplificationCapability.resolve(schemaID: "")?.optionName, "simplification")
+            QuickMenuSimplificationCapability.resolve(schemaID: "")?.optionName, "zh_hans")
+        let ice = QuickMenuSimplificationCapability.resolve(schemaID: "rime_ice")
+        XCTAssertEqual(
+            ice?.liveOptionAssignments(engineValue: true).map(\.value),
+            [true, false],
+            "ice true is traditionalization on and the minimal-template simplification off")
     }
 
     // MARK: - Three-state rollback policy (r3 §5.1, R2)
@@ -330,13 +343,8 @@ extension QuickMenuPanelViewTests {
             XCTAssertFalse(slot.isUserInteractionEnabled)
             XCTAssertNil(slot.accessibilityLabel)
         }
-        let settings = try XCTUnwrap(Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: panel))
-        XCTAssertGreaterThanOrEqual(settings.bounds.width, 44)
-        XCTAssertGreaterThanOrEqual(settings.bounds.height, 44)
-        let settingsFrame = settings.convert(settings.bounds, to: panel)
-        XCTAssertEqual(
-            settingsFrame.maxX, panel.bounds.width - KeyboardDesignTokens.CandidateBar.actionZoneWidth, accuracy: 1)
-        XCTAssertNotNil((settings as? UIButton)?.image(for: .normal))
+        XCTAssertNil(Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: panel))
+        XCTAssertEqual(first.minY, KeyboardDesignTokens.QuickMenu.outerMargin, accuracy: 1)
         XCTAssertEqual(
             tiles.map { Self.stateText(in: $0) },
             ["九宫格", "繁体", "已开启", "已关闭"])
@@ -437,10 +445,41 @@ extension QuickMenuPanelViewTests {
         duplicate.openSettings()
         XCTAssertEqual(deferred.calls, 2)
 
-        let missing = QuickMenuExtensionContextOpener()
+        let missing = QuickMenuResponderChainOpener()
         let missingCoordinator = QuickMenuSettingsOpenCoordinator(opener: missing)
         missingCoordinator.openSettings()
         XCTAssertEqual(missingCoordinator.manualInstruction, QuickMenuContainingAppLink.manualInstruction)
+    }
+
+    @MainActor
+    func testResponderChainOpenerRoutesAcceptedRejectedAndMissingHost() {
+        let acceptedHost = QuickMenuOpenHostSpy()
+        acceptedHost.accepted = true
+        let child = UIView()
+        acceptedHost.addSubview(child)
+        let opener = QuickMenuResponderChainOpener()
+        opener.start = child
+        var acceptedResult: Bool?
+        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { acceptedResult = $0 }
+        XCTAssertEqual(acceptedHost.calls, 1)
+        XCTAssertEqual(acceptedHost.lastURL, QuickMenuContainingAppLink.settingsURL)
+        XCTAssertEqual(acceptedResult, true)
+
+        let rejectedHost = QuickMenuOpenHostSpy()
+        rejectedHost.accepted = false
+        let rejectedChild = UIView()
+        rejectedHost.addSubview(rejectedChild)
+        opener.start = rejectedChild
+        var rejectedResult: Bool?
+        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { rejectedResult = $0 }
+        XCTAssertEqual(rejectedResult, false)
+
+        let orphan = UIView()
+        opener.start = orphan
+        var missingResult: Bool?
+        opener.openSettings(QuickMenuContainingAppLink.settingsURL) { missingResult = $0 }
+        XCTAssertEqual(missingResult, false)
+        XCTAssertEqual(rejectedHost.calls, 1)
     }
 
     private static func confirmedModels() -> [QuickMenuRowModel] {
@@ -507,6 +546,95 @@ extension QuickMenuPanelViewTests {
             if let image = symbolImage(in: subview) { return image }
         }
         return nil
+    }
+}
+
+extension QuickMenuPanelViewTests {
+    @MainActor
+    func testTileTypographyScalesAndScrollsAtAccessibilitySizes() throws {
+        let panel = QuickMenuPanelView(models: Self.confirmedModels())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 160))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.frame = window.bounds
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        host.view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: host.view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: host.view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: host.view.bottomAnchor),
+        ])
+        host.view.layoutIfNeeded()
+        panel.updateTraitsIfNeeded()
+        let tile = try Self.rowTiles(in: panel)[0]
+        let labels = Self.nestedLabels(in: tile)
+        let caption = try XCTUnwrap(labels.first)
+        let state = try XCTUnwrap(labels.dropFirst().first)
+        XCTAssertTrue(caption.adjustsFontForContentSizeCategory)
+        XCTAssertTrue(state.adjustsFontForContentSizeCategory)
+        XCTAssertFalse(caption.adjustsFontSizeToFitWidth)
+        XCTAssertFalse(state.adjustsFontSizeToFitWidth)
+        XCTAssertGreaterThan(caption.font.pointSize, 12)
+        XCTAssertGreaterThan(state.font.pointSize, 11)
+        let captionNeeded = caption.sizeThatFits(
+            CGSize(width: max(caption.bounds.width, 1), height: .greatestFiniteMagnitude)
+        ).height
+        let stateNeeded = state.sizeThatFits(
+            CGSize(width: max(state.bounds.width, 1), height: .greatestFiniteMagnitude)
+        ).height
+        XCTAssertGreaterThanOrEqual(caption.bounds.height + 1, captionNeeded)
+        XCTAssertGreaterThanOrEqual(state.bounds.height + 1, stateNeeded)
+        XCTAssertGreaterThanOrEqual(tile.bounds.height, 44)
+        let scroll = try XCTUnwrap(panel.subviews.compactMap { $0 as? UIScrollView }.first)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height + 1)
+    }
+
+    @MainActor
+    func testMissingAppGroupAndUnavailableCapabilityShowAnExplicitIndication() throws {
+        let missingGroup = QuickMenuRowModelBuilder.models(
+            layoutStyle: .twentySixKey, canPersistLayoutChange: false, simplification: .unavailable,
+            keyClick: .unavailable, haptic: .unavailable)
+        let panel = try Self.host(
+            QuickMenuPanelView(models: missingGroup), size: CGSize(width: 390, height: 320))
+        for tile in try Self.rowTiles(in: panel) {
+            XCTAssertFalse(tile.isEnabled)
+            XCTAssertEqual(tile.accessibilityValue, QuickMenuPanelView.unavailableIndication)
+            XCTAssertEqual(Self.stateText(in: tile), QuickMenuPanelView.unavailableIndication)
+            XCTAssertNil(tile.accessibilityHint)
+            let texts = Self.nestedLabels(in: tile).compactMap(\.text)
+            XCTAssertFalse(texts.contains("全键盘"))
+            XCTAssertFalse(texts.contains("已开启") || texts.contains("已关闭"))
+            XCTAssertFalse(texts.contains("简体") || texts.contains("繁体"))
+        }
+
+        let capabilityOff = QuickMenuRowModelBuilder.models(
+            layoutStyle: .nineKey, canPersistLayoutChange: true, simplification: .unavailable,
+            keyClick: .confirmed(isOn: true), haptic: .confirmed(isOn: false))
+        let mixed = try Self.host(
+            QuickMenuPanelView(models: capabilityOff), size: CGSize(width: 390, height: 320))
+        let tiles = try Self.rowTiles(in: mixed)
+        XCTAssertEqual(tiles[1].accessibilityValue, QuickMenuPanelView.unavailableIndication)
+        XCTAssertEqual(Self.stateText(in: tiles[0]), "九宫格")
+        XCTAssertEqual(Self.stateText(in: tiles[2]), "已开启")
+        XCTAssertNotEqual(tiles[1].accessibilityValue, "简体")
+        XCTAssertNotEqual(tiles[1].accessibilityValue, "繁体")
+    }
+}
+
+@MainActor
+private final class QuickMenuOpenHostSpy: UIView {
+    var accepted = false
+    private(set) var calls = 0
+    private(set) var lastURL: URL?
+
+    @objc(openURL:options:completionHandler:)
+    func openURL(_ url: URL, options: NSDictionary, completionHandler: @escaping (Bool) -> Void) {
+        calls += 1
+        lastURL = url
+        completionHandler(accepted)
     }
 }
 

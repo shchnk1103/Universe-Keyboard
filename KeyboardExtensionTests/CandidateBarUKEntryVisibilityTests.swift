@@ -182,7 +182,40 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
     // (`QuickMenuEntryVisibility.isVisible`); coverage there rides
     // QuickMenuPanelViewTests + the QuickMenuUIContractTests source contract.
 
+    @MainActor
+    func testOpenMenuSettingsSitsBesideTheExpandButtonAndStartsHidden() throws {
+        let f = Fixture(width: 390)
+        let settings = try XCTUnwrap(
+            Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: f.bar) as? UIButton)
+        XCTAssertTrue(settings.isHidden)
+        var opened = 0
+        f.bar.onOpenQuickMenuSettings = { opened += 1 }
+        f.bar.setQuickMenuSettingsVisible(true)
+        f.host.view.layoutIfNeeded()
+        XCTAssertFalse(settings.isHidden)
+        XCTAssertGreaterThanOrEqual(settings.bounds.width, 44)
+        XCTAssertGreaterThanOrEqual(settings.bounds.height, 44)
+        XCTAssertEqual(settings.frame.maxX, f.bar.expandButton.frame.minX, accuracy: 1)
+        XCTAssertEqual(f.bar.collectionView.frame.maxX, settings.frame.minX, accuracy: 1)
+        XCTAssertNotNil(settings.image(for: .normal))
+        XCTAssertNotNil(f.bar.onOpenQuickMenuSettings)
+        _ = opened
+        f.bar.setQuickMenuSettingsVisible(false)
+        f.host.view.layoutIfNeeded()
+        XCTAssertTrue(settings.isHidden)
+        XCTAssertEqual(f.bar.collectionView.frame.maxX, f.bar.expandButton.frame.minX, accuracy: 1)
+    }
+
     // MARK: - Helpers
+
+    @MainActor
+    private static func find(_ identifier: String, in root: UIView) -> UIView? {
+        if root.accessibilityIdentifier == identifier { return root }
+        for subview in root.subviews {
+            if let found = find(identifier, in: subview) { return found }
+        }
+        return nil
+    }
 
     @MainActor
     private static func activeBarEdgeLeadingPins(in bar: CandidateBarView) -> [NSLayoutConstraint] {

@@ -18,6 +18,7 @@ final class UniverseKeyboardSettingsRouteTests: XCTestCase {
             "universekeyboard://settings?tab=home",
             "universekeyboard://settings#fragment",
             "universekeyboard://ada@settings",
+            "universekeyboard://settings:",
             "universekeyboard://settings:443",
             "universekeyboard://settings/settings",
         ]

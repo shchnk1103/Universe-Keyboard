@@ -885,6 +885,8 @@ class KeyboardViewController: UIInputViewController {
             recordWakeOwnerProbe(.resumeBegin)
         #endif
         controller.resumeRimeAfterVisibilityChange()
+        // A recreated session drops live options. Re-apply only an explicit choice.
+        reapplyStoredSimplificationPreference()
         #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
             recordWakeOwnerProbe(.resumeEnd)
         #endif

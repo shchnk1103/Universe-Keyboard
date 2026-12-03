@@ -38,6 +38,9 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
         // PB-016 PR-2: the leading quick-menu entry owns taps only; bar
         // drag/swipe gestures must never begin from it.
         if let ukQuickMenuEntryButton, touched.isDescendant(of: ukQuickMenuEntryButton) { return false }
+        // The open-menu settings control is not a bridge participant. Reject
+        // the touch so bar pans cannot cancel its tap.
+        if Self.touchHitsQuickMenuSettings(touched) { return false }
         #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
             if let wakeProbeButton, touched.isDescendant(of: wakeProbeButton) { return false }
         #endif
@@ -61,6 +64,17 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
             return false
         }
         return gestureRecognizer === collectionPan || otherGestureRecognizer === collectionPan
+    }
+
+    private static func touchHitsQuickMenuSettings(_ view: UIView) -> Bool {
+        var node: UIView? = view
+        while let current = node {
+            if current.accessibilityIdentifier == KeyboardDesignTokens.QuickMenu.openSettingsIdentifier {
+                return true
+            }
+            node = current.superview
+        }
+        return false
     }
 
     func gestureRecognizer(
@@ -93,7 +107,10 @@ final class CandidateBarView: UIView {
     let collectionView: CandidateCollectionView
     let expandButton: UIButton
     let expandButtonWidthConstraint: NSLayoutConstraint
+    /// Settings control shown immediately left of `expandButton` while the quick menu is open.
+    private let quickMenuSettingsButton: UIButton
     private var candidateTrailingConstraint: NSLayoutConstraint!
+    private var candidateTrailingToSettingsConstraint: NSLayoutConstraint!
     /// Idle quick-menu wordmark. Width follows the measured "Universe" text.
     let ukQuickMenuEntryButton: UIButton
     private let ukQuickMenuWordmarkLabel: UILabel = {
@@ -116,6 +133,8 @@ final class CandidateBarView: UIView {
     /// `setUkQuickMenuVisible(_:)`).
     private var isUkEntryRequestedVisible = false
     var onQuickMenuEntryTap: (() -> Void)?
+    /// Opens the containing app's Settings tab. Wired by the keyboard controller.
+    var onOpenQuickMenuSettings: (() -> Void)?
     #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
         private var wakeProbeButton: UIButton?
         private var wakeProbeTrailingConstraint: NSLayoutConstraint?
@@ -169,6 +188,7 @@ final class CandidateBarView: UIView {
         expandButton = Self.makeExpandButton(target: interactionTarget, action: expandAction)
         expandButtonWidthConstraint = expandButton.widthAnchor.constraint(
             equalToConstant: KeyboardDesignTokens.CandidateBar.actionZoneWidth)
+        quickMenuSettingsButton = Self.makeQuickMenuSettingsButton()
         ukQuickMenuEntryButton = Self.makeUkQuickMenuEntryButton()
 
         super.init(frame: .zero)
@@ -193,9 +213,12 @@ final class CandidateBarView: UIView {
         configureCollectionView()
         addSubview(collectionView)
         addSubview(expandButton)
+        addSubview(quickMenuSettingsButton)
         installActionSeparator()
         installUkQuickMenuEntry()
+        installQuickMenuSettingsButton()
         bringSubviewToFront(expandButton)
+        bringSubviewToFront(quickMenuSettingsButton)
         bringSubviewToFront(ukQuickMenuEntryButton)
         recoveryLabel.translatesAutoresizingMaskIntoConstraints = false
         recoveryLabel.font = .preferredFont(forTextStyle: .caption1)
@@ -396,6 +419,63 @@ final class CandidateBarView: UIView {
         gestureBridge.ukQuickMenuEntryButton = button
     }
 
+    /// Shows the settings control only while the quick menu is open. The hit
+    /// area is the full candidate-bar height by 44pt, immediately left of the
+    /// trailing expand button, and it is not a gesture-bridge participant.
+    func setQuickMenuSettingsVisible(_ visible: Bool) {
+        guard quickMenuSettingsButton.isHidden == visible else { return }
+        if visible {
+            candidateTrailingConstraint.isActive = false
+            candidateTrailingToSettingsConstraint.isActive = true
+            bringSubviewToFront(quickMenuSettingsButton)
+        } else {
+            candidateTrailingToSettingsConstraint.isActive = false
+            candidateTrailingConstraint.isActive = true
+        }
+        quickMenuSettingsButton.isHidden = !visible
+        quickMenuSettingsButton.isEnabled = visible
+        quickMenuSettingsButton.isAccessibilityElement = visible
+    }
+
+    private func installQuickMenuSettingsButton() {
+        let button = quickMenuSettingsButton
+        button.addTarget(self, action: #selector(quickMenuSettingsTapped), for: .touchUpInside)
+        let hit = KeyboardDesignTokens.QuickMenu.minimumHitSize
+        candidateTrailingToSettingsConstraint = collectionView.trailingAnchor.constraint(
+            equalTo: button.leadingAnchor)
+        candidateTrailingToSettingsConstraint.isActive = false
+        NSLayoutConstraint.activate([
+            button.trailingAnchor.constraint(equalTo: expandButton.leadingAnchor),
+            button.topAnchor.constraint(equalTo: topAnchor),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor),
+            button.widthAnchor.constraint(equalToConstant: hit),
+        ])
+    }
+
+    @objc private func quickMenuSettingsTapped() {
+        onOpenQuickMenuSettings?()
+    }
+
+    private static func makeQuickMenuSettingsButton() -> UIButton {
+        let button = UIButton(type: .custom)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.backgroundColor = UIColor.systemGray.withAlphaComponent(0.001)
+        button.tintColor = .label
+        button.isHidden = true
+        button.isEnabled = false
+        button.isAccessibilityElement = false
+        button.accessibilityIdentifier = KeyboardDesignTokens.QuickMenu.openSettingsIdentifier
+        button.accessibilityLabel = "打开设置"
+        button.accessibilityHint = "在主应用中打开设置"
+        let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
+        let image =
+            (UIImage(systemName: "gearshape", withConfiguration: symbolConfiguration)
+            ?? UIImage(systemName: "slider.horizontal.3", withConfiguration: symbolConfiguration))?.withRenderingMode(
+                .alwaysTemplate)
+        button.setImage(image, for: .normal)
+        return button
+    }
+
     @objc private func ukQuickMenuEntryTapped() {
         onQuickMenuEntryTap?()
     }
@@ -416,7 +496,7 @@ final class CandidateBarView: UIView {
 
     private static var ukQuickMenuEntryTint: UIColor {
         UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .secondaryLabel
+            traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .label
         }
     }
 
@@ -657,7 +737,10 @@ final class CandidateBarView: UIView {
         let superHit = super.hitTest(point, with: event)
         let result: UIView?
         let collectionPoint = collectionView.convert(point, from: self)
-        if !expandButton.isHidden, expandedButtonHitFrame.contains(point) {
+        if !quickMenuSettingsButton.isHidden, quickMenuSettingsButton.frame.contains(point) {
+            let buttonPoint = quickMenuSettingsButton.convert(point, from: self)
+            result = quickMenuSettingsButton.hitTest(buttonPoint, with: event) ?? quickMenuSettingsButton
+        } else if !expandButton.isHidden, expandedButtonHitFrame.contains(point) {
             let buttonPoint = expandButton.convert(point, from: self)
             result = expandButton.hitTest(buttonPoint, with: event) ?? expandButton
         } else if !ukQuickMenuEntryButton.isHidden, ukQuickMenuEntryButton.frame.contains(point) {
@@ -996,6 +1079,10 @@ final class CandidateBarView: UIView {
             let point = pan.location(in: self)
             guard !expandedButtonHitFrame.contains(point) else {
                 logHorizontalFallbackDecision(pan, allowed: false, reason: "expandButton")
+                return false
+            }
+            guard quickMenuSettingsButton.isHidden || !quickMenuSettingsButton.frame.contains(point) else {
+                logHorizontalFallbackDecision(pan, allowed: false, reason: "quickMenuSettings")
                 return false
             }
             let allowed = shouldStartHorizontalFallback(at: point)
