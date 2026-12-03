@@ -758,6 +758,61 @@ MERGE_NEGATION = re.compile(
     r"|\bunmerged\b|\b(?:STOPPED|BLOCKED|CHANGES_REQUESTED)\b", re.I)
 
 
+# Wording a report uses when it *names* the merge commit. Reachability alone
+# cannot tell a merge SHA from a base SHA: in the ordinary report both are
+# ancestors of main, because the base is where the branch was cut. The label is
+# what separates them, so it is read first and the reachability check then
+# verifies the labelled commit instead of choosing between candidates.
+MERGE_LABEL_RE = re.compile(
+    r"merge\s*commit|merged\s+commit|squash\s+merge(?:\s+commit)?|mergeCommit", re.I)
+# How far from the label a SHA may sit and still be "named by" it. Enough for
+# "merge commit: <sha>", "<sha> is the merge commit", "squash merge <sha>".
+MERGE_LABEL_WINDOW = 48
+
+
+# A SHA the report names as the *base* must never be read as the merge. Without
+# this, dropping the label requirement would let a report that only says
+# "Base commit: <sha>" pass as merge evidence.
+BASE_LABEL_RE = re.compile(r"base\s*(?:commit|sha)|baseCommit|基线", re.I)
+
+
+def labelled_shas(text, label_re):
+    """SHAs sitting next to one of `label_re`'s matches, best match first.
+
+    The SHA may come before or after the label. A candidate is dropped when the
+    text between it and the label crosses a clause or paragraph boundary: a SHA
+    two sentences away was not named by that label.
+    """
+    tokens = [(m.start(), m.end(), m.group(0).lower()) for m in MERGE_SHA_RE.finditer(text)]
+    scored = []
+    for label in label_re.finditer(text):
+        for start, end, sha in tokens:
+            before = end <= label.start()
+            if before:
+                gap, between = label.start() - end, text[end:label.start()]
+            elif start >= label.end():
+                gap, between = start - label.end(), text[label.end():start]
+            else:
+                continue
+            if gap > MERGE_LABEL_WINDOW:
+                continue
+            if "\n\n" in between or re.search(r"[.;。；]", between):
+                continue
+            # "base commit: <x>" on the line above ends one character before
+            # "merge commit", so raw distance would hand the label to the base.
+            # Rank a same-line gap first, then the usual "label: <sha>" order,
+            # and only then closeness.
+            scored.append((("\n" in between, before, gap), sha))
+    scored.sort(key=lambda pair: pair[0])
+    return [sha for _, sha in scored]
+
+
+def labelled_merge_sha(text):
+    """The 40-hex token this report names as its merge commit, or None."""
+    found = labelled_shas(text, MERGE_LABEL_RE)
+    return found[0] if found else None
+
+
 def merge_target_refs(main_ref=None):
     """Refs to test merge reachability against, most current first.
 
@@ -811,25 +866,37 @@ def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh", main_re
             if len(prs) != 1 or not shas:
                 return None, "ambiguous evidence"
             report_pr = next(iter(prs))
-            # An honest report quotes its base SHA next to the merge SHA. The
-            # merge is the one reachable from the target branch; the base is
-            # context. Exactly one reachable candidate is the merge commit —
-            # zero or several stay refused.
+            # Stage 1: trust the label, not the reachability count. An honest
+            # report quotes its base SHA beside the merge SHA and both are on
+            # main, so counting reachable candidates would refuse the ordinary
+            # case. Stage 2 (below, after the gh branch) verifies that the
+            # labelled commit is really on main; a labelled-but-unreachable SHA
+            # is a refusal, never a quiet swap for another candidate.
             refs = merge_target_refs(main_ref)
-            if len(shas) == 1:
-                report_sha = next(iter(shas))
+            labelled = labelled_merge_sha(text)
+            # A SHA the report itself calls the base is never a merge candidate,
+            # so the fallback below cannot promote one by elimination.
+            candidates = shas - set(labelled_shas(text, BASE_LABEL_RE))
+            if labelled is not None:
+                report_sha = labelled
+            elif not candidates:
+                return None, "evidence names no merge commit"
+            elif len(candidates) == 1:
+                report_sha = next(iter(candidates))
             else:
-                reachable = sorted(sha for sha in shas if reachable_ref(repo, sha, refs))
-                if not reachable:
-                    return None, "no merge commit reachable from main"
-                if len(reachable) > 1:
-                    return None, "ambiguous: several merge candidates"
+                reachable = sorted(sha for sha in candidates if reachable_ref(repo, sha, refs))
+                if len(reachable) != 1:
+                    return None, "ambiguous evidence (%d candidates, %d reachable)" % (
+                        len(candidates), len(reachable))
                 report_sha = reachable[0]
             if MERGE_NEGATION.search(CLEAN_MERGE_PHRASE.sub(" ", text)):
                 return None, "contradictory evidence"
-            pr_merged = re.search(r"\bPR\s*#\s*" + report_pr + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I)
-            merge_commit = re.search(r"\b(?:merge\s+commit|merged\s+commit|squash\s+merge(?:\s+commit)?|mergeCommit)\s*[:=]?\s*`?" + report_sha + r"\b", text, re.I)
-            if not pr_merged or not merge_commit:
+            # The report must still say this PR was merged. The merge SHA no
+            # longer has to sit immediately after a label: it is either the
+            # labelled token found above or the fallback candidate, and both are
+            # verified against main afterwards.
+            if not re.search(r"\bPR\s*#\s*" + report_pr
+                             + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I):
                 return None, "missing explicit merge evidence"
             if pr is not None and str(pr) != report_pr:
                 return None, "evidence PR mismatch"

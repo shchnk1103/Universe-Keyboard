@@ -314,18 +314,60 @@ class HygieneMergeProofEvidenceTests(unittest.TestCase):
         self.assertNotEqual(proof["commit"], self.side)
 
     def test_base_plus_merge_with_no_reachable_commit_is_refused(self):
+        # The report names `other` as the merge; that label is trusted, so the
+        # refusal is about the labelled commit not being on main.
         proof, problem = self.proof(
             "DONE\nPR #12 squash merged.\n"
             f"base commit: {self.side}\nmerge commit: {self.other}\n")
         self.assertIsNone(proof)
-        self.assertIn("no merge commit reachable", problem)
+        self.assertEqual(problem, "merge commit not in main")
 
-    def test_two_reachable_commits_stay_ambiguous(self):
+    def test_labelled_merge_wins_when_base_is_also_reachable(self):
+        # F1: the ordinary report. The base is an ancestor of origin/main (it is
+        # where the branch was cut), so both SHAs are reachable and a
+        # reachability count cannot separate them. The label must decide.
         proof, problem = self.proof(
             "DONE\nPR #12 squash merged.\n"
             f"base commit: {self.base}\nmerge commit: {self.merge}\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
+
+    def test_labelled_merge_is_read_before_the_sha_too(self):
+        for tail in (f"merge commit {self.merge}\n",
+                     f"{self.merge} is the merge commit\n",
+                     f"mergeCommit: `{self.merge}`\n"):
+            with self.subTest(tail=tail):
+                proof, problem = self.proof(
+                    "DONE\nPR #12 squash merged.\n"
+                    f"base commit: {self.base}\n" + tail)
+                self.assertIsNone(problem, problem)
+                self.assertEqual(proof["commit"], self.merge)
+
+    def test_labelled_but_unreachable_merge_is_refused(self):
+        # The base is on main, the labelled merge is not: the gate exists for
+        # exactly this shape, so the label must not be swapped for a reachable
+        # candidate.
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"base commit: {self.base}\nmerge commit: {self.other}\n")
         self.assertIsNone(proof)
-        self.assertIn("ambiguous: several merge candidates", problem)
+        self.assertEqual(problem, "merge commit not in main")
+
+    def test_no_label_two_reachable_commits_stay_ambiguous(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"commits {self.base} and {self.merge}\n")
+        self.assertIsNone(proof)
+        self.assertIn("ambiguous evidence", problem)
+        self.assertIn("2 candidates", problem)
+        self.assertIn("2 reachable", problem)
+
+    def test_no_label_one_reachable_one_dangling_is_accepted(self):
+        proof, problem = self.proof(
+            "DONE\nPR #12 squash merged.\n"
+            f"commits {self.side} and {self.merge}\n")
+        self.assertIsNone(problem, problem)
+        self.assertEqual(proof["commit"], self.merge)
 
     def test_clean_merge_phrase_is_not_a_contradiction(self):
         proof, problem = self.proof(
