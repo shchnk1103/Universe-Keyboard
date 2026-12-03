@@ -65,7 +65,12 @@ KeyboardCore：`swift test --package-path Packages/KeyboardCore --scratch-path <
 ## 人测闸门（Lane A：UI / 交互 / 真机依赖类包）
 适用场景：本包属 UI / 交互 / 真机依赖类（验收通道 A），执行者 `DONE` 之后不得直接进 Quality。
 
-本包若属 UI / 交互 / 真机依赖类，执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。执行者不得在报告里声称人测通过；自己跑模拟器冒烟属于工程证据，不替代 Human 批文。
+本包若属 UI / 交互 / 真机依赖类（在任务包第二行写 `验收通道：A（人测闸门）`），执行者 `DONE` 之后不得直接进 Quality；PM 必须先取得 Human 的真机或模拟器体验结论，落 `reports/human-verify.md`（`VERDICT` / `APPROVER` / `VERIFIED_AT` / `BUILD` / `ENVIRONMENT` / `NOTES` 六行齐全），并把该文件作为 Quality 包的冻结输入（参数文件写 SHA-256）。`BUILD` 与受审 head 不一致的旧批文不算批文。
+
+- `VERDICT: REJECTED`：PM 把批文原文冻结为同一执行者新 `-rN` 包的输入；不派发 Quality，任务不进入复核。
+- Human 无法及时给结论：任务停在闸门（park），不降级成 Lane B、不用「Quality PASS」替代、不派发 Publish；停等只报 Human 一次，不是错误状态，超时不自动变批准。
+
+执行者不得在报告里声称人测通过；自己跑模拟器冒烟属于工程证据，不替代 Human 批文。
 
 ## 激活与报告（必有）
 授权原文另存 `reports/human-authorization-<名>-issued.md` 并算 SHA-256。报告 `reports/<名>.md`：第一行状态（DONE/PARTIAL/BLOCKED/STOPPED），第二行运行时身份；…；预算：<分钟>。
