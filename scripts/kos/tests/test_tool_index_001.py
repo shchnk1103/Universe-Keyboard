@@ -31,10 +31,11 @@ INDEX = KOS / "TOOLS.json"
 ENTRY = KOS / "kos"
 SNAPSHOT = ROOT / "docs" / "kos" / "tool-drift-2026-12-02.json"
 
-EXPECTED_SCRIPTS = 41
-# Current snapshot: 18 matching names include the Phase 1a forwarders.
+EXPECTED_SCRIPTS = 43
+# The historical snapshot predates the two hygiene modules.
+SNAPSHOT_SCRIPTS = 41
 EXPECTED_LIVE_SPLIT = {"forwarder": 13, "identical": 2, "divergent": 3}
-EXPECTED_ABSENT = EXPECTED_SCRIPTS - 18
+EXPECTED_ABSENT = SNAPSHOT_SCRIPTS - 18
 
 KINDS = {"entry", "impl", "internal", "legacy"}
 LOADS = {"exec", "import"}
@@ -536,9 +537,9 @@ class DriftSnapshotTest(unittest.TestCase):
         """
         payload = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
         rows = payload["tools"]
-        self.assertEqual(len(rows), EXPECTED_SCRIPTS)
-        self.assertEqual({row["script"] for row in rows},
-                         {p.name for p in KOS.glob("*.py")} | {p.name for p in KOS.glob("*.sh")})
+        self.assertEqual(len(rows), SNAPSHOT_SCRIPTS)
+        self.assertTrue({row["script"] for row in rows} <=
+                        ({p.name for p in KOS.glob("*.py")} | {p.name for p in KOS.glob("*.sh")}))
         for row in rows:
             with self.subTest(script=row["script"]):
                 self.assertRegex(row["repo_sha12"], r"^[0-9a-f]{12}$")

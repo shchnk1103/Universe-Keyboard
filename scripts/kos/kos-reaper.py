@@ -35,9 +35,11 @@ import argparse
 import datetime
 import fnmatch
 import hashlib
+import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -733,6 +735,237 @@ def apply_archives(repo, result, archive_root):
     return result
 
 
+def hygiene_merge_proof(repo, kos_root, task, pr, evidence, gh_bin="gh"):
+    """Prove a merge using GitHub or a report belonging to this task."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", task or ""):
+        return None, "invalid task id"
+    if pr is not None and not re.fullmatch(r"[1-9][0-9]*", str(pr)):
+        return None, "invalid PR number"
+    report_pr = report_sha = None
+    if evidence:
+        try:
+            task_dir = Path(kos_root) / task
+            if task_dir.is_symlink() or (task_dir / "reports").is_symlink():
+                return None, "symlinked task reports"
+            reports = (task_dir / "reports").resolve(strict=True)
+            if not reports.is_relative_to(Path(kos_root).resolve()):
+                return None, "evidence outside task root"
+            report = Path(evidence).resolve(strict=True)
+            if not report.is_relative_to(reports) or not report.is_file():
+                return None, "evidence outside task reports"
+            text = report.read_text(encoding="utf-8")
+            if not text.splitlines() or text.splitlines()[0] not in ("PASS", "DONE"):
+                return None, "evidence is not terminal"
+            prs = set(re.findall(r"\bPR\s*#\s*([1-9][0-9]*)\b", text, re.I))
+            shas = set(re.findall(r"(?<![0-9a-fA-F])[0-9a-fA-F]{40}(?![0-9a-fA-F])", text))
+            if len(prs) != 1 or len(shas) != 1:
+                return None, "ambiguous evidence"
+            report_pr, report_sha = next(iter(prs)), next(iter(shas)).lower()
+            if re.search(r"\b(?:not|never|no|without)\s+(?:\w+\s+){0,2}merg\w*\b|\bunmerged\b|\b(?:STOPPED|BLOCKED|CHANGES_REQUESTED)\b", text, re.I):
+                return None, "contradictory evidence"
+            pr_merged = re.search(r"\bPR\s*#\s*" + report_pr + r"\s+(?:was\s+)?(?:squash\s+)?merged\b", text, re.I)
+            merge_commit = re.search(r"\b(?:merge\s+commit|merged\s+commit|squash\s+merge(?:\s+commit)?|mergeCommit)\s*[:=]?\s*`?" + report_sha + r"\b", text, re.I)
+            if not pr_merged or not merge_commit:
+                return None, "missing explicit merge evidence"
+            if pr is not None and str(pr) != report_pr:
+                return None, "evidence PR mismatch"
+        except (OSError, UnicodeError, ValueError):
+            return None, "unreadable evidence"
+    query_pr = str(pr) if pr is not None else report_pr
+    if not query_pr:
+        return None, "missing PR number"
+    try:
+        response = _run([gh_bin, "pr", "view", query_pr, "--json", "state,mergeCommit,mergedAt"], cwd=repo)
+    except OSError:
+        response = None
+    if response is not None and response.returncode == 0:
+        try:
+            data = json.loads(response.stdout)
+            if data.get("state") != "MERGED":
+                return None, "NOT_MERGED"
+            sha = data.get("mergeCommit", {}).get("oid", "")
+            if not data.get("mergedAt") or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+                return None, "incomplete merge response"
+            if report_sha and sha.lower() != report_sha:
+                return None, "evidence commit mismatch"
+            source = "gh"
+        except (ValueError, TypeError, AttributeError):
+            return None, "invalid merge response"
+    else:
+        if not report_sha:
+            return None, "NOT_MERGED"
+        sha, source = report_sha, "evidence"
+    if not is_ancestor(repo, sha, "main"):
+        return None, "merge commit not in main"
+    return {"source": source, "pr": query_pr, "commit": sha.lower()}, None
+
+
+def _hygiene_module(filename):
+    spec = importlib.util.spec_from_file_location(filename, Path(__file__).with_name(filename + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_hygiene(args, repo):
+    """Run the task-bound layers after merge proof, with durable action records."""
+    if args.apply and not args.hygiene_report:
+        sys.stderr.write("--apply requires --hygiene-report\n")
+        return 2
+    root = Path(args.kos_root).expanduser().resolve()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.task or ""):
+        sys.stderr.write("invalid task id\n")
+        return 2
+    task = root / args.task
+    if task.is_symlink() or not task.is_dir() or task.resolve().parent != root:
+        sys.stderr.write("invalid task directory\n")
+        return 2
+    worktree = task / "worktree"
+    if worktree.is_symlink():
+        sys.stderr.write("symlinked worktree\n")
+        return 2
+    if args.hygiene_report:
+        report = Path(args.hygiene_report).expanduser().resolve()
+        if report.is_relative_to(task.resolve()) and not report.is_relative_to((task / "reports").resolve()):
+            sys.stderr.write("receipt must be outside task artifacts\n")
+            return 2
+    proof, problem = hygiene_merge_proof(repo, root, args.task, args.merged_pr,
+                                         args.merged_evidence, args.gh)
+    if problem:
+        sys.stderr.write("NOT_MERGED: %s\n" % problem)
+        if args.apply:
+            try:
+                with open(args.hygiene_report, "a", encoding="utf-8") as receipt:
+                    receipt.write(json.dumps({"phase": "refusal", "task": args.task,
+                                              "proof_source": None, "reason": problem}) + "\n")
+                    receipt.flush()
+                    os.fsync(receipt.fileno())
+            except OSError as exc:
+                sys.stderr.write("cannot write refusal receipt: %s\n" % exc)
+                return 1
+        return 2
+    worktrees = list_worktrees(repo)
+    if not worktrees:
+        sys.stderr.write("cannot determine main checkout\n")
+        return 2
+    main_checkout = Path(worktrees[0]["path"]).resolve()
+    matching = [w for w in worktrees if Path(w["path"]).resolve() == worktree.resolve()]
+    if worktree.exists() and (not matching or is_clean(str(worktree)) is not True):
+        sys.stderr.write("task worktree is unregistered or has uncommitted work\n")
+        return 2
+    state = {"task": args.task, "dry_run": not args.apply, "merged_proof": proof,
+             "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             "worktree": {"path": str(worktree), "classification": "KEEP", "removed": False},
+             "artifacts": [], "derived_data": [], "advisories": [], "errors": [],
+             "totals": {"items": 0, "bytes_planned": 0, "bytes_freed": 0,
+                        "free_before": None, "free_after": None}}
+    receipt = None
+    try:
+        state["totals"]["free_before"] = shutil.disk_usage(task).free
+        if args.apply:
+            receipt = open(args.hygiene_report, "a", encoding="utf-8")
+        def record(obj):
+            if receipt:
+                receipt.write(json.dumps(obj, ensure_ascii=False, sort_keys=True) + "\n")
+                receipt.flush()
+                os.fsync(receipt.fileno())
+        def action(row, operation):
+            record({"phase": "intent", "task": args.task, "action": dict(row)})
+            try:
+                operation()
+            except Exception as exc:
+                record({"phase": "outcome", "task": args.task, "action": dict(row), "error": str(exc)})
+                raise
+            record({"phase": "outcome", "task": args.task, "action": dict(row), "result": "removed"})
+            state["totals"]["bytes_freed"] += row.get("bytes", 0)
+        if matching:
+            wt = matching[0]
+            branch = wt["branch"]
+            remote = git(repo, "ls-remote", "--heads", "origin", "refs/heads/main")
+            local_remote = git(repo, "rev-parse", "--verify", "origin/main^{commit}")
+            remote_oid = remote.stdout.split()[0] if remote.returncode == 0 and remote.stdout.split() else None
+            remote_current = (local_remote.returncode == 0 and remote_oid is not None
+                              and remote_oid == local_remote.stdout.strip())
+            safe = (not wt["is_main"] and not wt["locked"] and not wt["bare"]
+                    and not wt["prunable"] and branch and remote_current
+                    and "B-001" not in branch.upper()
+                    and not is_structural_branch(branch, resolve_default_branch(repo))
+                    and not branch.startswith(("preserve/", "local/", "backup"))
+                    and is_ancestor(repo, branch, "origin/main") is True
+                    and is_ancestor(repo, proof["commit"], "origin/main") is True)
+            if safe:
+                state["worktree"]["classification"] = "PRUNE"
+                if args.apply:
+                    def remove_worktree():
+                        if is_clean(str(worktree)) is not True or is_ancestor(repo, branch, "origin/main") is not True:
+                            raise RuntimeError("worktree changed before removal")
+                        result = git(repo, "worktree", "remove", str(worktree))
+                        if result.returncode:
+                            raise RuntimeError(result.stderr.strip() or "worktree removal failed")
+                    action({"path": str(worktree), "class": "worktree"}, remove_worktree)
+                    state["worktree"]["removed"] = True
+                    def remove_branch():
+                        if any(w["branch"] == branch for w in list_worktrees(repo)):
+                            raise RuntimeError("branch still in use")
+                        if is_ancestor(repo, branch, "origin/main") is not True:
+                            raise RuntimeError("branch no longer merged")
+                        result = git(repo, "branch", "-d", branch)
+                        if result.returncode:
+                            raise RuntimeError(result.stderr.strip() or "branch deletion failed")
+                    action({"path": branch, "class": "branch"}, remove_branch)
+        artifacts = _hygiene_module("kos_hygiene_artifacts")
+        state["artifacts"] = artifacts.collect_artifacts(
+            task, args.log_threshold_mb, args.evidence_cap_mb, args.apply, action,
+            protected_segments=PROTECTED_SEGMENTS)
+        derived = _hygiene_module("kos_hygiene_derived_data")
+        state["derived_data"] = derived.collect_derived_data(
+            args.derived_data_root, main_checkout.name, root, worktree, main_checkout,
+            args.active_minutes, args.apply, action)
+        rows = state["artifacts"] + state["derived_data"]
+        state["totals"]["items"] = sum(r.get("decision") == "PRUNE" for r in rows)
+        state["totals"]["bytes_planned"] = sum(r.get("bytes", 0) for r in rows if r.get("decision") == "PRUNE")
+        state["advisories"] = [row for row in state["artifacts"] if row.get("decision") == "ADVISORY"]
+        state["totals"]["free_after"] = shutil.disk_usage(task).free
+    except (OSError, RuntimeError, ValueError) as exc:
+        state["errors"].append({"path": str(task), "detail": str(exc)})
+    finally:
+        state["finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        if receipt:
+            try:
+                record({"phase": "summary", **state})
+            except OSError as exc:
+                state["errors"].append({"path": args.hygiene_report, "detail": str(exc)})
+            receipt.close()
+    print(json.dumps(state, ensure_ascii=False, indent=2))
+    return 1 if state["errors"] else 0
+
+
+def run_hygiene_sweep(args, repo):
+    """Process only tasks with independently verified task-bound reports."""
+    root = Path(args.kos_root).expanduser().resolve()
+    if not root.is_dir():
+        sys.stderr.write("KOS root missing\n")
+        return 2
+    for task in sorted(root.iterdir()):
+        if task.is_symlink() or not task.is_dir() or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", task.name):
+            continue
+        reports = task / "reports"
+        if reports.is_symlink() or not reports.is_dir():
+            continue
+        for evidence in sorted(reports.glob("*.md")):
+            proof, _ = hygiene_merge_proof(repo, root, task.name, None, evidence, args.gh)
+            if proof:
+                task_args = argparse.Namespace(**vars(args))
+                task_args.task = task.name
+                task_args.merged_pr = proof["pr"]
+                task_args.merged_evidence = str(evidence)
+                result = run_hygiene(task_args, repo)
+                if result:
+                    return result
+                break
+    return 0
+
+
 # ---- 输出（与 kos-disk-clean.py 同一套报告格式） -------------------------------
 def _target(row):
     return row["path"] if row["kind"] == "worktree" else row["name"]
@@ -801,7 +1034,31 @@ def main(argv=None):
     ap.add_argument("--archive-root",
                     help="directory under which <YYYYMMDD>/<slug>-<head12>.tgz is "
                          "created; required with --archive-untracked")
+    hygiene = ap.add_mutually_exclusive_group()
+    hygiene.add_argument("--task", help="run hygiene for one task")
+    hygiene.add_argument("--hygiene-sweep", action="store_true", help="inspect task reports for merged tasks")
+    ap.add_argument("--merged-pr")
+    ap.add_argument("--merged-evidence")
+    ap.add_argument("--hygiene-report")
+    ap.add_argument("--kos-root", default=str(Path.home() / ".kos-work" / "Universe-Keyboard"))
+    ap.add_argument("--derived-data-root", default=str(Path.home() / "Library" / "Developer" / "Xcode" / "DerivedData"))
+    ap.add_argument("--active-minutes", type=int, default=30)
+    ap.add_argument("--log-threshold-mb", type=int, default=20)
+    ap.add_argument("--evidence-cap-mb", type=int, default=200)
     args = ap.parse_args(argv)
+    if args.task or args.hygiene_sweep:
+        if min(args.active_minutes, args.log_threshold_mb, args.evidence_cap_mb) < 0:
+            ap.error("hygiene thresholds must be nonnegative")
+        if args.apply and not args.hygiene_report:
+            ap.error("--apply requires --hygiene-report")
+        repo = resolve_repo(args.repo)
+        if args.task:
+            return run_hygiene(args, repo)
+        if args.merged_pr or args.merged_evidence:
+            ap.error("sweep selects each task's own evidence")
+        return run_hygiene_sweep(args, repo)
+    if args.merged_pr or args.merged_evidence or args.hygiene_report:
+        ap.error("hygiene options require --task or --hygiene-sweep")
 
     # --archive-untracked 必须有明确的归档根目录：没有默认值，避免把包悄悄写进
     # 某个「恰好存在」的目录。删除仍然遵守既有规则——只有 --apply 才动手；

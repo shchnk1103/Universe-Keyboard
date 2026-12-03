@@ -193,6 +193,16 @@ class PostMergeAuditTests(unittest.TestCase):
         self.assertIn("PB-006-IMPL-001", result.stdout)
         self.assertIn("clean", result.stdout.lower())
 
+    def test_task_artifacts_remaining(self):
+        for name in ("scratch", "build", ".build", "DerivedData", "DerivedData-test", "test-derived", "ModuleCache.noindex"):
+            with self.subTest(name=name):
+                artifact = self.task / name
+                artifact.mkdir()
+                result = self.run_audit()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(str(artifact), result.stdout)
+                artifact.rmdir()
+
     def test_worktree_remaining(self):
         (self.task / "worktree").mkdir()
         result = self.run_audit()

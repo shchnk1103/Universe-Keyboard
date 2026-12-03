@@ -1,5 +1,6 @@
 #!/bin/bash
 # kos-cleanup.sh —— KOS 任务收尾释放存储空间（默认只演示，--apply 才执行）
+# Mode r is superseded by task-bound kos-reaper hygiene; retained for fallback.
 # 用法：
 #   kos-cleanup.sh report                     # 各任务占用概览（只读）
 #   kos-cleanup.sh r   TASK-ID [TASK-ID...]   # 甲类：可再生构建产物（保留 Logs/，不碰 reports/、worktree）

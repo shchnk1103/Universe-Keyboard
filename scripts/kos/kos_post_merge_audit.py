@@ -127,6 +127,13 @@ def audit(kos_root, repo):
         task_issues = []
         if (task / "worktree").exists() or (task / "worktree").is_symlink():
             task_issues.append(f"worktree remains: {task / 'worktree'}")
+        for child in sorted(task.iterdir()):
+            if child.is_symlink() or not child.is_dir():
+                continue
+            name = child.name
+            if (name in {"scratch", ".build", "build", "DerivedData", "ModuleCache.noindex"}
+                    or name.startswith("DerivedData-") or name.endswith("-derived")):
+                task_issues.append(f"task artifact remains: {child}")
         known = False
         per_target_closed = {}
         for ledger in ledgers:
