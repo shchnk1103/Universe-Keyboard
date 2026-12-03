@@ -240,51 +240,13 @@ def untracked_only(worktree_path):
     return files, None
 
 
-# ---- Vendor symlink (a worktree link whose bytes live in the main checkout) ----
-# A task worktree's Packages/RimeBridge/Vendor is a symlink to the main checkout.
-# It must be unlinked before a removal is attempted: the link is not worktree
-# content, so archiving it (or feeding it into the untracked-file check) would
-# describe bytes that belong somewhere else. A real directory is never touched.
-VENDOR_REL = Path("Packages") / "RimeBridge" / "Vendor"
-VENDOR_LINK_NOTE = ("removed before the untracked-file check; the link's bytes "
-                    "live in the main checkout")
-
-
-def _vendor_link_module():
-    """Load the sibling kos-vendor-link.py under an identifier-safe module name.
-
-    Same importlib convention as `_hygiene_module`: the dashed filename is not a
-    package, and the link/unlink rules are not duplicated here.
-    """
-    spec = importlib.util.spec_from_file_location(
-        "kos_vendor_link", Path(__file__).with_name("kos-vendor-link.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def unlink_vendor_link_before_removal(row):
-    """Unlink a Vendor *symlink* in `row["path"]`; return the fields to record.
-
-    Only `os.path.islink` paths are touched: a real Vendor directory inside a
-    worktree is left exactly as it is, so the existing rules keep deciding and
-    `git worktree remove` (never --force) keeps its refusal visible. The helper
-    itself is the one in kos-vendor-link.py, so the CLI and the reaper cannot
-    drift apart.
-    """
-    target = Path(row["path"]) / VENDOR_REL
-    if not os.path.islink(target):
-        return {}
-    outcome, _code = _vendor_link_module().unlink_vendor(row["path"])
-    if outcome.get("result") != "unlinked":
-        return {"vendor_link_error": outcome.get("detail") or outcome.get("result")}
-    row["vendor_link_unlinked"] = outcome.get("link_target")
-    row["vendor_link_note"] = VENDOR_LINK_NOTE
-    return {"vendor_link_unlinked": outcome.get("link_target"),
-            "vendor_link_note": VENDOR_LINK_NOTE}
-
-
 # ---- 归档-校验-删除：原子六步 ------------------------------------------------
+# Note (KOS-WORKTREE-VENDOR-LINK-001 code-r2): the reaper deliberately does NOT
+# unlink a Vendor symlink before removal. Measured on both .gitignore
+# configurations the hook either bought nothing (link ignored, remove already
+# succeeds) or never fired (link untracked, worktree classified KEEP first), and
+# unlinking before a refused removal could strand a live worktree without its
+# Vendor link. See scripts/kos/README.md for the documented operator path.
 def _run_bytes(cmd, cwd=None):
     """需要原始字节（sha256 比对）时用这个；不解码、不抛异常。"""
     return subprocess.run(cmd, cwd=cwd, capture_output=True)
@@ -414,39 +376,34 @@ def archive_and_remove_worktree(repo, row, archive_root):
                     "detail": "failed to delete %s after verified archive: %s" % (name, exc)}
         deleted.append(name)
 
-    # The Vendor symlink is not worktree content (its bytes are the main
-    # checkout's), so it is unlinked before the cleanliness check that decides
-    # whether `git worktree remove` may run at all. Only a symlink is touched.
-    vendor_fields = unlink_vendor_link_before_removal(row)
-
     # 删完后 worktree 必须完全干净，`git worktree remove`（不带 --force）才肯删。
     check = _run(["git", "-C", str(wt), "status", "--porcelain"])
     if check.returncode != 0 or check.stdout.strip():
-        return dict(vendor_fields, **{
+        return {
             "result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
             "detail": "worktree not clean after deleting verified files; "
                       "worktree remove skipped (archive kept): %s"
-                      % (check.stdout.strip() or check.stderr.strip())})
+                      % (check.stdout.strip() or check.stderr.strip())}
 
     r = git(repo, "worktree", "remove", str(wt))
     if r.returncode != 0:
-        return dict(vendor_fields, **{
+        return {
             "result": "error", "step": 5, "package": str(pkg), "deleted": deleted,
             "detail": "worktree remove refused after archive verification: %s"
-                      % (r.stderr or r.stdout or "").strip()})
+                      % (r.stderr or r.stdout or "").strip()}
 
     # ---- 第 6 步：删完再解一次包，确认仍可解压且字节未变 ---------------
     for name in files:
         r = _run_bytes(["tar", "-xOzf", str(pkg), "--", name])
         if r.returncode != 0 or sha256_bytes(r.stdout) != disk_sha[name]:
-            return dict(vendor_fields, **{
+            return {
                 "result": "error", "step": 6, "package": str(pkg), "deleted": deleted,
                 "detail": "post-delete verification failed for %s "
-                          "(package may be corrupt)" % name})
+                          "(package may be corrupt)" % name}
 
-    return dict(vendor_fields, **{
+    return {
         "result": "removed", "step": 6, "package": str(pkg),
-        "deleted": deleted, "files": len(files)})
+        "deleted": deleted, "files": len(files)}
 
 
 # ---- PR 状态（squash merge 的分支在祖先关系上看不出来，要问 gh） ---------------
@@ -694,21 +651,15 @@ def apply_removals(repo, result):
     for wt in result["worktrees"]:
         if wt["state"] != REMOVE:
             continue
-        # The Vendor symlink is unlinked first: it is not worktree content, and
-        # an ignored untracked link would otherwise leave the removal to fail
-        # for a reason that has nothing to do with the work being reaped.
-        vendor_fields = unlink_vendor_link_before_removal(wt)
         r = git(repo, "worktree", "remove", wt["path"])
         if r.returncode == 0:
-            applied.append(dict(vendor_fields, **{
-                "target": wt["path"], "action": "worktree-remove",
-                "result": "removed"}))
+            applied.append({"target": wt["path"], "action": "worktree-remove",
+                            "result": "removed"})
         else:
             detail = (r.stderr or r.stdout or "").strip().splitlines()
             first = detail[0] if detail else "exit %d" % r.returncode
-            applied.append(dict(vendor_fields, **{
-                "target": wt["path"], "action": "worktree-remove",
-                "result": UNKNOWN, "detail": first}))
+            applied.append({"target": wt["path"], "action": "worktree-remove",
+                            "result": UNKNOWN, "detail": first})
             errors.append({"target": wt["path"], "detail": first})
             wt["state"] = UNKNOWN
             wt["reason"] = "worktree remove refused: %s" % first
@@ -771,9 +722,6 @@ def apply_archives(repo, result, archive_root):
         outcome = archive_and_remove_worktree(repo, wt, archive_root)
         entry = {"target": wt["path"], "action": "archive+worktree-remove",
                  "package": outcome.get("package"), "detail": outcome.get("detail")}
-        if outcome.get("vendor_link_unlinked"):
-            entry["vendor_link_unlinked"] = outcome["vendor_link_unlinked"]
-            entry["vendor_link_note"] = outcome.get("vendor_link_note")
         if outcome["result"] == "removed":
             entry["result"] = "removed"
             # 状态保持 ARCHIVE：worktree 已经走完归档-删除，apply_removals 不能再

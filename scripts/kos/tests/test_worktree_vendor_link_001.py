@@ -8,7 +8,9 @@ same manual, unrecorded `ln -s`. These cases pin the replacement:
        wrong link refused, missing source refused (never fabricate an empty one)
   6-8  `kos-vendor-link.py unlink`: only a symlink is removed; the main Vendor
        and its files survive; a real directory is refused; absent is not an error
-  9    `kos-reaper.py` unlinks the link before both removal paths and records it
+  9    the reaper has NO Vendor hook: both measured .gitignore realities are
+       pinned (ignored link -> removal just works; untracked link -> KEEP),
+       and no vendor_link_* key ever appears in a reaper row
   10   `.gitignore` ignores the symlink *and* a real directory at the same path
 
 Every fixture lives in its own tempdir: no worktree is created under the KOS
@@ -30,6 +32,10 @@ TOOL = REPO / "scripts" / "kos" / "kos-vendor-link.py"
 REAPER = REPO / "scripts" / "kos" / "kos-reaper.py"
 GITIGNORE = REPO / ".gitignore"
 VENDOR_REL = Path("Packages") / "RimeBridge" / "Vendor"
+# The pre-PR pattern: a trailing slash matches a directory only, so a Vendor
+# *symlink* shows up as an untracked file (the old-`.gitignore` reality the
+# reaper still meets in every existing worktree).
+OLD_GITIGNORE = "Packages/RimeBridge/Vendor/\n"
 PY = sys.executable
 
 
@@ -67,12 +73,15 @@ class Fixture:
     fails if that pattern ever goes back to directory-only.
     """
 
-    def __init__(self, root):
+    def __init__(self, root, gitignore_text=None):
         self.root = Path(root)
         self.main = self.root / "main"
         self.main.mkdir()
         run_git(self.main, "init", "-b", "main")
-        shutil.copyfile(GITIGNORE, self.main / ".gitignore")
+        if gitignore_text is None:
+            shutil.copyfile(GITIGNORE, self.main / ".gitignore")
+        else:
+            self.main.joinpath(".gitignore").write_text(gitignore_text, encoding="utf-8")
         (self.main / "seed.txt").write_text("seed\n", encoding="utf-8")
         run_git(self.main, "add", ".gitignore", "seed.txt")
         run_git(self.main, "commit", "-m", "seed")
@@ -213,7 +222,20 @@ class VendorUnlinkCliTests(unittest.TestCase):
 
 
 class ReaperVendorLinkTests(unittest.TestCase):
-    """Case 9: both reaper removal paths unlink the link first and record it."""
+    """Case 9 (code-r2): the reaper has NO Vendor hook, by measurement.
+
+    Both .gitignore realities are pinned so a future hook cannot sneak back in:
+
+    - new pattern (link ignored): removal succeeds with the link still present;
+    - old pattern (link untracked): the worktree is classified KEEP with
+      `not a regular file` naming the Vendor path before any hook could run.
+
+    In neither case may any `vendor_link_*` key appear in a reaper row: an
+    unlink before a refused removal can strand a live worktree without its
+    Vendor link (the exact `Missing package product` symptom this task removes).
+    """
+
+    VENDOR_KEYS = ("vendor_link_unlinked", "vendor_link_note", "vendor_link_error")
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="kos-reaper-vendor-001-")
@@ -222,70 +244,76 @@ class ReaperVendorLinkTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def fixture(self, name):
+    def fixture(self, name, gitignore_text=None):
         base = self.root / name
         base.mkdir()
-        return Fixture(base)
+        return Fixture(base, gitignore_text=gitignore_text)
 
     def assert_vendor_intact(self, fx):
         self.assertTrue(fx.vendor.is_dir(), "main Vendor must survive")
         self.assertTrue((fx.vendor / "rime.xcframework").is_file())
         self.assertTrue((fx.vendor / "librime.a").is_file())
 
-    def applied_row(self, payload, fx):
-        rows = [a for a in payload.get("applied", []) if a.get("target") == str(fx.worktree)]
+    def row_for(self, payload, fx):
+        rows = [row for row in payload["worktrees"] if row["path"] == str(fx.worktree)]
         self.assertEqual(len(rows), 1, rows)
         return rows[0]
 
-    def test_reaper_unlinks_the_vendor_link_before_removal(self):
-        """Case 9: apply_removals (9a) and archive-untracked (9b) both record it."""
-        with self.subTest(path="apply_removals"):
-            self.check_direct_removal(self.fixture("direct"))
-        with self.subTest(path="archive-untracked"):
-            self.check_archive_removal(self.fixture("archive"))
+    def assert_no_vendor_keys(self, payload):
+        """The absence must be asserted, not merely not crashed into."""
+        for key in self.VENDOR_KEYS:
+            self.assertNotIn(key, json.dumps(payload),
+                             "reaper rows must not mention Vendor links")
+            for row in payload.get("worktrees", []):
+                self.assertNotIn(key, row)
+            for row in payload.get("applied", []):
+                self.assertNotIn(key, row)
 
-    def check_direct_removal(self, fx):
-        """9a: the direct removal path (apply_removals)."""
+    def test_removed_worktree_keeps_its_ignored_link_and_no_vendor_key(self):
+        """New .gitignore: the link is ignored, removal succeeds, hookless."""
+        fx = self.fixture("ignored")
         self.assertEqual(fx.link().returncode, 0)
         self.assertTrue(os.path.islink(fx.target))
+
         r = run_reaper(fx.main, "--apply", "--pr-mode", "off", "--json")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         payload = json.loads(r.stdout)
-        rows = [row for row in payload["worktrees"] if row["path"] == str(fx.worktree)]
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["state"], "REMOVE", rows[0])
-        self.assertEqual(rows[0].get("vendor_link_unlinked"), str(fx.vendor))
-        applied = self.applied_row(payload, fx)
-        self.assertEqual(applied["result"], "removed")
-        self.assertEqual(applied["vendor_link_unlinked"], str(fx.vendor))
-        self.assertIn("main checkout", applied["vendor_link_note"])
+        row = self.row_for(payload, fx)
+        self.assertEqual(row["state"], "REMOVE", row)
+        applied = [a for a in payload.get("applied", [])
+                   if a.get("target") == str(fx.worktree)]
+        self.assertEqual(len(applied), 1, applied)
+        self.assertEqual(applied[0]["result"], "removed")
         self.assertFalse(fx.worktree.exists(), "worktree must be removed")
-        self.assertFalse(os.path.lexists(fx.target), "link must be gone")
         self.assert_vendor_intact(fx)
+        self.assert_no_vendor_keys(payload)
 
-    def check_archive_removal(self, fx):
-        """9b: the archive path records the unlink and packs only real files."""
+    def test_untracked_link_classifies_keep_and_no_vendor_key(self):
+        """Old .gitignore: the link is untracked, KEEP names it, hook never ran."""
+        fx = self.fixture("untracked", gitignore_text=OLD_GITIGNORE)
         self.assertEqual(fx.link().returncode, 0)
-        (fx.worktree / "spike.txt").write_text("spike\n", encoding="utf-8")
+        self.assertTrue(os.path.islink(fx.target))
+
+        # Dry run with the archive path enabled: this is the only configuration
+        # in which untracked_only is even consulted, and it is where Vera
+        # measured `not a regular file`. --archive-root is required by the
+        # switch, but a dry run never writes anything.
         archive_root = fx.root / "archives"
-        r = run_reaper(fx.main, "--apply", "--archive-untracked",
-                       "--archive-root", str(archive_root), "--pr-mode", "off", "--json")
+        r = run_reaper(fx.main, "--archive-untracked",
+                       "--archive-root", str(archive_root),
+                       "--pr-mode", "off", "--json")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         payload = json.loads(r.stdout)
-        applied = self.applied_row(payload, fx)
-        self.assertEqual(applied["result"], "removed")
-        self.assertEqual(applied["vendor_link_unlinked"], str(fx.vendor))
-        self.assertIn("main checkout", applied["vendor_link_note"])
-
-        packages = sorted(archive_root.rglob("*.tgz"))
-        self.assertEqual(len(packages), 1, "exactly one archive must be created")
-        listing = subprocess.run(["tar", "-tzf", str(packages[0])],
-                                 capture_output=True, text=True, check=True).stdout
-        members = sorted(m for m in listing.splitlines() if m.strip())
-        self.assertEqual(members, ["spike.txt"],
-                         "the link is not worktree content and must not be archived")
-        self.assertFalse(fx.worktree.exists(), "worktree must be removed")
+        row = self.row_for(payload, fx)
+        self.assertEqual(row["state"], "KEEP", row)
+        self.assertIn("worktree has changes that cannot be archived", row["reason"])
+        self.assertIn("not a regular file", row["reason"])
+        self.assertIn("Packages/RimeBridge/Vendor", row["reason"])
+        self.assertTrue(fx.worktree.exists(),
+                        "a KEEP worktree must survive untouched")
+        self.assertTrue(os.path.islink(fx.target), "the link must be untouched")
         self.assert_vendor_intact(fx)
+        self.assert_no_vendor_keys(payload)
 
 
 class GitignoreVendorLinkTests(unittest.TestCase):
