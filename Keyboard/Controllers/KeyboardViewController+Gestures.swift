@@ -10,6 +10,7 @@
 //
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 @MainActor
 final class OrdinaryKeyLongPressDelegate: NSObject, UIGestureRecognizerDelegate {

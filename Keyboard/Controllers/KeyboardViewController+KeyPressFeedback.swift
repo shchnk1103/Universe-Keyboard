@@ -1,5 +1,6 @@
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 extension KeyboardViewController {
     #if DEBUG

@@ -1,6 +1,7 @@
 import KeyboardCore
 import UIKit
 import XCTest
+import KeyboardPreviewUI
 
 /// Real UIKit geometry and hit routing, independent of engine/session fixtures.
 nonisolated final class CompactCandidateBarLayoutTests: XCTestCase {

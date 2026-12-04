@@ -14,6 +14,7 @@
 //     对齐该触摸单元，使缝里转发的触摸在抬手时仍算 touchUpInside。
 //
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 extension KeyboardViewController {
@@ -26,35 +27,16 @@ extension KeyboardViewController {
     /// 悬浮（与主标题最小间距 2pt），不参与无障碍朗读（a11y 由 label 拼接承
     /// 担），不改 `CharacterKeyStyle` 与 17pt 主标题管线、不突破 45pt 冻结键高。
     /// 方案/开关变化走 `reloadKeyboard()` 重建键帽（既有路径）。
-    static let shuangpinSublegendTag = 0x53504C47  // 'SPLG'
+    static let shuangpinSublegendTag = KeyboardKeyFaceFactory.shuangpinSublegendTag
 
     func applyShuangpinSublegend(to button: UIButton, key: String) {
-        button.viewWithTag(Self.shuangpinSublegendTag)?.removeFromSuperview()
-        guard
-            let legend = cachedShuangpinLegendTable?.sublegend(for: key),
-            cachedShuangpinSublegendEnabled
-        else {
-            // 副标隐藏时还原默认 a11y label（与 configureKeyAccessibility 一致）。
-            button.accessibilityLabel = displayTitle(for: key)
-            return
-        }
-        let sublabel = UILabel()
-        sublabel.tag = Self.shuangpinSublegendTag
-        sublabel.text = legend
-        sublabel.font = .systemFont(ofSize: 9, weight: .regular)
-        sublabel.textColor = .secondaryLabel
-        sublabel.textAlignment = .right
-        sublabel.isAccessibilityElement = false
-        sublabel.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(sublabel)
-        NSLayoutConstraint.activate([
-            sublabel.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -3),
-            sublabel.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -2),
-            // 与主标题（17pt，居中）的最小垂直间距 2pt：副标顶不低于中心线 +2pt。
-            sublabel.topAnchor.constraint(greaterThanOrEqualTo: button.centerYAnchor, constant: 2),
-            sublabel.widthAnchor.constraint(lessThanOrEqualTo: button.widthAnchor, constant: -6),
-        ])
-        button.accessibilityLabel = "\(key.uppercased())，双拼 \(legend)"
+        KeyboardKeyFaceFactory.applyShuangpinSublegend(
+            to: button,
+            legend: cachedShuangpinLegendTable?.sublegend(for: key),
+            enabled: cachedShuangpinSublegendEnabled,
+            fallbackAccessibilityLabel: displayTitle(for: key),
+            key: key
+        )
     }
 
     /// Creates a native-style T9 letter-group key.
@@ -109,15 +91,11 @@ extension KeyboardViewController {
     func makeKeyButton(title: String, action: Selector) -> UIButton {
         // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton
         // 以获得扩展的触控区域
-        let button = KeyboardKeyButton(type: .system)
-        button.setTitle(title, for: .normal)
+        let button = KeyboardKeyFaceFactory.makeButton(
+            title: title, characterPointSize: characterKeyTitlePointSize, bold: characterKeyStyle.bold)
         if action == #selector(insertKey(_:)) {
-            button.accessibilityIdentifier = title
-            button.titleLabel?.numberOfLines = 1
-            button.titleLabel?.adjustsFontSizeToFitWidth = true
-            button.titleLabel?.minimumScaleFactor = 0.7
+            KeyboardKeyFaceFactory.configureInsertKeyTitle(button, identifier: title)
         }
-        button.titleLabel?.font = .systemFont(ofSize: characterKeyTitlePointSize, weight: .regular)
         #if DEBUG
             button.trackingEventHandler = { [weak self] button, phase in
                 self?.recordKeyboardTrackingDiagnostic(button: button, phase: phase)
@@ -149,14 +127,7 @@ extension KeyboardViewController {
 
     /// Applies a template SF Symbol used by Delete / Return / Globe-style function keys.
     func applyFunctionKeySymbol(_ systemName: String, to button: UIButton) {
-        button.setTitle(nil, for: .normal)
-        button.setAttributedTitle(nil, for: .normal)
-        let image = UIImage(systemName: systemName)?.withRenderingMode(.alwaysTemplate)
-        button.setImage(image, for: .normal)
-        button.setPreferredSymbolConfiguration(
-            UIImage.SymbolConfiguration(pointSize: functionKeySymbolPointSize, weight: .regular),
-            forImageIn: .normal
-        )
+        KeyboardKeyFaceFactory.applyFunctionSymbol(systemName, to: button, pointSize: functionKeySymbolPointSize)
     }
 
     /// 创建删除键按钮（按住会话：单击松手、水平擦除、长按重复）。

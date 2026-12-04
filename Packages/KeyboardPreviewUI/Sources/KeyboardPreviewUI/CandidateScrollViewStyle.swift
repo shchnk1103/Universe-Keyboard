@@ -6,8 +6,8 @@ import UIKit
 /// glass container, that edge effect visually washes the first candidate row,
 /// so candidate lists opt out while keeping normal scrolling behavior.
 @MainActor
-enum CandidateScrollViewStyle {
-    static func apply(to collectionView: UICollectionView) {
+public enum CandidateScrollViewStyle {
+    static public func apply(to collectionView: UICollectionView) {
         collectionView.backgroundColor = .clear
         collectionView.backgroundView = nil
         collectionView.isOpaque = false

@@ -1,6 +1,7 @@
 import KeyboardCore
 import SwiftUI
 import UIKit
+import KeyboardPreviewUI
 
 struct CandidateFontSettingsEntry: View {
     var body: some View {

@@ -1,5 +1,6 @@
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 extension KeyboardViewController {
     /// A cancelled unknown session may coexist with ordinary English/symbol entry.

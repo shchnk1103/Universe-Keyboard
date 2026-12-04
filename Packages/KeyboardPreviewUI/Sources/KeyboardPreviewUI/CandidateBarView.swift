@@ -7,7 +7,7 @@ private final class CandidateBarExpandButton: UIButton {}
 
 #if DEBUG
     @MainActor
-    protocol CandidateTouchDiagnosticSink: AnyObject {
+    public protocol CandidateTouchDiagnosticSink: AnyObject {
         func recordCandidateTouchRouted(
             band: DiagnosticEvent.CandidateTouchBand,
             didHitCell: Bool
@@ -163,7 +163,7 @@ final class QuickMenuSettingsLinkSlot: UIView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required public init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -172,12 +172,12 @@ final class QuickMenuSettingsLinkSlot: UIView {
         attachHostingControllerIfNeeded()
     }
 
-    override func layoutSubviews() {
+    override public func layoutSubviews() {
         super.layoutSubviews()
         attachHostingControllerIfNeeded()
     }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, bounds.contains(point) else { return nil }
         let hostedPoint = hostedView.convert(point, from: self)
         return hostedView.hitTest(hostedPoint, with: event) ?? hostedView
@@ -210,28 +210,28 @@ final class QuickMenuSettingsLinkSlot: UIView {
 }
 
 @MainActor
-final class CandidateBarView: UIView {
+final public class CandidateBarView: UIView {
     private let actionSeparator = UIView()
     private var actionSeparatorWidthConstraint: NSLayoutConstraint!
     private var pasteSeparatorWidthConstraint: NSLayoutConstraint?
 
     private let pasteFailureLabel = UILabel()
     /// 点失败行。调用方只清失败并刷新，不把这次点击当成输入。
-    var onPasteFailureTap: (() -> Void)?
+    public var onPasteFailureTap: (() -> Void)?
     private weak var pasteContent: UIView?
     private let recoveryLabel = UILabel()
     private var isShowingRecoveryNotice = false
     private let schemaMismatchLabel = UILabel()
 
-    let collectionView: CandidateCollectionView
-    let expandButton: UIButton
-    let expandButtonWidthConstraint: NSLayoutConstraint
+    public let collectionView: CandidateCollectionView
+    public let expandButton: UIButton
+    public let expandButtonWidthConstraint: NSLayoutConstraint
     /// Settings link shown immediately left of `expandButton` while the quick menu is open.
     private let quickMenuSettingsButton: QuickMenuSettingsLinkSlot
     private var candidateTrailingConstraint: NSLayoutConstraint!
     private var candidateTrailingToSettingsConstraint: NSLayoutConstraint!
     /// Idle quick-menu wordmark. Width follows the measured "Universe" text.
-    let ukQuickMenuEntryButton: UIButton
+    public let ukQuickMenuEntryButton: UIButton
     private let ukQuickMenuWordmarkLabel: UILabel = {
         let label = UILabel()
         label.numberOfLines = 1
@@ -251,14 +251,14 @@ final class CandidateBarView: UIView {
     /// effective visibility is the request minus installed paste chrome (see
     /// `setUkQuickMenuVisible(_:)`).
     private var isUkEntryRequestedVisible = false
-    var onQuickMenuEntryTap: (() -> Void)?
+    public var onQuickMenuEntryTap: (() -> Void)?
     #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
         private var wakeProbeButton: UIButton?
         private var wakeProbeTrailingConstraint: NSLayoutConstraint?
-        var onWakeOwnerProbeTouch: ((ObjectIdentifier, Bool) -> Void)?
+        public var onWakeOwnerProbeTouch: ((ObjectIdentifier, Bool) -> Void)?
     #endif
     /// Swipe-down expands only in expand mode (`PD-CANDIDATE-BAR-IDLE-DISMISS-001`).
-    var allowsSwipeToExpand = false
+    public var allowsSwipeToExpand = false
     private weak var expandActionTarget: NSObject?
     private let expandAction: Selector
     private let itemTapRecognizer = UITapGestureRecognizer()
@@ -283,7 +283,7 @@ final class CandidateBarView: UIView {
         private var hitProbeLabel: UILabel?
     #endif
 
-    init(
+    public init(
         backgroundColor: UIColor,
         interactionTarget: Any?,
         expandAction: Selector
@@ -413,7 +413,7 @@ final class CandidateBarView: UIView {
         ])
     }
 
-    func setCanExpandCandidates(_: Bool) {
+    public func setCanExpandCandidates(_: Bool) {
         // Compact chrome is identical in expand and idle-dismiss modes.
     }
 
@@ -428,7 +428,7 @@ final class CandidateBarView: UIView {
     /// visibility is remembered; clearing the paste chrome restores it without a
     /// second visibility-hook call. A width that cannot fit the 14pt wordmark
     /// hides the entry instead of truncating or overlapping the trailing zone.
-    func setUkQuickMenuVisible(_ visible: Bool) {
+    public func setUkQuickMenuVisible(_ visible: Bool) {
         isUkEntryRequestedVisible = visible
         updateUniverseWordmarkFit()
     }
@@ -617,16 +617,16 @@ final class CandidateBarView: UIView {
 
     /// True while a downward expand pan is recognized. Callers should skip
     /// `didSelect` so a swipe-to-expand does not also commit the cell.
-    var shouldSuppressCandidateSelection: Bool {
+    public var shouldSuppressCandidateSelection: Bool {
         isSwipeDownTracking || hasTriggeredSwipeDownExpand
     }
 
     /// Direct tap delivery. UICollectionView's own selection tap waits for the
     /// bar's expand pan to fail and never fires for a stationary press.
-    var onItemTap: ((IndexPath) -> Void)?
+    public var onItemTap: ((IndexPath) -> Void)?
 
     /// Occupies the existing row; recovery never changes keyboard geometry.
-    func setInputRecoveryNotice(_ message: String?) {
+    public func setInputRecoveryNotice(_ message: String?) {
         isShowingRecoveryNotice = message != nil
         if isShowingRecoveryNotice {
             pasteFailureLabel.isHidden = true
@@ -647,16 +647,16 @@ final class CandidateBarView: UIView {
         if isShowingRecoveryNotice { bringSubviewToFront(recoveryLabel) }
     }
 
-    func setSchemaMismatchVisible(_ visible: Bool) {
+    public func setSchemaMismatchVisible(_ visible: Bool) {
         schemaMismatchLabel.isHidden = !visible
     }
 
-    func setShortcutContent(_ content: UIView?) {
+    public func setShortcutContent(_ content: UIView?) {
         gestureBridge.shortcutContent = content
     }
 
     /// Paste content occupies only the candidate viewport; the trailing action keeps its hit area.
-    func setPasteContent(_ content: UIView) {
+    public func setPasteContent(_ content: UIView) {
         pasteContent?.removeFromSuperview()
         pasteContent = content
         gestureBridge.pasteContent = content
@@ -688,7 +688,7 @@ final class CandidateBarView: UIView {
         syncUkQuickMenuEntryAfterPasteChromeChange()
     }
 
-    func clearPasteContent() {
+    public func clearPasteContent() {
         pasteContent?.removeFromSuperview()
         pasteContent = nil
         gestureBridge.pasteContent = nil
@@ -696,7 +696,7 @@ final class CandidateBarView: UIView {
         syncUkQuickMenuEntryAfterPasteChromeChange()
     }
 
-    func setPasteFailureNotice(_ message: String?) {
+    public func setPasteFailureNotice(_ message: String?) {
         if pasteFailureLabel.superview == nil {
             pasteFailureLabel.translatesAutoresizingMaskIntoConstraints = false
             pasteFailureLabel.numberOfLines = 1
@@ -739,7 +739,7 @@ final class CandidateBarView: UIView {
     }
 
     #if DEBUG
-        func refreshDebugHitboxOverlay() {
+        public func refreshDebugHitboxOverlay() {
             for case let cell as CandidateCollectionCell in collectionView.visibleCells {
                 cell.refreshDebugHitboxOverlay()
             }
@@ -816,7 +816,7 @@ final class CandidateBarView: UIView {
         }
     #endif
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let result = isUserInteractionEnabled && !isHidden && alpha > 0.01 && bounds.contains(point)
         logTouch(
             "bar pointInside",
@@ -937,7 +937,7 @@ final class CandidateBarView: UIView {
     }
 
     #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
-        func installWakeOwnerProbeButton(target: Any?, action: Selector) {
+        public func installWakeOwnerProbeButton(target: Any?, action: Selector) {
             guard wakeProbeButton == nil else { return }
             let button = UIButton(type: .custom)
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -968,7 +968,7 @@ final class CandidateBarView: UIView {
             addGestureRecognizer(observer)
         }
 
-        func setWakeOwnerProbeButton(visible: Bool, title: String) {
+        public func setWakeOwnerProbeButton(visible: Bool, title: String) {
             guard let button = wakeProbeButton else { return }
             button.setTitle(title, for: .normal)
             button.accessibilityLabel = title == "观测" ? "开始 owner 观测" : "冻结并导出 owner 观测"
@@ -1158,7 +1158,7 @@ final class CandidateBarView: UIView {
         swipePreviewIndexPath = nil
     }
 
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    override public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
         if let pasteContent, !pasteContent.isHidden, pasteContent.frame.contains(pan.location(in: self)) {
             return false
@@ -1219,7 +1219,7 @@ final class CandidateBarView: UIView {
         )
     }
 
-    static func trailingChromeImage(expanding: Bool) -> UIImage? {
+    static public func trailingChromeImage(expanding: Bool) -> UIImage? {
         _ = expanding
         return UIImage(
             systemName: "chevron.down",

@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import SwiftUI
 
 /// Subpage B. Font and key-style controls stay above a fixed, non-interactive keyboard.
@@ -107,10 +108,18 @@ struct CandidateAndKeyStyleSettingsView: View {
                     )
                     .id("style.bold")
                     VStack(alignment: .leading, spacing: AppSpacing.group) {
-                        casePicker(KeyboardPreviewCopy.caseChinese26, selection: $chinese26, key: CharacterKeyStyle.chinese26Key)
-                        casePicker(KeyboardPreviewCopy.caseChinese9, selection: $chinese9, key: CharacterKeyStyle.chinese9Key)
                         casePicker(
-                            KeyboardPreviewCopy.caseEnglish26, selection: $english26, key: CharacterKeyStyle.english26Key,
+                            KeyboardPreviewCopy.caseChinese26,
+                            selection: $chinese26,
+                            key: CharacterKeyStyle.chinese26Key)
+                        casePicker(
+                            KeyboardPreviewCopy.caseChinese9,
+                            selection: $chinese9,
+                            key: CharacterKeyStyle.chinese9Key)
+                        casePicker(
+                            KeyboardPreviewCopy.caseEnglish26,
+                            selection: $english26,
+                            key: CharacterKeyStyle.english26Key,
                             followsShift: true)
                     }
                     .id("style.case")
@@ -125,72 +134,44 @@ struct CandidateAndKeyStyleSettingsView: View {
         }
     }
 
+    /// Real UIKit surface. Layout switching stays on `previewLayout` and never writes the scheme.
     private var preview: some View {
-        let style = currentStyle
-        let rows = KeyboardPreviewCatalog.keyfaces(layout: previewLayout, style: style)
-        return VStack(spacing: 6) {
-            if previewLayout == .nineKey {
-                HStack(spacing: 6) {
-                    ForEach(KeyboardPreviewCatalog.pathSegments, id: \.self) { segment in
-                        Text(segment)
-                            .font(.system(size: CGFloat(fontModel.tier)))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color(.systemBackground))
-                            .clipShape(Capsule())
-                    }
-                    Spacer(minLength: 0)
-                }
-                .allowsHitTesting(false)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(KeyboardPreviewCopy.composition)
-                    .font(.system(size: CGFloat(max(fontModel.tier - 2, 11))))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    ForEach(KeyboardPreviewCopy.candidates, id: \.self) { candidate in
-                        Text(candidate)
-                            .font(.system(size: CGFloat(fontModel.tier), weight: .medium))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color(.systemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .allowsHitTesting(false)
+        KeyboardSurfacePreview(environment: PreviewEnvironment(snapshot: styleSnapshot))
+            .frame(height: 280)
+            .padding(.horizontal, AppSpacing.screen)
+            .padding(.bottom, AppSpacing.screen)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(KeyboardPreviewSnapshot.accessibilityDescription)
+    }
 
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 4) {
-                    if index == 0 {
-                        Text(KeyboardPreviewCatalog.englishSample(style: style))
-                            .font(.system(size: CGFloat(keySize), weight: keyBold ? .bold : .regular))
-                            .frame(width: 28, height: 36)
-                            .background(Color(.tertiarySystemFill))
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
-                            .allowsHitTesting(false)
-                    }
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, title in
-                        Text(title)
-                            .font(.system(size: CGFloat(keySize), weight: keyBold ? .bold : .regular))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.4)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 36)
-                            .background(Color(.systemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
-                            .allowsHitTesting(false)
-                    }
-                }
-            }
-        }
-        .padding(8)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
-        .padding(.horizontal, AppSpacing.screen)
-        .padding(.bottom, AppSpacing.screen)
-        .accessibilityElement(children: .combine)
+    private var styleSnapshot: KeyboardPreviewSnapshot {
+        let style = currentStyle
+        let rowHeight: CGFloat = 42
+        return KeyboardPreviewSnapshot(
+            layout: previewLayout,
+            rowHeight: rowHeight,
+            interfaceStyle: .unspecified,
+            candidateTier: fontModel.tier,
+            keyStyle: style,
+            shiftActive: false,
+            composition: KeyboardPreviewSnapshot.sampleComposition,
+            candidates: KeyboardPreviewSnapshot.sampleCandidates,
+            paths: previewLayout == .nineKey ? KeyboardPreviewSnapshot.samplePaths : [],
+            metrics: KeyboardKeyMetrics(
+                characterPointSize: CGFloat(style.size),
+                functionPointSize: 15,
+                spacePointSize: 14,
+                symbolPointSize: 22,
+                cornerRadius: 9,
+                bold: style.bold,
+                rowHeight: rowHeight,
+                horizontalSpacing: 6,
+                verticalSpacing: 8,
+                groupSpacing: 10,
+                liquidGlassEnabled: false
+            ),
+            accessibilityLabel: KeyboardPreviewSnapshot.accessibilityDescription
+        )
     }
 
     private var currentStyle: CharacterKeyStyle {
@@ -221,19 +202,34 @@ struct CandidateAndKeyStyleSettingsView: View {
         keySize == 17 ? "默认" : (keySize < 17 ? "较小" : "较大")
     }
 
-    private func casePicker(_ title: String, selection: Binding<String>, key: String, followsShift: Bool = false) -> some View {
-        Picker(
-            title,
-            selection: Binding(
-                get: { selection.wrappedValue },
-                set: {
-                    selection.wrappedValue = $0
-                    defaults?.set($0, forKey: key)
-                })
-        ) {
-            if followsShift { Text("跟随 Shift").tag("followShift") }
-            Text("大写").tag("upper")
-            Text("小写").tag("lower")
+    /// Left label stays visible. The picker's own label is hidden so VoiceOver
+    /// announces the row once: label, then the selected value.
+    private func casePicker(
+        _ title: String,
+        selection: Binding<String>,
+        key: String,
+        followsShift: Bool = false
+    ) -> some View {
+        LabeledContent {
+            Picker(
+                title,
+                selection: Binding(
+                    get: { selection.wrappedValue },
+                    set: {
+                        selection.wrappedValue = $0
+                        defaults?.set($0, forKey: key)
+                    })
+            ) {
+                if followsShift { Text("跟随 Shift").tag("followShift") }
+                Text("大写").tag("upper")
+                Text("小写").tag("lower")
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+        } label: {
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .combine)
     }
 }

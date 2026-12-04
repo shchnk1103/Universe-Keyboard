@@ -27,6 +27,7 @@
 import KeyboardCore
 import RimeBridge
 import UIKit
+import KeyboardPreviewUI
 
 /// `CADisplayLink` 会强引用 target；用弱代理避免系统跳过可见性回调时，
 /// 尚未触发的首帧门控反过来保活整个键盘控制器。

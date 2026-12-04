@@ -1,6 +1,7 @@
 import KeyboardCore
 import UIKit
 import XCTest
+import KeyboardPreviewUI
 
 /// Compiles and instantiates the production bar and its real cells.
 /// It does not activate a Keyboard Extension or manufacture a Core recovery.

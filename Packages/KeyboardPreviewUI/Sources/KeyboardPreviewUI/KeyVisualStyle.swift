@@ -1,6 +1,6 @@
 import UIKit
 
-enum KeyVisualStyle: String {
+public enum KeyVisualStyle: String {
     case character
     case function
     case space

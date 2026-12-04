@@ -1,4 +1,5 @@
 import XCTest
+import KeyboardPreviewUI
 
 /// PB-016 PR-2: UI wiring contracts for the quick menu. Keyboard.appex is not
 /// linkable from XCTest, so these are source-contract checks over the
@@ -172,7 +173,7 @@ final class QuickMenuUIContractTests: XCTestCase {
     // MARK: - Entry button (design r1 §3.1: leading brand badge + bridge exclusion)
 
     func testEntryButtonGeometryIsLeadingBadgeByFullBarHeight() throws {
-        let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        let source = try sourceFile("Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift")
         XCTAssertTrue(source.contains("ukQuickMenuEntryButton"), "the leading entry button exists")
         XCTAssertTrue(
             source.contains("wordmarkPointSize"), "entry width follows the Universe wordmark, not a fixed badge")
@@ -193,7 +194,7 @@ final class QuickMenuUIContractTests: XCTestCase {
     }
 
     func testEntryButtonIsExcludedFromTheGestureBridge() throws {
-        let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        let source = try sourceFile("Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift")
         let bridgeBody = try body(
             ofFunction: "func receivesTouch(on touched: UIView, for gestureRecognizer: UIGestureRecognizer)",
             in: source)

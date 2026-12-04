@@ -8,8 +8,9 @@
 //  逻辑（KeyboardController）→ 标题计算（此文件）→ 按钮构建（+Layout）→ 动作（+Actions）。
 //
 
-import UIKit
 import KeyboardCore
+import KeyboardPreviewUI
+import UIKit
 
 // MARK: === 显示计算属性 ===
 

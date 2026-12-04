@@ -25,7 +25,7 @@ import UIKit
 ///   - .composition（拼音组合/正输入中）：14pt 字体（Dynamic Type 缩放），.secondaryLabel 颜色
 ///   - 第一个候选词（推荐候选）：加粗 + 高亮背景圆角
 @MainActor
-struct CandidateButtonFactory {
+public struct CandidateButtonFactory {
 
     /// 创建候选词按钮（用于候选栏和展开面板）。
     ///
@@ -37,7 +37,7 @@ struct CandidateButtonFactory {
     ///   - height: 按钮高度（候选栏为 candidateBarHeight，展开面板为 rowHeight）
     ///   - highlighted: 是否显示高亮背景（第一个候选词为 true）
     /// - Returns: 配置完成的 UIButton
-    static func makeCandidateButton(
+    static public func makeCandidateButton(
         title: String,
         kind: CandidateKind,
         color: UIColor,
@@ -61,7 +61,7 @@ struct CandidateButtonFactory {
     }
 
     /// 配置已有按钮的新样式（用于需要更新 title 的场景）。
-    static func configureCandidateButton(
+    static public func configureCandidateButton(
         _ button: UIButton,
         title: String,
         kind: CandidateKind,

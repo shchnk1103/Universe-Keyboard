@@ -1,3 +1,5 @@
+import KeyboardCore
+import KeyboardPreviewUI
 import SwiftUI
 import UIKit
 
@@ -10,6 +12,8 @@ struct KeyboardHeightSettingsView: View {
     @State private var sceneWidth: Double = 0
     @State private var draft = KeyboardAppearanceHeightDraft()
     @State private var hidesTabBar = true
+    @State private var showingResetSheet = false
+    @State private var resetConfirmed = false
     private var defaults: UserDefaults? { UserDefaults(suiteName: universeAppGroupID) }
 
     var body: some View {
@@ -54,59 +58,108 @@ struct KeyboardHeightSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onDisappear { hidesTabBar = false }
+        .sheet(isPresented: $showingResetSheet, onDismiss: { resetConfirmed = false }) {
+            resetSheet
+        }
+    }
+
+    private var resetSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.section) {
+                Text(KeyboardPreviewCopy.resetSheetTitle)
+                    .font(.headline)
+                Text(KeyboardPreviewCopy.resetSheetMessage)
+                    .font(.body)
+                AppActionButton(title: KeyboardPreviewCopy.resetSheetConfirm, systemImage: "arrow.counterclockwise", prominence: .primary, minHeight: 44) {
+                    confirmReset()
+                }
+                .accessibilityIdentifier("keyboardHeight.reset.confirm")
+                AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44) {
+                    showingResetSheet = false
+                }
+                .accessibilityIdentifier("keyboardHeight.reset.cancel")
+            }
+            .padding(AppSpacing.screen)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .presentationDetents([.height(220), .medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func confirmReset() {
+        guard !resetConfirmed else { return }
+        let width = CGFloat(sceneWidth)
+        if draft.confirmReset(sceneHeight: sceneHeight, sceneWidth: width, defaults: defaults) {
+            resetConfirmed = true
+            showingResetSheet = false
+            UIAccessibility.post(notification: .announcement, argument: KeyboardPreviewCopy.resetSucceeded)
+        } else {
+            showingResetSheet = false
+            UIAccessibility.post(notification: .announcement, argument: KeyboardPreviewCopy.resetUnavailable)
+        }
+    }
+
+    private var previewSnapshot: KeyboardPreviewSnapshot {
+        let rowHeight = max(1, (draft.previewHeight - KeyboardAppearanceHeightDraft.chromeHeight) / 4)
+        let style = CharacterKeyStyle(size: 17, bold: false, chinese26: .upper, chinese9: .upper, english26: .followShift)
+        return KeyboardPreviewSnapshot(
+            layout: .twentySixKey,
+            rowHeight: rowHeight,
+            interfaceStyle: .light,
+            candidateTier: 17,
+            keyStyle: style,
+            shiftActive: false,
+            composition: KeyboardPreviewCopy.composition,
+            candidates: KeyboardPreviewCopy.candidates,
+            paths: [],
+            metrics: KeyboardKeyMetrics(
+                characterPointSize: 17, functionPointSize: 15, spacePointSize: 14, symbolPointSize: 22,
+                cornerRadius: 9, bold: false, rowHeight: rowHeight, horizontalSpacing: 6, verticalSpacing: 8,
+                groupSpacing: 10, liquidGlassEnabled: false),
+            accessibilityLabel: KeyboardPreviewCopy.previewLayoutTitle
+        )
     }
 
     private var preview: some View {
-        let rowHeight = max(0, (draft.previewHeight - KeyboardAppearanceHeightDraft.chromeHeight) / 4)
         let width = draft.previewWidth > 0
             ? draft.previewWidth
             : KeyboardAppearanceHeightDraft.previewWidth(screenWidth: CGFloat(sceneWidth))
-        return VStack(spacing: 0) {
+        return VStack(spacing: 8) {
             KeyboardHeightDragHitStrip(draft: $draft, sceneHeight: sceneHeight)
-            ZStack(alignment: .bottom) {
-                VStack(spacing: 6) {
-                    ForEach(Array(KeyboardPreviewCatalog.heightRows.enumerated()), id: \.offset) { _, row in
-                        HStack(spacing: 4) {
-                            ForEach(Array(row.enumerated()), id: \.offset) { _, title in
-                                Text(title)
-                                    .font(.system(size: 16, weight: .regular))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.5)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(Color(.systemBackground))
-                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                        .frame(height: rowHeight)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .accessibilityHidden(true)
-
-                HStack(spacing: 8) {
-                    AppActionButton(title: KeyboardPreviewCopy.reset, systemImage: "arrow.counterclockwise", prominence: .secondary) {
-                        draft.reset(defaults: defaults)
-                    }
-                    AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary) {
-                        draft.cancel()
-                        dismiss()
-                    }
-                    AppActionButton(title: KeyboardPreviewCopy.confirm, systemImage: "checkmark", prominence: .primary) {
-                        draft.confirm(sceneHeight: sceneHeight, defaults: defaults)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+            ViewThatFits(in: .horizontal) {
+                actionRow
+                VStack(spacing: 8) { actionRowContents }
             }
+            KeyboardSurfacePreview(environment: PreviewEnvironment(snapshot: previewSnapshot))
+                .frame(height: max(draft.previewHeight - KeyboardAppearanceHeightDraft.minimumHitStripHeight - 52, 120))
+                .allowsHitTesting(true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(KeyboardPreviewCopy.previewLayoutTitle)
         }
-        .frame(width: width > 0 ? width : nil, height: draft.previewHeight)
+        .frame(width: width > 0 ? width : nil)
         .frame(maxWidth: .infinity)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+        .padding(.horizontal, 8)
         .padding(.bottom, AppSpacing.screen)
+        .background(Color(.secondarySystemBackground))
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 8) { actionRowContents }
+    }
+
+    @ViewBuilder
+    private var actionRowContents: some View {
+        AppActionButton(title: KeyboardPreviewCopy.reset, systemImage: "arrow.counterclockwise", prominence: .secondary, minHeight: 44) {
+            showingResetSheet = true
+        }
+        .accessibilityIdentifier("keyboardHeight.reset")
+        AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44) {
+            draft.cancel()
+            dismiss()
+        }
+        AppActionButton(title: KeyboardPreviewCopy.confirm, systemImage: "checkmark", prominence: .primary, minHeight: 44) {
+            draft.confirm(sceneHeight: sceneHeight, defaults: defaults)
+        }
     }
 }
 

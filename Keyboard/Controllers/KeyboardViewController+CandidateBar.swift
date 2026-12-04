@@ -20,6 +20,7 @@ import KeyboardCore
 //    └──────────────────────────────────────────┘
 //
 import UIKit
+import KeyboardPreviewUI
 
 // MARK: === 候选栏 ===
 

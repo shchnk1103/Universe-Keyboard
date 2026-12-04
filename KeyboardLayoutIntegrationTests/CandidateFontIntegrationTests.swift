@@ -1,6 +1,7 @@
 import KeyboardCore
 import UIKit
 import XCTest
+import KeyboardPreviewUI
 
 /// 只隔离引擎 bootstrap；通过生产 appearance 回调验证字号更新发生在 didAppear 之前。
 nonisolated final class CandidateFontIntegrationTests: XCTestCase {

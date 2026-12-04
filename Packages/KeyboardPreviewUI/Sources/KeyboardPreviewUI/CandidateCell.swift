@@ -1,9 +1,9 @@
 import KeyboardCore
 import UIKit
 
-final class CandidateCollectionCell: UICollectionViewCell {
-    static let barReuseIdentifier = "CandidateBarCell"
-    static let expandedReuseIdentifier = "ExpandedCandidateCell"
+final public class CandidateCollectionCell: UICollectionViewCell {
+    static public let barReuseIdentifier = "CandidateBarCell"
+    static public let expandedReuseIdentifier = "ExpandedCandidateCell"
 
     private enum VisualSpacing {
         static let horizontalGap: CGFloat = 4
@@ -45,7 +45,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
         traits.userInterfaceStyle == .dark ? .black : .white
     }
 
-    override init(frame: CGRect) {
+    override public init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         backgroundView = nil
@@ -140,11 +140,11 @@ final class CandidateCollectionCell: UICollectionViewCell {
         ])
     }
 
-    required init?(coder: NSCoder) {
+    required public init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func layoutSubviews() {
+    override public func layoutSubviews() {
         super.layoutSubviews()
         #if DEBUG
             refreshDebugHitboxOverlay()
@@ -152,7 +152,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
     }
 
     #if DEBUG
-        func refreshDebugHitboxOverlay() {
+        public func refreshDebugHitboxOverlay() {
             guard DebugHitboxOverlayPresentation.isShowing else {
                 debugHitboxOverlay?.isHidden = true
                 return
@@ -173,7 +173,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
         }
     #endif
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let result = super.point(inside: point, with: event)
         logTouch(
             "cell pointInside",
@@ -184,7 +184,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
         return result
     }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let result = super.hitTest(point, with: event)
         let contentPoint = contentView.convert(point, from: self)
         let visualPoint = visualContentView.convert(point, from: self)
@@ -204,7 +204,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
         return result
     }
 
-    override func prepareForReuse() {
+    override public func prepareForReuse() {
         super.prepareForReuse()
         backgroundColor = .clear
         backgroundView = nil
@@ -223,7 +223,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
         applyDiagnosticTouchFrameStyle()
     }
 
-    func configure(
+    public func configure(
         with item: CandidateItem, preferred: Bool, expanded: Bool,
         fontSnapshot: CandidateFontSnapshot? = nil
     ) {
@@ -253,7 +253,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
                 : expanded ? "双击选择候选词并关闭面板" : "双击选择候选词"
     }
 
-    func setSwipePreviewHighlighted(_ highlighted: Bool) {
+    public func setSwipePreviewHighlighted(_ highlighted: Bool) {
         applyHighlightStyle(highlighted || usesPreferredStyle)
     }
 
@@ -303,7 +303,7 @@ final class CandidateCollectionCell: UICollectionViewCell {
         )
     }
 
-    func applyFontSnapshot(_ snapshot: CandidateFontSnapshot) {
+    public func applyFontSnapshot(_ snapshot: CandidateFontSnapshot) {
         fontSnapshot = snapshot
         titleLabel.font = snapshot.titleFont(kind: currentKind, preferred: usesPreferredStyle)
         correctionHintLabel.font = snapshot.correctionHintFont

@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 /// Nine-key pad plus the semantic rows used by touch geometry.
@@ -24,13 +25,7 @@ extension KeyboardViewController {
 
     /// Builds one equal-width five-column nine-key row (native 九宫格 rhythm).
     func makeT9GridRow(_ views: [UIView]) -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fillEqually
-        for view in views {
-            row.addArrangedSubview(view)
-        }
+        let row = KeyboardRowGeometry.makeEqualWidthRow(views, spacing: keyHorizontalSpacing)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
@@ -376,13 +371,7 @@ extension KeyboardViewController {
     ///   - horizontalInset: 水平内缩距离（第二行使用 18pt 模拟原生键盘的错位布局）
     /// - Returns: 包含字母键的水平 UIStackView
     func makeLetterRow(_ keys: [String], horizontalInset: CGFloat = 0) -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fillEqually
-        row.isLayoutMarginsRelativeArrangement = horizontalInset > 0
-        row.layoutMargins = UIEdgeInsets(top: 0, left: horizontalInset, bottom: 0, right: horizontalInset)
-
+        var buttons: [UIView] = []
         for key in keys {
             let button = makeKeyButton(
                 title: displayTitle(for: key),
@@ -409,9 +398,11 @@ extension KeyboardViewController {
                 }
             }
 
-            row.addArrangedSubview(button)
+            buttons.append(button)
         }
 
+        let row = KeyboardRowGeometry.makeEqualWidthRow(
+            buttons, spacing: keyHorizontalSpacing, horizontalInset: horizontalInset)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
@@ -419,20 +410,16 @@ extension KeyboardViewController {
     // MARK: === 文本行（数字/符号）===
 
     func makeTextRow(_ keys: [String], actionOverrides: [String: Selector] = [:]) -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fillEqually
-
+        var buttons: [UIView] = []
         for key in keys {
             let action = actionOverrides[key] ?? #selector(insertKey(_:))
             let button = makeKeyButton(title: key, action: action)
             if action == #selector(insertKey(_:)) {
                 (button as? KeyboardKeyButton)?.isOrdinaryRolloverParticipant = true
             }
-            row.addArrangedSubview(button)
+            buttons.append(button)
         }
-
+        let row = KeyboardRowGeometry.makeEqualWidthRow(buttons, spacing: keyHorizontalSpacing)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
     }

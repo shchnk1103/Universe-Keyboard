@@ -1,12 +1,6 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
-
-private enum CandidateSizing {
-    /// 视觉间距并入 cell 尺寸；layout spacing 保持为 0，避免候选之间出现真实触控空洞。
-    static let visualHorizontalGap: CGFloat = 4
-    static let minimumTouchWidth: CGFloat = 44
-    static let correctionHintSpacing: CGFloat = 3
-}
 
 /// 使用结构化键避免每次布局查询都拼接包含候选文本的临时字符串。
 struct CandidateCellSizeCacheKey: Hashable {
@@ -207,32 +201,15 @@ extension KeyboardViewController: UICollectionViewDataSource, UICollectionViewDe
             return cachedSize
         }
 
-        let font = candidateFontSnapshot.titleFont(kind: item.kind, preferred: preferred)
-        let titleInsets: CGFloat = preferred ? 16 : 24
-        let titleWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width + titleInsets)
-        let hintWidth: CGFloat
-        if let correctionHint {
-            let hintFont = candidateFontSnapshot.correctionHintFont
-            hintWidth =
-                CandidateSizing.correctionHintSpacing
-                + ceil((correctionHint as NSString).size(withAttributes: [.font: hintFont]).width)
-        } else {
-            hintWidth = 0
-        }
-        let naturalWidth = max(
-            CandidateSizing.minimumTouchWidth,
-            titleWidth + hintWidth
+        let size = CandidateBarItemSizing.size(
+            title: title,
+            correctionHint: correctionHint,
+            preferred: preferred,
+            expanded: isExpanded,
+            font: candidateFontSnapshot.titleFont(kind: item.kind, preferred: preferred),
+            hintFont: candidateFontSnapshot.correctionHintFont,
+            collectionWidth: collectionView.bounds.width
         )
-        let size: CGSize
-        if collectionView === candidateCollectionView {
-            size = CGSize(width: naturalWidth + CandidateSizing.visualHorizontalGap, height: itemHeight)
-        } else {
-            let maxWidth = max(44, collectionView.bounds.width - 16)
-            size = CGSize(
-                width: min(maxWidth, naturalWidth + CandidateSizing.visualHorizontalGap),
-                height: itemHeight
-            )
-        }
         candidateCellSizeCache[cacheKey] = size
         return size
     }

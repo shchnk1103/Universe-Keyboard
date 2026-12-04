@@ -1,5 +1,6 @@
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 /// Archived adaptive behavior remains build-selectable, not a user setting.
 enum T9PathRowReservation {
@@ -81,6 +82,9 @@ extension KeyboardViewController {
     }
 
     func makeT9PinyinPathBar() -> UIView {
+        #if DEBUG
+            T9PathBarTraceInstaller.install()
+        #endif
         let bar = T9PinyinPathBarView(
             height: t9PinyinPathBarHeight,
             target: self,

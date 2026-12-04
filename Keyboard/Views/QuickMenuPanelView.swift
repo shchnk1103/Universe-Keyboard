@@ -1,5 +1,6 @@
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 // MARK: - Quick menu presentation model (PB-016 PR-2)
 //

@@ -2,6 +2,7 @@ import KeyboardCore
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
+import KeyboardPreviewUI
 
 @testable import KeyboardCore
 

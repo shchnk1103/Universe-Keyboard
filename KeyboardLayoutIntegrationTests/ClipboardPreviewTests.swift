@@ -2,6 +2,7 @@ import Foundation
 import KeyboardCore
 import UIKit
 import XCTest
+import KeyboardPreviewUI
 
 nonisolated final class ClipboardPreviewTests: XCTestCase {
     func testEmptyAndOversizedContent() {

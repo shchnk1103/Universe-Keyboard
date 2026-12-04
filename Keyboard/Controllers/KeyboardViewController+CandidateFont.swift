@@ -1,5 +1,6 @@
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 extension KeyboardViewController {
     /// bootstrap与willAppear共用；只依赖存储和trait，不依赖尚未创建的Core控制器。

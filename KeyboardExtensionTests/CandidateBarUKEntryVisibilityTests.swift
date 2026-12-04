@@ -1,6 +1,7 @@
 import KeyboardCore
 import UIKit
 import XCTest
+import KeyboardPreviewUI
 
 /// Real-render coverage for the idle Universe wordmark. The visibility toggle
 /// must be a conflict-free two-state swap of the candidate viewport's leading

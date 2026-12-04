@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import XCTest
 
 @testable import Universe_Keyboard
@@ -83,9 +84,81 @@ nonisolated final class KeyboardAppearanceSubpageTests: XCTestCase {
         XCTAssertTrue(height.contains("KeyboardHeightDragHitStrip"))
         XCTAssertTrue(height.contains("minimumHitStripHeight"))
         XCTAssertTrue(height.contains("KeyboardHeightSettingsCopy.fullAccessExplanation"))
-        XCTAssertTrue(style.contains("allowsHitTesting(false)"))
+        XCTAssertTrue(height.contains("KeyboardSurfacePreview"))
+        XCTAssertTrue(height.contains(".presentationDetents([.height(220), .medium])"))
+        XCTAssertTrue(style.contains("KeyboardSurfacePreview"))
+        XCTAssertTrue(style.contains("LabeledContent"))
+        XCTAssertTrue(style.contains(".labelsHidden()"))
         XCTAssertFalse(style.contains("KeyboardLayoutSettingsKey.layoutStyle"))
         XCTAssertFalse(style.contains("schemeBinding"))
+        XCTAssertEqual(KeyboardPreviewCopy.caseChinese26, "中文 26 键键面显示")
+        XCTAssertEqual(KeyboardPreviewCopy.caseChinese9, "中文九宫格键面显示")
+        XCTAssertEqual(KeyboardPreviewCopy.caseEnglish26, "英文 26 键键面显示")
+        XCTAssertEqual(KeyboardPreviewCopy.resetSheetTitle, "重置键盘高度？")
+    }
+
+    @MainActor
+    func testSharedSurfaceRestylesKeysAndNeverCallsServices() {
+        let spy = PreviewServiceSpy()
+        let upper = sampleSnapshot(chinese26: .upper)
+        let host = KeyboardPreviewHostView(frame: CGRect(x: 0, y: 0, width: 390, height: 280))
+        host.apply(PreviewEnvironment(snapshot: upper, spy: spy))
+        XCTAssertEqual(host.surface.button(identifier: "q")?.title(for: .normal), "Q")
+        XCTAssertEqual(host.surface.button(identifier: "english-sample")?.title(for: .normal), "A")
+
+        host.apply(PreviewEnvironment(snapshot: sampleSnapshot(chinese26: .lower, english26: .lower), spy: spy))
+        XCTAssertEqual(host.surface.button(identifier: "q")?.title(for: .normal), "q")
+        XCTAssertEqual(host.surface.button(identifier: "english-sample")?.title(for: .normal), "a")
+        XCTAssertEqual(spy.serviceCalls, 0)
+        XCTAssertEqual(spy.keyActions, 0)
+        XCTAssertEqual(spy.candidateActions, 0)
+        XCTAssertFalse(host.surface.button(identifier: "q")?.isUserInteractionEnabled ?? true)
+
+        host.layoutIfNeeded()
+        let hit = host.hitTest(CGPoint(x: 30, y: 40), with: nil)
+        XCTAssertTrue(hit === host.shield)
+    }
+
+    @MainActor
+    func testResetConfirmationRemovesTheKeyOnceAndWritesNoRowHeight() {
+        let suite = "height-reset-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(52.0, forKey: KeyboardAppearanceHeightDraft.key)
+        var draft = KeyboardAppearanceHeightDraft()
+        XCTAssertFalse(draft.confirmReset(sceneHeight: 844, sceneWidth: 390, defaults: nil))
+        XCTAssertEqual(defaults.double(forKey: KeyboardAppearanceHeightDraft.key), 52.0)
+        XCTAssertTrue(draft.confirmReset(sceneHeight: 844, sceneWidth: 390, defaults: defaults))
+        XCTAssertNil(defaults.object(forKey: KeyboardAppearanceHeightDraft.key))
+        XCTAssertFalse(draft.confirmReset(sceneHeight: 0, sceneWidth: 390, defaults: defaults))
+    }
+
+    private func sampleSnapshot(
+        chinese26: CharacterKeyStyle.ChineseCase,
+        english26: CharacterKeyStyle.EnglishCase = .upper
+    ) -> KeyboardPreviewSnapshot {
+        let style = CharacterKeyStyle(
+            size: 17,
+            bold: false,
+            chinese26: chinese26,
+            chinese9: .upper,
+            english26: english26)
+        return KeyboardPreviewSnapshot(
+            layout: .twentySixKey,
+            rowHeight: 42,
+            interfaceStyle: .light,
+            candidateTier: 17,
+            keyStyle: style,
+            shiftActive: false,
+            composition: KeyboardPreviewSnapshot.sampleComposition,
+            candidates: KeyboardPreviewSnapshot.sampleCandidates,
+            paths: [],
+            metrics: KeyboardKeyMetrics(
+                characterPointSize: 17, functionPointSize: 15, spacePointSize: 14, symbolPointSize: 22,
+                cornerRadius: 9, bold: false, rowHeight: 42, horizontalSpacing: 6, verticalSpacing: 8,
+                groupSpacing: 10, liquidGlassEnabled: false),
+            accessibilityLabel: KeyboardPreviewSnapshot.accessibilityDescription
+        )
     }
 
     @MainActor

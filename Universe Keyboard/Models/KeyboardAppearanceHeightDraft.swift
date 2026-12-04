@@ -148,6 +148,21 @@ struct KeyboardAppearanceHeightDraft {
         defaults?.removeObject(forKey: Self.key)
     }
 
+    /// Confirms the height-reset sheet. Writes only by removing the existing key once.
+    /// A nil suite or geometry that cannot form a preview leaves storage and the committed preview untouched.
+    @discardableResult
+    mutating func confirmReset(sceneHeight: Double, sceneWidth: CGFloat, defaults: UserDefaults?) -> Bool {
+        guard let defaults, sceneWidth > 0, Self.previewBounds(sceneHeight: sceneHeight) != nil else { return false }
+        if defaults.object(forKey: Self.key) != nil {
+            reset(defaults: defaults)
+        }
+        var reloaded = KeyboardAppearanceHeightDraft()
+        reloaded.lockWidth(screenWidth: sceneWidth)
+        reloaded.adoptScene(sceneHeight: sceneHeight, defaults: defaults)
+        self = reloaded
+        return true
+    }
+
     /// Commits the current synthetic well. Returns false when geometry or the suite is rejected.
     @discardableResult
     mutating func commit(sceneHeight: Double, defaults: UserDefaults?) -> Bool {
@@ -269,9 +284,14 @@ enum KeyboardPreviewCopy {
     static let candidateSegment = "候选字大小"
     static let keySegment = "字符键样式"
     static let bold = "加粗"
+    static let resetSheetTitle = "重置键盘高度？"
+    static let resetSheetMessage = "将键盘高度恢复为默认值。"
+    static let resetSheetConfirm = "确认重置"
+    static let resetSucceeded = "已重置键盘高度"
+    static let resetUnavailable = "暂时无法重置键盘高度"
 
     static var heightPagePhrases: [String] {
-        [reset, cancel, confirm, KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered, KeyboardHeightAdjustmentAnnouncement.boundary, heightTitle, reopenMarker]
+        [reset, cancel, confirm, resetSheetTitle, resetSheetMessage, resetSheetConfirm, resetSucceeded, resetUnavailable, KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered, KeyboardHeightAdjustmentAnnouncement.boundary, heightTitle, reopenMarker]
     }
 }
 

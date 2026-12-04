@@ -1,5 +1,6 @@
 import KeyboardCore
 import UIKit
+import KeyboardPreviewUI
 
 /// Flow layout 默认会把同一行的 item 间距拉大到填满宽度。
 /// 候选展开面板需要像文字流一样从左到右紧凑排列，所以这里固定为左对齐。
