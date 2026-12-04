@@ -6,7 +6,7 @@ O1/O19：包与包之间的机械一致性检查（只读）。退出码 1=有�
  E2 遗留 SHA：出现在 --prev 目录各包里、但本阶段章程（或本批包）并未自己声明的 40 位 SHA，若出现在本批包里 → 报“可能是拷贝遗留”。
  E3 参数键：包里 kos-block.sh 命令行的 key=值 的 key 必须在章程第 4 条键表里。
  E4 引用路径：包里的绝对路径（排除 reports/、scratch/、worktree、含 < > 的占位）必须存在。
- E5 worktree 路径：新建或使用的路径不得含主仓库 .worktrees/，且须在 ~/.kos-work/Universe-Keyboard/ 下；清理或历史描述豁免。
+ E5 worktree 路径：新建或使用的路径不得含主仓库 .worktrees/，且须在 ~/.kos-work/Universe-Keyboard/ 下；清理或历史描述豁免。`.git/` 控制目录（主检出的 objects/refs/logs、.git/worktrees/<名>/）属 git 元数据、不是检出路径，不在 E5 范围内。
  E6 交接脚本：禁止 render_handoff_v1.py；样式 B 的 kos_handoff.py 及同包 scripts/kos、tools 脚本必须存在。
  E7 本地门禁：禁止 CODE_SIGNING_IDENTITY=-；声明 full 或签名 Keychain 命令时六步必须齐全，且不得把托管重试说成本地命令。
  E8 冻结输入：要求校验或标明冻结输入时，必须有反引号路径与 64 位哈希配对。
@@ -57,6 +57,7 @@ def main():
         if n in args:
             i = args.index(n); v = args[i+1]; del args[i:i+2]; return v
     start = opt('--start'); prev = opt('--prev'); charter = opt('--charter'); stage = opt('--stage')
+    frozen_base = opt('--base')
     repo_root = opt('--repo-root')
     no_git_check = '--no-git-check' in args
     args = [a for a in args if a != '--no-git-check']
@@ -94,7 +95,7 @@ def main():
         if not os.path.exists(os.path.join(git_root, '.git')):
             err.append(f"E11 无法定位 git 仓库（--repo-root={git_root} 下无 .git）：基线 SHA 存在性校验被拒（fail-closed）；纯文本 fixture 请加 --no-git-check")
         else:
-            baseline_shas = [start]
+            baseline_shas = [start] + ([frozen_base] if frozen_base else [])
             for f, t in txt.items():
                 for line in t.split('\n'):
                     for m in SHA.finditer(line):
@@ -110,6 +111,13 @@ def main():
                     err.append(f"E11 基线 SHA 不在本地 git 对象库中（git cat-file -e {s[:8]}^{{commit}} 失败，repo={git_root}）：{s} — 疑似手抄错误 SHA，禁止流入执行包")
     for f, t in txt.items():
         for n, line in enumerate(t.split('\n'), 1):
+            base_match = re.search(r'主检出基线 BASE\s*=\s*([^\s`（(，,；;]*)', line)
+            if base_match:
+                declared_base = base_match.group(1)
+                if not re.fullmatch(r'[0-9a-f]{40}', declared_base) or declared_base == '0' * 40:
+                    err.append(f"E1 {os.path.basename(f)}:{n} BASE 必须为非零的完整 40 位小写十六进制 SHA")
+                elif frozen_base and declared_base != frozen_base:
+                    err.append(f"E1 {os.path.basename(f)}:{n} BASE ≠ 冻结基线 {frozen_base[:8]}")
             for m in SHA.finditer(line):
                 s = m.group(0)
                 win = line[max(0, m.start()-40):m.end()+10]
@@ -283,6 +291,19 @@ def main():
                 region = region[:cut.start()]
             return ".." in region
 
+        def _git_metadata_path(token, line):
+            # Only exempt metadata paths in an explicit metadata description,
+            # never a checkout destination in an actionable worktree command.
+            if re.search(r'git\s+worktree\s+add', line, re.I):
+                return False
+            if not re.search(r'Git 元数据写入|git 控制目录|仅允许.*\.git/', line, re.I):
+                return False
+            parts = os.path.normpath(os.path.expanduser(token)).split(os.sep)
+            if '.git' not in parts:
+                return False
+            suffix = parts[parts.index('.git') + 1:]
+            return not suffix or suffix[0] in ('objects', 'refs', 'logs', 'worktrees')
+
         for f in txt:
             for n, line in enumerate(txt[f].split("\n"), 1):
                 if re.search(r"拆除|迁出|历史|清理|删除|旧|已拆除|不建|不得建|不创建|只读", line) and not re.search(r"(?:新建|创建|使用)(?:本包|新的|新|\s*(?:git\s+)?worktree)", line, re.I):
@@ -293,6 +314,10 @@ def main():
                 # exemption applies to the dequoted path) and quoted
                 # report/worktree paths are judged on their real spelling.
                 quoted = _quoted_abs_paths(line)
+                # Markdown code spans can contain spaces on any platform.
+                # Only treat spans beginning with an absolute path as paths;
+                # command spans remain subject to the normal command scanner.
+                quoted.extend(re.findall(r'`((?:/|~/)[^`\n]+)`', line))
                 cands = []
                 for m in re.finditer(r"(?<![A-Za-z0-9_.-])(/Users/[^`'\n，。；;）)]*|/[^\s`'\"，。；;）)]+|~/.kos-work/[^\s`'\"，。；;）)]+)", line):
                     p = m.group(1).strip().rstrip(".,:")
@@ -316,6 +341,8 @@ def main():
                     if _escape_attempt(line, start, p):
                         err.append(f"E5 {os.path.basename(f)}:{n} worktree 路径不在规范目录：{p}")
                         continue
+                    if _git_metadata_path(p, line):
+                        continue  # git control dir, not a worktree checkout
                     normalized = os.path.normpath(os.path.expanduser(p))
                     legal = any(normalized == root or normalized.startswith(root + "/") for root in KOS_ROOTS)
                     if ".worktrees/" in p or not legal:
