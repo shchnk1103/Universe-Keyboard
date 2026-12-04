@@ -161,12 +161,6 @@ extension KeyboardViewController {
     /// When visible it sits as an extra leading control without fixed 46pt chrome width.
     /// Delete/return live in the right column (return is double-height).
     func makeT9BottomRow() -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fill
-        row.alignment = .fill
-
         // Required by UIInputViewController when the system asks for a switch key.
         nextKeyboardButton = makeKeyButton(
             title: "",
@@ -211,31 +205,24 @@ extension KeyboardViewController {
         )
         spaceButton.addGestureRecognizer(spaceLongPress)
 
-        row.addArrangedSubview(nextKeyboardButton)
-        row.addArrangedSubview(emojiButton)
-        row.addArrangedSubview(selectPinyinButton)
-        row.addArrangedSubview(spaceButton)
-
+        let row = KeyboardSurfaceComposer.makeWeightedRow(
+            [
+                KeyboardWeightedSlot(nextKeyboardButton),
+                KeyboardWeightedSlot(emojiButton),
+                KeyboardWeightedSlot(selectPinyinButton),
+                KeyboardWeightedSlot(spaceButton),
+            ],
+            spacing: keyHorizontalSpacing
+        )
         // Match left pad columns: emoji = 选拼音 = 1 col; space = 2 cols + inner gap.
-        // (4w + 3s = full width of the left pad when globe is hidden.)
-        emojiButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        selectPinyinButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        spaceButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        emojiButton.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        selectPinyinButton.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        spaceButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        NSLayoutConstraint.activate([
-            preferredRowHeightConstraint(for: row),
-            emojiButton.widthAnchor.constraint(equalTo: selectPinyinButton.widthAnchor),
-            spaceButton.widthAnchor.constraint(
-                equalTo: emojiButton.widthAnchor,
-                multiplier: 2,
-                constant: keyHorizontalSpacing
-            ),
-            // When globe is visible, keep it one column wide like emoji.
-            nextKeyboardButton.widthAnchor.constraint(equalTo: emojiButton.widthAnchor),
-        ])
+        KeyboardSurfaceComposer.pinNineKeyBottomWidths(
+            globe: nextKeyboardButton,
+            emoji: emojiButton,
+            selectPinyin: selectPinyinButton,
+            space: spaceButton,
+            spacing: keyHorizontalSpacing
+        )
+        preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
 
@@ -428,30 +415,22 @@ extension KeyboardViewController {
     ///
     /// 结构对应字母页第三行的功能键 + 字符区 + 删除键，而不是普通等宽文本行。
     func makeChineseNumbersThirdRow() -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = thirdRowFunctionSpacing
-        row.distribution = .fill
-
         let symbolPageButton = makeKeyButton(
             title: "#+=",
             action: #selector(toggleKeyboardPage(_:))
         )
         let punctuationRow = makeTextRow(["。", "，", "、", "？", "！", "."])
         let deleteButton = makeDeleteButton()
-
         applyKeyStyle(.function, to: symbolPageButton)
-
-        row.addArrangedSubview(symbolPageButton)
-        row.addArrangedSubview(punctuationRow)
-        row.addArrangedSubview(deleteButton)
-
-        NSLayoutConstraint.activate([
-            preferredRowHeightConstraint(for: row),
-            symbolPageButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            deleteButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-        ])
-
+        let row = KeyboardSurfaceComposer.makeWeightedRow(
+            [
+                KeyboardWeightedSlot(symbolPageButton, width: primaryFunctionKeyWidth),
+                KeyboardWeightedSlot(punctuationRow),
+                KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth),
+            ],
+            spacing: thirdRowFunctionSpacing
+        )
+        preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
 
@@ -479,69 +458,46 @@ extension KeyboardViewController {
         leadingAction: Selector,
         textKeys: [String]
     ) -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = thirdRowFunctionSpacing
-        row.distribution = .fill
-
-        let leadingButton = makeKeyButton(
-            title: leadingTitle,
-            action: leadingAction
-        )
+        let leadingButton = makeKeyButton(title: leadingTitle, action: leadingAction)
         let textRow = makeTextRow(textKeys)
         let deleteButton = makeDeleteButton()
-
         applyKeyStyle(.function, to: leadingButton)
-
-        row.addArrangedSubview(leadingButton)
-        row.addArrangedSubview(textRow)
-        row.addArrangedSubview(deleteButton)
-
-        NSLayoutConstraint.activate([
-            preferredRowHeightConstraint(for: row),
-            leadingButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            deleteButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-        ])
-
+        let row = KeyboardSurfaceComposer.makeWeightedRow(
+            [
+                KeyboardWeightedSlot(leadingButton, width: primaryFunctionKeyWidth),
+                KeyboardWeightedSlot(textRow),
+                KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth),
+            ],
+            spacing: thirdRowFunctionSpacing
+        )
+        preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
 
     /// 中文二级符号页第三行：左侧回到 123 页，右侧删除，中间是常用标点。
     func makeChineseSymbolsThirdRow() -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = thirdRowFunctionSpacing
-        row.distribution = .fill
-
         let numbersPageButton = makeKeyButton(
             title: "123",
             action: #selector(switchToNumbersPage(_:))
         )
         let punctuationRow = makeChineseSymbolsPunctuationRow()
         let deleteButton = makeDeleteButton()
-
         applyKeyStyle(.function, to: numbersPageButton)
-
-        row.addArrangedSubview(numbersPageButton)
-        row.addArrangedSubview(punctuationRow)
-        row.addArrangedSubview(deleteButton)
-
-        NSLayoutConstraint.activate([
-            preferredRowHeightConstraint(for: row),
-            numbersPageButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            deleteButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-        ])
-
+        let row = KeyboardSurfaceComposer.makeWeightedRow(
+            [
+                KeyboardWeightedSlot(numbersPageButton, width: primaryFunctionKeyWidth),
+                KeyboardWeightedSlot(punctuationRow),
+                KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth),
+            ],
+            spacing: thirdRowFunctionSpacing
+        )
+        preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
 
     /// 中文二级符号页中间字符区。`^_^` 与九键共用 `.pressKaomoji`。
     private func makeChineseSymbolsPunctuationRow() -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fillEqually
-
+        var buttons: [UIView] = []
         for key in ["…", "，", KaomojiChrome.keyTitle, "？", "！", "‘"] {
             let action: Selector =
                 key == KaomojiChrome.keyTitle
@@ -551,9 +507,9 @@ extension KeyboardViewController {
             if action == #selector(insertKey(_:)) {
                 (button as? KeyboardKeyButton)?.isOrdinaryRolloverParticipant = true
             }
-            row.addArrangedSubview(button)
+            buttons.append(button)
         }
-
+        let row = KeyboardSurfaceComposer.makeEqualWidthRow(buttons, spacing: keyHorizontalSpacing)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
@@ -561,25 +517,19 @@ extension KeyboardViewController {
     // MARK: === 第三行（Shift + 字母 + 删除）===
 
     func makeLetterThirdRow() -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = thirdRowFunctionSpacing
-        row.distribution = .fill
-
         shiftButton = makeKeyButton(title: shiftButtonTitle, action: #selector(toggleShift(_:)))
         let letterRow = makeLetterRow(["z", "x", "c", "v", "b", "n", "m"])
         let deleteButton = makeDeleteButton()
         applyKeyStyle(.function, to: shiftButton)
-
-        row.addArrangedSubview(shiftButton)
-        row.addArrangedSubview(letterRow)
-        row.addArrangedSubview(deleteButton)
-
-        NSLayoutConstraint.activate([
-            preferredRowHeightConstraint(for: row),
-            shiftButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            deleteButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-        ])
+        let row = KeyboardSurfaceComposer.makeWeightedRow(
+            [
+                KeyboardWeightedSlot(shiftButton, width: primaryFunctionKeyWidth),
+                KeyboardWeightedSlot(letterRow),
+                KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth),
+            ],
+            spacing: thirdRowFunctionSpacing
+        )
+        preferredRowHeightConstraint(for: row).isActive = true
 
         updateShiftButtonAppearance()
         return row

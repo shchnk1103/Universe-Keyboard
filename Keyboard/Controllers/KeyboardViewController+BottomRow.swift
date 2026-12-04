@@ -15,11 +15,6 @@ extension KeyboardViewController {
     /// tapping inserts a space, while horizontal panning is handled by
     /// `handleSpaceCursorPan(_:)` to move the host text cursor.
     func makeBottomRow(pageSwitchTitle: String, includeDelete: Bool) -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fill
-
         // These flags are derived from the current UIKeyboardType and decide whether the bottom row
         // should expose text-field-specific shortcut keys.
         let showEmail = shouldShowEmailShortcutKeys
@@ -56,15 +51,9 @@ extension KeyboardViewController {
         applyKeyStyle(.returnKey, to: returnButton)
         updateReturnKeyAppearance()
 
-        row.addArrangedSubview(nextKeyboardButton)
-        row.addArrangedSubview(pageSwitchButton)
-
-        // Fixed widths keep the utility keys stable while the space key absorbs remaining room.
-        var constraints: [NSLayoutConstraint] = [
-            preferredRowHeightConstraint(for: row),
-            nextKeyboardButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            pageSwitchButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            returnButton.widthAnchor.constraint(equalToConstant: 78),
+        var slots = [
+            KeyboardWeightedSlot(nextKeyboardButton, width: primaryFunctionKeyWidth),
+            KeyboardWeightedSlot(pageSwitchButton, width: primaryFunctionKeyWidth),
         ]
 
         // Leading-side slot, immediately before the space key.
@@ -73,16 +62,14 @@ extension KeyboardViewController {
         let addressLike = shouldShowEmailShortcutKeys || shouldShowURLShortcutKeys
         if addressLike {
             let toggleButton = addressLikeModeToggle()
-            row.addArrangedSubview(toggleButton)
-            constraints.append(toggleButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth))
+            slots.append(KeyboardWeightedSlot(toggleButton, width: primaryFunctionKeyWidth))
         } else {
             let inputModeButton = makeKeyButton(
                 title: inputModeButtonTitle,
                 action: #selector(toggleInputMode(_:))
             )
             applyKeyStyle(.function, to: inputModeButton)
-            row.addArrangedSubview(inputModeButton)
-            constraints.append(inputModeButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth))
+            slots.append(KeyboardWeightedSlot(inputModeButton, width: primaryFunctionKeyWidth))
         }
 
         // Add the trackpad-like cursor gesture to the space key. The tap action belongs to the
@@ -92,29 +79,27 @@ extension KeyboardViewController {
         let spaceLongPress = UILongPressGestureRecognizer(
             target: self, action: #selector(handleSpaceCursorLongPress(_:)))
         spaceButton.addGestureRecognizer(spaceLongPress)
-        row.addArrangedSubview(spaceButton)
+        slots.append(KeyboardWeightedSlot(spaceButton))
 
         // Trailing-side shortcut slot, immediately after the space key.
         if showEmail {
             let dotButton = makeKeyButton(title: ".", action: #selector(insertDirectText(_:)))
             applyKeyStyle(.function, to: dotButton)
-            row.addArrangedSubview(dotButton)
-            constraints.append(dotButton.widthAnchor.constraint(equalToConstant: 40))
+            slots.append(KeyboardWeightedSlot(dotButton, width: 40))
         } else if showURL {
             let dotComButton = makeKeyButton(title: ".com", action: #selector(insertDirectText(_:)))
             applyKeyStyle(.function, to: dotComButton)
-            row.addArrangedSubview(dotComButton)
-            constraints.append(dotComButton.widthAnchor.constraint(equalToConstant: 60))
+            slots.append(KeyboardWeightedSlot(dotComButton, width: 60))
         }
 
         if includeDelete {
             let deleteButton = makeDeleteButton()
-            row.addArrangedSubview(deleteButton)
-            constraints.append(deleteButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth))
+            slots.append(KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth))
         }
 
-        row.addArrangedSubview(returnButton)
-        NSLayoutConstraint.activate(constraints)
+        slots.append(KeyboardWeightedSlot(returnButton, width: KeyboardSurfaceComposer.returnKeyWidth))
+        let row = KeyboardSurfaceComposer.makeWeightedRow(slots, spacing: keyHorizontalSpacing)
+        preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
 
@@ -137,11 +122,6 @@ extension KeyboardViewController {
     /// 系统会在键盘外侧提供地球键和语音入口，这里只保留页内常用功能：
     /// 回到当前语言字母页、进入表情页、空格、动态 Return。
     func makeSymbolicBottomRow(languageTitle: String) -> UIStackView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = keyHorizontalSpacing
-        row.distribution = .fill
-
         let languageButton = makeKeyButton(
             title: languageTitle,
             action: #selector(switchToLettersPage(_:))
@@ -173,18 +153,16 @@ extension KeyboardViewController {
             target: self, action: #selector(handleSpaceCursorLongPress(_:)))
         spaceButton.addGestureRecognizer(spaceLongPress)
 
-        row.addArrangedSubview(languageButton)
-        row.addArrangedSubview(emojiButton)
-        row.addArrangedSubview(spaceButton)
-        row.addArrangedSubview(returnButton)
-
-        NSLayoutConstraint.activate([
-            preferredRowHeightConstraint(for: row),
-            languageButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            emojiButton.widthAnchor.constraint(equalToConstant: primaryFunctionKeyWidth),
-            returnButton.widthAnchor.constraint(equalToConstant: 78),
-        ])
-
+        let row = KeyboardSurfaceComposer.makeWeightedRow(
+            [
+                KeyboardWeightedSlot(languageButton, width: primaryFunctionKeyWidth),
+                KeyboardWeightedSlot(emojiButton, width: primaryFunctionKeyWidth),
+                KeyboardWeightedSlot(spaceButton),
+                KeyboardWeightedSlot(returnButton, width: KeyboardSurfaceComposer.returnKeyWidth),
+            ],
+            spacing: keyHorizontalSpacing
+        )
+        preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
 

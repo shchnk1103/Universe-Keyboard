@@ -509,11 +509,11 @@ class KeyboardViewController: UIInputViewController {
     /// 行内按键水平间距（点）。保持 6pt 紧凑排列，与原生键盘一致（行内键距 < 行间距）。
     let keyHorizontalSpacing: CGFloat = 6
     /// 第三行功能键与字母组之间的分组间距，对齐字母区与底部功能区的视觉节奏。
-    let thirdRowFunctionSpacing: CGFloat = 10
+    let thirdRowFunctionSpacing: CGFloat = KeyboardSurfaceComposer.functionRowSpacing
     /// 主要功能键宽度（Shift、123、删除、语言切换），保持触控舒适但弱化视觉占比。
-    let primaryFunctionKeyWidth: CGFloat = 46
+    let primaryFunctionKeyWidth: CGFloat = KeyboardSurfaceComposer.functionKeyWidth
     /// 功能键 SF Symbol 字号（Delete / Return / Globe / 表情）。与文字标题字号分离。
-    let functionKeySymbolPointSize: CGFloat = 22
+    let functionKeySymbolPointSize: CGFloat = KeyboardSurfaceComposer.functionSymbolPointSize
     /// 字母键文字字号（26 键字母、九键 ABC… 字母组）。
     var characterKeyStyle = CharacterKeyStyle()
     var characterKeyStyleNeedsRead = true
