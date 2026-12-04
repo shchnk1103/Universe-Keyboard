@@ -702,6 +702,22 @@
         "scripts/kos/tests/test_worktree_vendor_link_001.py"
       ],
       "deprecated_names": []
+    },
+    {
+      "id": "retire-task-dirs",
+      "script": "kos-retire-task-dirs.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "files"
+      ],
+      "mutating_precondition": "with --apply, removes only fully closed, acked, merged task directories under the KOS root that pass every fail-closed guard; dry run by default, never the current task or protected system directories",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_task_dir_retire.py"
+      ],
+      "deprecated_names": []
     }
   ],
   "notes": {

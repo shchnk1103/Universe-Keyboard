@@ -34,6 +34,13 @@ The tool handles worktrees and branches first, task artifacts second, and orphan
 
 - [ ] Review the task hygiene receipt and any advisories after merge.
 
+### 任务目录退役（KOS-TASK-DIR-RETIRE-001）
+
+worktree 与分支清完之后，任务目录本身是最后一步。用 `python3 scripts/kos/kos-retire-task-dirs.py --kos-root ~/.kos-work/Universe-Keyboard --repo <仓库>` 先看 dry-run 计划，确认后加 `--apply` 执行（`--json` 供机器消费）。工具默认拒绝一切不确定状态：保护/系统目录（`_cache`、`_archive`、`KOS-ROLES-001`、`tools`、`PM-LOG` 等及 `_`/`.` 前缀）、当前任务（`KOS_TASK_ID` 或 `--current-task`）、看板「工作中」claim、仍存在 `worktree/`、没有任何报告、存在非通过终态（STOPPED/BLOCKED/FAIL 等）、终态报告未 ack 或 ack 后被改过、`CURRENT.json` 记录的分支仍在本地且未并入 `origin/main` —— 以上任一命中即整目录保留并打印原因；任务目录是符号链接时直接跳过。删除只作用于 KOS 根下的真实子目录，绝不跟随链接。
+
+- [ ] Retire the task directory only after the hygiene receipt is clean and the dry-run plan shows the task as RETIRE with no guards.
+- [ ] 退役动作记录进收据/日志；被拒绝的目录原样保留，留给 PM 裁量。
+
 ## 主检出快进
 
 在该任务合并清理包明确授权下，由合并清理 Executor 执行。合并并 fetch 后，若主检出在 `main`、没有本地改动或未跟踪文件、且 `HEAD` 是已 fetch 的 `origin/main` 的祖先，执行 `git merge --ff-only origin/main` 并报告新旧 SHA；任一条件不满足则不动主检出，并告诉 Human。真机装机前的 HEAD 核对见 [github-publish.md](github-publish.md)（O122-D）。
