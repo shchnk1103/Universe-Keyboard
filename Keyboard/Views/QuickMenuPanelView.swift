@@ -96,19 +96,53 @@ nonisolated enum QuickMenuRow: CaseIterable, Equatable, Sendable {
         case .haptic: return "quickMenu.row.haptic"
         }
     }
+
+    /// Preferred SF Symbol. The tile resolves a fallback at runtime when the
+    /// name is missing from the symbol catalog.
+    var symbolName: String {
+        switch self {
+        case .layoutToggle: return "keyboard"
+        case .simplification: return "character.book.closed"
+        case .keyClick: return "speaker.wave.2"
+        case .haptic: return "hand.tap"
+        }
+    }
 }
 
 /// One menu row's display state. `isEnabled == false` renders the row
 /// untappable and unread as a value (capability-gated rows fail closed).
+/// Disabled rows drop any supplied value so a caller cannot fabricate state.
 nonisolated struct QuickMenuRowModel: Equatable, Sendable {
     let row: QuickMenuRow
     let title: String
     let valueText: String?
     let isEnabled: Bool
+    let symbolName: String
+    let isSelected: Bool
+    let accessibilityHint: String?
+
+    init(
+        row: QuickMenuRow,
+        title: String,
+        valueText: String?,
+        isEnabled: Bool,
+        symbolName: String? = nil,
+        isSelected: Bool = false,
+        accessibilityHint: String? = nil
+    ) {
+        self.row = row
+        self.title = title
+        self.valueText = isEnabled ? valueText : nil
+        self.isEnabled = isEnabled
+        self.symbolName = symbolName ?? row.symbolName
+        self.isSelected = isEnabled && isSelected
+        self.accessibilityHint = isEnabled ? accessibilityHint : nil
+    }
 }
 
-/// T/S capability resolution (r3 §2.1): ice owns `traditionalization` with
-/// states ["简","繁"]; luna owns `simplification` with states ["繁","简"].
+/// T/S capability resolution. Upstream rime_ice owns `traditionalization`
+/// (true = 繁). Builtin luna's simplifier listens to `zh_hans` (true = 简);
+/// a free `simplification` option does not change its OpenCC filter.
 /// Everything else (incl. ambiguous schemas) resolves to `nil` → row disabled.
 nonisolated struct QuickMenuSimplificationCapability: Equatable, Sendable {
     let optionName: String
@@ -121,9 +155,35 @@ nonisolated struct QuickMenuSimplificationCapability: Equatable, Sendable {
             return QuickMenuSimplificationCapability(
                 optionName: "traditionalization", engineValueMeansTraditional: true)
         case "luna_pinyin":
-            return QuickMenuSimplificationCapability(optionName: "simplification", engineValueMeansTraditional: false)
+            return QuickMenuSimplificationCapability(optionName: "zh_hans", engineValueMeansTraditional: false)
         default:
             return nil
+        }
+    }
+
+    /// Session options that must move together for this engine value of
+    /// `optionName`. The primary name is always included. Companions cover the
+    /// other schema shape (minimal-template `simplification`, or luna's
+    /// OpenCC group) without inventing a user-facing setting.
+    func liveOptionAssignments(engineValue: Bool) -> [(name: String, value: Bool)] {
+        let traditional = engineValueMeansTraditional(engineValue)
+        let simplified = !traditional
+        switch optionName {
+        case "traditionalization":
+            return [
+                ("traditionalization", traditional),
+                ("simplification", simplified),
+            ]
+        case "zh_hans":
+            return [
+                ("zh_hans", simplified),
+                ("zh_hant", traditional),
+                ("zh_hant_hk", false),
+                ("zh_hant_tw", false),
+                ("simplification", simplified),
+            ]
+        default:
+            return [(optionName, engineValue)]
         }
     }
 
@@ -186,24 +246,127 @@ nonisolated enum QuickMenuToggleOutcome: Equatable, Sendable {
     }
 }
 
-/// The 4-row quick menu panel: a plain, unconfigured-button stack (anti-material
-/// rule: no card material fill, `UILabel`-style text, no `UIButton.Configuration`).
-/// Instant presentation — no animation dependency (Reduce Motion safe).
+/// Confirmed local App Group toggles. `.unavailable` is fail-closed: no value
+/// is invented when the shared container cannot persist the change.
+nonisolated enum QuickMenuLocalToggleState: Equatable, Sendable {
+    case unavailable
+    case confirmed(isOn: Bool)
+}
+
+/// Confirmed traditional/simplified state. Unknown schemas and unknown engine
+/// values stay `.unavailable` so the tile cannot show a fabricated 简/繁 value.
+nonisolated enum QuickMenuSimplificationDisplayState: Equatable, Sendable {
+    case unavailable
+    case confirmed(isTraditional: Bool)
+}
+
+/// Pure row snapshot for the 2×4 quick menu. The controller supplies confirmed
+/// state; this builder only formats it.
+nonisolated enum QuickMenuRowModelBuilder {
+    static func models(
+        layoutStyle: KeyboardLayoutStyle,
+        canPersistLayoutChange: Bool,
+        simplification: QuickMenuSimplificationDisplayState,
+        keyClick: QuickMenuLocalToggleState,
+        haptic: QuickMenuLocalToggleState
+    ) -> [QuickMenuRowModel] {
+        [
+            layoutModel(style: layoutStyle, canPersist: canPersistLayoutChange),
+            simplificationModel(simplification),
+            toggleModel(row: .keyClick, state: keyClick, onHint: "关闭按键音", offHint: "打开按键音"),
+            toggleModel(row: .haptic, state: haptic, onHint: "关闭按键震动", offHint: "打开按键震动"),
+        ]
+    }
+
+    private static func layoutModel(style: KeyboardLayoutStyle, canPersist: Bool) -> QuickMenuRowModel {
+        guard canPersist else {
+            return QuickMenuRowModel(
+                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title, valueText: nil, isEnabled: false)
+        }
+        switch style {
+        case .nineKey:
+            return QuickMenuRowModel(
+                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title, valueText: "九宫格",
+                isEnabled: true, isSelected: true, accessibilityHint: "切换到全键盘")
+        case .twentySixKey:
+            return QuickMenuRowModel(
+                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title, valueText: "全键盘",
+                isEnabled: true, isSelected: true, accessibilityHint: "切换到九宫格")
+        }
+    }
+
+    private static func simplificationModel(_ state: QuickMenuSimplificationDisplayState) -> QuickMenuRowModel {
+        switch state {
+        case .unavailable:
+            return QuickMenuRowModel(
+                row: .simplification, title: QuickMenuRow.simplification.title, valueText: nil, isEnabled: false)
+        case .confirmed(let isTraditional):
+            return QuickMenuRowModel(
+                row: .simplification, title: QuickMenuRow.simplification.title,
+                valueText: isTraditional ? "繁体" : "简体", isEnabled: true, isSelected: true,
+                accessibilityHint: isTraditional ? "切换到简体" : "切换到繁体")
+        }
+    }
+
+    private static func toggleModel(
+        row: QuickMenuRow,
+        state: QuickMenuLocalToggleState,
+        onHint: String,
+        offHint: String
+    ) -> QuickMenuRowModel {
+        switch state {
+        case .unavailable:
+            return QuickMenuRowModel(row: row, title: row.title, valueText: nil, isEnabled: false)
+        case .confirmed(let isOn):
+            return QuickMenuRowModel(
+                row: row, title: row.title, valueText: isOn ? "已开启" : "已关闭", isEnabled: true,
+                isSelected: isOn, accessibilityHint: isOn ? onHint : offHint)
+        }
+    }
+}
+
+/// URL opened by the candidate-bar SwiftUI `Link`. The keyboard extension does
+/// not reference the shared application type or walk the responder chain.
+nonisolated enum QuickMenuContainingAppLink {
+    static let settingsURLString = "universekeyboard://settings"
+    static var settingsURL: URL { URL(string: settingsURLString)! }
+    static let manualInstruction = "无法从键盘直接打开设置。请手动打开 Universe Keyboard。"
+}
+
+/// Full-surface quick menu: four real tiles and four geometry-only slots,
+/// directly under the candidate bar. No header and no extra tray color.
+/// No outer card, no animation (Reduce Motion safe).
 @MainActor
-final class QuickMenuPanelView: UIView {
+final class QuickMenuPanelView: UIView, UIGestureRecognizerDelegate {
     var onSelectRow: ((QuickMenuRow) -> Void)?
     var onDismissRequest: (() -> Void)?
 
-    private var rowButtons: [QuickMenuRow: UIButton] = [:]
-    private let stackView = UIStackView()
+    /// Shown on a disabled tile. This is availability, not a fabricated setting.
+    static let unavailableIndication = "不可用"
+
+    private let instructionLabel = UILabel()
+    private var instructionZeroHeight: NSLayoutConstraint!
+    private let scrollView = UIScrollView()
+    private let contentView = UIView()
+    private var tileButtons: [QuickMenuTileControl] = []
+    private var geometrySlots: [UIView] = []
+    private var latestModels: [QuickMenuRowModel] = []
+
+    /// First real control for the open-focus announcement.
+    var preferredInitialAccessibilityElement: Any { tileButtons.first ?? self }
 
     init(models: [QuickMenuRowModel]) {
         super.init(frame: .zero)
-        configureContainer()
-        configureStackView()
-        // `update` rebuilds and installs the row accessibility elements; the
-        // container itself stays unfocusable (isAccessibilityElement = false).
+        configureChrome()
+        installInstruction()
+        installGrid()
+        installBackgroundTap()
         update(models: models)
+        registerForTraitChanges(
+            [UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]
+        ) { (panel: QuickMenuPanelView, _: UITraitCollection) in
+            panel.refreshTiles()
+        }
     }
 
     @available(*, unavailable)
@@ -211,77 +374,308 @@ final class QuickMenuPanelView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func configureContainer() {
-        backgroundColor = .systemBackground
-        layer.cornerRadius = 10
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 0.5
-        layer.borderColor = UIColor.separator.cgColor
-        clipsToBounds = true
-        isAccessibilityElement = false
+    private func configureChrome() {
         translatesAutoresizingMaskIntoConstraints = false
-        layoutMargins = UIEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
+        backgroundColor = .clear
+        isOpaque = false
+        layer.cornerRadius = 0
+        layer.borderWidth = 0
+        clipsToBounds = false
+        isAccessibilityElement = false
     }
 
-    private func configureStackView() {
-        stackView.axis = .vertical
-        stackView.distribution = .fillEqually
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stackView)
+    func applySurfaceColor(_ color: UIColor) {
+        backgroundColor = color
+    }
+
+    private func installInstruction() {
+        instructionLabel.translatesAutoresizingMaskIntoConstraints = false
+        instructionLabel.numberOfLines = 0
+        instructionLabel.font = .preferredFont(forTextStyle: .footnote)
+        instructionLabel.textColor = .label
+        instructionLabel.textAlignment = .center
+        instructionLabel.isHidden = true
+        instructionLabel.isAccessibilityElement = false
+        instructionLabel.accessibilityIdentifier = KeyboardDesignTokens.QuickMenu.manualInstructionIdentifier
+        addSubview(instructionLabel)
+        instructionZeroHeight = instructionLabel.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            stackView.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
-            stackView.topAnchor.constraint(equalTo: layoutMarginsGuide.topAnchor),
-            stackView.bottomAnchor.constraint(equalTo: layoutMarginsGuide.bottomAnchor),
+            instructionLabel.leadingAnchor.constraint(
+                equalTo: leadingAnchor, constant: KeyboardDesignTokens.QuickMenu.outerMargin),
+            instructionLabel.trailingAnchor.constraint(
+                equalTo: trailingAnchor, constant: -KeyboardDesignTokens.QuickMenu.outerMargin),
+            instructionLabel.topAnchor.constraint(equalTo: topAnchor),
+            instructionZeroHeight,
         ])
     }
 
-    /// Rebuilds the rows from the given models. The panel redraws from the
-    /// settings snapshot on every open (no cached UI values, design r1 §3.2).
-    func update(models: [QuickMenuRowModel]) {
-        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        rowButtons.removeAll()
-        var elements: [UIView] = []
-        for model in models {
-            let button = makeRowButton(model: model)
-            rowButtons[model.row] = button
-            stackView.addArrangedSubview(button)
-            elements.append(button)
+    private func installGrid() {
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.backgroundColor = .clear
+        scrollView.contentInsetAdjustmentBehavior = .never
+        addSubview(scrollView)
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.backgroundColor = .clear
+        scrollView.addSubview(contentView)
+        let margin = KeyboardDesignTokens.QuickMenu.outerMargin
+        let spacing = KeyboardDesignTokens.QuickMenu.gridSpacing
+        let minimumHit = KeyboardDesignTokens.QuickMenu.minimumHitSize
+        let columnCount = KeyboardDesignTokens.QuickMenu.columnCount
+        let matchWidth = contentView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor)
+        matchWidth.priority = .defaultHigh
+        let matchHeight = contentView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
+        matchHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: instructionLabel.bottomAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            contentView.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            contentView.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            contentView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            contentView.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            matchWidth,
+            matchHeight,
+            contentView.widthAnchor.constraint(
+                greaterThanOrEqualToConstant: KeyboardDesignTokens.QuickMenu.minimumContentWidth),
+            contentView.heightAnchor.constraint(
+                greaterThanOrEqualToConstant: KeyboardDesignTokens.QuickMenu.minimumGridHeight),
+        ])
+        for column in 0..<columnCount {
+            let tile = QuickMenuTileControl()
+            tile.addTarget(self, action: #selector(rowTapped(_:)), for: .touchUpInside)
+            contentView.addSubview(tile)
+            tileButtons.append(tile)
+            let slot = UIView()
+            slot.translatesAutoresizingMaskIntoConstraints = false
+            slot.backgroundColor = .clear
+            slot.isAccessibilityElement = false
+            slot.accessibilityElementsHidden = true
+            slot.isUserInteractionEnabled = false
+            slot.accessibilityIdentifier = "quickMenu.geometrySlot.\(column)"
+            contentView.addSubview(slot)
+            geometrySlots.append(slot)
         }
+        for index in tileButtons.indices {
+            let tile = tileButtons[index]
+            let slot = geometrySlots[index]
+            tile.topAnchor.constraint(equalTo: contentView.topAnchor, constant: margin).isActive = true
+            tile.heightAnchor.constraint(greaterThanOrEqualToConstant: minimumHit).isActive = true
+            slot.topAnchor.constraint(equalTo: tile.bottomAnchor, constant: spacing).isActive = true
+            slot.leadingAnchor.constraint(equalTo: tile.leadingAnchor).isActive = true
+            slot.trailingAnchor.constraint(equalTo: tile.trailingAnchor).isActive = true
+            slot.heightAnchor.constraint(equalTo: tile.heightAnchor).isActive = true
+            slot.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -margin).isActive = true
+            if index == 0 {
+                tile.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: margin).isActive = true
+            } else {
+                let previous = tileButtons[index - 1]
+                tile.leadingAnchor.constraint(equalTo: previous.trailingAnchor, constant: spacing).isActive = true
+                tile.widthAnchor.constraint(equalTo: tileButtons[0].widthAnchor).isActive = true
+                let equalHeight = tile.heightAnchor.constraint(equalTo: tileButtons[0].heightAnchor)
+                // Required content-fit wins at accessibility sizes so a taller
+                // label is not compressed back down to the first tile.
+                equalHeight.priority = .defaultHigh
+                equalHeight.isActive = true
+            }
+            if index == tileButtons.count - 1 {
+                tile.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -margin).isActive = true
+            }
+        }
+    }
+
+    private func installBackgroundTap() {
+        let tap = UITapGestureRecognizer(target: self, action: #selector(unoccupiedBackgroundTapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        addGestureRecognizer(tap)
+    }
+
+    /// Rebuilds visible row state from the latest confirmed snapshot.
+    func update(models: [QuickMenuRowModel]) {
+        latestModels = models
+        let byRow = Dictionary(models.map { ($0.row, $0) }, uniquingKeysWith: { _, latest in latest })
+        for (row, tile) in zip(QuickMenuRow.allCases, tileButtons) {
+            if let model = byRow[row] {
+                tile.apply(model)
+            }
+        }
+        rebuildAccessibilityElements()
+    }
+
+    func setManualOpenInstruction(_ text: String?) {
+        let visible = text?.isEmpty == false
+        instructionLabel.text = visible ? text : nil
+        instructionLabel.isHidden = !visible
+        instructionLabel.isAccessibilityElement = visible
+        instructionLabel.accessibilityLabel = visible ? text : nil
+        instructionZeroHeight.isActive = !visible
+        rebuildAccessibilityElements()
+    }
+
+    private func refreshTiles() {
+        update(models: latestModels)
+    }
+
+    private func rebuildAccessibilityElements() {
+        var elements: [Any] = []
+        if !instructionLabel.isHidden {
+            elements.append(instructionLabel)
+        }
+        elements.append(contentsOf: tileButtons)
         accessibilityElements = elements
     }
 
-    private func makeRowButton(model: QuickMenuRowModel) -> UIButton {
-        let button = UIButton(type: .custom)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.backgroundColor = UIColor.systemGray.withAlphaComponent(0.001)
-        button.setTitle(model.title, for: .normal)
-        button.setTitleColor(model.isEnabled ? .label : .secondaryLabel, for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-        button.isEnabled = model.isEnabled
-        button.accessibilityIdentifier = model.row.accessibilityIdentifierValue
-        button.accessibilityLabel = model.title
-        // A disabled capability-gated row reads no state value (fail-closed).
-        button.accessibilityValue = model.isEnabled ? model.valueText : nil
-        button.accessibilityTraits = model.isEnabled ? [.button] : [.button, .notEnabled]
-        button.addTarget(self, action: #selector(rowTapped(_:)), for: .touchUpInside)
-
-        // Row hit areas honor the frozen minimum touch size.
-        NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(
-                equalToConstant: max(44, KeyboardDesignTokens.CandidateBar.minimumTouchSize))
-        ])
-        return button
+    @objc func rowTapped(_ sender: UIButton) {
+        guard sender.isEnabled, let index = tileButtons.firstIndex(where: { $0 === sender }) else { return }
+        onSelectRow?(QuickMenuRow.allCases[index])
     }
 
-    @objc private func rowTapped(_ sender: UIButton) {
-        guard let row = rowButtons.first(where: { $0.value === sender })?.key else { return }
-        onSelectRow?(row)
+    /// Unoccupied panel background, including the blank second-row slots.
+    @objc func unoccupiedBackgroundTapped() {
+        onDismissRequest?()
+    }
+
+    func shouldRouteUnoccupiedTap(from view: UIView?) -> Bool {
+        var current = view
+        while let node = current, node !== self {
+            if node is UIControl { return false }
+            current = node.superview
+        }
+        return view != nil
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        shouldRouteUnoccupiedTap(from: touch.view)
     }
 
     /// Dismiss path #3: VoiceOver escape routes to the controller dismiss.
     override func accessibilityPerformEscape() -> Bool {
         onDismissRequest?()
         return true
+    }
+}
+
+/// One real quick-menu tile. Custom subviews, never `UIButton.Configuration`.
+@MainActor
+private final class QuickMenuTileControl: UIButton {
+    let symbolView = UIImageView()
+    let captionLabel = UILabel()
+    let stateLabel = UILabel()
+    let checkmarkView = UIImageView()
+    private let stateRow = UIStackView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        clipsToBounds = true
+        layer.cornerRadius = KeyboardDesignTokens.QuickMenu.tileCornerRadius
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 0
+        isAccessibilityElement = true
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        setContentHuggingPriority(.defaultLow, for: .vertical)
+        for label in [captionLabel, stateLabel] {
+            label.isAccessibilityElement = false
+            label.numberOfLines = 0
+            label.textAlignment = .center
+            label.adjustsFontSizeToFitWidth = false
+            label.lineBreakMode = .byWordWrapping
+            label.adjustsFontForContentSizeCategory = true
+            label.setContentCompressionResistancePriority(.required, for: .vertical)
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        setContentCompressionResistancePriority(.required, for: .vertical)
+        applyScalableFonts()
+        symbolView.translatesAutoresizingMaskIntoConstraints = false
+        symbolView.isAccessibilityElement = false
+        symbolView.contentMode = .scaleAspectFit
+        checkmarkView.translatesAutoresizingMaskIntoConstraints = false
+        checkmarkView.isAccessibilityElement = false
+        checkmarkView.contentMode = .scaleAspectFit
+        checkmarkView.image = UIImage(
+            systemName: "checkmark",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
+        )?.withRenderingMode(.alwaysTemplate)
+        stateRow.translatesAutoresizingMaskIntoConstraints = false
+        stateRow.axis = .horizontal
+        stateRow.alignment = .center
+        stateRow.spacing = 2
+        stateRow.isUserInteractionEnabled = false
+        stateRow.addArrangedSubview(stateLabel)
+        stateRow.addArrangedSubview(checkmarkView)
+        let stack = UIStackView(arrangedSubviews: [symbolView, captionLabel, stateRow])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 1
+        stack.isUserInteractionEnabled = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        let contentFit = heightAnchor.constraint(greaterThanOrEqualTo: stack.heightAnchor, constant: 8)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -4),
+            contentFit,
+            symbolView.heightAnchor.constraint(equalToConstant: 16),
+            symbolView.widthAnchor.constraint(equalToConstant: 16),
+            checkmarkView.widthAnchor.constraint(equalToConstant: 12),
+            checkmarkView.heightAnchor.constraint(equalToConstant: 12),
+        ])
+    }
+
+    func applyScalableFonts() {
+        captionLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
+            for: .systemFont(ofSize: 12, weight: .semibold), compatibleWith: traitCollection)
+        stateLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
+            for: .systemFont(ofSize: 11, weight: .regular), compatibleWith: traitCollection)
+        captionLabel.adjustsFontForContentSizeCategory = true
+        stateLabel.adjustsFontForContentSizeCategory = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func apply(_ model: QuickMenuRowModel) {
+        applyScalableFonts()
+        captionLabel.text = model.title
+        captionLabel.textColor = model.isEnabled ? .label : .secondaryLabel
+        let unavailable = !model.isEnabled
+        stateLabel.text = unavailable ? QuickMenuPanelView.unavailableIndication : model.valueText
+        stateLabel.textColor = unavailable ? .tertiaryLabel : .secondaryLabel
+        stateLabel.isHidden = stateLabel.text == nil
+        checkmarkView.isHidden = !model.isSelected || unavailable
+        stateRow.isHidden = stateLabel.isHidden && checkmarkView.isHidden
+        isEnabled = model.isEnabled
+        accessibilityIdentifier = model.row.accessibilityIdentifierValue
+        accessibilityLabel = model.title
+        accessibilityValue = unavailable ? QuickMenuPanelView.unavailableIndication : model.valueText
+        accessibilityHint = model.accessibilityHint
+        accessibilityTraits = model.isEnabled ? .button : [.button, .notEnabled]
+        symbolView.tintColor = model.isEnabled ? .label : .tertiaryLabel
+        checkmarkView.tintColor = .label
+        symbolView.image = Self.resolvedSymbol(named: model.symbolName)
+        if unavailable {
+            backgroundColor = .tertiarySystemFill
+        } else {
+            backgroundColor =
+                model.isSelected
+                ? KeyboardDesignTokens.QuickMenu.tileSelectedFill : KeyboardDesignTokens.QuickMenu.tileFill
+        }
+    }
+
+    private static func resolvedSymbol(named name: String) -> UIImage? {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+        for candidate in [name, "circle"] {
+            if let image = UIImage(systemName: candidate, withConfiguration: configuration) {
+                return image.withRenderingMode(.alwaysTemplate)
+            }
+        }
+        return nil
     }
 }

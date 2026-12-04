@@ -12,6 +12,22 @@ import os
 // reloadKeyboard); the T/S row rides PR1's RimeSessionCommandGateway with the
 // three-state rollback (r3 §5.1). PR1 pipeline/bridge files are untouched.
 
+/// Visibility snapshot for key rows covered by the open quick menu. Restoring
+/// these fields is what keeps a layout switch from leaving an empty tray.
+final class QuickMenuCoveredKeyRowSnapshot {
+    weak var view: UIView?
+    let isHidden: Bool
+    let alpha: CGFloat
+    let isUserInteractionEnabled: Bool
+
+    init(view: UIView, isHidden: Bool, alpha: CGFloat, isUserInteractionEnabled: Bool) {
+        self.view = view
+        self.isHidden = isHidden
+        self.alpha = alpha
+        self.isUserInteractionEnabled = isUserInteractionEnabled
+    }
+}
+
 /// MainActor state box for the quick menu. Swift extensions cannot declare
 /// stored properties on `KeyboardViewController`, and the frozen ≤8-file
 /// boundary excludes the main class file, so the box rides an associated
@@ -22,9 +38,15 @@ final class QuickMenuStateBox {
     var panel: QuickMenuPanelView?
     var scrim: UIView?
     var coveredAccessibilityViews: [(UIView, Bool)] = []
+    var coveredKeyRows: [QuickMenuCoveredKeyRowSnapshot] = []
     /// Last known engine simplification value (fallback when no synchronous
     /// engine read-back is available, e.g. thread-affine owner not ready).
     var simplificationEngineValue: Bool?
+    /// Monotonic id for the layout-switch transaction. A schema result whose
+    /// generation does not match is stale and must not roll the preference back.
+    var layoutSwitchGeneration: UInt64 = 0
+    var layoutSwitchPreviousRaw: String?
+    var layoutSwitchPreviousT9Matched = false
 
     private static nonisolated(unsafe) var storageKey: UInt8 = 0
 
@@ -104,22 +126,22 @@ extension KeyboardViewController {
 
         let scrim = UIView()
         scrim.translatesAutoresizingMaskIntoConstraints = false
-        scrim.backgroundColor = keyboardSurfaceFillView.backgroundColor ?? .systemBackground
+        // Clear, in both Light and Dark, so the scrim cannot paint a second
+        // tray color over keyboardSurfaceFillView / Liquid Glass.
+        scrim.backgroundColor = .clear
         scrim.accessibilityElementsHidden = true
-        let outsideTap = UITapGestureRecognizer()
-        outsideTap.cancelsTouchesInView = false
-        outsideTap.addTarget(self, action: #selector(quickMenuScrimTapped))
-        scrim.addGestureRecognizer(outsideTap)
         view.addSubview(scrim)
 
         let panel = QuickMenuPanelView(models: quickMenuRowModels())
+        panel.applySurfaceColor(.clear)
         panel.onSelectRow = { [weak self] row in
             self?.handleQuickMenuRowTap(row)
         }
         panel.onDismissRequest = { [weak self] in
-            // Dismiss path #3: VoiceOver escape.
+            // Dismiss paths #2 and #3: unoccupied background and VoiceOver escape.
             self?.forceDismissQuickMenu()
         }
+        panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
 
         NSLayoutConstraint.activate([
@@ -128,22 +150,27 @@ extension KeyboardViewController {
             scrim.topAnchor.constraint(equalTo: bar.bottomAnchor),
             scrim.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
 
-            panel.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 8),
-            panel.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -8),
-            panel.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 6),
+            panel.leadingAnchor.constraint(equalTo: scrim.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: scrim.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: scrim.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: scrim.bottomAnchor),
         ])
 
         box.scrim = scrim
         box.panel = panel
+        updateExpandButtonAppearance()
+        // Hide the key rows the clear overlay covers so letters do not show
+        // through the glass. The candidate bar and compact T9 path stay up.
+        box.coveredKeyRows = hideQuickMenuCoveredKeyRows()
         // VoiceOver: covered rows hide while the compact T9 path bar stays
         // focusable and interactive outside the overlay (r3 §4.3).
-        box.coveredAccessibilityViews = hideCoveredAccessibility(in: rootStack, keeping: t9PinyinPathBarView)
-        UIAccessibility.post(notification: .layoutChanged, argument: panel)
-    }
-
-    @objc private func quickMenuScrimTapped() {
-        // Dismiss path #2: tapping outside the menu.
-        forceDismissQuickMenu()
+        box.coveredAccessibilityViews = box.coveredKeyRows.compactMap { snapshot in
+            guard let row = snapshot.view else { return nil }
+            let previous = row.accessibilityElementsHidden
+            row.accessibilityElementsHidden = true
+            return (row, previous)
+        }
+        UIAccessibility.post(notification: .layoutChanged, argument: panel.preferredInitialAccessibilityElement)
     }
 
     /// r3 §4.2 forceDismiss table. Idempotent: `.idle` with a completed
@@ -158,6 +185,7 @@ extension KeyboardViewController {
         case .menuOpening, .closing, .layoutSwitching:
             teardownQuickMenuPanel()
             box.state = .idle
+            updateExpandButtonAppearance()
             refreshQuickMenuEntryVisibility()
             restoreQuickMenuEntryFocus()
         }
@@ -168,27 +196,71 @@ extension KeyboardViewController {
     /// exactly once.
     private func teardownQuickMenuPanel() {
         let box = QuickMenuStateBox.box(for: self)
+        restoreQuickMenuCoveredKeyRows(box.coveredKeyRows)
+        box.coveredKeyRows = []
         restoreCoveredAccessibility(box.coveredAccessibilityViews)
         box.coveredAccessibilityViews = []
         box.panel?.removeFromSuperview()
         box.panel = nil
         box.scrim?.removeFromSuperview()
         box.scrim = nil
+        rootStack?.isHidden = false
+        rootStack?.alpha = 1
+        rootStack?.isUserInteractionEnabled = true
+    }
+
+    /// Key rows under the open menu. The candidate bar and the compact T9 path
+    /// bar stay visible and interactive.
+    ///
+    /// Do not set `isHidden`. These rows are arranged in `rootStack`, and a
+    /// hidden arranged subview drops out of the stack's layout, collapsing the
+    /// surface (and the clear menu panel pinned to it) to the candidate bar.
+    /// Alpha and hit-testing hide the keys without changing that height.
+    /// Teardown restores both from the snapshot.
+    private func hideQuickMenuCoveredKeyRows() -> [QuickMenuCoveredKeyRowSnapshot] {
+        guard let rootStack else { return [] }
+        let covered = rootStack.arrangedSubviews.filter { !isQuickMenuChromeRow($0) }
+        let snapshots = covered.map {
+            QuickMenuCoveredKeyRowSnapshot(
+                view: $0, isHidden: $0.isHidden, alpha: $0.alpha,
+                isUserInteractionEnabled: $0.isUserInteractionEnabled)
+        }
+        for row in covered {
+            row.alpha = 0
+            row.isUserInteractionEnabled = false
+        }
+        return snapshots
+    }
+
+    private func restoreQuickMenuCoveredKeyRows(_ snapshots: [QuickMenuCoveredKeyRowSnapshot]) {
+        for snapshot in snapshots {
+            guard let view = snapshot.view else { continue }
+            view.isHidden = snapshot.isHidden
+            view.alpha = snapshot.alpha
+            view.isUserInteractionEnabled = snapshot.isUserInteractionEnabled
+        }
+    }
+
+    private func isQuickMenuChromeRow(_ view: UIView) -> Bool {
+        if view === t9PinyinPathBarView { return true }
+        if let bar = candidateBar, view === bar || bar.isDescendant(of: view) { return true }
+        return false
     }
 
     // MARK: - VoiceOver coverage (r3 §4.3, +ExpandedCandidatePanel precedent)
 
     private func restoreQuickMenuEntryFocus() {
-        guard UIAccessibility.isVoiceOverRunning,
-            let entryButton = (candidateBar as? CandidateBarView)?.ukQuickMenuEntryButton,
-            !entryButton.isHidden
-        else { return }
-        UIAccessibility.post(notification: .layoutChanged, argument: entryButton)
+        guard UIAccessibility.isVoiceOverRunning, let bar = candidateBar as? CandidateBarView else { return }
+        if !bar.ukQuickMenuEntryButton.isHidden {
+            UIAccessibility.post(notification: .layoutChanged, argument: bar.ukQuickMenuEntryButton)
+        } else if !bar.expandButton.isHidden {
+            UIAccessibility.post(notification: .layoutChanged, argument: bar.expandButton)
+        }
     }
 
     // MARK: - Rows
 
-    private func handleQuickMenuRowTap(_ row: QuickMenuRow) {
+    func handleQuickMenuRowTap(_ row: QuickMenuRow) {
         switch row {
         case .layoutToggle:
             beginQuickMenuLayoutSwitch()
@@ -234,40 +306,25 @@ extension KeyboardViewController {
     }
 
     private func quickMenuRowModels() -> [QuickMenuRowModel] {
-        let target: KeyboardLayoutStyle = cachedLayoutStyle == .nineKey ? .twentySixKey : .nineKey
         let capability = QuickMenuSimplificationCapability.resolve(schemaID: activeQuickMenuSchemaID())
         let engineValue = currentSimplificationEngineValue(capability: capability)
-        let displayText = engineValue.map { value -> String in
-            let traditional = capability?.engineValueMeansTraditional(value) ?? value
-            return traditional ? "繁" : "简"
+        let simplification: QuickMenuSimplificationDisplayState
+        if let capability, let engineValue {
+            simplification = .confirmed(isTraditional: capability.engineValueMeansTraditional(engineValue))
+        } else {
+            simplification = .unavailable
         }
-        return [
-            QuickMenuRowModel(
-                row: .layoutToggle,
-                title: target == .nineKey ? "切换布局（九键）" : "切换布局（26键）",
-                valueText: nil,
-                isEnabled: true
-            ),
-            QuickMenuRowModel(
-                row: .simplification,
-                title: "简繁切换",
-                valueText: displayText,
-                // Capability gate (r3 §2.1): unregistered schemas fail closed.
-                isEnabled: capability != nil
-            ),
-            QuickMenuRowModel(
-                row: .keyClick,
-                title: "按键音",
-                valueText: cachedKeyClickEnabled ? "开" : "关",
-                isEnabled: true
-            ),
-            QuickMenuRowModel(
-                row: .haptic,
-                title: QuickMenuRow.haptic.title,
-                valueText: cachedHapticEnabled ? "开" : "关",
-                isEnabled: true
-            ),
-        ]
+        let canPersist = sharedDefaults != nil
+        let keyClick: QuickMenuLocalToggleState =
+            canPersist ? .confirmed(isOn: cachedKeyClickEnabled) : .unavailable
+        let haptic: QuickMenuLocalToggleState =
+            canPersist ? .confirmed(isOn: cachedHapticEnabled) : .unavailable
+        return QuickMenuRowModelBuilder.models(
+            layoutStyle: cachedLayoutStyle,
+            canPersistLayoutChange: canPersist,
+            simplification: simplification,
+            keyClick: keyClick,
+            haptic: haptic)
     }
 
     // MARK: - Layout switch (existing realized-selection pipeline)
@@ -275,24 +332,166 @@ extension KeyboardViewController {
     private func beginQuickMenuLayoutSwitch() {
         let box = QuickMenuStateBox.box(for: self)
         guard box.state == .menuOpening else { return }
+        let previousRaw = cachedLayoutStyle.rawValue
         let target: KeyboardLayoutStyle = cachedLayoutStyle == .nineKey ? .twentySixKey : .nineKey
+        let resolved = resolvedQuickMenuSelection(layoutRawValue: target.rawValue)
 
-        box.state = .layoutSwitching
-        // layoutSwitching tears only the panel down; the switch transaction
-        // releases through the §3.2 paths (reloadKeyboard / cleanup).
-        teardownQuickMenuPanel()
+        // Persist first. refreshCachedSettings copies the engine's previous
+        // realized surface back onto cachedLayoutStyle, so the target chrome is
+        // pinned again after that refresh. Returning to idle before reload
+        // matters: reloadKeyboard force-dismisses, and doing so while still
+        // `.layoutSwitching` re-enters teardown and leaves the tray empty.
         sharedDefaults?.set(target.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
-        // Existing chain: snapshot → resolveRegistered → applyRealized… →
-        // reloadKeyboard (which force-dismisses and releases the state).
-        refreshCachedSettings(source: "quickMenuLayoutSwitch")
+        teardownQuickMenuPanel()
         box.state = .idle
+        updateExpandButtonAppearance()
+        box.layoutSwitchGeneration &+= 1
+        let generation = box.layoutSwitchGeneration
+        box.layoutSwitchPreviousRaw = previousRaw
+        box.layoutSwitchPreviousT9Matched = cachedT9ReadinessMatched
+
+        switch requestLayoutSchema(resolved.effectiveSchemaID, generation: generation) {
+        case .applied, .deferred:
+            presentSwitchedLayout(resolved)
+        case .failed:
+            rollbackQuickMenuLayout(to: previousRaw, t9Matched: box.layoutSwitchPreviousT9Matched)
+        }
+    }
+
+    /// Same resolver the settings refresh uses, for the layout raw value the
+    /// menu just wrote. The schema id is what the live session must select.
+    private func resolvedQuickMenuSelection(layoutRawValue: String) -> RimeRuntimeSelection {
+        let defaults = sharedDefaults
+        var sharedDataDir: String?
+        if let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroupID
+        ) {
+            sharedDataDir = container.appendingPathComponent("Rime/shared", isDirectory: true).path
+        }
+        let snapshot = RimeRuntimeSelectionBridge.registeredSnapshot(
+            defaults: defaults,
+            sharedDataDir: sharedDataDir
+        )
+        return RimeRuntimeSelection.resolveRegistered(
+            baseSchemaID: defaults?.string(forKey: "rime_active_schema"),
+            layoutRawValue: layoutRawValue,
+            readinessMarker: snapshot.fogMarker,
+            onDiskFingerprint: snapshot.fogFingerprint,
+            schemeBinding26: defaults?.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26),
+            schemeBinding9: defaults?.string(forKey: KeyboardLayoutSettingsKey.schemeBinding9),
+            readinessBySchema: snapshot.readinessBySchema,
+            installedFamilies: snapshot.installedFamilies
+        )
+    }
+
+    private enum LayoutSchemaRequest {
+        /// Engine accepted, or there is demonstrably no live session to select on.
+        case applied
+        /// Gate-on work was scheduled. Chrome updates now; the result may roll back.
+        case deferred
+        /// The active session rejected the schema, or an owner could not confirm it.
+        case failed
+    }
+
+    /// True only when nothing installed can hold a session: no engine, no
+    /// gate-on owner, and neither responsive gate is armed. An engine or owner
+    /// that cannot confirm the schema is active or indeterminate, not absent.
+    private func quickMenuSessionIsDemonstrablyAbsent() -> Bool {
+        if controller.threadAffineRimeCoordinator != nil || controller.responsiveRimeCoordinator != nil {
+            return false
+        }
+        if controller.isResponsiveRimePipelineEnabled || controller.isThreadAffineRimeOwnerEnabled {
+            return false
+        }
+        return controller.rimeEngine == nil
+    }
+
+    private func requestLayoutSchema(_ schemaID: String, generation: UInt64) -> LayoutSchemaRequest {
+        guard let gateway = controller.quickMenuSessionCommandConsumer as? RimeSessionCommandGateway else {
+            // Missing gateway cannot prove a live owner selected the schema.
+            return quickMenuSessionIsDemonstrablyAbsent() ? .applied : .failed
+        }
+        gateway.onLayoutSchemaResult = { [weak self] resultGeneration, succeeded in
+            self?.applyQuickMenuLayoutSchemaResult(succeeded: succeeded, generation: resultGeneration)
+        }
+        switch gateway.reselectSchemaOrdered(requested: schemaID) {
+        case .schema(true):
+            return .applied
+        case .schema(false):
+            return .failed
+        case .queued:
+            gateway.enqueueLayoutSchemaWaiter(generation)
+            return .deferred
+        case .unavailable, .option:
+            // Unavailable is not confirmation. Fail closed unless the session
+            // is demonstrably absent and there is nothing live to desynchronize.
+            return quickMenuSessionIsDemonstrablyAbsent() ? .applied : .failed
+        }
+    }
+
+    /// Late schema result. A generation mismatch is a stale transaction.
+    func applyQuickMenuLayoutSchemaResult(succeeded: Bool, generation: UInt64) {
+        let box = QuickMenuStateBox.box(for: self)
+        guard generation == box.layoutSwitchGeneration else { return }
+        guard !succeeded, let previousRaw = box.layoutSwitchPreviousRaw else { return }
+        rollbackQuickMenuLayout(to: previousRaw, t9Matched: box.layoutSwitchPreviousT9Matched)
+    }
+
+    private func presentSwitchedLayout(_ resolved: RimeRuntimeSelection) {
+        refreshCachedSettings(source: "quickMenuLayoutSwitch")
+        pinQuickMenuLayoutChrome(resolved)
+        reloadKeyboard()
+        reapplyStoredSimplificationPreference()
+    }
+
+    private func pinQuickMenuLayoutChrome(_ resolved: RimeRuntimeSelection) {
+        cachedLayoutStyle = resolved.effectiveLayoutStyle
+        cachedT9ReadinessMatched = resolved.t9ReadinessMatched
+        controller.usesT9InputSemantics = resolved.usesT9InputSemantics
+    }
+
+    private func rollbackQuickMenuLayout(to previousRaw: String, t9Matched: Bool) {
+        sharedDefaults?.set(previousRaw, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        refreshCachedSettings(source: "quickMenuLayoutSwitchRollback")
+        // refresh copies the engine's previous realized surface. The rolled-back
+        // preference is the surface the user still has, so pin that raw value.
+        if let restored = KeyboardLayoutStyle(rawValue: previousRaw) {
+            cachedLayoutStyle = restored
+            cachedT9ReadinessMatched = restored == .nineKey && t9Matched
+            controller.usesT9InputSemantics = restored == .nineKey && t9Matched
+        }
+        reloadKeyboard()
+        UIAccessibility.post(notification: .announcement, argument: "切换未生效")
+    }
+
+    /// Re-apply an explicit simplification preference to the active session.
+    /// Missing preference stays untouched so a new session does not invent a choice.
+    @discardableResult
+    func reapplyStoredSimplificationPreference() -> RimeOptionResult {
+        guard sharedDefaults?.object(forKey: quickMenuRimeSimplificationPreferenceKey) != nil else {
+            return .bridgeError
+        }
+        let simplified = sharedDefaults?.bool(forKey: quickMenuRimeSimplificationPreferenceKey) ?? true
+        guard let capability = QuickMenuSimplificationCapability.resolve(schemaID: activeQuickMenuSchemaID())
+        else { return .bridgeError }
+        let engineValue = capability.engineValueMeansTraditional ? !simplified : simplified
+        return dispatchSimplificationOption(
+            capability: capability, value: engineValue, allowRecoveryRetry: true)
     }
 
     // MARK: - Simplification (PR1 gateway, r3 §5.1 three-state)
 
     private func activeQuickMenuSchemaID() -> String {
-        let engine = controller.underlyingRimeEngine as? RimeEngineImpl
-        return engine?.runtimeSelection?.effectiveSchemaID ?? "rime_ice"
+        // Thread-affine mode publishes the realized schema on the bridge.
+        // `underlyingRimeEngine` is nil there, so reading only the concrete
+        // engine impl always fell through to rime_ice and set the wrong option.
+        if let schema = controller.rimeEngine?.runtimeSelection?.effectiveSchemaID, !schema.isEmpty {
+            return schema
+        }
+        if let schema = controller.underlyingRimeEngine?.runtimeSelection?.effectiveSchemaID, !schema.isEmpty {
+            return schema
+        }
+        return "rime_ice"
     }
 
     /// Synchronous engine read-back when an owner can answer without leaving
@@ -329,37 +528,85 @@ extension KeyboardViewController {
         applySimplificationOutcome(outcome, capability: capability, previousEngineValue: previous)
     }
 
-    /// Dispatches the option write through the PR1 gateway. Fail-closed answers
-    /// synchronously; a gate-on queue is confirmed by an ordered get read-back
-    /// (r3 §5.1: the read-back value is authoritative).
+    /// Dispatches every live option the schema family honors. The primary
+    /// option is first: a missing gateway or `.unavailable` returns
+    /// `.bridgeError` before any companion write, so failure stays fail-closed.
+    /// A queued command is not success — the ordered `setOption` result is.
+    ///
+    /// Companions are written after the primary. If a later assignment fails,
+    /// already-confirmed options are written back to the values read before
+    /// the transaction, so the session is not left partially mutated while
+    /// the caller reports failure and skips the preference write.
     private func dispatchSimplificationOption(
         capability: QuickMenuSimplificationCapability,
         value: Bool,
         allowRecoveryRetry: Bool
     ) -> RimeOptionResult {
+        var assignments = capability.liveOptionAssignments(engineValue: value)
+        if let primaryIndex = assignments.firstIndex(where: { $0.name == capability.optionName }) {
+            let primary = assignments.remove(at: primaryIndex)
+            assignments.insert(primary, at: 0)
+        }
+        let priors = assignments.map { assignment in
+            (name: assignment.name, value: readBackSimplificationValue(optionName: assignment.name))
+        }
+        var confirmed: [(name: String, value: Bool)] = []
+        var primaryResult: RimeOptionResult = .bridgeError
+        for (index, assignment) in assignments.enumerated() {
+            let result = dispatchSingleSimplificationOption(
+                name: assignment.name, value: assignment.value, allowRecoveryRetry: allowRecoveryRetry)
+            guard result == .confirmed(assignment.value) else {
+                rollbackConfirmedSimplificationWrites(confirmed, priors: priors)
+                return .bridgeError
+            }
+            confirmed.append((name: assignment.name, value: assignment.value))
+            if index == 0 {
+                primaryResult = result
+            }
+        }
+        return primaryResult
+    }
+
+    /// Compensating writes for a simplification transaction that failed after
+    /// at least one confirmed assignment. Unknown priors are left untouched;
+    /// the transaction still returns failure so the preference is not updated.
+    private func rollbackConfirmedSimplificationWrites(
+        _ confirmed: [(name: String, value: Bool)],
+        priors: [(name: String, value: Bool?)]
+    ) {
+        for write in confirmed.reversed() {
+            guard let prior = priors.first(where: { $0.name == write.name })?.value, prior != write.value
+            else { continue }
+            _ = dispatchSingleSimplificationOption(
+                name: write.name, value: prior, allowRecoveryRetry: false)
+        }
+    }
+
+    /// Apply once on the active owner and use its result to confirm the change.
+    private func dispatchSingleSimplificationOption(
+        name: String,
+        value: Bool,
+        allowRecoveryRetry: Bool
+    ) -> RimeOptionResult {
         guard let gateway = controller.quickMenuSessionCommandConsumer as? RimeSessionCommandGateway
         else { return .bridgeError }
-        switch gateway.setOption(name: capability.optionName, value: value) {
+        switch gateway.setOptionOrdered(name: name, value: value) {
         case .option(let result):
             if case .sessionInvalid = result, allowRecoveryRetry {
-                // r3 §5.1: one recoverSession retry, never a loop.
-                controller.underlyingRimeEngine?.recoverSession()
-                return dispatchSimplificationOption(
-                    capability: capability, value: value, allowRecoveryRetry: false)
+                if controller.isThreadAffineRimeOwnerEnabled {
+                    _ = controller.threadAffineRimeCoordinator?.performOrderedNow(
+                        .recoverSession, actionIDPrefix: "command-option")
+                } else if controller.isResponsiveRimePipelineEnabled {
+                    _ = controller.responsiveRimeCoordinator?.performOrderedNow(
+                        .recoverSession, actionIDPrefix: "command-option")
+                } else {
+                    controller.underlyingRimeEngine?.recoverSession()
+                }
+                return dispatchSingleSimplificationOption(
+                    name: name, value: value, allowRecoveryRetry: false)
             }
             return result
-        case .queued:
-            guard let snapshot = readBackSimplificationSnapshot(optionName: capability.optionName),
-                let optionResult = snapshot.optionResult
-            else { return .bridgeError }
-            if case .sessionInvalid = optionResult, allowRecoveryRetry {
-                controller.responsiveRimeCoordinator?.performOrderedNow(
-                    .recoverSession, actionIDPrefix: "command-option")
-                return dispatchSimplificationOption(
-                    capability: capability, value: value, allowRecoveryRetry: false)
-            }
-            return optionResult
-        case .unavailable, .schema:
+        case .queued, .unavailable, .schema:
             return .bridgeError
         }
     }

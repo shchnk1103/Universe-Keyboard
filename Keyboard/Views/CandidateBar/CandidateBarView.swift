@@ -1,16 +1,9 @@
 import KeyboardCore
+import SwiftUI
 import UIKit
 
 /// The visible action zone is also its entire touch area; candidates own their viewport.
 private final class CandidateBarExpandButton: UIButton {}
-
-/// Badge mark for the UK quick-menu entry. SF Symbols carry optical
-/// alignment insets (solver-level bookkeeping that shifts the alignment rect
-/// inside the frame); zeroing them keeps the alignment rect equal to the
-/// frame so required stack constraints hold on rendered frames too.
-private final class UkEntryBadgeMarkView: UIImageView {
-    override var alignmentRectInsets: UIEdgeInsets { .zero }
-}
 
 #if DEBUG
     @MainActor
@@ -39,6 +32,13 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
     weak var ukQuickMenuEntryButton: UIButton?
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let touched = touch.view else { return true }
+        return receivesTouch(on: touched, for: gestureRecognizer)
+    }
+
+    /// Bar pans and taps must not begin on the settings slot. The slot is not
+    /// stored here; exclusion is by its accessibility identifier so the hosted
+    /// `Link` keeps the touch.
+    func receivesTouch(on touched: UIView, for gestureRecognizer: UIGestureRecognizer) -> Bool {
         if let pasteContent, touched.isDescendant(of: pasteContent) { return false }
         if let shortcutContent, touched.isDescendant(of: shortcutContent) {
             return gestureRecognizer === swipeDown
@@ -46,6 +46,7 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
         // PB-016 PR-2: the leading quick-menu entry owns taps only; bar
         // drag/swipe gestures must never begin from it.
         if let ukQuickMenuEntryButton, touched.isDescendant(of: ukQuickMenuEntryButton) { return false }
+        if Self.touchHitsQuickMenuSettings(touched) { return false }
         #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
             if let wakeProbeButton, touched.isDescendant(of: wakeProbeButton) { return false }
         #endif
@@ -71,6 +72,17 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
         return gestureRecognizer === collectionPan || otherGestureRecognizer === collectionPan
     }
 
+    private static func touchHitsQuickMenuSettings(_ view: UIView) -> Bool {
+        var node: UIView? = view
+        while let current = node {
+            if current.accessibilityIdentifier == KeyboardDesignTokens.QuickMenu.openSettingsIdentifier {
+                return true
+            }
+            node = current.superview
+        }
+        return false
+    }
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
@@ -81,6 +93,119 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
             return false
         }
         return false
+    }
+}
+
+/// Lightweight settings control. `Link` is the iOS 18 path that opens the
+/// containing app without a responder-chain call.
+struct QuickMenuSettingsLink: View {
+    nonisolated static let destination = URL(string: "universekeyboard://settings")!
+
+    private static var symbolName: String {
+        if UIImage(systemName: "gearshape") != nil { return "gearshape" }
+        return "slider.horizontal.3"
+    }
+
+    var body: some View {
+        Link(destination: Self.destination) {
+            Image(systemName: Self.symbolName)
+                .renderingMode(.template)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color(uiColor: .label))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .accessibilityHidden(true)
+        }
+        .buttonStyle(.plain)
+        .tint(Color(uiColor: .label))
+        .accessibilityIdentifier(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier)
+        .accessibilityLabel("打开设置")
+        .accessibilityHint("在主应用中打开设置")
+    }
+}
+
+/// 44×46 slot immediately left of the expand button. Hosts `QuickMenuSettingsLink`
+/// and stays out of `CandidateBarGestureBridge`'s stored participants.
+final class QuickMenuSettingsLinkSlot: UIView {
+    private let hostingController: UIHostingController<QuickMenuSettingsLink>
+
+    var linkDestination: URL { QuickMenuSettingsLink.destination }
+    var hostedView: UIView { hostingController.view! }
+    var hostingParent: UIViewController? { hostingController.parent }
+
+    override init(frame: CGRect) {
+        let controller = UIHostingController(rootView: QuickMenuSettingsLink())
+        let hosted = controller.view!
+        hosted.backgroundColor = .clear
+        hosted.isOpaque = false
+        hosted.insetsLayoutMarginsFromSafeArea = false
+        controller.safeAreaRegions = []
+        hostingController = controller
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = .clear
+        isOpaque = false
+        clipsToBounds = true
+        isHidden = true
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        accessibilityIdentifier = KeyboardDesignTokens.QuickMenu.openSettingsIdentifier
+        accessibilityLabel = "打开设置"
+        hosted.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hosted)
+        NSLayoutConstraint.activate([
+            hosted.leadingAnchor.constraint(equalTo: leadingAnchor),
+            hosted.trailingAnchor.constraint(equalTo: trailingAnchor),
+            hosted.topAnchor.constraint(equalTo: topAnchor),
+            hosted.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        attachHostingControllerIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        attachHostingControllerIfNeeded()
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard isUserInteractionEnabled, !isHidden, alpha > 0.01, bounds.contains(point) else { return nil }
+        let hostedPoint = hostedView.convert(point, from: self)
+        return hostedView.hitTest(hostedPoint, with: event) ?? hostedView
+    }
+
+    private func attachHostingControllerIfNeeded() {
+        guard window != nil else {
+            guard hostingController.parent != nil else { return }
+            hostingController.willMove(toParent: nil)
+            hostingController.removeFromParent()
+            return
+        }
+        guard let parent = nearestViewController(), hostingController.parent !== parent else { return }
+        if hostingController.parent != nil {
+            hostingController.willMove(toParent: nil)
+            hostingController.removeFromParent()
+        }
+        parent.addChild(hostingController)
+        hostingController.didMove(toParent: parent)
+    }
+
+    private func nearestViewController() -> UIViewController? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let controller = current as? UIViewController { return controller }
+            responder = current.next
+        }
+        return nil
     }
 }
 
@@ -101,12 +226,23 @@ final class CandidateBarView: UIView {
     let collectionView: CandidateCollectionView
     let expandButton: UIButton
     let expandButtonWidthConstraint: NSLayoutConstraint
+    /// Settings link shown immediately left of `expandButton` while the quick menu is open.
+    private let quickMenuSettingsButton: QuickMenuSettingsLinkSlot
     private var candidateTrailingConstraint: NSLayoutConstraint!
-    /// PB-016 PR-2: leading quick-menu brand badge (56×46pt keyboard mark +
-    /// bold "UK" wordmark) + mirrored separator. Idle-only since
-    /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001.
+    private var candidateTrailingToSettingsConstraint: NSLayoutConstraint!
+    /// Idle quick-menu wordmark. Width follows the measured "Universe" text.
     let ukQuickMenuEntryButton: UIButton
-    private let ukEntrySeparator = UIView()
+    private let ukQuickMenuWordmarkLabel: UILabel = {
+        let label = UILabel()
+        label.numberOfLines = 1
+        label.lineBreakMode = .byClipping
+        label.adjustsFontSizeToFitWidth = false
+        label.textAlignment = .center
+        label.isAccessibilityElement = false
+        label.accessibilityElementsHidden = true
+        return label
+    }()
+    private var appliedWordmarkPointSize: CGFloat = 0
     /// Candidate viewport clip edge while the entry is visible.
     private var candidateLeadingConstraint: NSLayoutConstraint!
     /// Candidate viewport clip edge while the entry is hidden (original geometry).
@@ -169,6 +305,7 @@ final class CandidateBarView: UIView {
         expandButton = Self.makeExpandButton(target: interactionTarget, action: expandAction)
         expandButtonWidthConstraint = expandButton.widthAnchor.constraint(
             equalToConstant: KeyboardDesignTokens.CandidateBar.actionZoneWidth)
+        quickMenuSettingsButton = QuickMenuSettingsLinkSlot()
         ukQuickMenuEntryButton = Self.makeUkQuickMenuEntryButton()
 
         super.init(frame: .zero)
@@ -193,9 +330,12 @@ final class CandidateBarView: UIView {
         configureCollectionView()
         addSubview(collectionView)
         addSubview(expandButton)
+        addSubview(quickMenuSettingsButton)
         installActionSeparator()
         installUkQuickMenuEntry()
+        installQuickMenuSettingsButton()
         bringSubviewToFront(expandButton)
+        bringSubviewToFront(quickMenuSettingsButton)
         bringSubviewToFront(ukQuickMenuEntryButton)
         recoveryLabel.translatesAutoresizingMaskIntoConstraints = false
         recoveryLabel.font = .preferredFont(forTextStyle: .caption1)
@@ -279,44 +419,82 @@ final class CandidateBarView: UIView {
 
     // MARK: - UK quick-menu entry (PB-016 PR-2, design r1 §3.1)
 
-    /// Leading 56×46pt brand-badge entry zone: the visible area is the entire
-    /// touch area, mirroring the frozen trailing action zone (1px separator,
-    /// 0.6 × bar height). Visibility releases the width back to the candidate
-    /// viewport by swapping the leading clip-edge constraint in one step.
+    /// Leading wordmark entry. The visible area is the entire touch area.
+    /// Visibility releases the width back to the candidate viewport by swapping
+    /// the leading clip-edge constraint in one step.
     ///
-    /// PB-016 r2: paste chrome (the toolbar preview and the paste failure
-    /// notice) owns the row's leading region while installed, so the entry
-    /// yields to it the same way it yields to the recovery notice — otherwise
-    /// the entry's leading hit zone would swallow the paste toolbar's leading
-    /// taps. The requested visibility is remembered; clearing the paste chrome
-    /// restores it without a second visibility-hook call.
-    ///
-    /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: the entry is idle-only — the
-    /// controller's single hook suppresses it while composition or presented
-    /// candidates occupy the bar, so the wider 56pt badge slot never crowds
-    /// candidates and restores automatically when the bar returns to idle.
+    /// Paste chrome owns the row's leading region while installed, so the entry
+    /// yields to it the same way it yields to the recovery notice. The requested
+    /// visibility is remembered; clearing the paste chrome restores it without a
+    /// second visibility-hook call. A width that cannot fit the 14pt wordmark
+    /// hides the entry instead of truncating or overlapping the trailing zone.
     func setUkQuickMenuVisible(_ visible: Bool) {
         isUkEntryRequestedVisible = visible
-        let effectiveVisible = visible && !isPasteChromeShowing
-        // Proceed only when the current hidden state differs from the desired
-        // hidden state (`effectiveVisible`), i.e. a real transition. Note: the
-        // shipped PR-2 guard compared with `== !visible`, which inverted this
-        // check and made every state transition a no-op (PB-016 device symptom).
-        guard ukQuickMenuEntryButton.isHidden == effectiveVisible else { return }
-        if effectiveVisible {
+        updateUniverseWordmarkFit()
+    }
+
+    /// Measured slot width for `Universe` at `pointSize`, including the 10pt
+    /// horizontal padding on both sides. Tests compare this with the laid-out
+    /// button instead of assuming the retired 56pt badge.
+    static func universeWordmarkSlotWidth(pointSize: CGFloat) -> CGFloat {
+        let label = UILabel()
+        label.attributedText = universeWordmarkText(pointSize: pointSize)
+        let textWidth = ceil(label.intrinsicContentSize.width)
+        return max(
+            KeyboardDesignTokens.CandidateBar.minimumTouchSize,
+            textWidth + KeyboardDesignTokens.CandidateBar.wordmarkHorizontalPadding * 2)
+    }
+
+    static func universeWordmarkFont(pointSize: CGFloat) -> UIFont {
+        let base = UIFont.systemFont(ofSize: pointSize, weight: .bold)
+        guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
+        return UIFont(descriptor: rounded, size: pointSize)
+    }
+
+    private static func universeWordmarkText(pointSize: CGFloat) -> NSAttributedString {
+        NSAttributedString(
+            string: KeyboardDesignTokens.CandidateBar.wordmarkText,
+            attributes: [
+                .font: universeWordmarkFont(pointSize: pointSize),
+                .kern: KeyboardDesignTokens.CandidateBar.wordmarkTracking,
+            ])
+    }
+
+    private func updateUniverseWordmarkFit() {
+        let available = bounds.width - KeyboardDesignTokens.CandidateBar.actionZoneWidth
+        applyUniverseWordmark(pointSize: KeyboardDesignTokens.CandidateBar.wordmarkPointSize)
+        var needed = Self.universeWordmarkSlotWidth(pointSize: KeyboardDesignTokens.CandidateBar.wordmarkPointSize)
+        if available > 0, needed > available + 0.5 {
+            applyUniverseWordmark(pointSize: KeyboardDesignTokens.CandidateBar.wordmarkCompactPointSize)
+            needed = Self.universeWordmarkSlotWidth(
+                pointSize: KeyboardDesignTokens.CandidateBar.wordmarkCompactPointSize)
+        }
+        let fits = available <= 0 || needed <= available + 0.5
+        let show = isUkEntryRequestedVisible && !isPasteChromeShowing && !isShowingRecoveryNotice && fits
+        applyUkQuickMenuEntryVisibility(show)
+    }
+
+    private func applyUniverseWordmark(pointSize: CGFloat) {
+        guard appliedWordmarkPointSize != pointSize || ukQuickMenuWordmarkLabel.attributedText == nil else { return }
+        ukQuickMenuWordmarkLabel.attributedText = Self.universeWordmarkText(pointSize: pointSize)
+        ukQuickMenuWordmarkLabel.textColor = Self.ukQuickMenuEntryTint
+        ukQuickMenuEntryButton.tintColor = Self.ukQuickMenuEntryTint
+        appliedWordmarkPointSize = pointSize
+    }
+
+    private func applyUkQuickMenuEntryVisibility(_ show: Bool) {
+        guard ukQuickMenuEntryButton.isHidden == show else { return }
+        if show {
             candidateLeadingToBarEdgeConstraint.isActive = false
             candidateLeadingConstraint.isActive = true
-            // PB-016: resolve the entry's dynamic title color against the
-            // traits present at the moment it becomes visible (the extension
-            // may have laid out first under stale/light traits).
             ukQuickMenuEntryButton.updateTraitsIfNeeded()
+            applyUniverseWordmark(pointSize: appliedWordmarkPointSize)
         } else {
             candidateLeadingConstraint.isActive = false
             candidateLeadingToBarEdgeConstraint.isActive = true
         }
-        ukQuickMenuEntryButton.isHidden = !effectiveVisible
-        ukQuickMenuEntryButton.isEnabled = effectiveVisible
-        ukEntrySeparator.isHidden = !effectiveVisible
+        ukQuickMenuEntryButton.isHidden = !show
+        ukQuickMenuEntryButton.isEnabled = show
     }
 
     /// Paste chrome installed on the row's leading region. While any of it is
@@ -339,83 +517,77 @@ final class CandidateBarView: UIView {
         let button = ukQuickMenuEntryButton
         button.addTarget(self, action: #selector(ukQuickMenuEntryTapped), for: .touchUpInside)
         addSubview(button)
-        ukEntrySeparator.translatesAutoresizingMaskIntoConstraints = false
-        ukEntrySeparator.isUserInteractionEnabled = false
-        ukEntrySeparator.isAccessibilityElement = false
-        ukEntrySeparator.accessibilityElementsHidden = true
-        ukEntrySeparator.accessibilityIdentifier = "ukQuickMenuEntrySeparator"
-        ukEntrySeparator.backgroundColor = .separator
-        // Mirror the entry button's hidden default: the separator must not be
-        // visible while the entry it decorates is hidden.
-        ukEntrySeparator.isHidden = true
-        addSubview(ukEntrySeparator)
+        ukQuickMenuWordmarkLabel.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(ukQuickMenuWordmarkLabel)
+        let padding = KeyboardDesignTokens.CandidateBar.wordmarkHorizontalPadding
         NSLayoutConstraint.activate([
             button.leadingAnchor.constraint(equalTo: leadingAnchor),
             button.topAnchor.constraint(equalTo: topAnchor),
             button.bottomAnchor.constraint(equalTo: bottomAnchor),
-            button.widthAnchor.constraint(equalToConstant: KeyboardDesignTokens.CandidateBar.ukQuickMenuEntryWidth),
-            button.heightAnchor.constraint(equalToConstant: candidateBarHeight),
-
-            ukEntrySeparator.widthAnchor.constraint(
-                equalToConstant: Self.actionSeparatorWidth(for: traitCollection)),
-            ukEntrySeparator.heightAnchor.constraint(
-                equalTo: heightAnchor,
-                multiplier: KeyboardDesignTokens.CandidateBar.actionSeparatorHeightRatio),
-            ukEntrySeparator.centerYAnchor.constraint(equalTo: centerYAnchor),
-            ukEntrySeparator.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            button.widthAnchor.constraint(
+                greaterThanOrEqualToConstant: KeyboardDesignTokens.CandidateBar.minimumTouchSize),
+            ukQuickMenuWordmarkLabel.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: padding),
+            ukQuickMenuWordmarkLabel.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -padding),
+            ukQuickMenuWordmarkLabel.centerYAnchor.constraint(equalTo: button.centerYAnchor),
         ])
+        ukQuickMenuWordmarkLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        ukQuickMenuWordmarkLabel.setContentHuggingPriority(.required, for: .horizontal)
+        applyUniverseWordmark(pointSize: KeyboardDesignTokens.CandidateBar.wordmarkPointSize)
         gestureBridge.ukQuickMenuEntryButton = button
+    }
+
+    /// Shows the settings control only while the quick menu is open. The hit
+    /// area is the full candidate-bar height by 44pt, immediately left of the
+    /// trailing expand button, and it is not a gesture-bridge participant.
+    func setQuickMenuSettingsVisible(_ visible: Bool) {
+        guard quickMenuSettingsButton.isHidden == visible else { return }
+        if visible {
+            candidateTrailingConstraint.isActive = false
+            candidateTrailingToSettingsConstraint.isActive = true
+            bringSubviewToFront(quickMenuSettingsButton)
+        } else {
+            candidateTrailingToSettingsConstraint.isActive = false
+            candidateTrailingConstraint.isActive = true
+        }
+        quickMenuSettingsButton.isHidden = !visible
+        quickMenuSettingsButton.isUserInteractionEnabled = visible
+        quickMenuSettingsButton.accessibilityElementsHidden = !visible
+    }
+
+    /// True when any bridge-owned recognizer would claim a touch on `view`.
+    /// The settings slot must stay false so its `Link` receives the click.
+    func barGesturesReceiveTouch(on view: UIView) -> Bool {
+        var recognizers: [UIGestureRecognizer] = [itemTapRecognizer]
+        if let horizontalFallbackRecognizer { recognizers.append(horizontalFallbackRecognizer) }
+        if let swipeDownRecognizer { recognizers.append(swipeDownRecognizer) }
+        return recognizers.contains { gestureBridge.receivesTouch(on: view, for: $0) }
+    }
+
+    private func installQuickMenuSettingsButton() {
+        let button = quickMenuSettingsButton
+        let hit = KeyboardDesignTokens.QuickMenu.minimumHitSize
+        candidateTrailingToSettingsConstraint = collectionView.trailingAnchor.constraint(
+            equalTo: button.leadingAnchor)
+        candidateTrailingToSettingsConstraint.isActive = false
+        NSLayoutConstraint.activate([
+            button.trailingAnchor.constraint(equalTo: expandButton.leadingAnchor),
+            button.topAnchor.constraint(equalTo: topAnchor),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor),
+            button.widthAnchor.constraint(equalToConstant: hit),
+        ])
     }
 
     @objc private func ukQuickMenuEntryTapped() {
         onQuickMenuEntryTap?()
     }
 
-    /// Compact brand badge (PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001): a
-    /// monochrome keyboard mark over a bold "UK" wordmark, both driven by one
-    /// dynamic tint so light/dark contrast stays clean (the dark tray needs
-    /// the lifted 85% white; light mode uses `.secondaryLabel`). The stack is
-    /// hit-test transparent — the button remains the sole touch target, and
-    /// the gesture bridge keeps excluding everything under it.
+    /// Iconless wordmark button. The label is decorative; the button keeps the
+    /// quick-settings accessibility label, hint, and identifier.
     private static func makeUkQuickMenuEntryButton() -> UIButton {
         let button = UIButton(type: .custom)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.backgroundColor = UIColor.systemGray.withAlphaComponent(0.001)
-        let tint = ukQuickMenuEntryTint
-        button.tintColor = tint
-
-        // "orbit" is absent from the simulator runtime's symbol catalog
-        // (UIImage(systemName:) returns nil there), so the mark uses the
-        // always-available "keyboard" glyph.
-        let mark = UkEntryBadgeMarkView(
-            image: UIImage(
-                systemName: "keyboard",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-            )?.withRenderingMode(.alwaysTemplate))
-        mark.translatesAutoresizingMaskIntoConstraints = false
-        mark.contentMode = .center
-        mark.tintColor = tint
-        mark.isAccessibilityElement = false
-
-        let wordmark = UILabel()
-        wordmark.translatesAutoresizingMaskIntoConstraints = false
-        wordmark.text = "UK"
-        wordmark.font = .systemFont(ofSize: 11, weight: .bold)
-        wordmark.textColor = tint
-        wordmark.isAccessibilityElement = false
-
-        let stack = UIStackView(arrangedSubviews: [mark, wordmark])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 1
-        stack.isUserInteractionEnabled = false
-        button.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-        ])
-
+        button.tintColor = ukQuickMenuEntryTint
         button.isHidden = true
         button.accessibilityLabel = "快捷设置"
         button.accessibilityHint = "打开快捷设置菜单"
@@ -425,7 +597,7 @@ final class CandidateBarView: UIView {
 
     private static var ukQuickMenuEntryTint: UIColor {
         UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .secondaryLabel
+            traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .label
         }
     }
 
@@ -559,6 +731,7 @@ final class CandidateBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        updateUniverseWordmarkFit()
         updateActionSeparatorWidth()
         #if DEBUG
             refreshDebugHitboxOverlay()
@@ -665,7 +838,10 @@ final class CandidateBarView: UIView {
         let superHit = super.hitTest(point, with: event)
         let result: UIView?
         let collectionPoint = collectionView.convert(point, from: self)
-        if !expandButton.isHidden, expandedButtonHitFrame.contains(point) {
+        if !quickMenuSettingsButton.isHidden, quickMenuSettingsButton.frame.contains(point) {
+            let buttonPoint = quickMenuSettingsButton.convert(point, from: self)
+            result = quickMenuSettingsButton.hitTest(buttonPoint, with: event) ?? quickMenuSettingsButton.hostedView
+        } else if !expandButton.isHidden, expandedButtonHitFrame.contains(point) {
             let buttonPoint = expandButton.convert(point, from: self)
             result = expandButton.hitTest(buttonPoint, with: event) ?? expandButton
         } else if !ukQuickMenuEntryButton.isHidden, ukQuickMenuEntryButton.frame.contains(point) {
@@ -1006,6 +1182,10 @@ final class CandidateBarView: UIView {
                 logHorizontalFallbackDecision(pan, allowed: false, reason: "expandButton")
                 return false
             }
+            guard quickMenuSettingsButton.isHidden || !quickMenuSettingsButton.frame.contains(point) else {
+                logHorizontalFallbackDecision(pan, allowed: false, reason: "quickMenuSettings")
+                return false
+            }
             let allowed = shouldStartHorizontalFallback(at: point)
             logHorizontalFallbackDecision(pan, allowed: allowed, reason: allowed ? "barBlank" : "cellOwnsPoint")
             return allowed
@@ -1043,6 +1223,17 @@ final class CandidateBarView: UIView {
         _ = expanding
         return UIImage(
             systemName: "chevron.down",
+            withConfiguration: UIImage.SymbolConfiguration(
+                pointSize: KeyboardDesignTokens.CandidateBar.actionSymbolSize, weight: .medium)
+        )?
+        .withRenderingMode(.alwaysTemplate)
+    }
+
+    /// Collapse glyph while the quick menu is presented. Distinct from the
+    /// rotated expand chevron so the control reads as "close quick settings".
+    static func quickMenuCollapseImage() -> UIImage? {
+        UIImage(
+            systemName: "chevron.up",
             withConfiguration: UIImage.SymbolConfiguration(
                 pointSize: KeyboardDesignTokens.CandidateBar.actionSymbolSize, weight: .medium)
         )?

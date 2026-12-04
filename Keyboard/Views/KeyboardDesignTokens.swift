@@ -8,11 +8,14 @@ enum KeyboardDesignTokens {
         static let actionZoneWidth: CGFloat = 56
         static let actionSymbolSize: CGFloat = 22
         static let minimumTouchSize: CGFloat = 44
-        /// PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: leading UK quick-menu brand
-        /// badge slot. Idle-only visibility means it never crowds candidates,
-        /// so the slot widens past the 44pt touch minimum for the mark +
-        /// wordmark composition.
-        static let ukQuickMenuEntryWidth: CGFloat = 56
+        /// Idle quick-menu wordmark (`KB-QUICKMENU-REDESIGN-001`). Width is the
+        /// measured text plus horizontal padding, not a fixed 56pt badge.
+        static let wordmarkText = "Universe"
+        static let wordmarkPointSize: CGFloat = 16
+        static let wordmarkCompactPointSize: CGFloat = 14
+        static let wordmarkHorizontalPadding: CGFloat = 10
+        /// Neutral tracking inside the approved 0...-0.2pt range.
+        static let wordmarkTracking: CGFloat = -0.1
         static let horizontalPadding: CGFloat = 6
         static let trailingContentPadding: CGFloat = 8
         /// Physical-pixel count for the compact-bar action separator. The view
@@ -46,6 +49,48 @@ enum KeyboardDesignTokens {
                 traits.userInterfaceStyle == .dark
                     ? UIColor(red: 30 / 255, green: 30 / 255, blue: 32 / 255, alpha: 1)
                     : UIColor(red: 209 / 255, green: 209 / 255, blue: 214 / 255, alpha: 1)
+            }
+        }
+    }
+
+    /// Quick-menu grid (`KB-QUICKMENU-REDESIGN-001`). Tile fills mirror the
+    /// keyboard key palette so the panel can paint without the controller.
+    enum QuickMenu {
+        static let outerMargin: CGFloat = 8
+        static let gridSpacing: CGFloat = 6
+        static let tileCornerRadius: CGFloat = 14
+        static let minimumHitSize: CGFloat = 44
+        static let headerHeight: CGFloat = 44
+        static let columnCount = 4
+        static let rowCount = 2
+        static let openSettingsIdentifier = "quickMenu.openAppSettings"
+        static let manualInstructionIdentifier = "quickMenu.manualOpenInstruction"
+
+        static var minimumContentWidth: CGFloat {
+            CGFloat(columnCount) * minimumHitSize + outerMargin * 2 + gridSpacing * CGFloat(columnCount - 1)
+        }
+
+        /// Grid-only minimum: outer margins, two hit rows, and one inter-row gap.
+        /// The header sits outside this height.
+        static var minimumGridHeight: CGFloat {
+            outerMargin * 2 + minimumHitSize * 2 + gridSpacing
+        }
+
+        static var surfaceColor: UIColor { CandidateActionAppearance.backgroundColor }
+
+        static var tileFill: UIColor {
+            UIColor { traits in
+                guard traits.userInterfaceStyle == .dark else { return .white }
+                return UIColor(red: 62 / 255, green: 62 / 255, blue: 64 / 255, alpha: 1)
+            }
+        }
+
+        static var tileSelectedFill: UIColor {
+            UIColor { traits in
+                guard traits.userInterfaceStyle == .dark else {
+                    return UIColor(red: 235 / 255, green: 235 / 255, blue: 237 / 255, alpha: 1)
+                }
+                return UIColor(red: 92 / 255, green: 92 / 255, blue: 96 / 255, alpha: 1)
             }
         }
     }

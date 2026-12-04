@@ -2,10 +2,10 @@ import KeyboardCore
 import UIKit
 import XCTest
 
-/// PB-016-UK-ENTRY-VISIBILITY-FIX-001: real-render coverage for the leading
-/// 44×46pt UK quick-menu entry. The visibility toggle must be a conflict-free
-/// two-state swap of the candidate viewport's leading clip edge (RC1), and the
-/// "UK" title must stay visible in dark mode (RC2).
+/// Real-render coverage for the idle Universe wordmark. The visibility toggle
+/// must be a conflict-free two-state swap of the candidate viewport's leading
+/// clip edge, and the wordmark must stay visible in dark mode. Width follows
+/// the measured text, not the retired 56pt badge.
 nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
     // MARK: - RC1 (geometry, conflict-free two-state swap)
 
@@ -22,14 +22,16 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
         XCTAssertEqual(
             Self.activeBarEdgeLeadingPins(in: f.bar).count, 0,
             "the viewport must not keep any active pin to the bar's leading edge while the entry is visible")
-        XCTAssertEqual(f.bar.ukQuickMenuEntryButton.frame.size, CGSize(width: 56, height: 46))
+        let expectedWidth = CandidateBarView.universeWordmarkSlotWidth(pointSize: 16)
+        XCTAssertEqual(f.bar.ukQuickMenuEntryButton.frame.width, expectedWidth, accuracy: 1)
+        XCTAssertEqual(f.bar.ukQuickMenuEntryButton.frame.height, 46, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(f.bar.ukQuickMenuEntryButton.bounds.height, 44)
         XCTAssertEqual(
-            f.bar.collectionView.frame.minX, f.bar.ukQuickMenuEntryButton.frame.maxX, accuracy: 0.01)
-        XCTAssertEqual(f.bar.collectionView.frame.minX, 56, accuracy: 0.01)
+            f.bar.collectionView.frame.minX, f.bar.ukQuickMenuEntryButton.frame.maxX, accuracy: 1)
+        XCTAssertNotEqual(f.bar.collectionView.frame.minX, 56, accuracy: 0.01)
         XCTAssertFalse(f.bar.ukQuickMenuEntryButton.isHidden)
-        let entrySeparator = try XCTUnwrap(
-            f.bar.subviews.first { $0.accessibilityIdentifier == "ukQuickMenuEntrySeparator" })
-        XCTAssertFalse(entrySeparator.isHidden)
+        XCTAssertNil(f.bar.subviews.first { $0.accessibilityIdentifier == "ukQuickMenuEntrySeparator" })
+        XCTAssertNotNil(f.bar.subviews.first { $0.accessibilityIdentifier == "candidateActionSeparator" })
 
         f.bar.setUkQuickMenuVisible(false)
         f.host.view.layoutIfNeeded()
@@ -38,9 +40,7 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
             Self.activeBarEdgeLeadingPins(in: f.bar).count, 1,
             "hiding the entry must restore exactly one bar-edge leading pin")
         XCTAssertEqual(f.bar.collectionView.frame.minX, 0, accuracy: 0.01)
-        XCTAssertEqual(f.bar.ukQuickMenuEntryButton.frame.size, CGSize(width: 56, height: 46))
         XCTAssertTrue(f.bar.ukQuickMenuEntryButton.isHidden)
-        XCTAssertTrue(entrySeparator.isHidden)
     }
 
     // MARK: - RC2 (dark-mode render)
@@ -61,7 +61,8 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
         let image = renderer.image { context in
             f.host.view.layer.render(in: context.cgContext)
         }
-        let pixels = try Self.luminanceGrid(of: image, stripWidth: 42, height: 46)
+        let stripWidth = max(1, Int(f.bar.ukQuickMenuEntryButton.frame.width.rounded(.down)))
+        let pixels = try Self.luminanceGrid(of: image, stripWidth: stripWidth, height: 46)
 
         let background = pixels.sorted()
         let median = background[background.count / 2]
@@ -76,35 +77,59 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
 
     // MARK: - RC3 (PB-016-UK-ENTRY-IDLE-AND-LOGO-FIX-001: brand badge slot)
 
-    /// The idle-only entry is a compact brand badge (monochrome mark + bold
-    /// "UK" wordmark), not a plain text button, and it reserves a wider
-    /// leading slot (56pt) because it only shows while the bar is idle.
+    /// The idle entry is a single-line bold rounded "Universe" wordmark with
+    /// 10pt horizontal padding and no icon.
     @MainActor
-    func testIdleEntryBadgeIsBrandMarkPlusBoldWordmark() throws {
+    func testIdleEntryIsIconlessBoldRoundedUniverseWordmark() throws {
         let f = Fixture(width: 320)
         f.bar.setUkQuickMenuVisible(true)
         f.host.view.layoutIfNeeded()
 
-        XCTAssertNil(
-            f.bar.ukQuickMenuEntryButton.title(for: .normal),
-            "the entry must be a brand badge, not a plain \"UK\" text button")
-        XCTAssertEqual(
-            f.bar.ukQuickMenuEntryButton.frame.size, CGSize(width: 56, height: 46),
-            "the idle-only entry reserves a 56pt leading slot")
-        XCTAssertEqual(f.bar.collectionView.frame.minX, 56, accuracy: 0.01)
+        let button = f.bar.ukQuickMenuEntryButton
+        XCTAssertNil(button.title(for: .normal))
+        XCTAssertNil(button.image(for: .normal))
+        XCTAssertTrue(button.subviews.compactMap { $0 as? UIImageView }.allSatisfy { $0.image == nil })
+        let wordmark = try XCTUnwrap(button.subviews.compactMap { $0 as? UILabel }.first)
+        XCTAssertEqual(wordmark.attributedText?.string, "Universe")
+        XCTAssertEqual(wordmark.font.pointSize, 16)
+        XCTAssertEqual(wordmark.font, CandidateBarView.universeWordmarkFont(pointSize: 16))
+        XCTAssertEqual(wordmark.lineBreakMode, .byClipping)
+        XCTAssertFalse(wordmark.adjustsFontSizeToFitWidth)
+        XCTAssertEqual(wordmark.numberOfLines, 1)
+        XCTAssertFalse(wordmark.isAccessibilityElement)
+        let labelFrame = wordmark.convert(wordmark.bounds, to: button)
+        XCTAssertEqual(labelFrame.minX, 10, accuracy: 1)
+        XCTAssertEqual(button.bounds.width - labelFrame.maxX, 10, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(wordmark.bounds.width + 0.5, wordmark.intrinsicContentSize.width)
+        XCTAssertEqual(button.accessibilityIdentifier, "ukQuickMenuEntry")
+        XCTAssertEqual(button.accessibilityLabel, "快捷设置")
+        XCTAssertEqual(button.accessibilityHint, "打开快捷设置菜单")
+        XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+    }
 
-        let badgeStack = try XCTUnwrap(
-            f.bar.ukQuickMenuEntryButton.subviews.compactMap { $0 as? UIStackView }.first,
-            "the badge renders a mark + wordmark stack inside the button")
-        let mark = try XCTUnwrap(
-            badgeStack.arrangedSubviews.compactMap { $0 as? UIImageView }.first,
-            "the badge contains a monochrome brand mark")
-        XCTAssertNotNil(mark.image, "the brand mark must carry a rendered image")
-        let wordmark = try XCTUnwrap(
-            badgeStack.arrangedSubviews.compactMap { $0 as? UILabel }.first,
-            "the badge contains a \"UK\" wordmark label")
-        XCTAssertEqual(wordmark.text, "UK")
-        XCTAssertEqual(wordmark.font.fontDescriptor.withSymbolicTraits(.traitBold) != nil, true)
+    @MainActor
+    func testNarrowBarDropsTo14ptWithoutTruncatingThenHides() throws {
+        let wide = CandidateBarView.universeWordmarkSlotWidth(pointSize: 16)
+        let compact = CandidateBarView.universeWordmarkSlotWidth(pointSize: 14)
+        XCTAssertGreaterThan(wide, compact)
+        let zone = KeyboardDesignTokens.CandidateBar.actionZoneWidth
+
+        let compactBar = Fixture(width: wide - 1 + zone)
+        compactBar.bar.setUkQuickMenuVisible(true)
+        compactBar.host.view.layoutIfNeeded()
+        let compactLabel = try XCTUnwrap(
+            compactBar.bar.ukQuickMenuEntryButton.subviews.compactMap { $0 as? UILabel }.first)
+        XCTAssertFalse(compactBar.bar.ukQuickMenuEntryButton.isHidden)
+        XCTAssertEqual(compactLabel.font.pointSize, 14)
+        XCTAssertEqual(compactLabel.attributedText?.string, "Universe")
+        XCTAssertEqual(compactLabel.lineBreakMode, .byClipping)
+        XCTAssertGreaterThanOrEqual(compactLabel.bounds.width + 0.5, compactLabel.intrinsicContentSize.width)
+
+        let hiddenBar = Fixture(width: max(1, compact - 1 + zone))
+        hiddenBar.bar.setUkQuickMenuVisible(true)
+        hiddenBar.host.view.layoutIfNeeded()
+        XCTAssertTrue(hiddenBar.bar.ukQuickMenuEntryButton.isHidden)
+        XCTAssertEqual(hiddenBar.bar.collectionView.frame.minX, 0, accuracy: 0.5)
     }
 
     @MainActor
@@ -140,14 +165,15 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
         let image = renderer.image { context in
             f.host.view.layer.render(in: context.cgContext)
         }
-        let pixels = try Self.luminanceGrid(of: image, stripWidth: 52, height: 46)
+        let stripWidth = max(1, Int(f.bar.ukQuickMenuEntryButton.frame.width.rounded(.down)))
+        let pixels = try Self.luminanceGrid(of: image, stripWidth: stripWidth, height: 46)
 
         let background = pixels.sorted()
         let median = background[background.count / 2]
         let glyphPixels = pixels.filter { abs($0 - median) > 0.2 }
         XCTAssertGreaterThan(
             glyphPixels.count, 15,
-            "the leading 56pt strip must contain visible badge glyph pixels in light mode")
+            "the leading wordmark strip must contain visible glyph pixels in light mode")
     }
 
     // MARK: - RC4 (idle-only visibility recomputed by the single hook)
@@ -156,7 +182,59 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
     // (`QuickMenuEntryVisibility.isVisible`); coverage there rides
     // QuickMenuPanelViewTests + the QuickMenuUIContractTests source contract.
 
+    @MainActor
+    func testOpenMenuSettingsLinkHostSitsBesideTheExpandButtonAndStartsHidden() throws {
+        let f = Fixture(width: 390)
+        let settings = try XCTUnwrap(
+            Self.find(KeyboardDesignTokens.QuickMenu.openSettingsIdentifier, in: f.bar) as? QuickMenuSettingsLinkSlot)
+        XCTAssertTrue(settings.isHidden)
+        XCTAssertEqual(settings.accessibilityIdentifier, KeyboardDesignTokens.QuickMenu.openSettingsIdentifier)
+        XCTAssertEqual(settings.accessibilityLabel, "打开设置")
+        XCTAssertEqual(settings.linkDestination, QuickMenuSettingsLink.destination)
+        XCTAssertEqual(settings.linkDestination, QuickMenuContainingAppLink.settingsURL)
+        XCTAssertEqual(settings.linkDestination.absoluteString, "universekeyboard://settings")
+        XCTAssertTrue(settings.hostedView.isDescendant(of: settings))
+        XCTAssertFalse(settings.isDescendant(of: f.bar.collectionView))
+        XCTAssertFalse(f.bar.barGesturesReceiveTouch(on: settings))
+        XCTAssertFalse(f.bar.barGesturesReceiveTouch(on: settings.hostedView))
+        XCTAssertTrue(f.bar.barGesturesReceiveTouch(on: f.bar.collectionView))
+        for recognizer in f.bar.gestureRecognizers ?? [] {
+            XCTAssertFalse(recognizer.view === settings || recognizer.view === settings.hostedView)
+        }
+
+        f.bar.setQuickMenuSettingsVisible(true)
+        f.host.view.layoutIfNeeded()
+        XCTAssertFalse(settings.isHidden)
+        XCTAssertEqual(settings.bounds.width, 44, accuracy: 0.5)
+        XCTAssertEqual(settings.bounds.height, 46, accuracy: 0.5)
+        XCTAssertEqual(settings.frame.maxX, f.bar.expandButton.frame.minX, accuracy: 1)
+        XCTAssertEqual(f.bar.collectionView.frame.maxX, settings.frame.minX, accuracy: 1)
+        XCTAssertTrue(settings.hostingParent === f.host)
+        let point = CGPoint(x: settings.frame.midX, y: settings.frame.midY)
+        let hit = try XCTUnwrap(f.bar.hitTest(point, with: nil))
+        XCTAssertTrue(hit === settings.hostedView || hit.isDescendant(of: settings.hostedView))
+        XCTAssertFalse(hit === f.bar.expandButton)
+        XCTAssertFalse(hit.isDescendant(of: f.bar.collectionView))
+        XCTAssertFalse(f.bar.barGesturesReceiveTouch(on: hit))
+
+        f.bar.setQuickMenuSettingsVisible(false)
+        f.host.view.layoutIfNeeded()
+        XCTAssertTrue(settings.isHidden)
+        XCTAssertEqual(f.bar.collectionView.frame.maxX, f.bar.expandButton.frame.minX, accuracy: 1)
+        let closedHit = f.bar.hitTest(point, with: nil)
+        XCTAssertFalse(closedHit === settings || closedHit?.isDescendant(of: settings) == true)
+    }
+
     // MARK: - Helpers
+
+    @MainActor
+    private static func find(_ identifier: String, in root: UIView) -> UIView? {
+        if root.accessibilityIdentifier == identifier { return root }
+        for subview in root.subviews {
+            if let found = find(identifier, in: subview) { return found }
+        }
+        return nil
+    }
 
     @MainActor
     private static func activeBarEdgeLeadingPins(in bar: CandidateBarView) -> [NSLayoutConstraint] {

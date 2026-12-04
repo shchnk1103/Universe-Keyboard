@@ -70,7 +70,13 @@ extension KeyboardViewController {
     }
 
     /// Idle trailing control dismisses the keyboard; expandable content still expands.
+    /// While any quick-menu state is active this returns before those branches, so
+    /// the control closes the menu and never dismisses the keyboard.
     @objc func handleCandidateBarTrailingButton() {
+        if quickMenuState != .idle {
+            forceDismissQuickMenu()
+            return
+        }
         if pasteSession.preview == .reading {
             pasteSession.discardPreview()
             refreshPasteToolbar()

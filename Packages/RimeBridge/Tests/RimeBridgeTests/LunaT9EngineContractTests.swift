@@ -45,6 +45,14 @@ final class LunaT9EngineContractTests: XCTestCase {
         try await withEngine(builtin: builtin, source: source, simplified: true, name: "simplified") { engine in
             let (_, window, _) = self.observe(engine, input: "6446", label: "simplified")
             XCTAssertTrue(window.candidates.contains { $0.text == "你好吗" })
+
+            for (simplified, expected) in [(false, "你好嗎"), (true, "你好吗")] {
+                engine.resetSession()
+                XCTAssertEqual(engine.setOption("zh_hans", value: simplified), .confirmed(simplified))
+                XCTAssertEqual(engine.setOption("zh_hant", value: !simplified), .confirmed(!simplified))
+                let (_, switched, _) = self.observe(engine, input: "6446", label: "live-switch")
+                XCTAssertTrue(switched.candidates.contains { $0.text == expected })
+            }
         }
         for simplified in [false, true] {
             try await withEngine(
@@ -61,6 +69,12 @@ final class LunaT9EngineContractTests: XCTestCase {
             }
         }
         try await withEngine(builtin: builtin, source: source, simplified: false, name: "smoke") { engine in
+            XCTAssertTrue(engine.selectSchema("luna_pinyin"))
+            XCTAssertEqual(engine.bridge.currentSchemaID(), "luna_pinyin")
+            let (letters, _, _) = self.observe(engine, input: "ni", label: "switch-to-26")
+            XCTAssertFalse(letters.candidates.isEmpty)
+            XCTAssertTrue(engine.selectSchema(self.schema))
+            XCTAssertEqual(engine.bridge.currentSchemaID(), self.schema)
             engine.resetSession()
             var output = RimeOutput()
             for c in "6446" { output = engine.processKey(String(c)) }
