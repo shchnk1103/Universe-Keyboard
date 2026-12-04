@@ -91,6 +91,29 @@ def lint(text: str) -> "tuple[str, int]":
     return proc.stdout + proc.stderr, proc.returncode
 
 
+class BaseDeclarationTests(unittest.TestCase):
+    def test_base_declarations_fail_closed(self) -> None:
+        for value in ("abc123", "0" * 40, "g" * 40, "a" * 41, ""):
+            for frozen in (None, BASE):
+                with self.subTest(value=value, frozen=frozen), tempfile.TemporaryDirectory() as tmp:
+                    packet = Path(tmp) / "packet.md"
+                    packet.write_text("主检出基线 BASE = %s\n" % value, encoding="utf-8")
+                    args = [PY, "-I", str(LINT), "--start", BASE, "--no-git-check"]
+                    if frozen:
+                        args += ["--base", frozen]
+                    result = subprocess.run(args + [str(packet)], capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_base_must_match_when_frozen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            packet = Path(tmp) / "packet.md"
+            for value, expected in ((BASE, 0), ("a" * 40 if BASE != "a" * 40 else "b" * 40, 1)):
+                packet.write_text("主检出基线 BASE = %s\n" % value, encoding="utf-8")
+                result = subprocess.run([PY, "-I", str(LINT), "--start", BASE, "--base", BASE,
+                                         "--no-git-check", str(packet)], capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, expected == 0, result.stdout + result.stderr)
+
+
 class E5GitMetadataBoundaryTests(unittest.TestCase):
     """E5 governs worktree checkout paths, not git metadata control directories."""
 
@@ -248,6 +271,16 @@ class AutoAssembledClauseTests(unittest.TestCase):
         text = kos_pack.build_exec_package(args, self.pairs)
         self.assertIn("BASE = " + base, text)
         self.assertIn("HEAD `%s`" % head, text)
+
+    def test_preflight_checks_existing_worktree_and_fresh_absence(self) -> None:
+        branch = subprocess.check_output(["git", "-C", str(ROOT), "branch", "--show-current"], text=True).strip()
+        existing = kos_pack.build_preflight_package(_builder_args(wt=str(ROOT), branch=branch), self.input, "a" * 64)
+        self.assertIn(str(ROOT), existing)
+        self.assertIn(branch, existing)
+        self.assertIn(_repo_head(), existing)
+        self.assertNotIn("worktree 与分支不存在", existing)
+        fresh = kos_pack.build_preflight_package(_builder_args(wt=str(self.root / "missing")), self.input, "a" * 64)
+        self.assertIn("worktree 与分支不存在", fresh)
 
     def test_existing_worktree_rejects_conflicting_branch(self) -> None:
         with self.assertRaises((ValueError, SystemExit)):

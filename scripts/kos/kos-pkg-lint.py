@@ -111,9 +111,13 @@ def main():
                     err.append(f"E11 基线 SHA 不在本地 git 对象库中（git cat-file -e {s[:8]}^{{commit}} 失败，repo={git_root}）：{s} — 疑似手抄错误 SHA，禁止流入执行包")
     for f, t in txt.items():
         for n, line in enumerate(t.split('\n'), 1):
-            base_match = re.search(r'主检出基线 BASE\s*=\s*([0-9a-f]{40})', line)
-            if frozen_base and base_match and base_match.group(1) != frozen_base:
-                err.append(f"E1 {os.path.basename(f)}:{n} BASE ≠ 冻结基线 {frozen_base[:8]}")
+            base_match = re.search(r'主检出基线 BASE\s*=\s*([^\s`（(，,；;]*)', line)
+            if base_match:
+                declared_base = base_match.group(1)
+                if not re.fullmatch(r'[0-9a-f]{40}', declared_base) or declared_base == '0' * 40:
+                    err.append(f"E1 {os.path.basename(f)}:{n} BASE 必须为非零的完整 40 位小写十六进制 SHA")
+                elif frozen_base and declared_base != frozen_base:
+                    err.append(f"E1 {os.path.basename(f)}:{n} BASE ≠ 冻结基线 {frozen_base[:8]}")
             for m in SHA.finditer(line):
                 s = m.group(0)
                 win = line[max(0, m.start()-40):m.end()+10]

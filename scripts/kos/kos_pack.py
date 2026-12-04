@@ -432,7 +432,12 @@ def build_preflight_package(a, exec_path: Path, exec_sha: str) -> str:
     lines.append("")
     lines.append("- **任务**：%s" % a.task)
     lines.append("- 待检执行包：`%s` SHA-256 `%s`" % (exec_path, exec_sha))
-    lines.append("- 核对：执行包结构与参数可执行性、冻结输入可达且哈希现场复算一致、依赖工具在位、worktree 与分支不存在、与在办任务零文件交集。")
+    head_tree = worktree_head_tree(a.wt)
+    if head_tree is None:
+        worktree_check = "worktree 与分支不存在"
+    else:
+        worktree_check = "现有 worktree `%s` 的分支为 `%s`、HEAD 为 `%s`" % (a.wt, a.branch, head_tree[0])
+    lines.append("- 核对：执行包结构与参数可执行性、冻结输入可达且哈希现场复算一致、依赖工具在位、%s、与在办任务零文件交集。" % worktree_check)
     lines.append("- 严格只读：不改仓库、不建 worktree、不动 BOARD.md。")
     lines.append("- 报告写入：`<%s>/reports/preflight-%s-r%d.md`（首行 PASS/FAIL，写 `- next_role：%s`）" % (a.task, a.task.lower(), a.rev, a.role))
     if a.command == "quick":
