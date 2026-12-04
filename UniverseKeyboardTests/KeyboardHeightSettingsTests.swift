@@ -309,6 +309,26 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         KeyboardHeightSettingsCopy.markerPrefix + UUID().uuidString
     }
 
+    /// 拖动坐标：只取竖直位移、向上拉高、按真实屏幕高度夹紧，抬手后不再是拖动态。
+    @MainActor
+    func testDragMapsVerticalTranslationOntoRealSceneBounds() {
+        var draft = KeyboardAppearanceHeightDraft()
+        draft.lockWidth(screenWidth: 390)
+        draft.adoptScene(sceneHeight: 844, defaults: nil)
+        let start = draft.previewHeight
+        XCTAssertGreaterThan(start, 0)
+
+        draft.beginDrag()
+        draft.updateDrag(translation: CGSize(width: 999, height: -30), sceneHeight: 844)
+        XCTAssertEqual(draft.previewHeight, start + 30, accuracy: 0.5, "横向位移被忽略，上拉 30 点应加 30")
+        draft.updateDrag(translation: CGSize(width: 0, height: 5_000), sceneHeight: 844)
+        let bounds = KeyboardAppearanceHeightDraft.previewBounds(sceneHeight: 844)
+        XCTAssertEqual(draft.previewHeight, bounds?.lowerBound, "下拉不能低于最小预览高度")
+
+        draft.endDrag(sceneHeight: 844)
+        XCTAssertFalse(draft.isDragging)
+    }
+
     @MainActor
     private func attach(_ host: UIView) -> UIWindow {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))

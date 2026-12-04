@@ -36,15 +36,14 @@ struct KeyboardHeightSettingsView: View {
                 KeyboardHeightInputHost(session: previewSession)
                     .frame(width: 1, height: 1)
             }
-            // 拖动时在目标键盘顶边画一条 120Hz 虚线，抬手消失。
-            .overlay(alignment: .bottom) {
-                if draft.isDragging {
-                    Rectangle()
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-                        .frame(height: 1)
-                        .padding(.bottom, draft.previewHeight)
-                        .allowsHitTesting(false)
-                }
+            // 拖动时在目标键盘顶边画一条 120Hz 虚线，抬手消失。线由 CADisplayLink
+            // 逐帧重绘，并挂在窗口层按屏幕绝对坐标定位（不随安全区偏移）。
+            .overlay {
+                KeyboardTargetHeightGuide(
+                    isActive: draft.isDragging,
+                    previewHeight: draft.previewHeight
+                )
+                .allowsHitTesting(false)
             }
             .onAppear {
                 if anchor == "appearance.height" {

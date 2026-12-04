@@ -565,6 +565,104 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertEqual(writes, 1)
     }
 
+    /// App Group 写值 + Darwin 通知真的能驱动键盘里的实时预览，而不只是源码里存在回调。
+    @MainActor
+    func testDarwinHeightNotificationStagesLivePreviewOnKeyboard() async throws {
+        let suite = "height-notify-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = makeOwner(defaults: defaults)
+        owner.keyboardRowHeightSink = { _ in }
+        _ = enter(owner)
+
+        defaults.set(60, forKey: KeyboardPreviewNotification.heightKey)
+        let received = expectation(description: "darwin height notification")
+        let observer = KeyboardPreviewSignalObserver { [weak owner] in
+            owner?.refreshSettingsPreview()
+            received.fulfill()
+        }
+        KeyboardPreviewNotification.post()
+        await fulfillment(of: [received], timeout: 3)
+
+        XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 60)
+        XCTAssertEqual(owner.keyboardHeightAdjustmentOverlay?.accessibilityValue, "60 点")
+        withExtendedLifetime(observer) {}
+    }
+
+    /// 键盘遮罩上的确认 / 取消直接结束会话，确认把目标值交给保存回调。
+    @MainActor
+    func testOverlayConfirmAndCancelButtonsDriveTheSession() {
+        let confirmed = makeOwner()
+        var saved: Int?
+        confirmed.keyboardRowHeightSink = { saved = $0 }
+        _ = enter(confirmed)
+        confirmed.previewKeyboardRowHeight(70)
+        confirmed.endKeyboardHeightDrag()
+        try? XCTUnwrap(confirmed.keyboardHeightAdjustmentOverlay?.confirmButton).map { fire($0, on: confirmed) }
+        XCTAssertEqual(saved, 70)
+        XCTAssertEqual(confirmed.dismissCount, 1)
+        XCTAssertFalse(confirmed.isKeyboardHeightAdjusting)
+        XCTAssertNil(confirmed.keyboardHeightAdjustmentOverlay)
+
+        let cancelled = makeOwner()
+        cancelled.keyboardRowHeightSink = { _ in XCTFail("取消不得写保存回调") }
+        _ = enter(cancelled)
+        cancelled.previewKeyboardRowHeight(70)
+        try? XCTUnwrap(cancelled.keyboardHeightAdjustmentOverlay?.cancelButton).map { fire($0, on: cancelled) }
+        XCTAssertEqual(cancelled.dismissCount, 1)
+        XCTAssertFalse(cancelled.isKeyboardHeightAdjusting)
+        XCTAssertEqual(cancelled.keyHeight, 45, "取消应恢复原行高")
+    }
+
+    /// 重置先弹系统确认 sheet（标题与按钮样式可检查），确认后只回到默认行高。
+    @MainActor
+    func testOverlayResetPresentsConfirmationSheetAndAppliesDefault() {
+        let owner = makeOwner()
+        _ = enter(owner)
+        owner.previewKeyboardRowHeight(70)
+        try? XCTUnwrap(owner.keyboardHeightAdjustmentOverlay?.resetButton).map { fire($0, on: owner) }
+
+        let alert = try? XCTUnwrap(owner.presentedAlerts.last)
+        XCTAssertEqual(alert?.title, "重置键盘高度")
+        XCTAssertEqual(alert?.preferredStyle, .actionSheet)
+        XCTAssertEqual(alert?.actions.map(\.title), ["重置", "取消"])
+        XCTAssertEqual(alert?.actions.first?.style, .destructive)
+        XCTAssertEqual(alert?.actions.last?.style, .cancel)
+        XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 70, "确认前不得改动会话")
+
+        owner.applyKeyboardHeightReset()
+        XCTAssertEqual(
+            owner.keyboardHeightAdjustmentSession?.pendingRowHeight,
+            KeyboardHeightSettings.defaultRowHeight)
+    }
+
+    /// 样式预览页给出样例候选、禁用按键输入，并随通知在 26 键与九键之间真实切换。
+    @MainActor
+    func testStylePreviewShowsSampleCandidatesAndSwitchesLayoutFromNotification() throws {
+        let suite = "style-notify-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = makeOwner(defaults: defaults)
+        owner.isStylePreview = true
+        defaults.set(KeyboardLayoutStyle.twentySixKey.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
+        owner.refreshSettingsPreview()
+
+        XCTAssertEqual(owner.presentedCandidates.map(\.title), ["ni hao", "你", "好", "你好"])
+        XCTAssertFalse(owner.rootStack.isUserInteractionEnabled, "样式预览不得接受按键输入")
+        XCTAssertTrue(owner.letterButtons.contains { $0.title(for: .normal) == "q" })
+
+        defaults.set(KeyboardLayoutStyle.nineKey.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
+        owner.refreshSettingsPreview()
+        XCTAssertFalse(owner.letterButtons.contains { $0.title(for: .normal) == "q" }, "九键预览不应含 26 键字母")
+        XCTAssertTrue(descendants(owner.rootStack).contains { $0 is T9NineKeyChromeHost })
+        XCTAssertFalse(owner.rootStack.isUserInteractionEnabled)
+
+        // 同一路径上的字体设置刷新：键帽样式必须从 App Group 重新读取。
+        defaults.set(20, forKey: CharacterKeyStyle.sizeKey)
+        owner.refreshSettingsPreview()
+        XCTAssertEqual(owner.characterKeyStyle.size, 20)
+    }
+
     @MainActor
     func testCompressedPreviewKeepsProductMaximumAndSavesHigherAndLowerIntent() {
         for intent in [70, 40] {
@@ -594,9 +692,25 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         }
     }
 
+    /// `UIControl.sendActions(for:)` 在测试进程里不回调 target（allTargets 正确、
+    /// isEnabled 为真仍无效果），因此这里读出生产代码实际绑定的 selector 并调用它：
+    /// 既验证绑定关系，又走同一条动作路径。
     @MainActor
-    private func makeOwner(saved: Int? = nil, landscape: Bool = false) -> HeightAdjustmentTestController {
+    private func fire(_ button: UIButton, on owner: UIViewController) {
+        let selectors = button.actions(forTarget: owner, forControlEvent: .touchUpInside) ?? []
+        XCTAssertFalse(selectors.isEmpty, "\(button.accessibilityIdentifier ?? "?") 未绑定 action")
+        for name in selectors {
+            XCTAssertTrue(owner.responds(to: NSSelectorFromString(name)), "\(name) 未实现")
+            owner.perform(NSSelectorFromString(name))
+        }
+    }
+
+    @MainActor
+    private func makeOwner(
+        saved: Int? = nil, landscape: Bool = false, defaults: UserDefaults? = nil
+    ) -> HeightAdjustmentTestController {
         let owner = HeightAdjustmentTestController()
+        if let defaults { owner.sharedDefaults = defaults }
         owner.heightBudgetFrames.attach(to: owner)
         owner.loadViewIfNeeded()
         owner.controller = KeyboardController(state: KeyboardState(inputMode: .english))
@@ -658,9 +772,17 @@ private final class HeightAdjustmentTestController: KeyboardViewController {
     var dismissCount = 0
     var switchCount = 0
     var wasAdjustingWhenSwitched = false
+    var presentedAlerts: [UIAlertController] = []
     override var textDocumentProxy: UITextDocumentProxy { proxy }
     override var hasFullAccess: Bool { false }
     override func viewDidLoad() { /* 只跳过引擎 bootstrap，仍使用生产 loadView 与动作。 */  }
+    override func present(
+        _ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)?
+    ) {
+        // 测试宿主没有真实 presentation 环境；只记录被弹出的 alert 供断言。
+        if let alert = viewControllerToPresent as? UIAlertController { presentedAlerts.append(alert) }
+        completion?()
+    }
     override func dismissKeyboard() { dismissCount += 1 }
     override func advanceToNextInputMode() {
         wasAdjustingWhenSwitched = isKeyboardHeightAdjusting

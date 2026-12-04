@@ -232,12 +232,9 @@ public enum KeyboardSurfaceComposer {
         rightStack.setContentCompressionResistancePriority(.required, for: .horizontal)
         rightStack.widthAnchor.constraint(equalTo: leftStack.widthAnchor, multiplier: 0.25).isActive = true
         rowHeight(host, 4, verticalSpacing * 2 + groupSpacing).isActive = true
-        // 单元行（左四列 + 右列删除/颜表情）等高，双高回车按同一单元换算。
-        // 宿主多给或少给的高度因此在行之间均分，不会整段落到底行；必须在行已进入
-        // 同一棵视图树之后再加，否则约束没有共同祖先。
-        KeyboardRowGeometry.equalizeRowHeights([
-            row1, row2, row3, controls.bottom, controls.delete, controls.kaomoji,
-        ])
+        // 九键沿用既有压缩契约：宿主给的高度不足时，字母行保持行高，缺口落到底行
+        // （`T9GeometryAtLargeBoldSize` 断言的就是这一点），因此这里不做等高均摊。
+        // 双高回车仍按左列首行换算，保持右列与网格对齐。
         NSLayoutConstraint.activate([
             controls.returnKey.heightAnchor.constraint(
                 equalTo: row1.heightAnchor, multiplier: 2, constant: groupSpacing)
