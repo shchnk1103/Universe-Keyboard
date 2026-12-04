@@ -6,7 +6,7 @@ O1/O19：包与包之间的机械一致性检查（只读）。退出码 1=有�
  E2 遗留 SHA：出现在 --prev 目录各包里、但本阶段章程（或本批包）并未自己声明的 40 位 SHA，若出现在本批包里 → 报“可能是拷贝遗留”。
  E3 参数键：包里 kos-block.sh 命令行的 key=值 的 key 必须在章程第 4 条键表里。
  E4 引用路径：包里的绝对路径（排除 reports/、scratch/、worktree、含 < > 的占位）必须存在。
- E5 worktree 路径：新建或使用的路径不得含主仓库 .worktrees/，且须在 ~/.kos-work/Universe-Keyboard/ 下；清理或历史描述豁免。
+ E5 worktree 路径：新建或使用的路径不得含主仓库 .worktrees/，且须在 ~/.kos-work/Universe-Keyboard/ 下；清理或历史描述豁免。`.git/` 控制目录（主检出的 objects/refs/logs、.git/worktrees/<名>/）属 git 元数据、不是检出路径，不在 E5 范围内。
  E6 交接脚本：禁止 render_handoff_v1.py；样式 B 的 kos_handoff.py 及同包 scripts/kos、tools 脚本必须存在。
  E7 本地门禁：禁止 CODE_SIGNING_IDENTITY=-；声明 full 或签名 Keychain 命令时六步必须齐全，且不得把托管重试说成本地命令。
  E8 冻结输入：要求校验或标明冻结输入时，必须有反引号路径与 64 位哈希配对。
@@ -283,6 +283,19 @@ def main():
                 region = region[:cut.start()]
             return ".." in region
 
+        def _git_metadata_path(token, line):
+            # Only exempt metadata paths in an explicit metadata description,
+            # never a checkout destination in an actionable worktree command.
+            if re.search(r'git\s+worktree\s+add', line, re.I):
+                return False
+            if not re.search(r'Git 元数据写入|git 控制目录|仅允许.*\.git/', line, re.I):
+                return False
+            parts = os.path.normpath(os.path.expanduser(token)).split(os.sep)
+            if '.git' not in parts:
+                return False
+            suffix = parts[parts.index('.git') + 1:]
+            return not suffix or suffix[0] in ('objects', 'refs', 'logs', 'worktrees')
+
         for f in txt:
             for n, line in enumerate(txt[f].split("\n"), 1):
                 if re.search(r"拆除|迁出|历史|清理|删除|旧|已拆除|不建|不得建|不创建|只读", line) and not re.search(r"(?:新建|创建|使用)(?:本包|新的|新|\s*(?:git\s+)?worktree)", line, re.I):
@@ -316,6 +329,8 @@ def main():
                     if _escape_attempt(line, start, p):
                         err.append(f"E5 {os.path.basename(f)}:{n} worktree 路径不在规范目录：{p}")
                         continue
+                    if _git_metadata_path(p, line):
+                        continue  # git control dir, not a worktree checkout
                     normalized = os.path.normpath(os.path.expanduser(p))
                     legal = any(normalized == root or normalized.startswith(root + "/") for root in KOS_ROOTS)
                     if ".worktrees/" in p or not legal:

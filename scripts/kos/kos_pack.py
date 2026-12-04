@@ -6,6 +6,15 @@ writes an executor task package (and optional preflight package), re-verifies
 both with kos-verify-inputs.py and kos-pkg-lint.py (fail closed), asks the
 board tool for a candidate, and prints a ready-to-paste dispatch block.
 
+KOS-PACKET-AUTOGEN-001: the package body is assembled, not copied. The role /
+tier / lane boundary clauses a PM used to paste by hand are injected here from
+one source — the three-line final message, `Git 元数据写入`, `模拟器与 App Group`
+(only when the packet uses a simulator), the round-isolated
+`-resultBundlePath .../run-r<N>.xcresult`, and the system-default temp dir rule
+for `python3 -m unittest`. Every value they carry (main checkout, worktree
+HEAD/tree, baseline, frozen-input digests) is read from disk or git at build
+time, so nothing is transcribed and nothing can drift from the repository.
+
 Stdlib only; Python 3.9+.
 """
 from __future__ import annotations
@@ -59,6 +68,169 @@ QUICK_KIND_STEPS = {
 def build_quick_steps(goals: "list[str]", kind: str) -> "list[str]":
     """Kind lead step, then PM-supplied goals, then standard closing clauses."""
     return [QUICK_KIND_STEPS[kind]] + list(goals) + list(QUICK_STANDARD_STEPS)
+
+
+# The simulator the CI workflow and AGENTS.md local gate both use. The *name*
+# is stable; the UDID is not, so it is never written into a packet (pkg-lint E9
+# rejects a hardcoded UDID anyway) — the clause tells the executor to resolve it
+# at run time.
+SIMULATOR_DEVICE_NAME = "iPhone 17 Pro"
+
+
+def git_value(repo: str, *args: str) -> "str | None":
+    """Read one git value from a checkout; None when that is not a git repo."""
+    try:
+        proc = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    except OSError:
+        return None
+    value = proc.stdout.strip()
+    return value if proc.returncode == 0 and value else None
+
+
+def git_common_dir(repo: str) -> "Path | None":
+    """Absolute path of the repository's shared .git directory.
+
+    `--git-common-dir` answers with the MAIN checkout's .git even when `repo`
+    is a linked worktree, which is exactly what the metadata clause has to name.
+    """
+    value = git_value(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if value is None:
+        value = git_value(repo, "rev-parse", "--git-common-dir")
+        if value is None:
+            return None
+        candidate = Path(value)
+        if not candidate.is_absolute():
+            candidate = Path(repo) / candidate
+        return Path(os.path.normpath(str(candidate)))
+    return Path(value)
+
+
+def main_checkout_root(repo: str) -> "Path | None":
+    """The main checkout that owns `repo`'s git metadata, or None."""
+    common = git_common_dir(repo)
+    return common.parent if common is not None else None
+
+
+def worktree_head_tree(wt: str) -> "tuple[str, str] | None":
+    """(HEAD, HEAD^{tree}) of an existing checkout; None when it does not exist."""
+    if not Path(wt).is_dir():
+        return None
+    head = git_value(wt, "rev-parse", "HEAD")
+    tree = git_value(wt, "rev-parse", "HEAD^{tree}") if head else None
+    if not head or not tree:
+        return None
+    return head, tree
+
+
+def uses_simulator(a) -> bool:
+    """Does this packet start a simulator? Explicit flags win over auto-detection."""
+    if getattr(a, "no_simulator", False):
+        return False
+    if getattr(a, "simulator", False):
+        return True
+    text = " ".join(list(getattr(a, "goal", None) or []) + list(getattr(a, "step", None) or []))
+    return bool(re.search(r"xcodebuild|模拟器|simulator|iOS 设备", text, re.I))
+
+
+def task_scratch(a) -> Path:
+    """The package's own scratch directory (build/test output location)."""
+    return Path(KOS_TASK_ROOT) / a.task / "scratch" / a.task.lower()
+
+
+def report_path(a) -> Path:
+    return Path(KOS_TASK_ROOT) / a.task / "reports" / ("code-%s-r%d.md" % (a.task.lower(), a.rev))
+
+
+def build_role_line(a) -> "list[str]":
+    """The standard role line, including the machine-readable three-line finish."""
+    return [
+        "**你的角色：%s（%s）。你不是 PM：只做本包；不派发任务、不讨论本包以外的事。"
+        "所有结果写进报告；最终消息严格三行：**" % (a.role, a.title),
+        "```text",
+        "结论：<状态> + <一句实际结果>",
+        "下一位交付：<角色（阶段）> + <动作与入口路径 / CURRENT.json 指向>",
+        "报告：<报告绝对路径> + <实测 SHA-256>",
+        "```",
+        "**报告开头写明实际运行时身份。**",
+    ]
+
+
+def build_start_clause(a, head_tree: "tuple[str, str] | None") -> "list[str]":
+    """Starting point: live HEAD/tree for an existing checkout, BASE for a new one."""
+    lines = ["## 起点（改代码时）", ""]
+    if head_tree is not None:
+        head, tree = head_tree
+        lines.append(
+            "worktree `%s`，分支 `%s`，HEAD `%s`，树 `%s`；工作区除未跟踪的 "
+            "`Packages/RimeBridge/Vendor` 链接外应为空。不 fetch。" % (a.wt, a.branch, head, tree)
+        )
+    else:
+        lines.append(
+            "worktree `%s`（尚不存在），分支 `%s`，从 BASE `%s` 新建（--no-track）；不 fetch。"
+            % (a.wt, a.branch, a.base)
+        )
+    return lines
+
+
+def build_git_metadata_clause(a, main_root: "Path | None", head_tree) -> "list[str]":
+    """The standard `Git 元数据写入` boundary clause (pkg-lint E5 scope)."""
+    lines = ["## Git 元数据写入（改代码或建 worktree 时）", ""]
+    if main_root is None:
+        lines.append("主检出无法解析（fail-closed）：本包不得写入任何 git 元数据。")
+        return lines
+    lines.append(
+        "仅允许主检出 `%s/.git/` 下：`objects/`（提交新增）、`refs/heads/%s` 及其 reflog"
+        "（含 `.git/logs/refs/heads/%s`）、该分支检出对应的 git 控制目录"
+        "（覆盖其 `index`、`COMMIT_EDITMSG`、`logs/HEAD`），以及 git 为这些写入在同目录"
+        "创建的锁文件。不含：fetch、远端引用、主检出工作区与其 index/HEAD/config、"
+        "其它分支或标签、`packed-refs` 重写、gc/prune/maintenance、其它检出目录。"
+        % (main_root, a.branch, a.branch)
+    )
+    if head_tree is None:
+        lines += [
+            "",
+            "新建 worktree 时：`git worktree add --no-track -b %s \"%s\" %s`"
+            "（不 fetch，以固定提交建分支）。" % (a.branch, a.wt, a.base),
+        ]
+    return lines
+
+
+def build_simulator_clause() -> "list[str]":
+    """The standard `模拟器与 App Group` boundary clause."""
+    return [
+        "## 模拟器与 App Group（用模拟器时）",
+        "",
+        "只用 `%s`（与 CI `.github/workflows/swift6-quality.yml`、"
+        "`scripts/ci/ensure_iphone_17_pro_simulator.sh` 同机型），允许启动和关闭。"
+        % SIMULATOR_DEVICE_NAME,
+        "模拟器身份不抄进包：xcodebuild 用 `-destination 'platform=iOS Simulator,"
+        "name=%s'`；需要 UDID 时用 `xcrun simctl list devices available -j` 现场解析并"
+        "置入 `$KOS_SIM_UDID`，再写 `id=$KOS_SIM_UDID`。" % SIMULATOR_DEVICE_NAME,
+        "允许读写该模拟器自己的设备目录及其 App Group；不碰其它模拟器、真机或主机上的"
+        "任何 App Group。",
+    ]
+
+
+def build_test_build_clause(a) -> "list[str]":
+    """Build/test output locations, round-isolated result bundle, temp dir rule."""
+    scratch = task_scratch(a)
+    derived = scratch / "DerivedData"
+    xcresult = scratch / ("run-r%d.xcresult" % a.rev)
+    core_build = scratch / "keyboardcore-build"
+    rounds = "首轮，无更早的 run-r 结果" if a.rev <= 1 else "r1…r%d" % (a.rev - 1)
+    return [
+        "## 测试与构建写入位置（本包）",
+        "",
+        "- 构建与测试产物只写本包 scratch：`%s`" % scratch,
+        "- KeyboardCore：`swift test --package-path Packages/KeyboardCore --scratch-path %s`"
+        % core_build,
+        "- App：`xcodebuild` 加 `-derivedDataPath %s -resultBundlePath %s`；result bundle 按"
+        "修订隔离（本包 r%d，%s），不覆盖既有结果。" % (derived, xcresult, a.rev, rounds),
+        "- 两者都设置 `CLANG_MODULE_CACHE_PATH=%s` 与 `TMPDIR=%s`"
+        % (core_build / "clang-module-cache", scratch / "tmp"),
+        "- `python3 -m unittest` 使用系统默认临时目录（`tempfile` 的默认位置），不主动创建"
+        "自定义 `/tmp` 文件。",
+    ]
 
 
 def die(code: int, message: str) -> "int":
@@ -146,8 +318,13 @@ def render_allow(item: str) -> str:
 
 
 def build_exec_package(a, input_pairs: "list[tuple[str, str]]", close_cmd: str = "final --report <报告路径>") -> str:
+    head_tree = worktree_head_tree(a.wt)
+    # The main checkout owns this checkout's git metadata (a linked worktree's
+    # --git-common-dir still answers with it), so the clause names a computed
+    # path instead of a PM-typed one.
+    main_root = main_checkout_root(a.wt if head_tree is not None else str(REPO_ROOT))
     lines = []
-    lines.append("%s；你不是 PM。" % a.role)
+    lines += build_role_line(a)
     lines.append("")
     lines.append("# 任务包：%s（%s）" % (a.task, a.title))
     lines.append("")
@@ -168,8 +345,10 @@ def build_exec_package(a, input_pairs: "list[tuple[str, str]]", close_cmd: str =
         lines.append("- 冻结输入必须含架构审查报告（`arch-*.md`）且每条采用同行反引号对格式：`路径` SHA-256 `<64位摘要>`；relay 门禁将复算该 SHA 并要求报告首行 PASS（O92 RS-2/m2）。")
     if getattr(a, "kind", None) == "publish":
         lines.append("- 待发布 worktree：%s（分支 `%s`；核验实际提交与冻结输入一致，不新建）" % (a.wt, a.branch))
-    else:
-        lines.append("- worktree：%s（分支 `%s`，从 BASE 新建，--no-track）" % (a.wt, a.branch))
+    lines.append("")
+    lines += build_start_clause(a, head_tree)
+    lines.append("")
+    lines += build_git_metadata_clause(a, main_root, head_tree)
     lines.append("")
     lines.append("## 允许写入路径")
     lines.append("")
@@ -177,14 +356,21 @@ def build_exec_package(a, input_pairs: "list[tuple[str, str]]", close_cmd: str =
     for allow in a.allow:
         lines.append("  - %s" % render_allow(allow))
     lines.append("- 任务外置目录：`%s/%s/`（reports/、logs/、scratch/）" % (KOS_TASK_ROOT, a.task))
+    lines.append("- 写入被拒（含沙箱）时立即停止所有后续操作并写明被拒路径与操作；不主动写 `/tmp`。")
     if getattr(a, "kind", None) == "diag":
-        lines.append("- 主检出 `.git` 仅限 worktree 元数据与 objects/refs/logs；不改主检出工作区，不提交")
+        lines.append("- 仅读：不改主检出工作区，不提交")
     else:
-        lines.append("- 主检出 `.git` 仅限 worktree 元数据与 objects/refs/logs；禁止修改主检出工作区")
+        lines.append("- 禁止修改主检出工作区（git 元数据写入按 `Git 元数据写入` 一节限定的范围）")
     if getattr(a, "kind", None) == "publish":
         lines.append("- 仅按目标中明确的发布授权执行 push 或开 PR；禁止合并")
     else:
         lines.append("- 禁止 push、开 PR、合并")
+    if uses_simulator(a):
+        lines.append("")
+        lines += build_simulator_clause()
+    if a.grade in ("code-fix", "feature"):
+        lines.append("")
+        lines += build_test_build_clause(a)
     lines.append("")
     lines.append("## 要做什么")
     lines.append("")
@@ -207,20 +393,20 @@ def build_exec_package(a, input_pairs: "list[tuple[str, str]]", close_cmd: str =
     lines.append("- O91：任何 STOPPED 或 BLOCKED 均须先将状态与阻断原因写入报告，再调用 `scripts/kos/kos_handoff.py final`（status 与报告一致）交回 PM 并释放看板；严禁无报告退出。")
     if a.grade in ("code-fix", "feature"):
         lines.append("- O93：涉及 `.swift` 改动时，执行与独立质检均须逐文件执行 `swift-format lint --strict`，记录文件路径、完整命令、真实 stdout/stderr（成功且无诊断时允许为空）和每次退出码；将包含上述命令与退出码的非空日志，以及全量测试日志落盘 `logs/`，禁止引用空日志（如 SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`）或伪造工具输出；失败的 lint 须如实记录非零退出码与诊断，不得静默跳过。")
-    report = "%s/%s/reports/code-%s-r1.md" % (KOS_TASK_ROOT, a.task, a.task.lower())
+    report = str(report_path(a))
     if a.command == "quick":
         next_role = "Quality Reviewer" if a.kind == "code-fix" else "Jack（PM）"
         lines.append("- 报告写入：`%s`（首行 DONE/PARTIAL/BLOCKED/STOPPED，写 `- next_role：%s`）" % (report, next_role))
         lines.append("- 依次运行 `python3 -I %s %s`（须 OK）与 `%s`，将 stdout 直接作为 Markdown 原样回复，严禁外层再套代码块。" %
                      (shlex.quote(str(KOS_DIR / "kos-report-lint.py")), shlex.quote(report), close_cmd))
     else:
-        lines.append("- 报告写入：`<%s>/reports/code-%s-r1.md`（首行 DONE/PARTIAL/BLOCKED/STOPPED，写 `- next_role：Quality Reviewer`）" % (a.task, a.task.lower()))
+        lines.append("- 报告写入：`<%s>/reports/code-%s-r%d.md`（首行 DONE/PARTIAL/BLOCKED/STOPPED，写 `- next_role：Quality Reviewer`）" % (a.task, a.task.lower(), a.rev))
         lines.append("- 依次运行 `python3 -I scripts/kos/kos-report-lint.py <报告路径>`（须 OK）与 `python3 scripts/kos/kos_handoff.py %s`，将 stdout 直接作为 Markdown 原样回复，严禁外层再套代码块。" % close_cmd)
     return "\n".join(lines) + "\n"
 
 
 def quick_close_command(a, out: Path) -> str:
-    report = Path(KOS_TASK_ROOT) / a.task / "reports" / ("code-%s-r1.md" % a.task.lower())
+    report = report_path(a)
     action = QUICK_KINDS[a.kind]["handoff"]
     args = ["python3", str(KOS_DIR / "kos_handoff.py"), action, "--report", str(report)]
     if action == "relay-quality":
@@ -238,9 +424,9 @@ def build_preflight_package(a, exec_path: Path, exec_sha: str) -> str:
     lines.append("- 待检执行包：`%s` SHA-256 `%s`" % (exec_path, exec_sha))
     lines.append("- 核对：执行包结构与参数可执行性、冻结输入可达且哈希现场复算一致、依赖工具在位、worktree 与分支不存在、与在办任务零文件交集。")
     lines.append("- 严格只读：不改仓库、不建 worktree、不动 BOARD.md。")
-    lines.append("- 报告写入：`<%s>/reports/preflight-%s-r1.md`（首行 PASS/FAIL，写 `- next_role：%s`）" % (a.task, a.task.lower(), a.role))
+    lines.append("- 报告写入：`<%s>/reports/preflight-%s-r%d.md`（首行 PASS/FAIL，写 `- next_role：%s`）" % (a.task, a.task.lower(), a.rev, a.role))
     if a.command == "quick":
-        report = str(Path(KOS_TASK_ROOT) / a.task / "reports" / ("preflight-%s-r1.md" % a.task.lower()))
+        report = str(Path(KOS_TASK_ROOT) / a.task / "reports" / ("preflight-%s-r%d.md" % (a.task.lower(), a.rev)))
         action = "final" if a.grade == "doc-light" else "relay-exec"
         args = ["python3", str(KOS_DIR / "kos_handoff.py"), action, "--report", report]
         if action == "relay-exec":
@@ -270,6 +456,13 @@ def main(argv: "list[str] | None" = None) -> int:
     pack.add_argument("--allow", action="append", default=[], help="allowed write path inside the worktree (repeatable)")
     pack.add_argument("--step", action="append", default=[], help="task step (repeatable)")
     pack.add_argument("--focus", action="append", default=[], help="review focus item (repeatable)")
+    pack.add_argument("--rev", type=int, default=1,
+                      help="packet revision N; drives the report name and the round-isolated "
+                           "run-r<N>.xcresult (default: 1)")
+    pack.add_argument("--simulator", action="store_true",
+                      help="force the 模拟器与 App Group clause (default: auto-detect from steps)")
+    pack.add_argument("--no-simulator", action="store_true",
+                      help="suppress the 模拟器与 App Group clause even if a step mentions one")
     pack.add_argument("--preflight-out", default=None)
     pack.add_argument("--board-tool", default=DEFAULT_BOARD_TOOL)
     pack.add_argument("--board-role", default="code")
@@ -292,6 +485,13 @@ def main(argv: "list[str] | None" = None) -> int:
     quick.add_argument("--allow", action="append", default=[], help="allowed write path inside the worktree (repeatable)")
     quick.add_argument("--goal", action="append", default=[],
                        help="product goal / acceptance bound written by the PM (repeatable; becomes task steps)")
+    quick.add_argument("--rev", type=int, default=1,
+                       help="packet revision N; drives the report name and the round-isolated "
+                            "run-r<N>.xcresult (default: 1)")
+    quick.add_argument("--simulator", action="store_true",
+                       help="force the 模拟器与 App Group clause (default: auto-detect from goals)")
+    quick.add_argument("--no-simulator", action="store_true",
+                       help="suppress the 模拟器与 App Group clause even if a goal mentions one")
     quick.add_argument("--preflight-out", default=None)
     quick.add_argument("--board-tool", default=DEFAULT_BOARD_TOOL)
     quick.add_argument("--board-role", default=None, help="override the kind's board role")
@@ -316,13 +516,24 @@ def main(argv: "list[str] | None" = None) -> int:
     if not a.input:
         return die(2, "需要至少一个 --input（冻结输入文件）")
 
-    base = a.base
-    if not base:
-        proc = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
-        if proc.returncode != 0:
-            return die(2, "无法读取仓库 HEAD：+ proc.stderr")
-        base = proc.stdout.strip()
+    if a.rev < 1:
+        return die(2, "--rev 必须 >= 1，收到 %s" % a.rev)
+    if a.simulator and a.no_simulator:
+        return die(2, "--simulator 与 --no-simulator 不能同时给出")
+
+    # KOS-PACKET-AUTOGEN-001: the baseline is read, not typed. A revision packet
+    # reuses the existing worktree, whose HEAD *is* its baseline (and is what
+    # pkg-lint E1 will check the 起点 clause against); a fresh packet starts at
+    # the repository HEAD.
+    head_tree = worktree_head_tree(a.wt)
+    if not a.base:
+        base = head_tree[0] if head_tree is not None else git_value(str(REPO_ROOT), "rev-parse", "HEAD")
+        if not base:
+            return die(2, "无法读取仓库 HEAD：%s" % REPO_ROOT)
+    else:
+        base = a.base
     a.base = base
+    lint_start = head_tree[0] if head_tree is not None else base
 
     input_pairs = []
     for raw in a.input:
@@ -346,7 +557,7 @@ def main(argv: "list[str] | None" = None) -> int:
     out.write_text(build_exec_package(a, input_pairs, close_cmd), encoding="utf-8")
     exec_sha = sha256_file(out)
 
-    rc = verify_and_lint(out, base, str(REPO_ROOT), not a.no_lint)
+    rc = verify_and_lint(out, lint_start, str(REPO_ROOT), not a.no_lint)
     if rc is not None:
         return rc
 
@@ -357,7 +568,7 @@ def main(argv: "list[str] | None" = None) -> int:
         preflight_path.parent.mkdir(parents=True, exist_ok=True)
         preflight_path.write_text(build_preflight_package(a, out, exec_sha), encoding="utf-8")
         preflight_sha = sha256_file(preflight_path)
-        rc = verify_and_lint(preflight_path, base, str(REPO_ROOT), not a.no_lint)
+        rc = verify_and_lint(preflight_path, lint_start, str(REPO_ROOT), not a.no_lint)
         if rc is not None:
             return rc
 

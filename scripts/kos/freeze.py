@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
-"""Freeze a KOS task package draft: resolve placeholders, lint standard clauses, print SHA + dispatch block."""
+"""Freeze a KOS task package draft: resolve placeholders, lint standard clauses, run the
+kos-pkg-lint gate (fail closed), print SHA + dispatch block.
+
+KOS-PACKET-AUTOGEN-001: the three tools form one pipeline. Placeholders
+({{sha:}}, {{git-head:}}, {{git-tree:}}, {{verify-*:}}) are resolved from disk
+and git, the finished package must then pass kos-pkg-lint.py — the same gate
+kos_pack.py runs — before it is frozen and handed to `kos_handoff.py dispatch`.
+A lint error removes the just-written package and exits non-zero: there is no
+half-frozen package to dispatch.
+"""
 import argparse, hashlib, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 VERIFY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify-tree.py")
+PKG_LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos-pkg-lint.py")
 
 def sha(path):
     with open(path, "rb") as f:
@@ -157,6 +167,41 @@ def lint_problems(text, requires_commit=False, readonly=False, identity="Cowork 
         problems.append("CONSISTENCY: missing Assignment path or reasoned 无 Assignment")
     return problems
 
+def _head_of(repo):
+    """HEAD of `repo`, or None when it is not a usable checkout."""
+    try:
+        return git(repo, "rev-parse", "HEAD")
+    except (subprocess.CalledProcessError, OSError):
+        return None
+
+def lint_baseline(draft_text, repo, override=None):
+    """The baseline kos-pkg-lint checks the package against.
+
+    A revision draft pins the worktree it continues (`{{git-head:<worktree>}}`);
+    that HEAD is the package's own starting point, so it — not the main
+    checkout's HEAD — is the value E1 must compare against. Read from the draft
+    so nobody has to copy it onto the command line.
+    """
+    if override:
+        return override
+    m = re.search(r"\{\{git-head:([^}]+)\}\}", draft_text)
+    if m:
+        head = _head_of(m.group(1))
+        if head:
+            return head
+    head = _head_of(repo)
+    if not head:
+        raise SystemExit(f"pkg-lint baseline unavailable: {repo} has no readable HEAD (pass --start)")
+    return head
+
+def pkg_lint_gate(out_path, start):
+    """Run kos-pkg-lint.py on the frozen package; fail closed on any error."""
+    r = subprocess.run([sys.executable, "-I", PKG_LINT, "--start", start, out_path],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        os.remove(out_path)
+        raise SystemExit("pkg-lint failed, package not frozen (fail closed):\n" + r.stdout + r.stderr)
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("draft"); ap.add_argument("out")
@@ -165,11 +210,18 @@ def main():
     ap.add_argument("--requires-commit", action="store_true")
     ap.add_argument("--readonly", action="store_true")
     ap.add_argument("--identity", default="Cowork 3P <cowork-3p@localhost>")
+    ap.add_argument("--repo", default=os.getcwd(),
+                    help="git repository used to resolve the pkg-lint baseline (default: cwd)")
+    ap.add_argument("--start", default=None,
+                    help="override the pkg-lint baseline commit (default: the draft's git-head/worktree HEAD)")
+    ap.add_argument("--no-pkg-lint", action="store_true",
+                    help="skip the kos-pkg-lint gate (debug only; never for a dispatched package)")
     a = ap.parse_args()
     if os.path.exists(a.out):
         raise SystemExit(f"EXISTS: {a.out} — write a revision package instead of overwriting")
-    text = open(a.draft, encoding="utf-8").read()
-    text = re.sub(r"\{\{(sha|verify-zip|verify-inv|git-head|git-tree):([^}]+)\}\}", resolve, text)
+    draft_text = open(a.draft, encoding="utf-8").read()
+    start = None if a.no_pkg_lint else lint_baseline(draft_text, a.repo, a.start)
+    text = re.sub(r"\{\{(sha|verify-zip|verify-inv|git-head|git-tree):([^}]+)\}\}", resolve, draft_text)
     left = re.findall(r"\{\{[^}]*\}\}", text)
     if left:
         raise SystemExit(f"unresolved placeholders: {left}")
@@ -181,6 +233,8 @@ def main():
         raise SystemExit("lint failed: " + "; ".join(problems))
     with open(a.out, "x", encoding="utf-8") as f:
         f.write(text)
+    if start is not None:
+        pkg_lint_gate(a.out, start)
     h = sha(a.out)
     print(h)
     print("\n```text\n" + a.title + "\n角色：" + a.role + "\n包：" + a.out.replace(os.path.expanduser("~"), "~") + "\nSHA-256：" + h + "\n授权，直接执行\n```")
