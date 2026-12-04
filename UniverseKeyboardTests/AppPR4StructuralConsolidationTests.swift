@@ -29,8 +29,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         let expectations: [(SettingsSearchItem.Destination, String)] = [
             (.typingHabits, "TypingHabitsSettingsView"),
             (.keyboardLayout, "KeyboardLayoutSettingsView"),
-            (.candidateFont, "KeyboardAppearanceSettingsView"),
-            (.keyboardHeight, "KeyboardAppearanceSettingsView"),
+            (.candidateFont, "CandidateAndKeyStyleSettingsView"),
+            (.keyboardHeight, "KeyboardHeightSettingsView"),
             (.feedback, "FeedbackSettingsView"),
             (.deleteKey, "DeleteKeySettingsView"),
             (.typoCorrection, "TypoCorrectionBenchmarkView"),
@@ -309,6 +309,32 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         XCTAssertNil(forwardedAnchor(tab.destinationView(for: .feedback)))
     }
 
+    /// doc-r3: height anchors open the height subpage; key-style anchors open the style
+    /// subpage on the key-style segment and scroll to that control. A missing font anchor
+    /// preselects candidate size.
+    func testAppearanceAnchorsOpenTheDedicatedPageAndSegment() {
+        let tab = makeSearchTab()
+        let height = tab.destinationView(for: .keyboardHeight, anchor: "appearance.height")
+        XCTAssertEqual(concreteTypeName(height), "KeyboardHeightSettingsView")
+        XCTAssertEqual(forwardedAnchor(height), "appearance.height")
+
+        let bareHeight = tab.destinationView(for: .keyboardHeight)
+        XCTAssertEqual(concreteTypeName(bareHeight), "KeyboardHeightSettingsView")
+
+        let missing = tab.destinationView(for: .candidateFont)
+        XCTAssertEqual(concreteTypeName(missing), "CandidateAndKeyStyleSettingsView")
+        XCTAssertEqual(intProperty(missing, "initialSegment"), KeyboardStyleSettingsSegment.candidateSize.rawValue)
+        XCTAssertNil(stringProperty(missing, "scrollAnchor"))
+
+        for anchor in ["style.keys", "style.size", "style.bold", "style.case"] {
+            let page = tab.destinationView(for: .candidateFont, anchor: anchor)
+            XCTAssertEqual(concreteTypeName(page), "CandidateAndKeyStyleSettingsView", anchor)
+            XCTAssertEqual(intProperty(page, "initialSegment"), KeyboardStyleSettingsSegment.keyStyle.rawValue, anchor)
+            XCTAssertEqual(stringProperty(page, "scrollAnchor"), anchor, anchor)
+        }
+        XCTAssertEqual(SettingsSearchCatalog.all.count, 41)
+    }
+
     /// Every anchor declared in the catalog names a scroll target in its page.
     ///
     /// `wiring` is the anchor → page declaration table the views actually carry; the
@@ -319,7 +345,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         let habitsPage = "Universe Keyboard/Views/Settings/SettingsTab.swift"
         let layoutPage = "Universe Keyboard/Views/Settings/KeyboardLayoutSettingsView.swift"
         let rimePage = "Universe Keyboard/Views/Settings/RimeSettingsView.swift"
-        let appearancePage = "Universe Keyboard/Views/Settings/KeyboardAppearanceSettingsView.swift"
+        let heightPage = "Universe Keyboard/Views/Settings/KeyboardHeightSettingsView.swift"
+        let stylePage = "Universe Keyboard/Views/Settings/CandidateAndKeyStyleSettingsView.swift"
         let notificationPage = "Universe Keyboard/Views/Settings/NotificationSettingsView.swift"
         let insightPage = "Universe Keyboard/Views/Settings/TypingIntelligenceView.swift"
         let diagnosticsPage = "Universe Keyboard/Views/Settings/DiagnosticsSettingsView.swift"
@@ -336,12 +363,12 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             // RIME 方案设置
             "rime.pageSize": (rimePage, #".id("rime.pageSize")"#),
             "rime.simplified": (rimePage, #".id("rime.simplified")"#),
-            // 键盘外观 — the three character-key controls share the style section anchor.
-            "appearance.height": (appearancePage, #".id("appearance.height")"#),
-            "style.keys": (appearancePage, #".id("style.keys")"#),
-            "style.size": (appearancePage, #".id("style.keys")"#),
-            "style.bold": (appearancePage, #".id("style.keys")"#),
-            "style.case": (appearancePage, #".id("style.keys")"#),
+            // 键盘外观 — height lives on its subpage; each key-style control has its own anchor.
+            "appearance.height": (heightPage, #".id("appearance.height")"#),
+            "style.keys": (stylePage, #".id("style.keys")"#),
+            "style.size": (stylePage, #".id("style.size")"#),
+            "style.bold": (stylePage, #".id("style.bold")"#),
+            "style.case": (stylePage, #".id("style.case")"#),
             // 通知与提醒
             "notify.allow": (notificationPage, #".id("notify.allow")"#),
             "notify.status": (notificationPage, #".id("notify.status")"#),
@@ -480,6 +507,24 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
 
     private func concreteTypeName(_ view: some View) -> String {
         String(describing: type(of: destinationLeaf(view)))
+    }
+
+    private func intProperty(_ view: some View, _ label: String) -> Int? {
+        for child in Mirror(reflecting: destinationLeaf(view)).children where child.label == label {
+            return child.value as? Int
+        }
+        return nil
+    }
+
+    private func stringProperty(_ view: some View, _ label: String) -> String? {
+        for child in Mirror(reflecting: destinationLeaf(view)).children where child.label == label {
+            if let value = child.value as? String { return value }
+            let optional = Mirror(reflecting: child.value)
+            if optional.displayStyle == .optional {
+                return optional.children.first?.value as? String
+            }
+        }
+        return nil
     }
 
     private func catalogItem(id: String) throws -> SettingsSearchItem {

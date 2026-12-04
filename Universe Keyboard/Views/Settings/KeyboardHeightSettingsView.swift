@@ -1,66 +1,184 @@
 import SwiftUI
+import UIKit
 
-/// Form 中的原生导航行与固定说明，入口不读取或显示键盘保存的数值。
-struct KeyboardHeightSettingsEntry: View {
+/// Subpage A. A non-interactive four-row keyboard sits on the bottom safe area.
+/// Only the top hit strip drags, and only `confirm` / `reset` touch the App Group.
+struct KeyboardHeightSettingsView: View {
+    var anchor: String? = nil
+    @Environment(\.dismiss) private var dismiss
+    @State private var sceneHeight: Double = 0
+    @State private var sceneWidth: Double = 0
+    @State private var draft = KeyboardAppearanceHeightDraft()
+    @State private var hidesTabBar = true
+    private var defaults: UserDefaults? { UserDefaults(suiteName: universeAppGroupID) }
+
     var body: some View {
-        Section {
-            NavigationLink {
-                KeyboardHeightSettingsView()
-            } label: {
-                Label(KeyboardHeightSettingsCopy.title, systemImage: "arrow.up.and.down")
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.section) {
+                        Text(KeyboardHeightSettingsCopy.fullAccessExplanation)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        NavigationLink(KeyboardPreviewCopy.reopenMarker) {
+                            KeyboardHeightMarkerSessionView()
+                        }
+                    }
+                    .padding(AppSpacing.screen)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                preview
+                    .id("appearance.height")
             }
-            .accessibilityIdentifier("keyboardHeightEntry")
-        } footer: {
-            Text(KeyboardHeightSettingsCopy.fullAccessExplanation)
+            .onAppear {
+                if anchor == "appearance.height" {
+                    proxy.scrollTo("appearance.height", anchor: .bottom)
+                }
+            }
         }
+        .background(SceneMetricsReader(height: $sceneHeight, width: $sceneWidth).frame(width: 0, height: 0))
+        .background(Color(.systemGroupedBackground))
+        .onAppear {
+            hidesTabBar = true
+            draft.lockWidth(screenWidth: CGFloat(sceneWidth))
+            draft.adoptScene(sceneHeight: sceneHeight, defaults: defaults)
+        }
+        .onChange(of: sceneHeight) { _, newValue in
+            guard !draft.isDragging else { return }
+            draft.adoptScene(sceneHeight: newValue, defaults: defaults)
+        }
+        .onChange(of: sceneWidth) { _, newValue in
+            draft.lockWidth(screenWidth: CGFloat(newValue))
+        }
+        .navigationTitle(KeyboardPreviewCopy.heightTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)
+        .onDisappear { hidesTabBar = false }
+    }
+
+    private var preview: some View {
+        let rowHeight = max(0, (draft.previewHeight - KeyboardAppearanceHeightDraft.chromeHeight) / 4)
+        let width = draft.previewWidth > 0
+            ? draft.previewWidth
+            : KeyboardAppearanceHeightDraft.previewWidth(screenWidth: CGFloat(sceneWidth))
+        return VStack(spacing: 0) {
+            KeyboardHeightDragHitStrip(draft: $draft, sceneHeight: sceneHeight)
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 6) {
+                    ForEach(Array(KeyboardPreviewCatalog.heightRows.enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: 4) {
+                            ForEach(Array(row.enumerated()), id: \.offset) { _, title in
+                                Text(title)
+                                    .font(.system(size: 16, weight: .regular))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.5)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Color(.systemBackground))
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .frame(height: rowHeight)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .accessibilityHidden(true)
+
+                HStack(spacing: 8) {
+                    AppActionButton(title: KeyboardPreviewCopy.reset, systemImage: "arrow.counterclockwise", prominence: .secondary) {
+                        draft.reset(defaults: defaults)
+                    }
+                    AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary) {
+                        draft.cancel()
+                        dismiss()
+                    }
+                    AppActionButton(title: KeyboardPreviewCopy.confirm, systemImage: "checkmark", prominence: .primary) {
+                        draft.confirm(sceneHeight: sceneHeight, defaults: defaults)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+            }
+        }
+        .frame(width: width > 0 ? width : nil, height: draft.previewHeight)
+        .frame(maxWidth: .infinity)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+        .padding(.bottom, AppSpacing.screen)
     }
 }
 
-struct KeyboardHeightSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var session = KeyboardHeightAdjustmentPageSession()
+/// The only draggable region. Horizontal movement is ignored. Dragging does not write.
+private struct KeyboardHeightDragHitStrip: View {
+    @Binding var draft: KeyboardAppearanceHeightDraft
+    var sceneHeight: Double
 
     var body: some View {
-        Form {
-            Section {
-                Text(KeyboardHeightSettingsCopy.instructions)
-                Text(KeyboardHeightSettingsCopy.keyboardHint)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                AppActionButton(title: "重新打开调节键盘", systemImage: "keyboard", prominence: .secondary) {
-                    session.reopen()
+        Color.clear
+            .frame(height: KeyboardAppearanceHeightDraft.minimumHitStripHeight)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        draft.beginDrag()
+                        draft.updateDrag(translation: value.translation, sceneHeight: sceneHeight)
+                    }
+                    .onEnded { _ in
+                        draft.endDrag(sceneHeight: sceneHeight)
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(KeyboardPreviewCopy.heightTitle)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    announce(draft.adjust(increased: true, sceneHeight: sceneHeight))
+                case .decrement:
+                    announce(draft.adjust(increased: false, sceneHeight: sceneHeight))
+                @unknown default:
+                    return
                 }
-                .accessibilityIdentifier("reopenKeyboardHeightAdjustment")
-            } footer: {
-                Text(KeyboardHeightSettingsCopy.fullAccessExplanation)
             }
+    }
+
+    private func announce(_ message: String) {
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+}
+
+private struct SceneMetricsReader: UIViewRepresentable {
+    @Binding var height: Double
+    @Binding var width: Double
+
+    func makeUIView(context: Context) -> SceneMetricsView {
+        let view = SceneMetricsView()
+        view.report = { height = $0; width = $1 }
+        return view
+    }
+
+    func updateUIView(_ uiView: SceneMetricsView, context: Context) {
+        uiView.report = { height = $0; width = $1 }
+    }
+
+    final class SceneMetricsView: UIView {
+        var report: ((Double, Double) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            reportMetrics()
         }
-        .navigationTitle(KeyboardHeightSettingsCopy.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("关闭调节") {
-                    session.end()
-                    dismiss()
-                }
-                .accessibilityIdentifier("closeKeyboardHeightAdjustment")
-            }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            reportMetrics()
         }
-        .background(alignment: .topLeading) {
-            KeyboardHeightInputHost(session: session)
-                .frame(width: 1, height: 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .onAppear { session.beginIfNeeded() }
-        .onDisappear { session.end() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { session.end() }
-        }
-        .accessibilityAction(.escape) {
-            session.end()
-            dismiss()
+        private func reportMetrics() {
+            guard let scene = window?.windowScene else { return }
+            let bounds = scene.coordinateSpace.bounds
+            let height = Double(bounds.height)
+            let width = Double(bounds.width)
+            DispatchQueue.main.async { [weak self] in self?.report?(height, width) }
         }
     }
 }

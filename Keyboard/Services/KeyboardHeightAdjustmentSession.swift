@@ -1,7 +1,9 @@
 import Foundation
 import KeyboardCore
 
-/// Prefers the shared setting while retaining the private full-access-free path.
+/// A present App Group value wins. When the suite exists and the key is absent, that
+/// absence is an explicit reset: the private copy is deleted instead of revived.
+/// A nil suite keeps the private full-access-free path.
 @MainActor
 struct KeyboardHeightPreferenceStore {
     static let rowHeightKey = "keyboard_private_row_height"
@@ -9,8 +11,14 @@ struct KeyboardHeightPreferenceStore {
     var sharedDefaults: UserDefaults? = UserDefaults(suiteName: KeyboardViewController.appGroupID)
 
     func read() -> Int? {
-        (sharedDefaults?.object(forKey: Self.rowHeightKey) as? Int)
-            ?? (defaults.object(forKey: Self.rowHeightKey) as? Int)
+        guard let sharedDefaults else {
+            return defaults.object(forKey: Self.rowHeightKey) as? Int
+        }
+        if let shared = sharedDefaults.object(forKey: Self.rowHeightKey) as? Int {
+            return shared
+        }
+        defaults.removeObject(forKey: Self.rowHeightKey)
+        return nil
     }
 
     func write(_ value: Int?) {

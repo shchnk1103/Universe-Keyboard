@@ -17,9 +17,13 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         }
         let store = KeyboardHeightPreferenceStore(defaults: privateDefaults, sharedDefaults: sharedDefaults)
         privateDefaults.set(50, forKey: KeyboardHeightPreferenceStore.rowHeightKey)
-        XCTAssertEqual(store.read(), 50)
+        XCTAssertNil(store.read(), "App Group 键缺失是显式重置，不得复活私有行高")
+        XCTAssertNil(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
+        XCTAssertNotEqual(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey) as? Int, 45)
         sharedDefaults.set(60, forKey: KeyboardHeightPreferenceStore.rowHeightKey)
-        XCTAssertEqual(store.read(), 60)
+        privateDefaults.set(50, forKey: KeyboardHeightPreferenceStore.rowHeightKey)
+        XCTAssertEqual(store.read(), 60, "已存在的 App Group 值仍然优先")
+        XCTAssertEqual(privateDefaults.integer(forKey: KeyboardHeightPreferenceStore.rowHeightKey), 50)
         store.write(70)
         XCTAssertEqual(privateDefaults.integer(forKey: KeyboardHeightPreferenceStore.rowHeightKey), 70)
         XCTAssertEqual(sharedDefaults.integer(forKey: KeyboardHeightPreferenceStore.rowHeightKey), 70)
@@ -27,6 +31,27 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertNil(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
         XCTAssertNil(sharedDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
         XCTAssertNil(store.read())
+    }
+
+    /// App Group reset leaves the key absent. The next read clears the private copy and does not write 45.
+    @MainActor
+    func testAbsentAppGroupKeyClearsPrivateRowHeightOnNextRead() throws {
+        let privateName = "height-private-reset-" + UUID().uuidString
+        let sharedName = "height-shared-reset-" + UUID().uuidString
+        let privateDefaults = try XCTUnwrap(UserDefaults(suiteName: privateName))
+        let sharedDefaults = try XCTUnwrap(UserDefaults(suiteName: sharedName))
+        defer {
+            privateDefaults.removePersistentDomain(forName: privateName)
+            sharedDefaults.removePersistentDomain(forName: sharedName)
+        }
+        let store = KeyboardHeightPreferenceStore(defaults: privateDefaults, sharedDefaults: sharedDefaults)
+        store.write(70)
+        sharedDefaults.removeObject(forKey: KeyboardHeightPreferenceStore.rowHeightKey)
+        XCTAssertEqual(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey) as? Int, 70)
+        XCTAssertNil(store.read())
+        XCTAssertNil(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
+        XCTAssertNotEqual(privateDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey) as? Int, 45)
+        XCTAssertNil(sharedDefaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
     }
 
     @MainActor

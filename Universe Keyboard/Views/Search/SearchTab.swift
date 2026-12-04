@@ -191,9 +191,9 @@ struct SearchTab: View {
         case .keyboardLayout:
             KeyboardLayoutSettingsView(rimeStore: rimeStore, anchor: anchor)
         case .candidateFont:
-            KeyboardAppearanceSettingsView(anchor: anchor ?? "style.candidate")
+            CandidateAndKeyStyleSettingsView(anchor: anchor)
         case .keyboardHeight:
-            KeyboardAppearanceSettingsView(anchor: anchor ?? "appearance.height")
+            KeyboardHeightSettingsView(anchor: anchor)
         case .feedback:
             FeedbackSettingsView()
         case .deleteKey:

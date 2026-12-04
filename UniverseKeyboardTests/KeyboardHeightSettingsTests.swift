@@ -29,93 +29,118 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         XCTAssertEqual(defaults.integer(forKey: KeyboardAppearanceHeightDraft.key), 57)
     }
 
-    /// Acceptance case `geometry-change-during-drag` (doc-r2 verification list).
-    ///
-    /// The drag copy is only good for the geometry the page was laid out with; the
-    /// commit must re-derive the row-height cap from the scene height in effect at
-    /// finger-up, and must cancel (restoring the last committed preview) when that
-    /// geometry is unusable.
+    /// r2 numeric cases stay on `rowHeight`: 80/120/160 at scene 844 map to 40/59/78.
     @MainActor
-    func testGeometryChangeDuringDragRecomputesCapAndRejectsInvalidGeometry() throws {
-        let suite = "height-drag-geometry-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let key = KeyboardAppearanceHeightDraft.key
-        // The draggable well must keep spanning the 80...160 the row-height mapping reads.
+    func testRowHeightWellMappingAt844() throws {
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 80, sceneHeight: 844), 40)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 120, sceneHeight: 844), 59)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 844), 78)
         XCTAssertEqual(KeyboardAppearanceHeightDraft.minimumWellHeight, 80)
         XCTAssertEqual(KeyboardAppearanceHeightDraft.maximumWellHeight, 160)
-
-        var draft = KeyboardAppearanceHeightDraft()
-        draft.restore(120)
-        XCTAssertTrue(draft.commit(sceneHeight: 844, defaults: defaults))
-        XCTAssertEqual(defaults.integer(forKey: key), 59, "844pt 屏高下的基线行高")
-
-        // Finger down at 844, dragged from 120 to the top of the well.
-        draft.beginDrag()
-        draft.updateDrag(translation: 40)
-        XCTAssertEqual(draft.wellHeight, 160)
-        XCTAssertEqual(defaults.integer(forKey: key), 59, "拖拽过程中不得改变已保存值")
-
-        // The window shrinks before the finger lifts: the cap follows the new geometry.
-        XCTAssertTrue(draft.endDrag(sceneHeight: 600, defaults: defaults))
-        XCTAssertEqual(
-            defaults.integer(forKey: key), 48,
-            "提交时必须按当前 600pt 屏高重算上限，而不是沿用起拖时的 844pt")
-        XCTAssertEqual(
-            defaults.integer(forKey: key),
-            try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 600),
-            "写入值必须等于当前几何下的映射结果")
-        XCTAssertNotEqual(
-            defaults.integer(forKey: key),
-            try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 844),
-            "起拖时的几何不得决定提交结果")
-
-        // A second drag that ends on unusable geometry cancels and restores the preview.
-        draft.beginDrag()
-        draft.updateDrag(translation: -80)
-        XCTAssertEqual(draft.wellHeight, 80)
-        XCTAssertFalse(draft.endDrag(sceneHeight: 0, defaults: defaults))
-        XCTAssertEqual(draft.wellHeight, 160, "几何不可用时必须回到上次提交的预览")
-        XCTAssertEqual(defaults.integer(forKey: key), 48, "几何不可用时不得改写已保存值")
-        XCTAssertFalse(draft.isDragging)
     }
 
-    /// Acceptance case `no-write-before-finger-up` (doc-r2 verification list).
-    ///
-    /// Continuous drag updates only move the preview; the single write happens on the
-    /// finger-up commit, so an interrupted drag cannot leave a half-finished value.
+    /// Drag moves the preview only. Confirm writes the integer resolved at tap time.
     @MainActor
-    func testContinuousDragWritesNothingBeforeFingerUpCommit() throws {
-        let suite = "height-drag-nowrite-" + UUID().uuidString
+    func testDragDoesNotWriteAndConfirmWritesResolvedInteger() throws {
+        let suite = "height-drag-confirm-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let key = KeyboardAppearanceHeightDraft.key
-
         var draft = KeyboardAppearanceHeightDraft()
-        draft.restore(120)
-        draft.beginDrag()
-        var previews: [CGFloat] = []
-        for step in stride(from: -300.0, through: 300.0, by: 25.0) {
-            draft.updateDrag(translation: CGFloat(step))
-            previews.append(draft.wellHeight)
-            XCTAssertNil(
-                defaults.object(forKey: key),
-                "位移 \(step) 时仍属于连续拖拽，不得写入 UserDefaults")
-            XCTAssertTrue(draft.isDragging)
-        }
-        XCTAssertEqual(try XCTUnwrap(previews.min()), KeyboardAppearanceHeightDraft.minimumWellHeight)
-        XCTAssertEqual(try XCTUnwrap(previews.max()), KeyboardAppearanceHeightDraft.maximumWellHeight)
+        let bounds = try XCTUnwrap(KeyboardAppearanceHeightDraft.previewBounds(sceneHeight: 844))
+        draft.lockWidth(screenWidth: 390)
+        let width = draft.previewWidth
 
-        // Finger up: exactly one write, mapped from the final preview.
-        XCTAssertTrue(draft.endDrag(sceneHeight: 844, defaults: defaults))
-        XCTAssertEqual(defaults.integer(forKey: key), 78)
+        draft.beginDrag()
+        draft.updateDrag(translation: CGSize(width: 180, height: 0), sceneHeight: 844)
+        XCTAssertEqual(draft.previewHeight, bounds.lowerBound, "纯水平位移不得改变预览高度")
+        XCTAssertEqual(draft.previewWidth, width)
+        draft.updateDrag(translation: CGSize(width: 180, height: -2_000), sceneHeight: 844)
+        XCTAssertEqual(draft.previewHeight, bounds.upperBound)
+        XCTAssertEqual(draft.previewWidth, width, "拖拽不得改变预览宽度")
+        XCTAssertNil(defaults.object(forKey: key), "拖拽过程不得写入")
+        draft.endDrag(sceneHeight: 844)
+        XCTAssertNil(defaults.object(forKey: key), "松手仍不得写入")
         XCTAssertFalse(draft.isDragging)
 
-        // A drag that never reaches finger-up leaves the committed value alone.
-        draft.beginDrag()
-        draft.updateDrag(translation: -200)
-        XCTAssertEqual(draft.wellHeight, KeyboardAppearanceHeightDraft.minimumWellHeight)
-        XCTAssertEqual(defaults.integer(forKey: key), 78, "未抬手不得改写上一次提交的值")
+        XCTAssertTrue(draft.confirm(sceneHeight: 844, defaults: defaults))
+        let written = try XCTUnwrap(defaults.object(forKey: key) as? Int)
+        XCTAssertEqual(written, 78)
+        XCTAssertEqual(written, try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 844))
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 80, sceneHeight: 844), 40)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 120, sceneHeight: 844), 59)
+
+        // A later confirm uses the scene height at tap time, not the scene from the drag.
+        draft.previewHeight = bounds.upperBound
+        XCTAssertTrue(draft.confirm(sceneHeight: 600, defaults: defaults))
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, 48)
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 600))
+    }
+
+    @MainActor
+    func testCancelAndFailedConfirmLeaveStorageAndCommittedPreview() throws {
+        let suite = "height-cancel-fail-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = KeyboardAppearanceHeightDraft.key
+        var draft = KeyboardAppearanceHeightDraft()
+        let bounds = try XCTUnwrap(KeyboardAppearanceHeightDraft.previewBounds(sceneHeight: 844))
+        draft.previewHeight = bounds.upperBound
+        XCTAssertTrue(draft.confirm(sceneHeight: 844, defaults: defaults))
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, 78)
+        let committed = draft.previewHeight
+
+        draft.previewHeight = bounds.lowerBound
+        draft.cancel()
+        XCTAssertEqual(draft.previewHeight, committed)
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, 78)
+
+        draft.previewHeight = bounds.lowerBound
+        XCTAssertFalse(draft.confirm(sceneHeight: .nan, defaults: defaults))
+        XCTAssertEqual(draft.previewHeight, committed)
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, 78)
+        XCTAssertFalse(draft.confirm(sceneHeight: 535, defaults: defaults))
+        XCTAssertEqual(draft.previewHeight, committed)
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, 78)
+        XCTAssertFalse(draft.confirm(sceneHeight: 844, defaults: nil))
+        XCTAssertEqual(draft.previewHeight, committed)
+        XCTAssertEqual(defaults.object(forKey: key) as? Int, 78)
+        XCTAssertEqual(
+            KeyboardHeightSettingsCopy.fullAccessExplanation,
+            "开启完全访问可让设置更可靠；未开启也能调节并保存。")
+    }
+
+    @MainActor
+    func testResetRemovesAppGroupKeyWithoutWriting45() throws {
+        let suite = "height-reset-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = KeyboardAppearanceHeightDraft.key
+        defaults.set(78, forKey: key)
+        var draft = KeyboardAppearanceHeightDraft()
+        draft.reset(defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: key))
+        XCTAssertNotEqual(defaults.object(forKey: key) as? Int, 45)
+        XCTAssertNil(defaults.object(forKey: key) as? String)
+    }
+
+    @MainActor
+    func testHitStripAnnouncesOnlyDirectionOrBoundaryAndDoesNotWrite() throws {
+        let suite = "height-announce-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var draft = KeyboardAppearanceHeightDraft()
+        let bounds = try XCTUnwrap(KeyboardAppearanceHeightDraft.previewBounds(sceneHeight: 844))
+        draft.previewHeight = bounds.lowerBound
+        XCTAssertEqual(draft.adjust(increased: false, sceneHeight: 844), "已到边界")
+        XCTAssertEqual(draft.adjust(increased: true, sceneHeight: 844), "已调高")
+        draft.previewHeight = bounds.upperBound
+        XCTAssertEqual(draft.adjust(increased: true, sceneHeight: 844), "已到边界")
+        XCTAssertEqual(draft.adjust(increased: false, sceneHeight: 844), "已调低")
+        XCTAssertNil(defaults.object(forKey: KeyboardAppearanceHeightDraft.key))
+        for phrase in [KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered, KeyboardHeightAdjustmentAnnouncement.boundary] {
+            XCTAssertNil(phrase.rangeOfCharacter(from: .decimalDigits))
+        }
     }
 
     @MainActor
