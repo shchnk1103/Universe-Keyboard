@@ -232,6 +232,27 @@ class AutoAssembledClauseTests(unittest.TestCase):
         # an existing checkout is reused, never re-created
         self.assertNotIn("git worktree add", text)
 
+    def test_revision_uses_main_base_and_live_head(self) -> None:
+        repo = self.root / "repo"
+        repo.mkdir()
+        git = ["git", "-C", str(repo)]
+        subprocess.run(git + ["init", "-q", "-b", "main"], check=True)
+        commit = git + ["-c", "user.name=T", "-c", "user.email=t@localhost", "commit", "--allow-empty", "-q"]
+        subprocess.run(commit + ["-m", "base"], check=True)
+        base = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
+        subprocess.run(git + ["update-ref", "refs/remotes/origin/main", base], check=True)
+        subprocess.run(git + ["checkout", "-q", "-b", "feat/autogen"], check=True)
+        subprocess.run(commit + ["-m", "revision"], check=True)
+        head = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
+        args = _builder_args(wt=str(repo), base=None, rev=4)
+        text = kos_pack.build_exec_package(args, self.pairs)
+        self.assertIn("BASE = " + base, text)
+        self.assertIn("HEAD `%s`" % head, text)
+
+    def test_existing_worktree_rejects_conflicting_branch(self) -> None:
+        with self.assertRaises((ValueError, SystemExit)):
+            self._build(wt=str(ROOT), branch="feat/incorrect")
+
     def test_simulator_clause_is_injected_only_when_a_simulator_is_used(self) -> None:
         used = self._build(step=["运行 xcodebuild 冒烟测试"])
         self.assertIn("## 模拟器与 App Group", used)

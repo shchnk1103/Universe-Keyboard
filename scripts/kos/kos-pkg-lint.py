@@ -57,6 +57,7 @@ def main():
         if n in args:
             i = args.index(n); v = args[i+1]; del args[i:i+2]; return v
     start = opt('--start'); prev = opt('--prev'); charter = opt('--charter'); stage = opt('--stage')
+    frozen_base = opt('--base')
     repo_root = opt('--repo-root')
     no_git_check = '--no-git-check' in args
     args = [a for a in args if a != '--no-git-check']
@@ -94,7 +95,7 @@ def main():
         if not os.path.exists(os.path.join(git_root, '.git')):
             err.append(f"E11 无法定位 git 仓库（--repo-root={git_root} 下无 .git）：基线 SHA 存在性校验被拒（fail-closed）；纯文本 fixture 请加 --no-git-check")
         else:
-            baseline_shas = [start]
+            baseline_shas = [start] + ([frozen_base] if frozen_base else [])
             for f, t in txt.items():
                 for line in t.split('\n'):
                     for m in SHA.finditer(line):
@@ -110,6 +111,9 @@ def main():
                     err.append(f"E11 基线 SHA 不在本地 git 对象库中（git cat-file -e {s[:8]}^{{commit}} 失败，repo={git_root}）：{s} — 疑似手抄错误 SHA，禁止流入执行包")
     for f, t in txt.items():
         for n, line in enumerate(t.split('\n'), 1):
+            base_match = re.search(r'主检出基线 BASE\s*=\s*([0-9a-f]{40})', line)
+            if frozen_base and base_match and base_match.group(1) != frozen_base:
+                err.append(f"E1 {os.path.basename(f)}:{n} BASE ≠ 冻结基线 {frozen_base[:8]}")
             for m in SHA.finditer(line):
                 s = m.group(0)
                 win = line[max(0, m.start()-40):m.end()+10]

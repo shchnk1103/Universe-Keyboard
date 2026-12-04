@@ -251,13 +251,14 @@ def run_tool(argv: list, cwd: str) -> int:
     return 0
 
 
-def verify_and_lint(package: Path, base: str, cwd: str, use_lint: bool) -> "int | None":
+def verify_and_lint(package: Path, base: str, cwd: str, use_lint: bool, frozen_base: str | None = None) -> "int | None":
     rc = run_tool([sys.executable, "-I", str(KOS_DIR / "kos-verify-inputs.py"), str(package)], cwd)
     if rc != 0:
         return die(4, "kos-verify-inputs failed for %s" % package)
     if use_lint:
         rc = run_tool(
-            [sys.executable, "-I", str(KOS_DIR / "kos-pkg-lint.py"), "--start", base, str(package)],
+            [sys.executable, "-I", str(KOS_DIR / "kos-pkg-lint.py"), "--start", base]
+            + (["--base", frozen_base] if frozen_base else []) + [str(package)],
             cwd,
         )
         if rc != 0:
@@ -319,6 +320,15 @@ def render_allow(item: str) -> str:
 
 def build_exec_package(a, input_pairs: "list[tuple[str, str]]", close_cmd: str = "final --report <报告路径>") -> str:
     head_tree = worktree_head_tree(a.wt)
+    if head_tree is not None:
+        branch = git_value(a.wt, "rev-parse", "--abbrev-ref", "HEAD")
+        if not branch or branch == "HEAD" or branch != a.branch:
+            raise ValueError("existing worktree branch conflicts with --branch: %s" % branch)
+        if not a.base:
+            a.base = (git_value(a.wt, "rev-parse", "--verify", "origin/main^{commit}")
+                      or git_value(a.wt, "rev-parse", "--verify", "main^{commit}"))
+            if not a.base:
+                raise ValueError("cannot resolve origin/main or main")
     # The main checkout owns this checkout's git metadata (a linked worktree's
     # --git-common-dir still answers with it), so the clause names a computed
     # path instead of a PM-typed one.
@@ -521,13 +531,15 @@ def main(argv: "list[str] | None" = None) -> int:
     if a.simulator and a.no_simulator:
         return die(2, "--simulator 与 --no-simulator 不能同时给出")
 
-    # KOS-PACKET-AUTOGEN-001: the baseline is read, not typed. A revision packet
-    # reuses the existing worktree, whose HEAD *is* its baseline (and is what
-    # pkg-lint E1 will check the 起点 clause against); a fresh packet starts at
-    # the repository HEAD.
     head_tree = worktree_head_tree(a.wt)
+    if head_tree is not None:
+        branch = git_value(a.wt, "rev-parse", "--abbrev-ref", "HEAD")
+        if not branch or branch == "HEAD" or branch != a.branch:
+            return die(2, "existing worktree branch conflicts with --branch: %s" % branch)
     if not a.base:
-        base = head_tree[0] if head_tree is not None else git_value(str(REPO_ROOT), "rev-parse", "HEAD")
+        base = ((git_value(a.wt, "rev-parse", "--verify", "origin/main^{commit}")
+                 or git_value(a.wt, "rev-parse", "--verify", "main^{commit}"))
+                if head_tree is not None else git_value(str(REPO_ROOT), "rev-parse", "HEAD"))
         if not base:
             return die(2, "无法读取仓库 HEAD：%s" % REPO_ROOT)
     else:
@@ -557,7 +569,7 @@ def main(argv: "list[str] | None" = None) -> int:
     out.write_text(build_exec_package(a, input_pairs, close_cmd), encoding="utf-8")
     exec_sha = sha256_file(out)
 
-    rc = verify_and_lint(out, lint_start, str(REPO_ROOT), not a.no_lint)
+    rc = verify_and_lint(out, lint_start, str(REPO_ROOT), not a.no_lint, base)
     if rc is not None:
         return rc
 
