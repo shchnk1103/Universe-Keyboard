@@ -1,32 +1,9 @@
-import CoreFoundation
 import KeyboardCore
 import KeyboardPreviewUI
 import UIKit
 
-/// Darwin notifications carry no payload. The controller reloads shared settings on the main actor.
-final class KeyboardPreviewSignalObserver: @unchecked Sendable {
-    let onChange: @MainActor @Sendable () -> Void
-
-    init(onChange: @escaping @MainActor @Sendable () -> Void) {
-        self.onChange = onChange
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let target = Unmanaged<KeyboardPreviewSignalObserver>.fromOpaque(observer).takeUnretainedValue()
-                Task { @MainActor [weak target] in target?.onChange() }
-            },
-            KeyboardPreviewNotification.name as CFString, nil, .deliverImmediately)
-    }
-
-    deinit {
-        CFNotificationCenterRemoveObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-            CFNotificationName(KeyboardPreviewNotification.name as CFString), nil)
-    }
-}
-
 extension KeyboardViewController {
+    /// Darwin 通知不带载荷：高度预览只在抬手后收到一次值，样式预览则就地刷新字体。
     func refreshSettingsPreview() {
         guard isKeyboardUIInstalled else { return }
         if isKeyboardHeightAdjusting,
@@ -37,12 +14,7 @@ extension KeyboardViewController {
             return
         }
         guard isStylePreview else { return }
-        let updated = CharacterKeyStyle(defaults: sharedDefaults)
-        characterKeyStyleNeedsRead = false
-        if updated != characterKeyStyle { characterKeyStyle = updated }
-        candidateFontNeedsRead = true
-        prepareCandidateFontForAppearance()
-        reloadKeyboard()
+        refreshStylePreviewInPlace()
     }
 
     var isKeyboardHeightAdjusting: Bool { keyboardHeightAdjustmentSession != nil }
@@ -89,8 +61,10 @@ extension KeyboardViewController {
         overlay.resetButton.addTarget(self, action: #selector(resetKeyboardHeightPreview), for: .touchUpInside)
         overlay.cancelButton.addTarget(self, action: #selector(cancelKeyboardHeightAdjustment), for: .touchUpInside)
         overlay.confirmButton.addTarget(self, action: #selector(confirmKeyboardHeightAdjustment), for: .touchUpInside)
-        overlay.nextKeyboardButton.addTarget(
-            self, action: #selector(switchKeyboardDuringHeightAdjustment), for: .touchUpInside)
+        overlay.resetConfirmButton.addTarget(
+            self, action: #selector(confirmKeyboardHeightReset), for: .touchUpInside)
+        overlay.resetCancelButton.addTarget(
+            self, action: #selector(dismissKeyboardHeightResetSheet), for: .touchUpInside)
         overlay.onEscape = { [weak self] in self?.cancelKeyboardHeightAdjustment() }
         keyboardHeightAdjustmentOverlay = overlay
         view.addSubview(overlay)
@@ -149,25 +123,32 @@ extension KeyboardViewController {
         layoutKeyboardHeightAdjustmentOverlay()
     }
 
+    /// 第一段：只把面板切成二段确认，不 present 任何控制器，键盘保持当前输入模式。
     @objc func resetKeyboardHeightPreview() {
-        // 重置不可撤销，先用系统 sheet 征得确认，避免误触抹掉用户设置。
-        let alert = UIAlertController(
-            title: "重置键盘高度", message: "将恢复默认行高，仍可取消退出本次调整。",
-            preferredStyle: .actionSheet)
-        alert.addAction(
-            UIAlertAction(title: "重置", style: .destructive) { [weak self] _ in
-                self?.applyKeyboardHeightReset()
-            })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        present(alert, animated: true)
+        keyboardHeightAdjustmentOverlay?.showResetConfirmation()
     }
 
-    /// 仅在重置确认 sheet 里点头确认后调用；确认前不改任何会话状态。
+    @objc func dismissKeyboardHeightResetSheet() {
+        keyboardHeightAdjustmentOverlay?.hideResetConfirmation()
+    }
+
+    /// 仅在二段确认里点头后才调用：回到默认行高，并立即把真实键盘改到该高度。
+    /// 整个过程不切输入模式，因此不会掉回系统键盘。
+    @objc func confirmKeyboardHeightReset() {
+        applyKeyboardHeightReset()
+        keyboardHeightAdjustmentOverlay?.hideResetConfirmation()
+    }
+
+    /// 重置只回到默认值并立即生效；保存与否仍由 `确认` 决定。
     func applyKeyboardHeightReset() {
-        guard var session = keyboardHeightAdjustmentSession else { return }
+        guard var session = keyboardHeightAdjustmentSession,
+            let maximum = keyboardHeightAdjustmentMaximum()
+        else { return }
         session.reset()
+        session.applyPending(maximum: maximum)
         keyboardHeightAdjustmentSession = session
-        updateKeyboardHeightPendingDisplay()
+        synchronizeKeyboardHeightLayout()
+        layoutKeyboardHeightAdjustmentOverlay()
     }
 
     private func updateKeyboardHeightPendingDisplay() {
@@ -193,11 +174,6 @@ extension KeyboardViewController {
         dismissKeyboard()
     }
 
-    @objc func switchKeyboardDuringHeightAdjustment() {
-        finishKeyboardHeightAdjustment(.keyboardSwitched)
-        advanceToNextInputMode()
-    }
-
     func finishKeyboardHeightAdjustment(_ reason: KeyboardHeightAdjustmentExit) {
         guard let session = keyboardHeightAdjustmentSession else { return }
         keyboardHeightAdjustmentSession = nil
@@ -213,7 +189,14 @@ extension KeyboardViewController {
         keyboardSurfaceView?.isUserInteractionEnabled = true
         keyboardSurfaceView?.accessibilityElementsHidden = false
         synchronizeKeyboardHeightLayout()
+        publishKeyboardHeightExit(reason)
         Logger.shared.debug("keyboardHeightAdjustment: \(reason.rawValue)", category: .display)
+    }
+
+    /// 取消 / 确认都在键盘里结束会话：把终态写进 App Group 并发一次 Darwin 通知，
+    /// 主 App 据此收起键盘并返回上一页（human-verify #6）。
+    private func publishKeyboardHeightExit(_ reason: KeyboardHeightAdjustmentExit) {
+        KeyboardPreviewHeightExit(reason: reason.rawValue).publish(defaults: sharedDefaults)
     }
 
     func layoutKeyboardHeightAdjustmentOverlay() {

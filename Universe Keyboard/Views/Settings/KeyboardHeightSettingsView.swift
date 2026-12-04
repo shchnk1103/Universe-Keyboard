@@ -3,8 +3,8 @@ import KeyboardPreviewUI
 import SwiftUI
 import UIKit
 
-/// Subpage A. A non-interactive four-row keyboard sits on the bottom safe area.
-/// Only the top hit strip drags, and only `confirm` / `reset` touch the App Group.
+/// Subpage A. 页面本身只放说明与固定输入宿主；真正的拖动把手、虚线目标线和键盘
+/// 一起活在窗口层：一条指示器、一个 Y、键盘隐藏时同生同灭。
 struct KeyboardHeightSettingsView: View {
     var anchor: String? = nil
     @Environment(\.dismiss) private var dismiss
@@ -12,6 +12,8 @@ struct KeyboardHeightSettingsView: View {
     @State private var sceneWidth: Double = 0
     @State private var draft = KeyboardAppearanceHeightDraft()
     @State private var previewSession = KeyboardHeightAdjustmentPageSession()
+    @State private var keyboard = SystemKeyboardFrameObserver()
+    @State private var exitMonitor = KeyboardHeightPageExitMonitor()
     @State private var hidesTabBar = true
     private var defaults: UserDefaults? { UserDefaults(suiteName: universeAppGroupID) }
 
@@ -30,20 +32,10 @@ struct KeyboardHeightSettingsView: View {
                     }
                     .padding(AppSpacing.screen)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                preview
                     .id("appearance.height")
+                }
                 KeyboardHeightInputHost(session: previewSession)
                     .frame(width: 1, height: 1)
-            }
-            // 拖动时在目标键盘顶边画一条 120Hz 虚线，抬手消失。线由 CADisplayLink
-            // 逐帧重绘，并挂在窗口层按屏幕绝对坐标定位（不随安全区偏移）。
-            .overlay {
-                KeyboardTargetHeightGuide(
-                    isActive: draft.isDragging,
-                    previewHeight: draft.previewHeight
-                )
-                .allowsHitTesting(false)
             }
             .onAppear {
                 if anchor == "appearance.height" {
@@ -52,12 +44,16 @@ struct KeyboardHeightSettingsView: View {
             }
         }
         .background(SceneMetricsReader(height: $sceneHeight, width: $sceneWidth).frame(width: 0, height: 0))
+        .background(indicator)
         .background(Color(.systemGroupedBackground))
         .onAppear {
             hidesTabBar = true
             draft.lockWidth(screenWidth: CGFloat(sceneWidth))
             draft.adoptScene(sceneHeight: sceneHeight, defaults: defaults)
             previewSession.beginIfNeeded()
+            keyboard.start()
+            exitMonitor.onDismiss = leavePageAfterKeyboardAction
+            exitMonitor.start()
         }
         .onChange(of: sceneHeight) { _, newValue in
             guard !draft.isDragging else { return }
@@ -71,15 +67,45 @@ struct KeyboardHeightSettingsView: View {
         .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onDisappear {
             previewSession.end()
+            exitMonitor.stop()
+            keyboard.stop()
             defaults?.removeObject(forKey: KeyboardPreviewNotification.heightKey)
             hidesTabBar = false
         }
     }
 
-    /// 顶部拖条：只负责改草稿并在拖动/抬手时把目标行高同步给真实键盘。
-    private var preview: some View {
-        KeyboardHeightDragHitStrip(draft: $draft, sceneHeight: sceneHeight, onCommit: sendHeightPreview)
-            .background(Color(.secondarySystemBackground))
+    /// 窗口层拖动指示器。拖动阶段只移动指示器本身；抬手才写 App Group 并通知键盘，
+    /// 真实键盘因此只跳一次，没有拖动中的抖动。
+    private var indicator: some View {
+        KeyboardHeightDragIndicator(
+            targetHeight: draft.previewHeight,
+            keyboardFrame: keyboard.frame,
+            onDragChanged: { translation in
+                draft.beginDrag()
+                draft.updateDrag(translation: CGSize(width: 0, height: translation), sceneHeight: sceneHeight)
+            },
+            onDragEnded: {
+                draft.endDrag(sceneHeight: sceneHeight)
+                sendHeightPreview()
+            },
+            onAccessibilityAdjust: { increased in
+                announce(draft.adjust(increased: increased, sceneHeight: sceneHeight))
+                sendHeightPreview()
+            }
+        )
+        .frame(width: 0, height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 取消 / 确认都由键盘里的按钮结束会话：收起键盘并回到上一页。
+    private func leavePageAfterKeyboardAction() {
+        previewSession.end()
+        dismiss()
+    }
+
+    private func announce(_ message: String) {
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
     private func sendHeightPreview() {
@@ -89,62 +115,6 @@ struct KeyboardHeightSettingsView: View {
         else { return }
         defaults.set(rowHeight, forKey: KeyboardPreviewNotification.heightKey)
         KeyboardPreviewNotification.post()
-    }
-}
-
-/// The only draggable region. Horizontal movement is ignored. Dragging does not write.
-private struct KeyboardHeightDragHitStrip: View {
-    /// 拖动中的实时预览节流间隔；比 120Hz 手势回调慢，避免每帧跨进程通知。
-    private static let previewThrottle: TimeInterval = 0.1
-
-    @Binding var draft: KeyboardAppearanceHeightDraft
-    var sceneHeight: Double
-    var onCommit: () -> Void
-    @State private var lastSentAt = Date.distantPast
-
-    var body: some View {
-        Capsule()
-            .fill(Color.secondary)
-            .frame(width: 40, height: 5)
-            .frame(maxWidth: .infinity)
-            .frame(height: KeyboardAppearanceHeightDraft.minimumHitStripHeight)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        draft.beginDrag()
-                        draft.updateDrag(translation: value.translation, sceneHeight: sceneHeight)
-                        // 拖动中节流通知真实键盘；抬手时再无条件同步一次终值。
-                        let now = Date()
-                        if now.timeIntervalSince(lastSentAt) >= Self.previewThrottle {
-                            lastSentAt = now
-                            onCommit()
-                        }
-                    }
-                    .onEnded { _ in
-                        draft.endDrag(sceneHeight: sceneHeight)
-                        lastSentAt = .distantPast
-                        onCommit()
-                    }
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(KeyboardPreviewCopy.heightTitle)
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment:
-                    announce(draft.adjust(increased: true, sceneHeight: sceneHeight))
-                    onCommit()
-                case .decrement:
-                    announce(draft.adjust(increased: false, sceneHeight: sceneHeight))
-                    onCommit()
-                @unknown default:
-                    return
-                }
-            }
-    }
-
-    private func announce(_ message: String) {
-        UIAccessibility.post(notification: .announcement, argument: message)
     }
 }
 

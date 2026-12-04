@@ -33,6 +33,6 @@ final class CandidateFontSettingsPageModel {
 nonisolated enum CandidateFontSettingsCopy {
     static let title = "候选字大小"
     static let subtitle = "调整键盘候选词的字号"
-    static let footer = "更改在键盘下次出现时生效。选择“默认”时跟随系统“更大字体”设置。"
+    static let footer = "调整时预览键盘立即更新。选择“默认”时跟随系统“更大字体”设置。"
     static let preview = "只读示例：ni hao，你好，您好，你们"
 }

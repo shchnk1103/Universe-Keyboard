@@ -4,11 +4,30 @@ import UIKit
 /// 目标键盘顶边的位置只按屏幕绝对坐标计算：从窗口底边向上 `previewHeight`。
 ///
 /// 不参考安全区、导航栏或自身 frame 的来源——预览高度本身就是“离屏幕底边多高”，
-/// 所以虚线也必须以窗口（= 屏幕）底边为基准，否则会和真实键盘错开一段安全区。
+/// 所以虚线与把手也必须以窗口（= 屏幕）底边为基准，否则会和真实键盘错开一段安全区。
 enum KeyboardHeightGuideGeometry {
+    /// 把手高度（点）：虚线正好穿过把手中心，两者共用一个 Y。
+    static let handleHeight: CGFloat = 5
+    /// 把手宽（点）。
+    static let handleWidth: CGFloat = 44
+    /// 停靠留白：目标线落在键盘体内时，整体上移到键盘顶边之上，留出半个把手再空 2 点，
+    /// 保证把手和虚线都不会被键盘体盖住。
+    static var parkedInset: CGFloat { handleHeight / 2 + 2 }
+
     static func lineY(viewHeight: CGFloat, previewHeight: CGFloat) -> CGFloat {
         guard viewHeight.isFinite, viewHeight > 0, previewHeight.isFinite else { return 0 }
         return min(max(viewHeight - previewHeight, 0), viewHeight)
+    }
+
+    /// 指示器（虚线 + 把手）唯一使用的高度。`keyboardTop` 是键盘上沿在窗口内的 Y；
+    /// 目标高度低于键盘当前高度时整条指示器停靠在键盘上方，而不是钻到键盘体下面。
+    static func indicatorY(windowHeight: CGFloat, targetHeight: CGFloat, keyboardTop: CGFloat?) -> CGFloat {
+        let height = windowHeight.isFinite && windowHeight > 0 ? windowHeight : 0
+        var y = lineY(viewHeight: height, previewHeight: targetHeight)
+        if let keyboardTop, keyboardTop.isFinite, keyboardTop > 0 {
+            y = min(y, keyboardTop - parkedInset)
+        }
+        return min(max(y, 0), height)
     }
 }
 
@@ -85,35 +104,177 @@ private final class KeyboardTargetHeightGuideDisplayLinkProxy: NSObject {
     @objc func tick() { view?.displayTick() }
 }
 
-/// 把目标线挂到窗口层：SwiftUI 页面里的视图会被导航栏、安全区和滚动裁剪，
-/// 只有窗口自身才能给出与键盘一致的屏幕坐标。自身保持透明、不参与命中测试。
-struct KeyboardTargetHeightGuide: UIViewRepresentable {
-    var isActive: Bool
-    var previewHeight: CGFloat
+/// 虚线目标线 + 拖动把手，是**同一个视图里的两笔**：同一个 Y、同生同灭，
+/// 因此永不分离，也不可能只有其中一个留在屏幕上。视图挂在窗口层（页面外），
+/// 触摸只在自己的 44 点带状区域内命中，其余位置直接透传给页面。
+final class KeyboardHeightDragIndicatorView: UIView {
+    let guide = KeyboardTargetHeightGuideView()
+    let handle = UIView()
 
-    func makeUIView(context: Context) -> KeyboardTargetHeightGuideAttachmentView {
-        let view = KeyboardTargetHeightGuideAttachmentView()
-        view.guide.previewHeight = previewHeight
-        view.isActive = isActive
+    /// 目标键盘高度（自窗口底边向上）。拖动中由页面写入。
+    var targetHeight: CGFloat = 0 {
+        didSet { updateIndicator() }
+    }
+
+    /// 键盘上沿在窗口内的 Y；键盘不可见时为 `nil`。
+    var keyboardTop: CGFloat? {
+        didSet { updateIndicator() }
+    }
+
+    /// 键盘是否可见：不可见时虚线和把手一起隐藏。
+    var isKeyboardVisible = false {
+        didSet { applyVisibility() }
+    }
+
+    /// 拖动回传：只有竖直位移；写存储与通知由页面在抬手时统一处理。
+    var onDragChanged: ((CGFloat) -> Void)?
+    var onDragEnded: (() -> Void)?
+    var onAccessibilityAdjust: ((Bool) -> Void)?
+
+    private(set) var lastIndicatorY: CGFloat = 0
+
+    static func hitHeight() -> CGFloat { max(44, KeyboardHeightGuideGeometry.handleHeight + 24) }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isAccessibilityElement = true
+        accessibilityLabel = KeyboardPreviewCopy.heightTitle
+        accessibilityTraits.insert(.adjustable)
+        guide.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        guide.frame = bounds
+        addSubview(guide)
+        handle.backgroundColor = .secondaryLabel
+        handle.layer.cornerRadius = KeyboardHeightGuideGeometry.handleHeight / 2
+        handle.layer.cornerCurve = .continuous
+        handle.isUserInteractionEnabled = false
+        addSubview(handle)
+        isHidden = true
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:))))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guide.frame = bounds
+        updateIndicator()
+    }
+
+    /// 触摸只在自己的带状区域命中；页面其余部分保持可交互。
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard !isHidden else { return false }
+        let band = Self.hitHeight()
+        return point.y >= lastIndicatorY - band / 2 && point.y <= lastIndicatorY + band / 2
+    }
+
+    /// 把目标高度与键盘上沿换算成唯一的高度，再同步把手位置与虚线。
+    func updateIndicator() {
+        let y = KeyboardHeightGuideGeometry.indicatorY(
+            windowHeight: bounds.height, targetHeight: targetHeight, keyboardTop: keyboardTop)
+        lastIndicatorY = y
+        guide.previewHeight = bounds.height - y
+        let handleSize = CGSize(
+            width: KeyboardHeightGuideGeometry.handleWidth, height: KeyboardHeightGuideGeometry.handleHeight)
+        handle.bounds = CGRect(origin: .zero, size: handleSize)
+        // 把手中心落在同一条 Y 上：虚线与把手始终平行、共线。
+        handle.center = CGPoint(x: bounds.midX, y: y)
+        applyVisibility()
+    }
+
+    func startAnimating() {
+        guard isKeyboardVisible else { return }
+        guide.start()
+    }
+
+    func stopAnimating() {
+        guide.stop()
+    }
+
+    // MARK: - 拖动
+
+    @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed:
+            dragChanged(translationY: recognizer.translation(in: self).y)
+        case .ended, .cancelled, .failed:
+            dragEnded()
+        default:
+            break
+        }
+    }
+
+    /// 拖动中：只把竖直位移交回页面改草稿，一个字节都不写共享存储。
+    func dragChanged(translationY: CGFloat) {
+        guard isKeyboardVisible else { return }
+        onDragChanged?(translationY)
+    }
+
+    /// 抬手：唯一允许写 App Group 并发 Darwin 通知的时刻。
+    func dragEnded() {
+        guard isKeyboardVisible else { return }
+        onDragEnded?()
+    }
+
+    override func accessibilityIncrement() {
+        guard isKeyboardVisible else { return }
+        onAccessibilityAdjust?(true)
+    }
+
+    override func accessibilityDecrement() {
+        guard isKeyboardVisible else { return }
+        onAccessibilityAdjust?(false)
+    }
+
+    private func applyVisibility() {
+        isHidden = !isKeyboardVisible
+        isAccessibilityElement = isKeyboardVisible
+        if isKeyboardVisible {
+            startAnimating()
+        } else {
+            stopAnimating()
+        }
+    }
+}
+
+/// 把指示器挂到窗口层：SwiftUI 页面里的视图会被导航栏、安全区和滚动裁剪，
+/// 只有窗口自身才能给出与键盘一致的屏幕坐标。必须直接加进窗口，否则会被
+/// 页面的裁剪区域切掉一半。
+struct KeyboardHeightDragIndicator: UIViewRepresentable {
+    var targetHeight: CGFloat
+    var keyboardFrame: CGRect?
+    var onDragChanged: (CGFloat) -> Void
+    var onDragEnded: () -> Void
+    var onAccessibilityAdjust: (Bool) -> Void
+
+    func makeUIView(context: Context) -> KeyboardHeightDragIndicatorAttachmentView {
+        let view = KeyboardHeightDragIndicatorAttachmentView()
+        view.indicator.onDragChanged = onDragChanged
+        view.indicator.onDragEnded = onDragEnded
+        view.indicator.onAccessibilityAdjust = onAccessibilityAdjust
+        view.apply(targetHeight: targetHeight, keyboardFrame: keyboardFrame)
         return view
     }
 
-    func updateUIView(_ uiView: KeyboardTargetHeightGuideAttachmentView, context: Context) {
-        uiView.guide.previewHeight = previewHeight
-        uiView.isActive = isActive
+    func updateUIView(_ uiView: KeyboardHeightDragIndicatorAttachmentView, context: Context) {
+        uiView.indicator.onDragChanged = onDragChanged
+        uiView.indicator.onDragEnded = onDragEnded
+        uiView.indicator.onAccessibilityAdjust = onAccessibilityAdjust
+        uiView.apply(targetHeight: targetHeight, keyboardFrame: keyboardFrame)
     }
 
-    static func dismantleUIView(_ uiView: KeyboardTargetHeightGuideAttachmentView, coordinator: ()) {
+    static func dismantleUIView(_ uiView: KeyboardHeightDragIndicatorAttachmentView, coordinator: ()) {
         uiView.detach()
     }
 }
 
-final class KeyboardTargetHeightGuideAttachmentView: UIView {
-    let guide = KeyboardTargetHeightGuideView()
-
-    var isActive = false {
-        didSet { synchronizeLink() }
-    }
+/// 挂载宿主：自己留在页面里（零尺寸、不可见、不吃触摸），只把指示器放进窗口。
+final class KeyboardHeightDragIndicatorAttachmentView: UIView {
+    let indicator = KeyboardHeightDragIndicatorView()
+    private var targetHeight: CGFloat = 0
+    private var keyboardFrame: CGRect?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -121,8 +282,6 @@ final class KeyboardTargetHeightGuideAttachmentView: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         accessibilityElementsHidden = true
-        guide.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        guide.frame = .zero
     }
 
     @available(*, unavailable)
@@ -133,28 +292,39 @@ final class KeyboardTargetHeightGuideAttachmentView: UIView {
         if window == nil { detach() } else { attach() }
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        if let window { guide.frame = window.bounds }
-    }
-
-    private func attach() {
-        guard let window, guide.superview !== window else { return }
-        guide.frame = window.bounds
-        window.addSubview(guide)
-        synchronizeLink()
-    }
-
-    private func synchronizeLink() {
-        if isActive, window != nil {
-            guide.start()
-        } else {
-            guide.stop()
-        }
+    func apply(targetHeight: CGFloat, keyboardFrame: CGRect?) {
+        self.targetHeight = targetHeight
+        self.keyboardFrame = keyboardFrame
+        sync()
     }
 
     func detach() {
-        guide.stop()
-        guide.removeFromSuperview()
+        indicator.stopAnimating()
+        indicator.removeFromSuperview()
+    }
+
+    private func attach() {
+        guard let window, indicator.superview !== window else { return }
+        indicator.frame = window.bounds
+        window.addSubview(indicator)
+        sync()
+    }
+
+    private func sync() {
+        guard let window else { return }
+        if indicator.superview !== window {
+            indicator.frame = window.bounds
+            window.addSubview(indicator)
+        }
+        indicator.frame = window.bounds
+        // 键盘通知里的 frame 是屏幕坐标，先换算到窗口；窗口不可用时退回窗口坐标。
+        let top = keyboardFrame.map { rect -> CGFloat in
+            guard let scene = window.windowScene else { return window.convert(rect, from: nil).minY }
+            return scene.coordinateSpace.convert(rect, to: window).minY
+        }
+        let visible = top.map { $0.isFinite && $0 > 0 && $0 < window.bounds.height - 1 } ?? false
+        indicator.keyboardTop = visible ? top : nil
+        indicator.targetHeight = targetHeight
+        indicator.isKeyboardVisible = visible
     }
 }

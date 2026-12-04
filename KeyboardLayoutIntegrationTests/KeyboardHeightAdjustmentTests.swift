@@ -200,8 +200,9 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         _ = enter(owner)
         owner.applyKeyboardHeightReset()
         XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, KeyboardHeightSettings.defaultRowHeight)
-        XCTAssertEqual(owner.keyHeight, 70)
-        XCTAssertEqual(store.read(), 70)
+        // 重置立即生效：真实键盘当场回到默认行高，不必等主 App 再发一次通知。
+        XCTAssertEqual(owner.keyHeight, CGFloat(KeyboardHeightSettings.defaultRowHeight))
+        XCTAssertEqual(store.read(), 70, "重置只在确认时删除存储")
         owner.cancelKeyboardHeightAdjustment()
         XCTAssertEqual(store.read(), 70)
         XCTAssertEqual(owner.keyHeight, 70)
@@ -240,21 +241,38 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         }
     }
 
+    /// human-verify #5：重置只在键盘里二段确认，绝不切输入模式、不弹系统 sheet。
     @MainActor
-    func testKeyboardSwitchExitsBeforeAdvancingAndDoesNotWrite() {
+    func testResetStaysInUniverseKeyboardWithoutPresentingOrSwitchingModes() throws {
         let owner = makeOwner(saved: 60)
         var writes = 0
         owner.keyboardRowHeightSink = { _ in writes += 1 }
         _ = enter(owner)
         owner.previewKeyboardRowHeight(70)
-        owner.switchKeyboardDuringHeightAdjustment()
-        XCTAssertEqual(owner.switchCount, 1)
-        XCTAssertFalse(owner.wasAdjustingWhenSwitched)
-        XCTAssertFalse(owner.isKeyboardHeightAdjusting)
-        XCTAssertEqual(owner.keyHeight, 60)
+        owner.endKeyboardHeightDrag()
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+
+        fire(overlay.resetButton, on: owner)
+        XCTAssertTrue(overlay.isConfirmingReset, "重置必须先进入二段确认")
+        XCTAssertTrue(owner.presentedAlerts.isEmpty, "键盘扩展不得 present 控制器，否则会掉回系统键盘")
+        XCTAssertEqual(owner.switchCount, 0, "重置不得切换输入模式")
+        XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 70, "确认前不得改动会话")
+
+        fire(overlay.resetConfirmButton, on: owner)
+        XCTAssertFalse(overlay.isConfirmingReset)
+        XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, KeyboardHeightSettings.defaultRowHeight)
+        XCTAssertEqual(owner.keyHeight, CGFloat(KeyboardHeightSettings.defaultRowHeight))
+        XCTAssertEqual(owner.switchCount, 0)
+        XCTAssertTrue(owner.isKeyboardHeightAdjusting, "重置后仍在同一次调节会话里")
+
+        // 二段确认的取消只收起确认，不改会话。
+        owner.previewKeyboardRowHeight(66)
+        fire(overlay.resetButton, on: owner)
+        fire(overlay.resetCancelButton, on: owner)
+        XCTAssertFalse(overlay.isConfirmingReset)
+        XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 66)
         XCTAssertEqual(writes, 0)
-        owner.textDidChange(nil)
-        XCTAssertFalse(owner.isKeyboardHeightAdjusting)
+        owner.finishKeyboardHeightAdjustment(.cancelled)
     }
 
     @MainActor
@@ -356,10 +374,16 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
             XCTAssertTrue(overlay.accessibilityViewIsModal)
             XCTAssertTrue(owner.keyboardSurfaceView.accessibilityElementsHidden)
             XCTAssertFalse(owner.keyboardSurfaceView.isUserInteractionEnabled)
-            for control in [
-                overlay.resetButton, overlay.cancelButton, overlay.confirmButton,
-                overlay.nextKeyboardButton,
-            ] {
+            // human-verify #2: 行高数值行与地球键都已移除，面板上只剩三个动作。
+            let visibleTexts = descendants(overlay).compactMap { ($0 as? UILabel)?.text }
+            XCTAssertFalse(
+                visibleTexts.contains { $0.contains("键盘行高") || $0.contains("点") },
+                "不得再显示“键盘行高 xx 点”：\(visibleTexts)")
+            XCTAssertNil(
+                descendants(overlay).compactMap { $0 as? UIButton }.first {
+                    $0.accessibilityIdentifier == "keyboardHeightNextKeyboard"
+                }, "不得再有切换键盘的地球键")
+            for control in [overlay.resetButton, overlay.cancelButton, overlay.confirmButton] {
                 let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: owner.view)
                 let hit = owner.view.hitTest(point, with: nil)
                 XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true)
@@ -614,26 +638,43 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertEqual(cancelled.keyHeight, 45, "取消应恢复原行高")
     }
 
-    /// 重置先弹系统确认 sheet（标题与按钮样式可检查），确认后只回到默认行高。
+    /// 取消 / 确认都要把终态发给主 App：页面据此收起键盘并返回上一页（human-verify #6）。
     @MainActor
-    func testOverlayResetPresentsConfirmationSheetAndAppliesDefault() {
-        let owner = makeOwner()
-        _ = enter(owner)
-        owner.previewKeyboardRowHeight(70)
-        try? XCTUnwrap(owner.keyboardHeightAdjustmentOverlay?.resetButton).map { fire($0, on: owner) }
+    func testCancelAndConfirmPublishPageDismissingExitRecord() throws {
+        let suite = "height-exit-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        let alert = try? XCTUnwrap(owner.presentedAlerts.last)
-        XCTAssertEqual(alert?.title, "重置键盘高度")
-        XCTAssertEqual(alert?.preferredStyle, .actionSheet)
-        XCTAssertEqual(alert?.actions.map(\.title), ["重置", "取消"])
-        XCTAssertEqual(alert?.actions.first?.style, .destructive)
-        XCTAssertEqual(alert?.actions.last?.style, .cancel)
-        XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 70, "确认前不得改动会话")
+        let cancelled = makeOwner(defaults: defaults)
+        cancelled.keyboardRowHeightSink = { _ in }
+        _ = enter(cancelled)
+        cancelled.previewKeyboardRowHeight(70)
+        XCTAssertNil(KeyboardPreviewHeightExit.read(defaults: defaults), "会话开始前没有任何终态记录")
+        cancelled.cancelKeyboardHeightAdjustment()
+        let afterCancel = try XCTUnwrap(KeyboardPreviewHeightExit.read(defaults: defaults))
+        XCTAssertEqual(afterCancel.reason, "cancelled")
+        XCTAssertTrue(afterCancel.dismissesPage)
 
-        owner.applyKeyboardHeightReset()
-        XCTAssertEqual(
-            owner.keyboardHeightAdjustmentSession?.pendingRowHeight,
-            KeyboardHeightSettings.defaultRowHeight)
+        let confirmed = makeOwner(defaults: defaults)
+        var saved: Int?
+        confirmed.keyboardRowHeightSink = { saved = $0 }
+        _ = enter(confirmed)
+        confirmed.previewKeyboardRowHeight(66)
+        confirmed.endKeyboardHeightDrag()
+        confirmed.confirmKeyboardHeightAdjustment()
+        let afterConfirm = try XCTUnwrap(KeyboardPreviewHeightExit.read(defaults: defaults))
+        XCTAssertEqual(afterConfirm.reason, "confirmed")
+        XCTAssertTrue(afterConfirm.dismissesPage)
+        XCTAssertNotEqual(afterConfirm.token, afterCancel.token)
+        XCTAssertEqual(saved, 66)
+
+        // 被动收尾（页面离开 / 键盘销毁）不是用户请求，不能把主 App 弹回去。
+        let passive = makeOwner(defaults: defaults)
+        _ = enter(passive)
+        passive.finishKeyboardHeightAdjustment(.disappeared)
+        let afterPassive = try XCTUnwrap(KeyboardPreviewHeightExit.read(defaults: defaults))
+        XCTAssertEqual(afterPassive.reason, "disappeared")
+        XCTAssertFalse(afterPassive.dismissesPage)
     }
 
     /// 样式预览页给出样例候选、禁用按键输入，并随通知在 26 键与九键之间真实切换。
@@ -661,6 +702,59 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         defaults.set(20, forKey: CharacterKeyStyle.sizeKey)
         owner.refreshSettingsPreview()
         XCTAssertEqual(owner.characterKeyStyle.size, 20)
+    }
+
+    /// human-verify #8：字符键字号必须在**同一批按钮实例**上原地变大变小，不重建视图树。
+    @MainActor
+    func testKeycapFontSizeScalesExistingButtonsInPlaceWithoutRebuildingRows() throws {
+        let suite = "style-keysize-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = makeOwner(defaults: defaults)
+        owner.isStylePreview = true
+        defaults.set(KeyboardLayoutStyle.twentySixKey.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
+        defaults.set(13, forKey: CharacterKeyStyle.sizeKey)
+        owner.refreshSettingsPreview()
+
+        let keyButtons = descendants(owner.rootStack).compactMap { $0 as? KeyboardKeyButton }
+        let rowViews = owner.rootStack.arrangedSubviews.map(ObjectIdentifier.init)
+        let printSize = try XCTUnwrap(keyButtons.first?.titleLabel?.font.pointSize)
+        XCTAssertEqual(printSize, 13, accuracy: 0.5)
+        XCTAssertFalse(keyButtons.isEmpty)
+
+        defaults.set(22, forKey: CharacterKeyStyle.sizeKey)
+        owner.refreshSettingsPreview()
+
+        let after = descendants(owner.rootStack).compactMap { $0 as? KeyboardKeyButton }
+        XCTAssertEqual(after.map(ObjectIdentifier.init), keyButtons.map(ObjectIdentifier.init), "键帽实例必须原样保留")
+        XCTAssertEqual(owner.rootStack.arrangedSubviews.map(ObjectIdentifier.init), rowViews, "行不得重建")
+        let grown = try XCTUnwrap(after.first?.titleLabel?.font.pointSize)
+        XCTAssertEqual(grown, 22, accuracy: 0.5, "字号必须就地变大")
+        XCTAssertEqual(owner.characterKeyStyle.size, 22)
+    }
+
+    /// human-verify #7：候选字号变化只重配候选栏，键帽字体一概不动。
+    @MainActor
+    func testCandidateFontSizeOnlyRefreshesCandidateBarNotKeycaps() throws {
+        let suite = "style-tier-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = makeOwner(defaults: defaults)
+        owner.isStylePreview = true
+        defaults.set(KeyboardLayoutStyle.twentySixKey.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
+        defaults.set(17, forKey: CharacterKeyStyle.sizeKey)
+        owner.refreshSettingsPreview()
+        let before = descendants(owner.rootStack).compactMap { $0 as? KeyboardKeyButton }
+        let fontsBefore = before.map { $0.titleLabel?.font.pointSize }
+        let identitiesBefore = before.map(ObjectIdentifier.init)
+
+        defaults.set(22, forKey: CandidateFontSettings.storageKey)
+        owner.refreshSettingsPreview()
+
+        let after = descendants(owner.rootStack).compactMap { $0 as? KeyboardKeyButton }
+        XCTAssertEqual(after.map(ObjectIdentifier.init), identitiesBefore, "候选字号不得重建键帽")
+        XCTAssertEqual(after.map { $0.titleLabel?.font.pointSize }, fontsBefore, "候选字号不得改键帽字体")
+        XCTAssertEqual(owner.candidateFontSnapshot.settings.tier, 22, "候选栏快照必须重新读取")
     }
 
     @MainActor

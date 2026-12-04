@@ -155,6 +155,8 @@ public enum KeyboardKeyFaceApplier {
         keyStyle: CharacterKeyStyle,
         shifted: Bool
     ) {
+        // 记住最后一次应用的键面：字号/字重就地刷新时不必重建按钮。
+        (button as? KeyboardKeyButton)?.appliedKeyFace = face
         // 样式在前：字号与颜色由 style 决定，face 只描述例外（权重、缩放下限）。
         KeyboardKeyStyler.apply(face.style, to: button, metrics: metrics, traits: traits)
         if let symbol = face.systemSymbol {

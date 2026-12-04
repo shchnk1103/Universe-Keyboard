@@ -221,6 +221,7 @@ extension KeyboardViewController {
         if isStylePreview {
             let layout = KeyboardLayoutStyle.resolve(
                 sharedDefaults?.string(forKey: KeyboardPreviewNotification.layoutKey))
+            previewedLayoutStyle = layout
             if layout == .nineKey {
                 for row in makeT9NineKeyChrome() { rootStack.addArrangedSubview(row) }
             } else {
@@ -234,6 +235,7 @@ extension KeyboardViewController {
             }
             return
         }
+        previewedLayoutStyle = nil
         switch state.currentPage {
         case .letters:
             let usesT9Chrome =

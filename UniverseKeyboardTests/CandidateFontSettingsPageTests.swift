@@ -120,7 +120,7 @@ nonisolated final class CandidateFontSettingsPageTests: XCTestCase {
         XCTAssertEqual(CandidateFontSettingsCopy.subtitle, "调整键盘候选词的字号")
         XCTAssertEqual(
             CandidateFontSettingsCopy.footer,
-            "更改在键盘下次出现时生效。选择“默认”时跟随系统“更大字体”设置。")
+            "调整时预览键盘立即更新。选择“默认”时跟随系统“更大字体”设置。")
         for text in [
             CandidateFontSettingsCopy.title, CandidateFontSettingsCopy.subtitle,
             CandidateFontSettingsCopy.footer, CandidateFontSettingsCopy.preview,

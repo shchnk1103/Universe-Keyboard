@@ -148,6 +148,84 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         }
     }
 
+    // MARK: - human-verify #1 / #6 的页面侧接线
+
+    /// 键盘出现 / 移动 / 收起的系统通知就是“指示器该不该显示”的唯一判据。
+    @MainActor
+    func testSystemKeyboardFrameTracksShowChangeAndHide() async {
+        let center = NotificationCenter()
+        let observer = SystemKeyboardFrameObserver(center: center)
+        XCTAssertNil(observer.frame)
+        observer.start()
+
+        let shown = CGRect(x: 0, y: 590, width: 390, height: 254)
+        center.post(
+            name: UIResponder.keyboardWillShowNotification, object: nil,
+            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: shown])
+        await waitUntil { observer.frame == shown }
+
+        let moved = CGRect(x: 0, y: 458, width: 390, height: 386)
+        center.post(
+            name: UIResponder.keyboardWillChangeFrameNotification, object: nil,
+            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: moved])
+        await waitUntil { observer.frame == moved }
+
+        center.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+        await waitUntil { observer.frame == nil }
+
+        observer.stop()
+        center.post(
+            name: UIResponder.keyboardWillShowNotification, object: nil,
+            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: shown])
+        await waitUntil { observer.frame == nil }
+    }
+
+    /// 取消 / 确认的终态记录把页面弹回上一页；同一页面只弹一次，旧记录不会误触新页面。
+    @MainActor
+    func testExitMonitorDismissesOnlyForFreshUserExitRecords() throws {
+        let suite = "height-page-exit-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // 上一次进入留下的旧记录不能把新页面立刻弹走。
+        KeyboardPreviewHeightExit(reason: "cancelled").publish(defaults: defaults)
+        let monitor = KeyboardHeightPageExitMonitor(defaults: defaults)
+        var dismissals = 0
+        monitor.onDismiss = { dismissals += 1 }
+        monitor.start()
+        monitor.handleSignal()
+        XCTAssertEqual(dismissals, 0, "进入页面时已有的记录属于历史")
+
+        KeyboardPreviewHeightExit(reason: "confirmed").publish(defaults: defaults)
+        monitor.handleSignal()
+        XCTAssertEqual(dismissals, 1)
+        monitor.handleSignal()
+        XCTAssertEqual(dismissals, 1, "同一页面只返回一次")
+        monitor.stop()
+
+        // 被动收尾不是用户请求；下一次进入也不会被它弹走。
+        let passive = KeyboardHeightPageExitMonitor(defaults: defaults)
+        var passiveDismissals = 0
+        passive.onDismiss = { passiveDismissals += 1 }
+        passive.start()
+        KeyboardPreviewHeightExit(reason: "disappeared").publish(defaults: defaults)
+        passive.handleSignal()
+        XCTAssertEqual(passiveDismissals, 0)
+        passive.stop()
+    }
+
+    /// 记录编解码：token 与原因逐字往返，坏数据一律视为没有记录。
+    @MainActor
+    func testExitRecordRoundTripsAndRejectsMalformedValues() {
+        let record = KeyboardPreviewHeightExit(reason: "cancelled")
+        XCTAssertEqual(KeyboardPreviewHeightExit(encoded: record.encoded), record)
+        XCTAssertTrue(record.dismissesPage)
+        XCTAssertFalse(KeyboardPreviewHeightExit(reason: "pageLeft").dismissesPage)
+        for bad in [nil, "", "cancelled", "cancelled#", "#token", "cancelled#not-a-uuid", "a#b#c"] as [String?] {
+            XCTAssertNil(KeyboardPreviewHeightExit(encoded: bad))
+        }
+    }
+
     @MainActor
     func testEntryAndSearchUseHeightDestinationAndFixedFullAccessCopy() throws {
         let entries = SettingsSearchCatalog.all.filter { $0.id == "keyboardHeight" }
@@ -337,6 +415,15 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         host.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
         window.isHidden = false
         return window
+    }
+
+    /// 通知投递到主队列，等条件成立即可，不引入固定 sleep。
+    @MainActor
+    private func waitUntil(_ condition: () -> Bool) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(2))
+        while !condition(), clock.now < deadline { await Task.yield() }
+        XCTAssertTrue(condition())
     }
 
     @MainActor

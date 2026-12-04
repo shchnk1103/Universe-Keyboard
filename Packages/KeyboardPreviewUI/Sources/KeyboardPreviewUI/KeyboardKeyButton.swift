@@ -37,6 +37,8 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
     /// must not change this; `touchUpInside` reads it instead of a second box.
     public var localTouchBounds: CGRect?
     public var visualStyle: KeyVisualStyle = .character
+    /// 最后一次应用到本键的键面描述。设置预览改字号时据此就地刷新，不重建按钮。
+    public var appliedKeyFace: KeyboardKeyFace?
     /// Per r3 §3: only ordinary character keys (26-key letters, text-row insertKey
     /// keys, and nine-key 2–9) participate in press-order rollover; function keys stay false.
     public var isOrdinaryRolloverParticipant = false

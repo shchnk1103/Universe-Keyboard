@@ -80,9 +80,12 @@ nonisolated final class KeyboardAppearanceSubpageTests: XCTestCase {
             XCTAssertTrue(page.contains("onDisappear"))
             XCTAssertTrue(page.contains("hidesTabBar = false"))
         }
-        XCTAssertEqual(height.components(separatedBy: "DragGesture").count - 1, 1)
-        XCTAssertTrue(height.contains("KeyboardHeightDragHitStrip"))
-        XCTAssertTrue(height.contains("minimumHitStripHeight"))
+        // 页面本身不再自带拖动条：把手、虚线目标线都在窗口层，和键盘同生同灭。
+        XCTAssertFalse(height.contains("DragGesture"))
+        XCTAssertFalse(height.contains("KeyboardHeightDragHitStrip"))
+        XCTAssertTrue(height.contains("KeyboardHeightDragIndicator"))
+        XCTAssertTrue(height.contains("SystemKeyboardFrameObserver"))
+        XCTAssertTrue(height.contains("KeyboardHeightPageExitMonitor"))
         XCTAssertTrue(height.contains("KeyboardHeightSettingsCopy.fullAccessExplanation"))
         XCTAssertTrue(height.contains("KeyboardHeightInputHost"))
         XCTAssertTrue(height.contains("KeyboardPreviewNotification.heightKey"))

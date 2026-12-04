@@ -198,6 +198,8 @@ class KeyboardViewController: UIInputViewController {
     var isT9NumberPadShortcutStripActive = false
     /// A settings preview must never send key or candidate actions to its host.
     var isStylePreview = false
+    /// 样式预览当前画出来的版式；只有它变化才需要重建视图树。
+    var previewedLayoutStyle: KeyboardLayoutStyle?
     var previewSignalObserver: KeyboardPreviewSignalObserver?
     /// 地球键（输入法切换），iOS 要求所有第三方键盘必须提供
     var nextKeyboardButton: UIButton!

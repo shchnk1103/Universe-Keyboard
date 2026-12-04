@@ -137,6 +137,8 @@ struct KeyboardHeightAdjustmentSession {
     }
 }
 
+/// 会话终态。只有 `confirmed` / `cancelled` 是用户请求，主 App 据此返回上一页；
+/// 其余是页面离开、宿主换文档或键盘销毁等被动收尾。
 enum KeyboardHeightAdjustmentExit: String {
-    case confirmed, cancelled, pageLeft, hostChanged, keyboardSwitched, windowRemoved, disappeared
+    case confirmed, cancelled, pageLeft, hostChanged, windowRemoved, disappeared
 }

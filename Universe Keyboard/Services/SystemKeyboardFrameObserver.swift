@@ -1,0 +1,104 @@
+import KeyboardCore
+import Observation
+import UIKit
+
+/// 系统键盘在窗口里的位置：既是“键盘是否可见”的唯一判据，也是指示器停靠的上界。
+///
+/// 只观察系统通知，不假设键盘一定由哪个输入模式呈现——第三方键盘、系统键盘
+/// 走的是同一条 `keyboardWillShow/ChangeFrame/Hide` 通道。frame 保持屏幕坐标，
+/// 由视图在窗口坐标系里换算，避免安全区或窗口尺寸差异带来偏移。
+@MainActor
+@Observable
+final class SystemKeyboardFrameObserver {
+    /// 键盘在屏幕坐标里的 frame；键盘不可见时为 `nil`。
+    private(set) var frame: CGRect?
+
+    /// 观察令牌在 `deinit` 里也要能读到，因此显式退出隔离检查；只在本类型的
+    /// 主线程生命周期内读写，没有跨线程并发访问。
+    @ObservationIgnored nonisolated(unsafe) private var tokens: [NSObjectProtocol] = []
+    @ObservationIgnored private let center: NotificationCenter
+
+    /// 注册留给 `start()`：SwiftUI 每次重建页面结构体都会构造一个临时实例，
+    /// 这里不能有注册/注销的副作用。
+    init(center: NotificationCenter = .default) {
+        self.center = center
+    }
+
+    deinit {
+        for token in tokens { NotificationCenter.default.removeObserver(token) }
+    }
+
+    /// 开始观察；重复调用不会重复注册。
+    func start() {
+        guard tokens.isEmpty else { return }
+        let names: [Notification.Name] = [
+            UIResponder.keyboardWillShowNotification,
+            UIResponder.keyboardWillChangeFrameNotification,
+            UIResponder.keyboardWillHideNotification,
+        ]
+        tokens = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                // Notification 本身不是 Sendable：只把可发送的取值带进主线程。
+                let hidden = note.name == UIResponder.keyboardWillHideNotification
+                let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                MainActor.assumeIsolated { self?.apply(isHidden: hidden, frame: end) }
+            }
+        }
+    }
+
+    /// 停止观察并丢弃位置；页面离开时必须调用，否则会跟着下一次键盘出现再显示指示器。
+    func stop() {
+        for token in tokens { center.removeObserver(token) }
+        tokens.removeAll()
+        frame = nil
+    }
+
+    private func apply(isHidden: Bool, frame end: CGRect?) {
+        guard !isHidden, let end else {
+            frame = nil
+            return
+        }
+        frame = end
+    }
+}
+
+/// 键盘里的 `取消 / 确认` 必须把主 App 带回上一页：扩展先写 App Group 再发 Darwin 通知，
+/// 这里读出记录并按 token 去重，避免本次页面自己的收尾记录把下一次进入立刻弹回去。
+@MainActor
+final class KeyboardHeightPageExitMonitor {
+    /// 请求收起键盘并返回上一页；同一页面生命周期内最多触发一次。
+    var onDismiss: (() -> Void)?
+
+    private let defaults: UserDefaults?
+    private var signalObserver: KeyboardPreviewSignalObserver?
+    private var handledToken: UUID?
+    private(set) var didRequestDismiss = false
+
+    init(defaults: UserDefaults? = UserDefaults(suiteName: universeAppGroupID)) {
+        self.defaults = defaults
+    }
+
+    /// 进入页面：把当前记录当作历史，只对新记录作出反应。
+    func start() {
+        handledToken = KeyboardPreviewHeightExit.read(defaults: defaults)?.token
+        didRequestDismiss = false
+        signalObserver = KeyboardPreviewSignalObserver { [weak self] in
+            self?.handleSignal()
+        }
+    }
+
+    func stop() {
+        signalObserver = nil
+        handledToken = nil
+    }
+
+    /// Darwin 通知回调边界，测试可单独驱动。
+    func handleSignal() {
+        guard let exit = KeyboardPreviewHeightExit.read(defaults: defaults) else { return }
+        guard exit.token != handledToken else { return }
+        handledToken = exit.token
+        guard exit.dismissesPage, !didRequestDismiss else { return }
+        didRequestDismiss = true
+        onDismiss?()
+    }
+}
