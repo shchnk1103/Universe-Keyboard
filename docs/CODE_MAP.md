@@ -80,6 +80,43 @@
 - 展开面板（`presentPinyinPathExpandedPanel` — `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift`，及加载更多）的断言归属：UNKNOWN。
 - 与 Partial Commit、删除恢复、T9 身份（`T9CompositionIdentity` — `Packages/KeyboardCore/Sources/KeyboardCore/T9CompositionIdentity.swift`）的交互只在测试名层面可见，本节未展开：UNKNOWN。
 
+## 设置页真实键盘预览（高度与样式）
+
+**职责**：设置页不再画 App 内的假键盘，而是用隐藏输入宿主唤出真实键盘扩展，按共享设置渲染高度预览或样式预览；App 只写 App Group 值并发 Darwin 通知，键盘侧据此实时刷新。出处：`Universe Keyboard/Views/Components/KeyboardHeightInputHost.swift`、`Keyboard/Controllers/KeyboardViewController+HeightAdjustment.swift` 类型注释。
+
+**预览协议与通知**
+- `Packages/KeyboardCore/Sources/KeyboardCore/KeyboardPreviewMarker.swift` — 文档标记协议 `KeyboardPreviewMarker`（形如 `universe-keyboard:<mode>:v1:<uuid>`，模式含 `heightAdjustment` / `stylePreview`），由键盘扩展在 `textDidChange` 中解析以进入 / 退出预览；`KeyboardPreviewNotification` 提供 Darwin 通知名 `com.universe-keyboard.settings-preview.changed` 与两个 App Group 键 `keyboard_settings_preview_layout`、`keyboard_settings_preview_row_height`，以及发送函数 `post()`。
+- `Keyboard/Controllers/KeyboardViewController+DocumentChanges.swift` — 解析标记并切换 `isStylePreview` / 高度调整会话。
+- `Keyboard/Controllers/KeyboardViewController+HeightAdjustment.swift` — `KeyboardPreviewSignalObserver` 监听 Darwin 通知并调用 `refreshSettingsPreview`。
+
+**召唤与 fallback（App 侧）**
+- `Universe Keyboard/Views/Components/KeyboardHeightInputHost.swift` — `KeyboardHeightInputHost`（SwiftUI 包装）、`KeyboardHeightInputHostView`（1×1 隐藏宿主管焦点与标记）、`KeyboardHeightInvisibleTextField`（覆写 `textInputMode` / `textInputContextIdentifier`，阻止字符输入）；`KeyboardInputModePreference` 是“按语言尽量选中文键盘”的纯逻辑。公开 API `UITextInputMode` 只暴露 `primaryLanguage`，无法证明选中的是本扩展，因此设置页始终保留手动切换提示与“重新打开预览键盘”按钮。
+- `Universe Keyboard/Models/KeyboardHeightAdjustmentPageSession.swift` — `KeyboardHeightAdjustmentPageSession` 管理页面出现 / 离开时的标记与焦点（`beginIfNeeded`、`reopen`、`end`）。
+- `Universe Keyboard/Views/Settings/KeyboardHeightSettingsView.swift`、`Universe Keyboard/Views/Settings/CandidateAndKeyStyleSettingsView.swift` — 两个设置子页的宿主与通知写入；样式页写入布局键并在离开时清除。
+
+**高度预览**
+- `Universe Keyboard/Models/KeyboardAppearanceHeightDraft.swift` — `KeyboardAppearanceHeightDraft` 负责拖动坐标、`previewBounds(sceneHeight:)` 夹紧、预览行高映射与确认 / 重置写入。
+- `Universe Keyboard/Views/Components/KeyboardTargetHeightGuide.swift` — 目标高度虚线：`KeyboardHeightGuideGeometry.lineY(viewHeight:previewHeight:)` 以窗口（屏幕）底边为基准，`KeyboardTargetHeightGuideView` 由 `CADisplayLink` 以 120 Hz 首选帧率逐帧重绘，`KeyboardTargetHeightGuideAttachmentView` 把线挂到窗口层；线段为 1 pt 虚线，抬手即停。
+- `Keyboard/Views/KeyboardHeightAdjustmentOverlay.swift` — 键盘内玻璃面板 `KeyboardHeightAdjustmentOverlay`，直接渲染“切换键盘 / 重置 / 取消 / 确认”按钮；重置先弹 `UIAlertController`（actionSheet，重置为 destructive、取消为 cancel）再应用默认行高。材质为 iOS 26+ `UIGlassEffect(style: .regular)`，更早系统 `UIBlurEffect(style: .systemMaterial)`。
+- `Keyboard/Controllers/KeyboardViewController+HeightAdjustment.swift` — 会话入口 `synchronizeKeyboardHeightAdjustment`、`previewKeyboardRowHeight`、`endKeyboardHeightDrag`、`refreshSettingsPreview`、`resetKeyboardHeightPreview`、`applyKeyboardHeightReset`；`Keyboard/Services/KeyboardHeightAdjustmentSession.swift` 持有 `pendingRowHeight`、`savedValue` 与 `reset()`。
+
+**样式预览（扩展侧）**
+- `Keyboard/Controllers/KeyboardViewController+Presentation.swift` — `isStylePreview` 为真时禁用 `rootStack` 交互，并按 `KeyboardLayoutStyle.resolve` 读取布局键：九键走 `makeT9NineKeyChrome`，二十六键走 `KeyboardSurfaceComposer` 组装的页面。
+- `Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift` — 样式预览固定给出样例候选 `ni hao` + `你`、`好`、`你好`，证明候选栏按真实数据源渲染。
+- `Keyboard/Controllers/KeyboardViewController+HeightAdjustment.swift` — `refreshSettingsPreview` 在样式预览下重读 `CharacterKeyStyle`、重算候选字体并 `reloadKeyboard()`，实现字号、加粗、三处大小写与 26 / 九键切换的实时刷新。
+
+**共享键盘组装**
+- `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardSurfaceComposer.swift` — `KeyboardSurfaceComposer` 生产与预览共用：`assembleT9NineKeyChrome` 组装九键，`assembleEdgeWrappedRow` / 二十六键页面组装其余布局。
+- 九键不调用 `KeyboardRowGeometry.equalizeRowHeights`：宿主给的额外高度落到底行，高度不足时字母行保持 `keyHeight`、由底行吸收压缩（由 `testT9GeometryAtLargeBoldSize` 守护）；二十六键页面保留四行等高均摊。`KeyboardRowGeometry` 与 `KeyboardSurfaceBudget` 同目录。
+
+**对应测试文件**
+- `UniverseKeyboardTests/KeyboardTargetHeightGuideTests.swift` — `lineY` 几何、窗口挂载与非交互、虚线像素位置与间隙、`CADisplayLink` 只在激活时运行且首选 / 最大帧率为 120、逐帧请求重绘、输入模式偏好纯逻辑。
+- `UniverseKeyboardTests/KeyboardHeightSettingsTests.swift` — `KeyboardAppearanceHeightDraft` 拖动坐标映射与夹紧、宿主焦点与重开。
+- `KeyboardLayoutIntegrationTests/KeyboardHeightAdjustmentTests.swift` — App Group 高度键 + Darwin 通知驱动真实键盘会话、遮罩确认 / 取消、重置弹窗内容、样式预览候选与非交互、布局键切换与键帽字号刷新、九键几何。
+- `UniverseKeyboardTests/KeyboardSurfaceComposerTests.swift`、`UniverseKeyboardTests/KeyboardPreviewLayoutParityTests.swift` — 组装器与生产键位几何的对比。
+- `UniverseKeyboardTests/KeyboardAppearanceSubpageTests.swift` — 外观子页路由与文案。
+- `KeyboardTests/ControllerLayout/CompactHeaderControllerLayoutTests.swift` — `testT9GeometryAtLargeBoldSize`（同一文件也编入 `KeyboardLayoutIntegrationTests` target 运行）。
+
 ## 未覆盖
 
 - 主 App（`Universe Keyboard/`）各子系统 — TODO-after-launch
