@@ -1,8 +1,8 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import RimeBridge
 import UIKit
 import os
-import KeyboardPreviewUI
 
 // MARK: - PB-016 PR-2: quick menu controller wiring
 //

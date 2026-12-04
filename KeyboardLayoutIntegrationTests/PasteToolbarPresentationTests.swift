@@ -1,7 +1,7 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 import XCTest
-import KeyboardPreviewUI
 
 /// presentation、失败行和生命周期。不断言读取次数：B1 不读剪贴板。
 nonisolated final class PasteToolbarPresentationTests: XCTestCase {

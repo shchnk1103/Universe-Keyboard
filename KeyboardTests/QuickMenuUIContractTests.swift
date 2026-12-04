@@ -1,5 +1,5 @@
-import XCTest
 import KeyboardPreviewUI
+import XCTest
 
 /// PB-016 PR-2: UI wiring contracts for the quick menu. Keyboard.appex is not
 /// linkable from XCTest, so these are source-contract checks over the

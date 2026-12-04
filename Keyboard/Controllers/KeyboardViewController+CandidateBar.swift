@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 //
 //  KeyboardViewController+CandidateBar.swift
 //  Keyboard
@@ -20,7 +21,6 @@ import KeyboardCore
 //    └──────────────────────────────────────────┘
 //
 import UIKit
-import KeyboardPreviewUI
 
 // MARK: === 候选栏 ===
 

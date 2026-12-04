@@ -74,7 +74,9 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         draft.previewHeight = bounds.upperBound
         XCTAssertTrue(draft.confirm(sceneHeight: 600, defaults: defaults))
         XCTAssertEqual(defaults.object(forKey: key) as? Int, 48)
-        XCTAssertEqual(defaults.object(forKey: key) as? Int, try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 600))
+        XCTAssertEqual(
+            defaults.object(forKey: key) as? Int,
+            try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 600))
     }
 
     @MainActor
@@ -138,7 +140,10 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         XCTAssertEqual(draft.adjust(increased: true, sceneHeight: 844), "已到边界")
         XCTAssertEqual(draft.adjust(increased: false, sceneHeight: 844), "已调低")
         XCTAssertNil(defaults.object(forKey: KeyboardAppearanceHeightDraft.key))
-        for phrase in [KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered, KeyboardHeightAdjustmentAnnouncement.boundary] {
+        for phrase in [
+            KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered,
+            KeyboardHeightAdjustmentAnnouncement.boundary,
+        ] {
             XCTAssertNil(phrase.rangeOfCharacter(from: .decimalDigits))
         }
     }

@@ -1,7 +1,7 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import RimeBridge
 import UIKit
-import KeyboardPreviewUI
 
 extension KeyboardViewController {
     /// 009 S1c: process-level pump install (once); never touched from the key path.

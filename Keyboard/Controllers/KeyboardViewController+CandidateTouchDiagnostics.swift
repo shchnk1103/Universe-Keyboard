@@ -1,6 +1,6 @@
 import KeyboardCore
-import QuartzCore
 import KeyboardPreviewUI
+import QuartzCore
 
 #if DEBUG
     extension KeyboardViewController: CandidateTouchDiagnosticSink {

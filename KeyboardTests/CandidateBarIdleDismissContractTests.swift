@@ -1,5 +1,5 @@
-import XCTest
 import KeyboardPreviewUI
+import XCTest
 
 final class CandidateBarIdleDismissContractTests: XCTestCase {
     func testTrailingButtonWiresDismissAndKeepsExpand() throws {

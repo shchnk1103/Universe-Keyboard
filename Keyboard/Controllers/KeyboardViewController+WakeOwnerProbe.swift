@@ -1,6 +1,6 @@
 import KeyboardCore
-import UIKit
 import KeyboardPreviewUI
+import UIKit
 
 #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
     extension KeyboardViewController {

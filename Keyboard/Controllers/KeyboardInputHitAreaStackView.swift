@@ -1,6 +1,6 @@
 import KeyboardCore
-import UIKit
 import KeyboardPreviewUI
+import UIKit
 
 /// A persistent, invisible UIControl for the part of one touch cell that lies
 /// outside the visible key. The real button remains responsible for rendering,

@@ -1,6 +1,6 @@
 import KeyboardCore
-import UIKit
 import KeyboardPreviewUI
+import UIKit
 
 extension KeyboardViewController {
     @objc func insertKey(_ sender: UIButton) {

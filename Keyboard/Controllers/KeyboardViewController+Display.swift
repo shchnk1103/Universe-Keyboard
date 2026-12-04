@@ -48,7 +48,7 @@ extension KeyboardViewController {
         case .letters: return "123"
         case .numbers: return "#+="
         case .symbols: return "😊"
-        case .emoji:   return "ABC"
+        case .emoji: return "ABC"
         }
     }
 
@@ -60,10 +60,10 @@ extension KeyboardViewController {
         let state = controller.state
         if state.currentPage != .letters { return "space" }
         if controller.usesT9InputSemantics,
-           T9CompositionCommitPolicy.isActiveT9Composition(
-               usesT9InputSemantics: true,
-               rawInput: state.lastRimeOutput?.rawInput
-           )
+            T9CompositionCommitPolicy.isActiveT9Composition(
+                usesT9InputSemantics: true,
+                rawInput: state.lastRimeOutput?.rawInput
+            )
         {
             return "选定"
         }
@@ -84,18 +84,18 @@ extension KeyboardViewController {
     ///   其他 → "return"
     var returnKeyTitle: String {
         switch textDocumentProxy.returnKeyType {
-        case .go:             return "go"
-        case .google:         return "google"
-        case .join:           return "join"
-        case .next:           return "next"
-        case .route:          return "route"
-        case .search:         return "search"
-        case .send:           return "send"
-        case .yahoo:          return "yahoo"
-        case .done:           return "done"
-        case .emergencyCall:  return "SOS"
-        case .continue:       return "continue"
-        default:              return "return"
+        case .go: return "go"
+        case .google: return "google"
+        case .join: return "join"
+        case .next: return "next"
+        case .route: return "route"
+        case .search: return "search"
+        case .send: return "send"
+        case .yahoo: return "yahoo"
+        case .done: return "done"
+        case .emergencyCall: return "SOS"
+        case .continue: return "continue"
+        default: return "return"
         }
     }
 

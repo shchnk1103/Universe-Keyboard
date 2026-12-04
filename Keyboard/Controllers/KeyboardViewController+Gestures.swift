@@ -9,8 +9,8 @@
 //  - UIButton.cancelTracking: 取消按钮的默认 touch 追踪
 //
 import KeyboardCore
-import UIKit
 import KeyboardPreviewUI
+import UIKit
 
 @MainActor
 final class OrdinaryKeyLongPressDelegate: NSObject, UIGestureRecognizerDelegate {

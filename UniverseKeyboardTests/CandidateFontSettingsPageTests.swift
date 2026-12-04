@@ -1,8 +1,8 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import SwiftUI
 import UIKit
 import XCTest
-import KeyboardPreviewUI
 
 @testable import Universe_Keyboard
 

@@ -1,6 +1,6 @@
+import KeyboardPreviewUI
 import UIKit
 import XCTest
-import KeyboardPreviewUI
 
 @testable import KeyboardCore
 
@@ -226,7 +226,8 @@ nonisolated final class T9AdaptiveRowTests: XCTestCase {
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
         #if DEBUG
-            XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 2, "Ordinary layout must not reload again")
+            XCTAssertEqual(
+                bar.debugPathReloadCount, reloadsBeforeFirstPath + 2, "Ordinary layout must not reload again")
         #endif
         let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: 0, section: 0)))
         let label = try XCTUnwrap(descendants(cell).compactMap { $0 as? UILabel }.first { $0.text == "m" })
@@ -312,7 +313,8 @@ nonisolated final class T9AdaptiveRowTests: XCTestCase {
             XCTAssertTrue(collection.visibleCells.isEmpty)
             XCTAssertEqual(bar.bounds.height, 34)
             #if DEBUG
-                XCTAssertEqual(bar.debugPathReloadCount, hintReloadCount, "A hidden collection is not a usable viewport")
+                XCTAssertEqual(
+                    bar.debugPathReloadCount, hintReloadCount, "A hidden collection is not a usable viewport")
             #endif
 
             // The row is positive-height while the hint hides the collection.

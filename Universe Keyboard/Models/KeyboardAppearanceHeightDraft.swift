@@ -64,7 +64,8 @@ struct KeyboardAppearanceHeightDraft {
 
     /// Linear map of the clamped preview onto the synthetic well `80...160`.
     static func wellHeight(forPreview preview: CGFloat, sceneHeight: Double) -> CGFloat? {
-        guard let bounds = previewBounds(sceneHeight: sceneHeight), let clamped = clampedPreview(preview, sceneHeight: sceneHeight)
+        guard let bounds = previewBounds(sceneHeight: sceneHeight),
+            let clamped = clampedPreview(preview, sceneHeight: sceneHeight)
         else { return nil }
         let span = bounds.upperBound - bounds.lowerBound
         let fraction = span > 0 ? (clamped - bounds.lowerBound) / span : 0
@@ -184,12 +185,18 @@ struct KeyboardAppearanceHeightDraft {
             let upper = Self.portraitUpperBound(sceneHeight: sceneHeight)
         else { return }
         let saved = (defaults?.object(forKey: Self.key) as? Int) ?? KeyboardHeightSettings.defaultRowHeight
-        let fraction = upper <= Double(KeyboardHeightSettings.minimumRowHeight)
+        let fraction =
+            upper <= Double(KeyboardHeightSettings.minimumRowHeight)
             ? 0
-            : min(max((Double(saved) - Double(KeyboardHeightSettings.minimumRowHeight)) / (upper - Double(KeyboardHeightSettings.minimumRowHeight)), 0), 1)
+            : min(
+                max(
+                    (Double(saved) - Double(KeyboardHeightSettings.minimumRowHeight))
+                        / (upper - Double(KeyboardHeightSettings.minimumRowHeight)), 0), 1)
         let well = Self.minimumWellHeight + CGFloat(fraction) * (Self.maximumWellHeight - Self.minimumWellHeight)
         let span = bounds.upperBound - bounds.lowerBound
-        let preview = bounds.lowerBound + ((well - Self.minimumWellHeight) / (Self.maximumWellHeight - Self.minimumWellHeight)) * span
+        let preview =
+            bounds.lowerBound + ((well - Self.minimumWellHeight) / (Self.maximumWellHeight - Self.minimumWellHeight))
+            * span
         previewHeight = preview
         committedPreviewHeight = preview
         wellHeight = well
@@ -291,7 +298,11 @@ enum KeyboardPreviewCopy {
     static let resetUnavailable = "暂时无法重置键盘高度"
 
     static var heightPagePhrases: [String] {
-        [reset, cancel, confirm, resetSheetTitle, resetSheetMessage, resetSheetConfirm, resetSucceeded, resetUnavailable, KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered, KeyboardHeightAdjustmentAnnouncement.boundary, heightTitle, reopenMarker]
+        [
+            reset, cancel, confirm, resetSheetTitle, resetSheetMessage, resetSheetConfirm, resetSucceeded,
+            resetUnavailable, KeyboardHeightAdjustmentAnnouncement.raised, KeyboardHeightAdjustmentAnnouncement.lowered,
+            KeyboardHeightAdjustmentAnnouncement.boundary, heightTitle, reopenMarker,
+        ]
     }
 }
 
@@ -336,8 +347,9 @@ enum KeyboardPreviewCatalog {
     }
 
     static func isLatin(_ title: String) -> Bool {
-        !title.isEmpty && title.unicodeScalars.allSatisfy { scalar in
-            (65...90).contains(scalar.value) || (97...122).contains(scalar.value)
-        }
+        !title.isEmpty
+            && title.unicodeScalars.allSatisfy { scalar in
+                (65...90).contains(scalar.value) || (97...122).contains(scalar.value)
+            }
     }
 }

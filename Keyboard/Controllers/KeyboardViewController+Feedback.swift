@@ -1,9 +1,9 @@
 import CoreFoundation
 import Foundation
 import KeyboardCore
+import KeyboardPreviewUI
 import RimeBridge
 import UIKit
-import KeyboardPreviewUI
 
 // MARK: - PB-001 Option A: audio/haptics sync hygiene
 

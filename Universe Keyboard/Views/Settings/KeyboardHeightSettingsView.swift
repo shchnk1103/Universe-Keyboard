@@ -70,11 +70,16 @@ struct KeyboardHeightSettingsView: View {
                     .font(.headline)
                 Text(KeyboardPreviewCopy.resetSheetMessage)
                     .font(.body)
-                AppActionButton(title: KeyboardPreviewCopy.resetSheetConfirm, systemImage: "arrow.counterclockwise", prominence: .primary, minHeight: 44) {
+                AppActionButton(
+                    title: KeyboardPreviewCopy.resetSheetConfirm, systemImage: "arrow.counterclockwise",
+                    prominence: .primary, minHeight: 44
+                ) {
                     confirmReset()
                 }
                 .accessibilityIdentifier("keyboardHeight.reset.confirm")
-                AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44) {
+                AppActionButton(
+                    title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44
+                ) {
                     showingResetSheet = false
                 }
                 .accessibilityIdentifier("keyboardHeight.reset.cancel")
@@ -101,7 +106,8 @@ struct KeyboardHeightSettingsView: View {
 
     private var previewSnapshot: KeyboardPreviewSnapshot {
         let rowHeight = max(1, (draft.previewHeight - KeyboardAppearanceHeightDraft.chromeHeight) / 4)
-        let style = CharacterKeyStyle(size: 17, bold: false, chinese26: .upper, chinese9: .upper, english26: .followShift)
+        let style = CharacterKeyStyle(
+            size: 17, bold: false, chinese26: .upper, chinese9: .upper, english26: .followShift)
         return KeyboardPreviewSnapshot(
             layout: .twentySixKey,
             rowHeight: rowHeight,
@@ -121,7 +127,8 @@ struct KeyboardHeightSettingsView: View {
     }
 
     private var preview: some View {
-        let width = draft.previewWidth > 0
+        let width =
+            draft.previewWidth > 0
             ? draft.previewWidth
             : KeyboardAppearanceHeightDraft.previewWidth(screenWidth: CGFloat(sceneWidth))
         return VStack(spacing: 8) {
@@ -149,15 +156,21 @@ struct KeyboardHeightSettingsView: View {
 
     @ViewBuilder
     private var actionRowContents: some View {
-        AppActionButton(title: KeyboardPreviewCopy.reset, systemImage: "arrow.counterclockwise", prominence: .secondary, minHeight: 44) {
+        AppActionButton(
+            title: KeyboardPreviewCopy.reset, systemImage: "arrow.counterclockwise", prominence: .secondary,
+            minHeight: 44
+        ) {
             showingResetSheet = true
         }
         .accessibilityIdentifier("keyboardHeight.reset")
-        AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44) {
+        AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44)
+        {
             draft.cancel()
             dismiss()
         }
-        AppActionButton(title: KeyboardPreviewCopy.confirm, systemImage: "checkmark", prominence: .primary, minHeight: 44) {
+        AppActionButton(
+            title: KeyboardPreviewCopy.confirm, systemImage: "checkmark", prominence: .primary, minHeight: 44
+        ) {
             draft.confirm(sceneHeight: sceneHeight, defaults: defaults)
         }
     }
@@ -208,12 +221,16 @@ private struct SceneMetricsReader: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SceneMetricsView {
         let view = SceneMetricsView()
-        view.report = { height = $0; width = $1 }
+        view.report = {
+            height = $0; width = $1
+        }
         return view
     }
 
     func updateUIView(_ uiView: SceneMetricsView, context: Context) {
-        uiView.report = { height = $0; width = $1 }
+        uiView.report = {
+            height = $0; width = $1
+        }
     }
 
     final class SceneMetricsView: UIView {

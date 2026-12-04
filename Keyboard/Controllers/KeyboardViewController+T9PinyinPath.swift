@@ -1,6 +1,6 @@
 import KeyboardCore
-import UIKit
 import KeyboardPreviewUI
+import UIKit
 
 /// Archived adaptive behavior remains build-selectable, not a user setting.
 enum T9PathRowReservation {

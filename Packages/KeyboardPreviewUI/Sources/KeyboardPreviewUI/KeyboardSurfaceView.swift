@@ -19,7 +19,8 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
             rowHeight: 45,
             interfaceStyle: .light,
             candidateTier: 17,
-            keyStyle: CharacterKeyStyle(size: 17, bold: false, chinese26: .upper, chinese9: .upper, english26: .followShift),
+            keyStyle: CharacterKeyStyle(
+                size: 17, bold: false, chinese26: .upper, chinese9: .upper, english26: .followShift),
             shiftActive: false,
             composition: KeyboardPreviewSnapshot.sampleComposition,
             candidates: KeyboardPreviewSnapshot.sampleCandidates,
@@ -115,7 +116,8 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
             settings: CandidateFontSettings(savedValue: snapshot.candidateTier),
             traits: UITraitCollection(userInterfaceStyle: snapshot.interfaceStyle)
         )
-        items = [CandidateItem(title: snapshot.composition, kind: .composition)]
+        items =
+            [CandidateItem(title: snapshot.composition, kind: .composition)]
             + snapshot.candidates.map { CandidateItem(title: $0, kind: .candidate) }
         rebuildKeys(snapshot)
         let showPaths = snapshot.layout == .nineKey
@@ -148,7 +150,9 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
             ) as? CandidateCollectionCell
         else { return UICollectionViewCell() }
         let item = items[indexPath.item]
-        cell.configure(with: item, preferred: item.kind == .candidate && indexPath.item == 1, expanded: false, fontSnapshot: fontSnapshot)
+        cell.configure(
+            with: item, preferred: item.kind == .candidate && indexPath.item == 1, expanded: false,
+            fontSnapshot: fontSnapshot)
         cell.isUserInteractionEnabled = false
         cell.isAccessibilityElement = false
         return cell
@@ -207,7 +211,8 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         let row = KeyboardSurfaceComposer.makeWeightedRow(
             [
                 KeyboardWeightedSlot(
-                    makeKey(KeyFace(title: "⇧", layout: nil, identifier: "shift", style: .function), snapshot: snapshot),
+                    makeKey(
+                        KeyFace(title: "⇧", layout: nil, identifier: "shift", style: .function), snapshot: snapshot),
                     width: KeyboardSurfaceComposer.functionKeyWidth
                 ),
                 KeyboardWeightedSlot(letters),
@@ -230,7 +235,8 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
                     width: KeyboardSurfaceComposer.functionKeyWidth
                 ),
                 KeyboardWeightedSlot(
-                    makeKey(KeyFace(title: "123", layout: nil, identifier: "page", style: .function), snapshot: snapshot),
+                    makeKey(
+                        KeyFace(title: "123", layout: nil, identifier: "page", style: .function), snapshot: snapshot),
                     width: KeyboardSurfaceComposer.functionKeyWidth
                 ),
                 KeyboardWeightedSlot(

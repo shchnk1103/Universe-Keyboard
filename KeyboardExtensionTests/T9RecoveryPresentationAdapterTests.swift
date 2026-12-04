@@ -1,6 +1,6 @@
+import KeyboardPreviewUI
 import UIKit
 import XCTest
-import KeyboardPreviewUI
 
 @testable import KeyboardCore
 

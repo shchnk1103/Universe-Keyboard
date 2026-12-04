@@ -1,6 +1,6 @@
 import KeyboardCore
-import UIKit
 import KeyboardPreviewUI
+import UIKit
 
 extension KeyboardViewController {
     /// 在系统输入容器中安装内容；所有行与总高使用同一份有效行高。

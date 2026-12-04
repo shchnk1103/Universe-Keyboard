@@ -94,7 +94,8 @@ struct CandidateAndKeyStyleSettingsView: View {
                         in: 13...22,
                         step: 1,
                         accessibilityLabel: "字符字号",
-                        accessibilityValueText: keySizeAccessibility)
+                        accessibilityValueText: keySizeAccessibility
+                    )
                     .id("style.size")
                     sizeCaptions
                     Toggle(
