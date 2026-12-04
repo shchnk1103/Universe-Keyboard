@@ -135,7 +135,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Test KeyboardCore
         run: swift test --package-path Packages/KeyboardCore
@@ -149,7 +149,27 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Restore pinned RIME artifacts
+        uses: actions/cache@v4
+        with:
+          path: Packages/RimeBridge/Vendor
+          key: rime-vendor-${{ runner.os }}-${{ hashFiles('scripts/ensure_rime_vendor.sh', 'config/rime-vendor-manifest.env') }}
+
+      - name: Identify Xcode version
+        id: xcode_version
+        run: echo "version=$(xcodebuild -version | tr '\n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Xcode build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/SourcePackages
+            ${{ runner.temp }}/DerivedData
+          key: xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-${{ github.sha }}
+          restore-keys: |
+            xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-
 
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
@@ -164,6 +184,8 @@ jobs:
           set -o pipefail
           xcodebuild \
             -project "Universe Keyboard.xcodeproj" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "RimeBridgeTests" \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
@@ -189,7 +211,27 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Restore pinned RIME artifacts
+        uses: actions/cache@v4
+        with:
+          path: Packages/RimeBridge/Vendor
+          key: rime-vendor-${{ runner.os }}-${{ hashFiles('scripts/ensure_rime_vendor.sh', 'config/rime-vendor-manifest.env') }}
+
+      - name: Identify Xcode version
+        id: xcode_version
+        run: echo "version=$(xcodebuild -version | tr '\n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Xcode build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/SourcePackages
+            ${{ runner.temp }}/DerivedData
+          key: xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-${{ github.sha }}
+          restore-keys: |
+            xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-
 
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
@@ -202,6 +244,8 @@ jobs:
           set -o pipefail
           xcodebuild \
             -project "Universe Keyboard.xcodeproj" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "Universe Keyboard" \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
@@ -227,7 +271,27 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Restore pinned RIME artifacts
+        uses: actions/cache@v4
+        with:
+          path: Packages/RimeBridge/Vendor
+          key: rime-vendor-${{ runner.os }}-${{ hashFiles('scripts/ensure_rime_vendor.sh', 'config/rime-vendor-manifest.env') }}
+
+      - name: Identify Xcode version
+        id: xcode_version
+        run: echo "version=$(xcodebuild -version | tr '\n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Xcode build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/SourcePackages
+            ${{ runner.temp }}/DerivedData
+          key: xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-${{ github.sha }}
+          restore-keys: |
+            xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-
 
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
@@ -242,6 +306,8 @@ jobs:
           set -o pipefail
           xcodebuild \
             -project "Universe Keyboard.xcodeproj" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "Universe Keyboard" \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
@@ -270,7 +336,27 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Restore pinned RIME artifacts
+        uses: actions/cache@v4
+        with:
+          path: Packages/RimeBridge/Vendor
+          key: rime-vendor-${{ runner.os }}-${{ hashFiles('scripts/ensure_rime_vendor.sh', 'config/rime-vendor-manifest.env') }}
+
+      - name: Identify Xcode version
+        id: xcode_version
+        run: echo "version=$(xcodebuild -version | tr '\n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Xcode build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/SourcePackages
+            ${{ runner.temp }}/DerivedData
+          key: xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-${{ github.sha }}
+          restore-keys: |
+            xcode-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode_version.outputs.version }}-${{ github.job }}-${{ hashFiles('**/Package.resolved', 'Universe Keyboard.xcodeproj/project.pbxproj') }}-
 
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
@@ -282,6 +368,8 @@ jobs:
         run: |
           xcodebuild \
             -project "Universe Keyboard.xcodeproj" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "Universe Keyboard" \
             -configuration Release \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \

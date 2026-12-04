@@ -23,7 +23,8 @@ WT = str(Path.home() / (".kos" + "-work") / "Universe-Keyboard" / "KOS-QUICK-001
 # home-user paths that can swallow the --packet path into an exempt .py
 # blob, so the temp out path is matched standalone and rejected. Keep
 # generated packages under the KOS work root.
-KOS_TMP_ROOT = Path.home() / (".kos" + "-work") / "Universe-Keyboard"
+KOS_TMP_ROOT = Path(os.environ.get(
+    "KOS_TEST_TMP_ROOT", str(Path.home() / (".kos" + "-work") / "Universe-Keyboard")))
 
 KINDS = ("diag", "code-fix", "doc-light", "publish")
 
