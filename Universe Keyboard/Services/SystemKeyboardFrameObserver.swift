@@ -62,6 +62,59 @@ final class SystemKeyboardFrameObserver {
     }
 }
 
+/// 键盘自报的真实高度（行高 + 总高）：键盘里的「重置」等改动只发生在扩展进程，系统不会
+/// 因此发 `keyboardWillChangeFrame`，只靠 `SystemKeyboardFrameObserver` 会让虚线停在旧位置。
+/// 页面据此把草稿拉回真实高度，键盘静止时指示器始终贴着键盘顶。
+struct KeyboardActualHeightReport: Equatable {
+    /// 真实生效行高（整数点）。
+    let rowHeight: Int
+    /// 真实键盘总高（点），含 chrome 与（九键时的）拼音路径条。
+    let totalHeight: CGFloat
+
+    /// `总高 − 4×行高`：26 键是 74，九键含路径条是 108。
+    var chrome: CGFloat { totalHeight - 4 * CGFloat(rowHeight) }
+}
+
+@MainActor
+@Observable
+final class KeyboardActualHeightObserver {
+    /// 扩展报告的真实高度；尚未收到过完整报告时为 `nil`。
+    private(set) var report: KeyboardActualHeightReport?
+
+    private let defaults: UserDefaults?
+    @ObservationIgnored nonisolated(unsafe) private var signalObserver: KeyboardPreviewSignalObserver?
+
+    init(defaults: UserDefaults? = UserDefaults(suiteName: universeAppGroupID)) {
+        self.defaults = defaults
+    }
+
+    deinit {}
+
+    /// 进入页面：先读一次现存值（可能是上一次会话留下的），再订阅后续报告。
+    func start() {
+        report = currentReport()
+        signalObserver = KeyboardPreviewSignalObserver(name: KeyboardHeightReport.name) { [weak self] in
+            self?.handleSignal()
+        }
+    }
+
+    func stop() {
+        signalObserver = nil
+    }
+
+    /// Darwin 回调边界，测试可单独驱动。
+    func handleSignal() {
+        report = currentReport()
+    }
+
+    private func currentReport() -> KeyboardActualHeightReport? {
+        guard let rowHeight = KeyboardHeightReport.read(defaults: defaults),
+            let totalHeight = KeyboardHeightReport.readTotalHeight(defaults: defaults)
+        else { return nil }
+        return KeyboardActualHeightReport(rowHeight: rowHeight, totalHeight: totalHeight)
+    }
+}
+
 /// 键盘里的 `取消 / 确认` 必须把主 App 带回上一页：扩展先写 App Group 再发 Darwin 通知，
 /// 这里读出记录并按 token 去重，避免本次页面自己的收尾记录把下一次进入立刻弹回去。
 @MainActor

@@ -14,13 +14,56 @@ public enum KeyboardPreviewNotification {
     }
 }
 
+/// 键盘报告“自己当前真实高度”的独立信号。
+///
+/// 不能复用 `KeyboardPreviewNotification`：扩展自己也订阅那条通知，若用它回写真实高度，
+/// 会形成「刷新预览 → 报告高度 → 再刷新」的自我循环。键盘自己改高度（例如键盘里的
+/// 重置）时系统不会发 `keyboardWillChangeFrame`，页面只能靠这条通道拿到新的键盘顶。
+public enum KeyboardHeightReport {
+    public static let name = "com.universe-keyboard.settings-preview.keyboard-height"
+    /// 真实生效行高（整数点），与 `KeyboardPreviewNotification.heightKey` 的预览值分开存。
+    public static let rowHeightKey = "keyboard_settings_preview_actual_row_height"
+    /// 真实键盘总高（点）。26 键与九键的 chrome 差一条 34pt 拼音路径条，
+    /// 只报行高不足以让页面算出键盘顶，所以总高一起报。
+    public static let totalHeightKey = "keyboard_settings_preview_actual_total_height"
+
+    /// 写入并发出信号；两个值都没有变化时不发，避免拖动中的空转信号。
+    public static func publish(rowHeight: CGFloat, totalHeight: CGFloat, defaults: UserDefaults?) {
+        guard let defaults, rowHeight.isFinite, rowHeight > 0,
+            totalHeight.isFinite, totalHeight > 0
+        else { return }
+        let rows = Int(rowHeight.rounded())
+        let total = (totalHeight * 2).rounded() / 2  // 半点位精度足够，且避免浮点抖动反复发信号
+        let rowsUnchanged = defaults.object(forKey: rowHeightKey) as? Int == rows
+        let totalUnchanged = (defaults.object(forKey: totalHeightKey) as? Double).map { abs($0 - total) < 0.25 } ?? false
+        if rowsUnchanged && totalUnchanged { return }
+        defaults.set(rows, forKey: rowHeightKey)
+        defaults.set(total, forKey: totalHeightKey)
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName(name as CFString), nil, nil, true)
+    }
+
+    public static func read(defaults: UserDefaults?) -> Int? {
+        defaults?.object(forKey: rowHeightKey) as? Int
+    }
+
+    public static func readTotalHeight(defaults: UserDefaults?) -> CGFloat? {
+        (defaults?.object(forKey: totalHeightKey) as? Double).map { CGFloat($0) }
+    }
+}
+
 /// Reads the shared signal on the main actor. The App and the extension both need it:
 /// the extension refreshes its live preview, the App leaves the page after a terminal
 /// in-keyboard action. `CFNotificationCenter` only delivers names, never payloads.
 public final class KeyboardPreviewSignalObserver: @unchecked Sendable {
     public let onChange: @MainActor @Sendable () -> Void
+    private let name: String
 
-    public init(onChange: @escaping @MainActor @Sendable () -> Void) {
+    /// 默认订阅预览信号；传入 `KeyboardHeightReport.name` 可单独订阅真实高度通道。
+    public init(name: String = KeyboardPreviewNotification.name, onChange: @escaping @MainActor @Sendable () -> Void)
+    {
+        self.name = name
         self.onChange = onChange
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
@@ -29,13 +72,13 @@ public final class KeyboardPreviewSignalObserver: @unchecked Sendable {
                 let target = Unmanaged<KeyboardPreviewSignalObserver>.fromOpaque(observer).takeUnretainedValue()
                 Task { @MainActor [weak target] in target?.onChange() }
             },
-            KeyboardPreviewNotification.name as CFString, nil, .deliverImmediately)
+            name as CFString, nil, .deliverImmediately)
     }
 
     deinit {
         CFNotificationCenterRemoveObserver(
             CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-            CFNotificationName(KeyboardPreviewNotification.name as CFString), nil)
+            CFNotificationName(name as CFString), nil)
     }
 }
 

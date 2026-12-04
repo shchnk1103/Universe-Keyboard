@@ -13,9 +13,8 @@ struct KeyboardAppearanceHeightDraft {
     /// Draggable well range; mirrors the `80...160` well the row-height mapping expects.
     static let minimumWellHeight: CGFloat = 80
     static let maximumWellHeight: CGFloat = 160
-    /// 九键（含 34pt 拼音路径条）的固定 chrome，即 108。拖动到行高的映射是冻结口径
-    /// （`KeyboardHeightSettings.rowHeight(wellHeight:)` 用同一数字），所以这里继续按
-    /// 九键记账；预览自己画 26 键时由 `KeyboardSurfaceBudget` 用 74 反算行高。
+    /// 键盘自己上报真实高度前用的 chrome 口径（九键含 34pt 拼音路径条）。
+    /// 键盘一自报真实高度就换成实测 `总高 − 4×行高`（26 键无路径条时是 74）。
     static var chromeHeight: CGFloat {
         KeyboardSurfaceBudget.chromeHeight(
             verticalSpacing: KeyboardSurfaceBudget.verticalSpacing,
@@ -26,6 +25,9 @@ struct KeyboardAppearanceHeightDraft {
     static let sceneHeightCapFraction: CGFloat = 0.7
     static let minimumPreviewHeight: CGFloat =
         4 * CGFloat(KeyboardHeightSettings.minimumRowHeight) + chromeHeight
+
+    /// 当前生效的 chrome。键盘自报后与真实键盘一致，虚线/手柄才不会系统性偏出 34pt。
+    private(set) var chrome: CGFloat = Self.chromeHeight
 
     /// Visual keyboard height. Dragging changes only this (and the derived well).
     var previewHeight: CGFloat
@@ -51,34 +53,70 @@ struct KeyboardAppearanceHeightDraft {
         max(0, screenWidth - AppSpacing.screen * 2)
     }
 
-    static func portraitUpperBound(sceneHeight: Double) -> Double? {
+    static func portraitUpperBound(sceneHeight: Double, chrome: CGFloat = chromeHeight) -> Double? {
         guard sceneHeight.isFinite, sceneHeight > 0 else { return nil }
-        let upper = ((sceneHeight * 0.5 - Double(chromeHeight)) / 4).rounded(.down)
+        let upper = ((sceneHeight * 0.5 - Double(chrome)) / 4).rounded(.down)
         guard upper.isFinite, upper >= Double(KeyboardHeightSettings.minimumRowHeight), upper < Double(Int.max)
         else { return nil }
         return upper
     }
 
-    static func previewBounds(sceneHeight: Double) -> ClosedRange<CGFloat>? {
-        guard let upper = portraitUpperBound(sceneHeight: sceneHeight) else { return nil }
-        let maximum = min(4 * CGFloat(upper) + chromeHeight, CGFloat(sceneHeight) * sceneHeightCapFraction)
-        guard maximum.isFinite, maximum >= minimumPreviewHeight else { return nil }
-        return minimumPreviewHeight...maximum
+    /// 预览高度的可拖区间：下界是 40pt 行高，上界是行高上限（或屏高 70%）。
+    static func previewBounds(sceneHeight: Double, chrome: CGFloat = chromeHeight) -> ClosedRange<CGFloat>? {
+        guard let upper = portraitUpperBound(sceneHeight: sceneHeight, chrome: chrome) else { return nil }
+        let minimum = 4 * CGFloat(KeyboardHeightSettings.minimumRowHeight) + chrome
+        let maximum = min(4 * CGFloat(upper) + chrome, CGFloat(sceneHeight) * sceneHeightCapFraction)
+        guard maximum.isFinite, maximum >= minimum else { return nil }
+        return minimum...maximum
     }
 
-    static func clampedPreview(_ height: CGFloat, sceneHeight: Double) -> CGFloat? {
-        guard height.isFinite, let bounds = previewBounds(sceneHeight: sceneHeight) else { return nil }
+    static func clampedPreview(_ height: CGFloat, sceneHeight: Double, chrome: CGFloat = chromeHeight)
+        -> CGFloat?
+    {
+        guard height.isFinite, let bounds = previewBounds(sceneHeight: sceneHeight, chrome: chrome) else {
+            return nil
+        }
         return min(max(height, bounds.lowerBound), bounds.upperBound)
     }
 
     /// Linear map of the clamped preview onto the synthetic well `80...160`.
-    static func wellHeight(forPreview preview: CGFloat, sceneHeight: Double) -> CGFloat? {
-        guard let bounds = previewBounds(sceneHeight: sceneHeight),
-            let clamped = clampedPreview(preview, sceneHeight: sceneHeight)
+    static func wellHeight(forPreview preview: CGFloat, sceneHeight: Double, chrome: CGFloat = chromeHeight)
+        -> CGFloat?
+    {
+        guard let bounds = previewBounds(sceneHeight: sceneHeight, chrome: chrome),
+            let clamped = clampedPreview(preview, sceneHeight: sceneHeight, chrome: chrome)
         else { return nil }
         let span = bounds.upperBound - bounds.lowerBound
         let fraction = span > 0 ? (clamped - bounds.lowerBound) / span : 0
         return minimumWellHeight + fraction * (maximumWellHeight - minimumWellHeight)
+    }
+
+    /// 合成井 → 行高：与 `KeyboardHeightSettings.rowHeight(wellHeight:)` 同一映射，
+    /// 只是行高上界按实测 chrome 算。井与预览在 `confirm` 里已经对齐，两条路径给出同一个行高。
+    static func rowHeight(forWell well: CGFloat, sceneHeight: Double, chrome: CGFloat) -> Int? {
+        guard well.isFinite,
+            let upper = portraitUpperBound(sceneHeight: sceneHeight, chrome: chrome)
+        else { return nil }
+        let span = maximumWellHeight - minimumWellHeight
+        let fraction = min(max((well - minimumWellHeight) / span, 0), 1)
+        let floorRow = CGFloat(KeyboardHeightSettings.minimumRowHeight)
+        let raw = floorRow + fraction * (CGFloat(upper) - floorRow)
+        return Int(raw.rounded())
+    }
+
+    /// 预览高度 → 行高：`(preview − chrome) / 4`，夹到 `[40, upper]`。
+    ///
+    /// 与 `KeyboardHeightSettings.rowHeight(wellHeight:)` 同一口径（该函数的井下限 80、
+    /// 上界 160 与本处 `80...160` 井一致），但用的是实测 chrome：键盘自报后两者算出的
+    /// 行高相同，不再有「页面按 108、键盘按 74」的系统性 34pt 偏差。
+    static func rowHeight(forPreview preview: CGFloat, chrome: CGFloat, sceneHeight: Double) -> Int? {
+        guard preview.isFinite,
+            let upper = portraitUpperBound(sceneHeight: sceneHeight, chrome: chrome)
+        else { return nil }
+        let floorRow = CGFloat(KeyboardHeightSettings.minimumRowHeight)
+        let raw = (preview - chrome) / 4
+        let clamped = min(max(raw, floorRow), CGFloat(upper))
+        return Int(clamped.rounded())
     }
 
     mutating func lockWidth(screenWidth: CGFloat) {
@@ -94,7 +132,7 @@ struct KeyboardAppearanceHeightDraft {
     /// First usable scene, and any later scene while the preview is committed, loads the
     /// saved row. An uncommitted drag is only reclamped.
     mutating func adoptScene(sceneHeight: Double, defaults: UserDefaults?) {
-        guard Self.previewBounds(sceneHeight: sceneHeight) != nil else { return }
+        guard Self.previewBounds(sceneHeight: sceneHeight, chrome: chrome) != nil else { return }
         if !hasLoadedScene || !hasUncommittedPreview {
             restoreSaved(sceneHeight: sceneHeight, defaults: defaults)
             hasLoadedScene = true
@@ -136,8 +174,8 @@ struct KeyboardAppearanceHeightDraft {
     @discardableResult
     mutating func confirm(sceneHeight: Double, defaults: UserDefaults?) -> Bool {
         dragStartPreviewHeight = nil
-        guard let well = Self.wellHeight(forPreview: previewHeight, sceneHeight: sceneHeight),
-            let clamped = Self.clampedPreview(previewHeight, sceneHeight: sceneHeight)
+        guard let well = Self.wellHeight(forPreview: previewHeight, sceneHeight: sceneHeight, chrome: chrome),
+            let clamped = Self.clampedPreview(previewHeight, sceneHeight: sceneHeight, chrome: chrome)
         else {
             restoreCommitted()
             return false
@@ -162,22 +200,25 @@ struct KeyboardAppearanceHeightDraft {
     /// A nil suite or geometry that cannot form a preview leaves storage and the committed preview untouched.
     @discardableResult
     mutating func confirmReset(sceneHeight: Double, sceneWidth: CGFloat, defaults: UserDefaults?) -> Bool {
-        guard let defaults, sceneWidth > 0, Self.previewBounds(sceneHeight: sceneHeight) != nil else { return false }
+        guard let defaults, sceneWidth > 0, Self.previewBounds(sceneHeight: sceneHeight, chrome: chrome) != nil
+        else { return false }
         if defaults.object(forKey: Self.key) != nil {
             reset(defaults: defaults)
         }
         var reloaded = KeyboardAppearanceHeightDraft()
+        reloaded.chrome = chrome  // 重置只改行高，不把已经实测过的 chrome 打回默认口径
         reloaded.lockWidth(screenWidth: sceneWidth)
         reloaded.adoptScene(sceneHeight: sceneHeight, defaults: defaults)
         self = reloaded
         return true
     }
 
-    /// Commits the current synthetic well. Returns false when geometry or the suite is rejected.
+    /// Commits the current preview height as a row height. Returns false when geometry or the
+    /// suite is rejected. 用实测 chrome 直接由预览高度推行高，键盘拿到的总高与虚线位置一致。
     @discardableResult
     mutating func commit(sceneHeight: Double, defaults: UserDefaults?) -> Bool {
         guard let defaults,
-            let value = try? KeyboardHeightSettings.rowHeight(wellHeight: Double(wellHeight), sceneHeight: sceneHeight)
+            let value = Self.rowHeight(forWell: wellHeight, sceneHeight: sceneHeight, chrome: chrome)
         else {
             restoreCommitted()
             return false
@@ -189,27 +230,67 @@ struct KeyboardAppearanceHeightDraft {
         return true
     }
 
-    private mutating func restoreSaved(sceneHeight: Double, defaults: UserDefaults?) {
-        guard let bounds = Self.previewBounds(sceneHeight: sceneHeight),
-            let upper = Self.portraitUpperBound(sceneHeight: sceneHeight)
+    /// 采纳键盘自报的真实高度（键盘里的重置、无障碍调节等），把草稿拉回真实键盘高度。
+    ///
+    /// 先用 `总高 − 4×行高` 校正 chrome（26 键 74 / 九键含路径条 108），再按行高重算预览。
+    /// chrome 校正很关键：只按行高重算而沿用旧 chrome 时，虚线会系统性差出一条路径条的高度。
+    ///
+    /// 只在不是拖动时采纳：拖动中草稿归手指所有，外部报告只会在抬手后的下一次布局到达。
+    /// 采纳同时刷新 committed 值，避免下一次 `adoptScene` 把这看成「未提交的改动」。
+    mutating func adoptReportedHeight(rowHeight: Int, totalHeight: CGFloat, sceneHeight: Double) {
+        guard dragStartPreviewHeight == nil, rowHeight > 0,
+            totalHeight.isFinite, totalHeight > 0
         else { return }
-        let saved = (defaults?.object(forKey: Self.key) as? Int) ?? KeyboardHeightSettings.defaultRowHeight
+        let measured = totalHeight - 4 * CGFloat(rowHeight)
+        guard measured.isFinite, measured >= 0, abs(measured - chrome) > 0.5 else {
+            adoptSavedRow(rowHeight, sceneHeight: sceneHeight)
+            return
+        }
+        chrome = measured
+        adoptSavedRow(rowHeight, sceneHeight: sceneHeight)
+    }
+
+    /// 按行高重算预览（不校正 chrome）；`adoptReportedHeight` 与测试共用。
+    mutating func adoptSavedRow(_ row: Int, sceneHeight: Double) {
+        guard dragStartPreviewHeight == nil,
+            let mapped = Self.mapping(forSavedRow: row, sceneHeight: sceneHeight, chrome: chrome)
+        else { return }
+        guard abs(mapped.preview - previewHeight) > 0.5 else { return }
+        previewHeight = mapped.preview
+        committedPreviewHeight = mapped.preview
+        wellHeight = mapped.well
+        committedWellHeight = mapped.well
+        hasLoadedScene = true
+    }
+
+    /// 行高 → 预览高度/合成井的唯一映射：`restoreSaved` 与 `adoptSavedRow` 共用，
+    /// 两条路径必须给出同一个预览高度，否则指示器会离键盘顶差出几点。
+    static func mapping(forSavedRow row: Int, sceneHeight: Double, chrome: CGFloat = chromeHeight)
+        -> (preview: CGFloat, well: CGFloat)?
+    {
+        guard let bounds = previewBounds(sceneHeight: sceneHeight, chrome: chrome),
+            let upper = portraitUpperBound(sceneHeight: sceneHeight, chrome: chrome)
+        else { return nil }
+        let floorRow = Double(KeyboardHeightSettings.minimumRowHeight)
         let fraction =
-            upper <= Double(KeyboardHeightSettings.minimumRowHeight)
+            upper <= floorRow
             ? 0
-            : min(
-                max(
-                    (Double(saved) - Double(KeyboardHeightSettings.minimumRowHeight))
-                        / (upper - Double(KeyboardHeightSettings.minimumRowHeight)), 0), 1)
-        let well = Self.minimumWellHeight + CGFloat(fraction) * (Self.maximumWellHeight - Self.minimumWellHeight)
+            : min(max((Double(row) - floorRow) / (upper - floorRow), 0), 1)
+        let well = minimumWellHeight + CGFloat(fraction) * (maximumWellHeight - minimumWellHeight)
         let span = bounds.upperBound - bounds.lowerBound
         let preview =
-            bounds.lowerBound + ((well - Self.minimumWellHeight) / (Self.maximumWellHeight - Self.minimumWellHeight))
-            * span
-        previewHeight = preview
-        committedPreviewHeight = preview
-        wellHeight = well
-        committedWellHeight = well
+            bounds.lowerBound + ((well - minimumWellHeight) / (maximumWellHeight - minimumWellHeight)) * span
+        return (preview, well)
+    }
+
+    private mutating func restoreSaved(sceneHeight: Double, defaults: UserDefaults?) {
+        let saved = (defaults?.object(forKey: Self.key) as? Int) ?? KeyboardHeightSettings.defaultRowHeight
+        guard let mapped = Self.mapping(forSavedRow: saved, sceneHeight: sceneHeight, chrome: chrome)
+        else { return }
+        previewHeight = mapped.preview
+        committedPreviewHeight = mapped.preview
+        wellHeight = mapped.well
+        committedWellHeight = mapped.well
     }
 
     private mutating func reclamp(sceneHeight: Double) {
@@ -217,8 +298,8 @@ struct KeyboardAppearanceHeightDraft {
     }
 
     private mutating func applyPreview(_ proposed: CGFloat, sceneHeight: Double) {
-        guard let clamped = Self.clampedPreview(proposed, sceneHeight: sceneHeight),
-            let well = Self.wellHeight(forPreview: clamped, sceneHeight: sceneHeight)
+        guard let clamped = Self.clampedPreview(proposed, sceneHeight: sceneHeight, chrome: chrome),
+            let well = Self.wellHeight(forPreview: clamped, sceneHeight: sceneHeight, chrome: chrome)
         else { return }
         previewHeight = clamped
         wellHeight = well

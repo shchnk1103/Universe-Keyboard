@@ -688,7 +688,12 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         defaults.set(KeyboardLayoutStyle.twentySixKey.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
         owner.refreshSettingsPreview()
 
-        XCTAssertEqual(owner.presentedCandidates.map(\.title), ["ni hao", "你", "好", "你好"])
+        // human-verify #3：26 键预览的候选栏只放候选，「ni hao」属于输入框里的合成文本。
+        XCTAssertEqual(owner.presentedCandidates.map(\.title), ["你", "好", "你好"])
+        XCTAssertFalse(
+            owner.presentedCandidates.contains { $0.kind == .composition }, "样式预览不得把合成文本塞进候选栏")
+        XCTAssertFalse(owner.shouldReserveT9PinyinPathBar, "26 键预览不得占用拼音栏那 34pt")
+        XCTAssertEqual(owner.presentedT9PinyinPathBarHeight, 0)
         XCTAssertFalse(owner.rootStack.isUserInteractionEnabled, "样式预览不得接受按键输入")
         XCTAssertTrue(owner.letterButtons.contains { $0.title(for: .normal) == "q" })
 
@@ -697,6 +702,15 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertFalse(owner.letterButtons.contains { $0.title(for: .normal) == "q" }, "九键预览不应含 26 键字母")
         XCTAssertTrue(descendants(owner.rootStack).contains { $0 is T9NineKeyChromeHost })
         XCTAssertFalse(owner.rootStack.isUserInteractionEnabled)
+
+        // human-verify #3：九键预览必须有专用拼音栏，示例音节 ni / hao 放在拼音栏里。
+        XCTAssertTrue(owner.shouldReserveT9PinyinPathBar)
+        XCTAssertEqual(owner.presentedT9PinyinPathBarHeight, 34, "九键预览要留出拼音栏那一行")
+        XCTAssertEqual(owner.stylePreviewT9Paths.map(\.displayText), ["ni", "hao"])
+        owner.view.layoutIfNeeded()
+        let pathBar = try XCTUnwrap(owner.t9PinyinPathBarView)
+        XCTAssertEqual(pathBar.frame.height, 34, accuracy: 0.5)
+        XCTAssertFalse(pathBar.isHidden)
 
         // 同一路径上的字体设置刷新：键帽样式必须从 App Group 重新读取。
         defaults.set(20, forKey: CharacterKeyStyle.sizeKey)

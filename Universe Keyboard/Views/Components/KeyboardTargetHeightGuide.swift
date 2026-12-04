@@ -6,13 +6,21 @@ import UIKit
 /// 不参考安全区、导航栏或自身 frame 的来源——预览高度本身就是“离屏幕底边多高”，
 /// 所以虚线与把手也必须以窗口（= 屏幕）底边为基准，否则会和真实键盘错开一段安全区。
 enum KeyboardHeightGuideGeometry {
-    /// 把手高度（点）：虚线正好穿过把手中心，两者共用一个 Y。
+    /// 把手高度（点）。把手整个画在虚线上方，不和虚线重叠。
     static let handleHeight: CGFloat = 5
     /// 把手宽（点）。
     static let handleWidth: CGFloat = 44
-    /// 停靠留白：目标线落在键盘体内时，整体上移到键盘顶边之上，留出半个把手再空 2 点，
-    /// 保证把手和虚线都不会被键盘体盖住。
-    static var parkedInset: CGFloat { handleHeight / 2 + 2 }
+    /// 把手底边与虚线之间的呼吸位（点）。
+    static let handleGap: CGFloat = 2
+    /// 停靠留白：目标线落到键盘体内时，虚线只比键盘顶边高一点点。
+    ///
+    /// 虚线停在键盘顶边上方 2 点：再往下会被键盘窗口的圆角与投影吃掉；
+    /// 把手另由 `handleCenterY` 抬到虚线上方，整条把手不见到键盘窗口，
+    /// 因此「贴住键盘顶」和「把手不被遮挡」可以同时成立。
+    static var parkedInset: CGFloat { handleGap }
+
+    /// 把手中心 Y：整个把手落在虚线上方，底边离虚线 `handleGap`。
+    static func handleCenterY(lineY: CGFloat) -> CGFloat { lineY - handleGap - handleHeight / 2 }
 
     static func lineY(viewHeight: CGFloat, previewHeight: CGFloat) -> CGFloat {
         guard viewHeight.isFinite, viewHeight > 0, previewHeight.isFinite else { return 0 }
@@ -166,8 +174,10 @@ final class KeyboardHeightDragIndicatorView: UIView {
     /// 触摸只在自己的带状区域命中；页面其余部分保持可交互。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard !isHidden else { return false }
+        // 命中带从把手顶部到虚线略下方：把手画在虚线上方，拖动仍以虚线为基准。
         let band = Self.hitHeight()
-        return point.y >= lastIndicatorY - band / 2 && point.y <= lastIndicatorY + band / 2
+        let top = KeyboardHeightGuideGeometry.handleCenterY(lineY: lastIndicatorY) - band / 2
+        return point.y >= top && point.y <= lastIndicatorY + 6
     }
 
     /// 把目标高度与键盘上沿换算成唯一的高度，再同步把手位置与虚线。
@@ -179,8 +189,9 @@ final class KeyboardHeightDragIndicatorView: UIView {
         let handleSize = CGSize(
             width: KeyboardHeightGuideGeometry.handleWidth, height: KeyboardHeightGuideGeometry.handleHeight)
         handle.bounds = CGRect(origin: .zero, size: handleSize)
-        // 把手中心落在同一条 Y 上：虚线与把手始终平行、共线。
-        handle.center = CGPoint(x: bounds.midX, y: y)
+        // 把手整个抬到虚线上方：虚线标记真实键盘顶，把手不压进键盘窗口。
+        handle.center = CGPoint(
+            x: bounds.midX, y: KeyboardHeightGuideGeometry.handleCenterY(lineY: y))
         applyVisibility()
     }
 

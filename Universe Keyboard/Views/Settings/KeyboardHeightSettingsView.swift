@@ -13,8 +13,11 @@ struct KeyboardHeightSettingsView: View {
     @State private var draft = KeyboardAppearanceHeightDraft()
     @State private var previewSession = KeyboardHeightAdjustmentPageSession()
     @State private var keyboard = SystemKeyboardFrameObserver()
+    @State private var actualHeight = KeyboardActualHeightObserver()
     @State private var exitMonitor = KeyboardHeightPageExitMonitor()
     @State private var hidesTabBar = true
+    /// 上一次已发出去的行高：拖动中只在这个值真的变了才再发，避免每帧一次通知。
+    @State private var postedRowHeight: Int?
     private var defaults: UserDefaults? { UserDefaults(suiteName: universeAppGroupID) }
 
     var body: some View {
@@ -52,6 +55,7 @@ struct KeyboardHeightSettingsView: View {
             draft.adoptScene(sceneHeight: sceneHeight, defaults: defaults)
             previewSession.beginIfNeeded()
             keyboard.start()
+            actualHeight.start()
             exitMonitor.onDismiss = leavePageAfterKeyboardAction
             exitMonitor.start()
         }
@@ -62,6 +66,15 @@ struct KeyboardHeightSettingsView: View {
         .onChange(of: sceneWidth) { _, newValue in
             draft.lockWidth(screenWidth: CGFloat(newValue))
         }
+        // 键盘自报的真实高度：键盘里的重置等改动不会走系统键盘 frame 通知，
+        // 只有这条通道能让虚线/手柄跟着回到新的键盘顶。
+        .onChange(of: actualHeight.report) { _, newValue in
+            guard let newValue else { return }
+            draft.adoptReportedHeight(
+                rowHeight: newValue.rowHeight,
+                totalHeight: newValue.totalHeight,
+                sceneHeight: sceneHeight)
+        }
         .navigationTitle(KeyboardPreviewCopy.heightTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)
@@ -69,13 +82,15 @@ struct KeyboardHeightSettingsView: View {
             previewSession.end()
             exitMonitor.stop()
             keyboard.stop()
+            actualHeight.stop()
             defaults?.removeObject(forKey: KeyboardPreviewNotification.heightKey)
             hidesTabBar = false
         }
     }
 
-    /// 窗口层拖动指示器。拖动阶段只移动指示器本身；抬手才写 App Group 并通知键盘，
-    /// 真实键盘因此只跳一次，没有拖动中的抖动。
+    /// 窗口层拖动指示器。拖动中把当前高度同步给键盘：键盘跟着手指变高变矮，指示器
+    /// 因此始终贴在它的顶边上方，不会被键盘体盖住；抬手再发一次确认最终值。
+    /// 存储仍只在页面的「确认/重置」里写，拖动过程只改预览。
     private var indicator: some View {
         KeyboardHeightDragIndicator(
             targetHeight: draft.previewHeight,
@@ -83,6 +98,7 @@ struct KeyboardHeightSettingsView: View {
             onDragChanged: { translation in
                 draft.beginDrag()
                 draft.updateDrag(translation: CGSize(width: 0, height: translation), sceneHeight: sceneHeight)
+                sendHeightPreview()
             },
             onDragEnded: {
                 draft.endDrag(sceneHeight: sceneHeight)
@@ -110,9 +126,12 @@ struct KeyboardHeightSettingsView: View {
 
     private func sendHeightPreview() {
         guard let defaults,
-            let rowHeight = try? KeyboardHeightSettings.rowHeight(
-                wellHeight: Double(draft.wellHeight), sceneHeight: sceneHeight)
+            let rowHeight = KeyboardAppearanceHeightDraft.rowHeight(
+                forWell: draft.wellHeight, sceneHeight: sceneHeight, chrome: draft.chrome)
         else { return }
+        // 拖动时手指每帧都在动，但取整后的行高大多不变：只有真的变了才发信号。
+        guard postedRowHeight != rowHeight else { return }
+        postedRowHeight = rowHeight
         defaults.set(rowHeight, forKey: KeyboardPreviewNotification.heightKey)
         KeyboardPreviewNotification.post()
     }

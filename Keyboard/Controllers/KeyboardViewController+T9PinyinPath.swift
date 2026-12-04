@@ -11,7 +11,20 @@ enum T9PathRowReservation {
 }
 
 extension KeyboardViewController {
+    /// 样式预览的版式：直接读预览通知里的 `layoutKey`。
+    ///
+    /// 不能复用 `previewedLayoutStyle`——那是 `addKeyboardRows` 渲染时写下的缓存，
+    /// 而调用方（`reloadKeyboard` 装拼音栏）在渲染之前就要知道版式，缓存此刻还是上一轮的值。
+    var stylePreviewLayoutStyle: KeyboardLayoutStyle? {
+        guard isStylePreview else { return nil }
+        return KeyboardLayoutStyle.resolve(
+            sharedDefaults?.string(forKey: KeyboardPreviewNotification.layoutKey))
+    }
+
     var shouldReserveT9PinyinPathBar: Bool {
+        // 样式预览（human-verify #3）：只看预览版式，九键预览必须有专用拼音栏，
+        // 26 键预览不得占用这一行。预览态没有真实 Core 会话，因此必须放在 controller 守卫之前。
+        if isStylePreview { return stylePreviewLayoutStyle == .nineKey }
         // `preferredKeyboardHeight` is queried during bootstrap before Core is installed.
         // The pre-controller surface is always the fail-closed 26-key layout.
         guard let controller else { return false }
@@ -19,6 +32,19 @@ extension KeyboardViewController {
             && controller.state.currentPage == .letters
             && cachedLayoutStyle == .nineKey
             && cachedT9ReadinessMatched
+    }
+
+    /// 样式预览没有真实合成，用与样例候选配套的示例音节填充专用拼音栏（human-verify #3）：
+    /// 输入「ni hao」应出现在拼音栏里（首音节选中），候选栏只放候选词。
+    var stylePreviewT9Paths: [T9PinyinPath] {
+        [
+            T9PinyinPath(
+                displayText: "ni", replacementRawInput: "ni", compositionRevision: 1, focusSlotStart: 0,
+                focusSlotEnd: 2),
+            T9PinyinPath(
+                displayText: "hao", replacementRawInput: "hao", compositionRevision: 1, focusSlotStart: 2,
+                focusSlotEnd: 5),
+        ]
     }
 
     /// Once expanded, only a confirmed new presentation can release the UI latch.
@@ -57,14 +83,21 @@ extension KeyboardViewController {
     }
 
     var presentedT9PinyinPathBarHeight: CGFloat {
-        guard controller != nil, shouldReserveT9PinyinPathBar else { return 0 }
-        if t9PathRowReservation == .always { return t9PinyinPathBarHeight }
+        guard shouldReserveT9PinyinPathBar else { return 0 }
+        if t9PathRowReservation == .always || isStylePreview { return t9PinyinPathBarHeight }
+        guard let controller else { return 0 }
         return shouldShowT9PinyinPathBar(controller.t9CompositionPresentationSnapshot())
             ? t9PinyinPathBarHeight : 0
     }
 
     func refreshT9PinyinPathBarVisibility(_ snapshot: T9CompositionPresentationSnapshot? = nil) {
         guard let bar = t9PinyinPathBarView else { return }
+        // 样式预览没有真实 Core 快照，走示例内容分支。
+        if isStylePreview {
+            refreshStylePreviewT9PinyinPathBar(bar)
+            return
+        }
+        guard let controller else { return }
         let snapshot = snapshot ?? controller.t9CompositionPresentationSnapshot()
         UIView.performWithoutAnimation {
             let visible = shouldShowT9PinyinPathBar(snapshot)
@@ -80,6 +113,31 @@ extension KeyboardViewController {
             installPreferredKeyboardHeight(pathHeight: reserved ? t9PinyinPathBarHeight : 0)
         }
     }
+
+    /// 样式预览专用：九键预览保留并填充拼音栏，26 键预览不占行（human-verify #3）。
+    func refreshStylePreviewT9PinyinPathBar(_ bar: T9PinyinPathBarView) {
+        let reserved = shouldReserveT9PinyinPathBar
+        UIView.performWithoutAnimation {
+            bar.setRowVisible(reserved)
+            bar.setReservedContentVisible(reserved, interactionAllowed: false)
+            if reserved {
+                let paths = stylePreviewT9Paths
+                bar.setPaths(
+                    paths,
+                    selected: paths.first,
+                    compositionRevision: 1,
+                    idleHintText: nil,
+                    sourceDigits: Self.stylePreviewT9SourceDigits
+                )
+            } else {
+                bar.setPaths([], selected: nil, compositionRevision: 1)
+            }
+            installPreferredKeyboardHeight(pathHeight: reserved ? t9PinyinPathBarHeight : 0)
+        }
+    }
+
+    /// 与「ni hao」对应的九键数字串，纯展示用。
+    static let stylePreviewT9SourceDigits = "446426"
 
     func makeT9PinyinPathBar() -> UIView {
         #if DEBUG
@@ -198,6 +256,11 @@ extension KeyboardViewController {
         #if DEBUG
             T9QA001DeviceTrace.shared.record(.refresh, owner: self, extra: ["entry": 1])
         #endif
+        // 样式预览没有真实合成，直接铺示例音节并同步行可见性。
+        if isStylePreview {
+            refreshT9PinyinPathBarVisibility()
+            return
+        }
         // Prefer full atomic publish when T9 composition is active.
         if shouldPublishAtomicT9Presentation {
             refreshT9PresentationFromCoreSnapshot()

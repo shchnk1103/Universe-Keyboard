@@ -426,6 +426,82 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         XCTAssertTrue(condition())
     }
 
+    // MARK: - human-verify #1 / #2：虚线贴住真实键盘顶
+
+    /// 键盘自报「26 键：行高 63、总高 326」后，预览高度必须正好等于真实键盘高度。
+    ///
+    /// 页面默认按九键 108 记 chrome，26 键真实 chrome 是 74；只采纳行高不改 chrome 时，
+    /// 虚线会系统性高出一条路径条（34pt），这就是「重置后虚线回不到键盘顶」的根因。
+    @MainActor
+    func testReportedTotalHeightCorrectsChromeAndLandsPreviewOnTheKeyboardTop() {
+        let sceneHeight: Double = 874
+        var draft = KeyboardAppearanceHeightDraft()
+        draft.lockWidth(screenWidth: 402)
+        draft.adoptScene(sceneHeight: sceneHeight, defaults: nil)
+        XCTAssertEqual(draft.chrome, KeyboardAppearanceHeightDraft.chromeHeight, accuracy: 0.001)
+
+        // 26 键：总高 = 4×63 + 74 = 326，键盘顶在屏幕上就是 874 − 326。
+        draft.adoptReportedHeight(rowHeight: 63, totalHeight: 326, sceneHeight: sceneHeight)
+
+        XCTAssertEqual(draft.chrome, 74, accuracy: 0.001, "实测 chrome 必须替换默认的九键口径")
+        XCTAssertEqual(draft.previewHeight, 4 * 63 + 74, accuracy: 0.5, "预览高度必须等于真实键盘高度")
+        XCTAssertEqual(
+            KeyboardHeightGuideGeometry.lineY(viewHeight: 874, previewHeight: draft.previewHeight),
+            874 - 326, accuracy: 0.5, "虚线必须正好落在键盘顶边")
+    }
+
+    /// 九键键盘总高含 34pt 拼音路径条（总高 = 4×行高 + 108），chrome 不该被改小。
+    @MainActor
+    func testReportedNineKeyTotalHeightKeepsThePathBarChrome() {
+        let sceneHeight: Double = 874
+        var draft = KeyboardAppearanceHeightDraft()
+        draft.adoptScene(sceneHeight: sceneHeight, defaults: nil)
+        draft.adoptReportedHeight(rowHeight: 50, totalHeight: 4 * 50 + 108, sceneHeight: sceneHeight)
+        XCTAssertEqual(draft.chrome, 108, accuracy: 0.001)
+        XCTAssertEqual(draft.previewHeight, 4 * 50 + 108, accuracy: 0.5)
+    }
+
+    /// 拖动中外部报告不抢方向盘：草稿归手指所有，抬手后的下一次报告才会被采纳。
+    @MainActor
+    func testReportedHeightIsIgnoredWhileDragging() {
+        let sceneHeight: Double = 874
+        var draft = KeyboardAppearanceHeightDraft()
+        draft.adoptScene(sceneHeight: sceneHeight, defaults: nil)
+        let before = draft.previewHeight
+        draft.beginDrag()
+        draft.adoptReportedHeight(rowHeight: 63, totalHeight: 326, sceneHeight: sceneHeight)
+        XCTAssertEqual(draft.previewHeight, before)
+        XCTAssertEqual(draft.chrome, KeyboardAppearanceHeightDraft.chromeHeight, accuracy: 0.001)
+    }
+
+    /// 拖动发出的是「预览高度按实测 chrome 换回的行高」：虚线指哪、键盘就落在哪。
+    @MainActor
+    func testRowHeightPosterUsesMeasuredChrome() throws {
+        XCTAssertEqual(
+            KeyboardAppearanceHeightDraft.rowHeight(forPreview: 326, chrome: 74, sceneHeight: 874), 63)
+        XCTAssertEqual(
+            KeyboardAppearanceHeightDraft.rowHeight(forPreview: 4 * 45 + 74, chrome: 74, sceneHeight: 874), 45)
+        // 与冻结口径（chrome 108 的井映射）在默认 chrome 下给出同一个值：老口径行为不变。
+        let bounds = try XCTUnwrap(KeyboardAppearanceHeightDraft.previewBounds(sceneHeight: 844))
+        let well = try XCTUnwrap(
+            KeyboardAppearanceHeightDraft.wellHeight(forPreview: bounds.upperBound, sceneHeight: 844))
+        XCTAssertEqual(
+            KeyboardAppearanceHeightDraft.rowHeight(
+                forPreview: bounds.upperBound, chrome: KeyboardAppearanceHeightDraft.chromeHeight, sceneHeight: 844),
+            try KeyboardHeightSettings.rowHeight(wellHeight: Double(well), sceneHeight: 844))
+    }
+
+    /// 报告通道同时带行高与总高，两个键都要能读回来。
+    @MainActor
+    func testHeightReportRoundTripsRowAndTotalHeight() throws {
+        let suite = "height-report-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        KeyboardHeightReport.publish(rowHeight: 63, totalHeight: 326, defaults: defaults)
+        XCTAssertEqual(KeyboardHeightReport.read(defaults: defaults), 63)
+        XCTAssertEqual(try XCTUnwrap(KeyboardHeightReport.readTotalHeight(defaults: defaults)), 326, accuracy: 0.001)
+    }
+
     @MainActor
     private func waitForFocus(_ host: HeightInputFocusSpy, count: Int) async {
         let clock = ContinuousClock()

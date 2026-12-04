@@ -28,8 +28,9 @@ final class KeyboardTargetHeightGuideTests: XCTestCase {
         let parked = KeyboardHeightGuideGeometry.indicatorY(
             windowHeight: 844, targetHeight: 200, keyboardTop: 594)
         XCTAssertEqual(parked, 594 - KeyboardHeightGuideGeometry.parkedInset)
-        XCTAssertLessThanOrEqual(
-            parked + KeyboardHeightGuideGeometry.handleHeight / 2, 594, "把手不能被键盘顶边切掉")
+        let handleBottom = KeyboardHeightGuideGeometry.handleCenterY(lineY: parked)
+            + KeyboardHeightGuideGeometry.handleHeight / 2
+        XCTAssertLessThan(handleBottom, 594, "整条把手都要落在键盘顶边上方，不能被键盘窗口切掉")
         XCTAssertGreaterThanOrEqual(
             KeyboardHeightGuideGeometry.indicatorY(
                 windowHeight: 844, targetHeight: 10_000, keyboardTop: 594), 0)
@@ -99,14 +100,20 @@ final class KeyboardTargetHeightGuideTests: XCTestCase {
 
     // MARK: - human-verify #1 / #4 / #6
 
-    /// 虚线与把手是同一个指示器：把手中心永远落在虚线的 Y 上，两者不可能分开。
-    func testHandleAndDashedLineShareOneYInEveryState() {
+    /// 虚线与把手是同一个指示器：把手永远整体落在虚线上方固定的呼吸位上，两者不可能分开。
+    func testHandleSitsAboveTheDashedLineInEveryState() {
         let indicator = KeyboardHeightDragIndicatorView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         indicator.isKeyboardVisible = true
         for (target, keyboardTop) in [(CGFloat(300), CGFloat(594)), (200, 594), (254, 2540), (386, 458)] {
             indicator.keyboardTop = keyboardTop
             indicator.targetHeight = target
-            XCTAssertEqual(indicator.handle.center.y, indicator.lastIndicatorY, accuracy: 0.001)
+            XCTAssertEqual(
+                indicator.handle.center.y,
+                KeyboardHeightGuideGeometry.handleCenterY(lineY: indicator.lastIndicatorY),
+                accuracy: 0.001)
+            // 把手底边整体在虚线之上：拖动时不会被手指或键盘窗口压住。
+            XCTAssertLessThanOrEqual(
+                indicator.handle.frame.maxY, indicator.lastIndicatorY + 0.001, "把手不能压在虚线上")
             XCTAssertEqual(indicator.handle.center.x, 195, accuracy: 0.001)
             XCTAssertEqual(indicator.guide.previewHeight, 844 - indicator.lastIndicatorY, accuracy: 0.001)
         }
@@ -155,7 +162,10 @@ final class KeyboardTargetHeightGuideTests: XCTestCase {
         // 换成系统键盘（同高度、不同来源）后仍然只有一条指示器、同一个 Y。
         attachment.apply(targetHeight: 386, keyboardFrame: CGRect(x: 0, y: 458, width: 390, height: 386))
         XCTAssertEqual(attachment.indicator.lastIndicatorY, expected, accuracy: 0.5)
-        XCTAssertEqual(attachment.indicator.handle.center.y, attachment.indicator.lastIndicatorY, accuracy: 0.001)
+        XCTAssertEqual(
+            attachment.indicator.handle.center.y,
+            KeyboardHeightGuideGeometry.handleCenterY(lineY: attachment.indicator.lastIndicatorY),
+            accuracy: 0.001)
     }
 
     // MARK: - human-verify #3

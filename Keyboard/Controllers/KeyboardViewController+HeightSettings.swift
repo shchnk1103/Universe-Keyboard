@@ -145,6 +145,21 @@ extension KeyboardViewController {
         installPreferredKeyboardHeight()
         installKeyboardUIIfNeeded()
         if isKeyboardUIInstalled { view.alpha = 1 }
+        reportKeyboardHeightToSettingsPage()
+    }
+
+    /// 把真实生效行高报给主 App 的设置页。
+    ///
+    /// 键盘自己改高度（例如键盘里的「重置」）只改本进程的约束，系统不会为此发
+    /// `keyboardWillChangeFrame`，主 App 的键盘顶就会停在旧位置、虚线也跟着错位。
+    /// 只在高度调节会话里上报，避免平时输入也发信号。
+    func reportKeyboardHeightToSettingsPage() {
+        guard isKeyboardHeightAdjusting else { return }
+        // 总高与行高一起报：页面用 `总高 − 4×行高` 反算 chrome，才知道键盘顶到底在哪。
+        KeyboardHeightReport.publish(
+            rowHeight: keyHeight,
+            totalHeight: keyboardHeightWithoutT9Path + presentedT9PinyinPathBarHeight,
+            defaults: sharedDefaults)
     }
 
     private func observeKeyboardHostHeight() {
