@@ -77,10 +77,26 @@ def suites_executed(result, selectors):
         if len(parts) not in (2, 3) or not all(parts):
             return False
         if not any(bundle == parts[0] and suite == parts[1] and
-                   (len(parts) == 2 or method == parts[2])
+                   (len(parts) == 2 or method_matches(method, parts[2]))
                    for bundle, suite, method in found):
             return False
     return True
+
+
+def method_matches(recorded, selector):
+    """Exact-signature match with one tolerance: a bare no-argument selector.
+
+    `xcresulttool` records a no-argument method as `testFoo()` while the
+    `-only-testing:` selector is written without parentheses, so the bare
+    selector matches both `testFoo()` and `testFoo`. Anything with an argument
+    label keeps the exact distinction: `testFoo(bar:)` never satisfies
+    `testFoo(baz:)` or a bare `testFoo`.
+    """
+    if recorded == selector:
+        return True
+    if selector.endswith(")"):
+        return False
+    return recorded == selector + "()"
 
 
 # Holds the flock, then runs every command as its own child. The wrapper only

@@ -86,6 +86,36 @@ class FastRunnerBehaviorTests(unittest.TestCase):
         self.assertTrue(self.runner.suites_executed(result, ["T/C/testFoo(bar:)"]))
         self.assertFalse(self.runner.suites_executed(result, ["T/C/testFoo(baz:)"]))
 
+    def test_no_argument_method_selector_matches_parenthesized_name(self):
+        # B1 (r11): xcresulttool records a no-argument method as `testFoo()`,
+        # while a Target/Class/testFoo selector is written without parentheses.
+        # The bare selector must match the recorded `testFoo()` and `testFoo`.
+        result = {"testNodes": [{"nodeType": "Test Plan", "children": [
+            {"nodeType": "Unit test bundle", "name": "RimeBridgeTests", "children": [
+                {"nodeType": "Test Suite", "name": "LunaT9VerifySeamTests", "children": [
+                    {"nodeType": "Test Case", "name": "testVerifyEntryContracts()", "result": "Passed"}]}]}]}]}
+        self.assertTrue(
+            self.runner.suites_executed(
+                result, ["RimeBridgeTests/LunaT9VerifySeamTests/testVerifyEntryContracts"]))
+        result["testNodes"][0]["children"][0]["children"][0]["children"][0]["name"] = \
+            "testVerifyEntryContracts"
+        self.assertTrue(
+            self.runner.suites_executed(
+                result, ["RimeBridgeTests/LunaT9VerifySeamTests/testVerifyEntryContracts"]))
+
+    def test_no_argument_selector_still_rejects_argument_label_mismatch(self):
+        # The bare-name match must stay exact: testFoo must not satisfy
+        # testFoo(bar:) recorded as passed, and vice versa.
+        result = {"testNodes": [{"nodeType": "Test Plan", "children": [
+            {"nodeType": "Unit test bundle", "name": "T", "children": [
+                {"nodeType": "Test Suite", "name": "C", "children": [
+                    {"nodeType": "Test Case", "name": "testFoo(bar:)", "result": "Passed"}]}]}]}]}
+        self.assertFalse(self.runner.suites_executed(result, ["T/C/testFoo"]))
+        result["testNodes"][0]["children"][0]["children"][0]["children"][0]["name"] = "testFoo"
+        self.assertFalse(self.runner.suites_executed(result, ["T/C/testFoo(bar:)"]))
+        result["testNodes"][0]["children"][0]["children"][0]["children"][0]["name"] = "testFoo"
+        self.assertFalse(self.runner.suites_executed(result, ["T/C/testFoo(bar:)"]))
+
     def test_cache_outside_the_shared_root_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp) / "KOS-TASK" / "scratch" / "fast-cache"
