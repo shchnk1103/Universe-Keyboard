@@ -144,6 +144,7 @@ public enum KeyboardKeyStyler {
     }
 }
 
+@MainActor
 public enum KeyboardSurfaceChrome {
     public static func apply(
         surface: UIView,

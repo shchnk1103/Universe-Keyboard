@@ -36,6 +36,7 @@ public struct CandidateReadingAnchor {
         items.indices.contains(index) && items[index] == item
     }
 
+    @MainActor
     static public func capture(
         in collection: UICollectionView, items: [CandidateItem], horizontal: Bool, occluded: CGRect = .null
     ) -> CandidateReadingAnchor? {

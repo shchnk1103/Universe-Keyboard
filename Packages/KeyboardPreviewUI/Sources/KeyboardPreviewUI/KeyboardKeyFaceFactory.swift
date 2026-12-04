@@ -9,6 +9,10 @@ public enum KeyboardKeyFaceFactory {
         let button = KeyboardKeyButton(type: .system)
         button.setTitle(title, for: .normal)
         button.titleLabel?.font = .systemFont(ofSize: characterPointSize, weight: bold ? .bold : .regular)
+        // 行高由行约束决定，键帽内容不得反过来要求更多高度。22pt 符号、大字号粗体
+        // 字的按钮固有高度都不该把整行撑高；垂直方向的抗压缩优先级降到 hugging 同档，
+        // 让 `.defaultHigh` 的行高约束真正生效（横向仍保留默认值，列宽照旧由列约束决定）。
+        button.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         return button
     }
 

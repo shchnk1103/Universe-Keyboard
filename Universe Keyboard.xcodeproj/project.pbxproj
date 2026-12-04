@@ -30,7 +30,6 @@
 		D31980000000000000000003 /* Keyboard/Views/QuickMenuPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31980000000000000000004 /* Keyboard/Views/QuickMenuPanelView.swift */; };
 		D32110000000000000000001 /* KeyboardCore in Frameworks */ = {isa = PBXBuildFile; productRef = 793AC8812FB0BE0600DAE8A0 /* KeyboardCore */; };
 		D32110000000000000000002 /* RimeBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 7A6000042FC0000000000001 /* RimeBridge */; };
-
 		E4A100000000000000000001 /* KeyboardPreviewUI in Frameworks */ = {isa = PBXBuildFile; productRef = E4A100000000000000000010 /* KeyboardPreviewUI */; };
 		E4A100000000000000000002 /* KeyboardPreviewUI in Frameworks */ = {isa = PBXBuildFile; productRef = E4A100000000000000000010 /* KeyboardPreviewUI */; };
 		E4A100000000000000000003 /* KeyboardPreviewUI in Frameworks */ = {isa = PBXBuildFile; productRef = E4A100000000000000000010 /* KeyboardPreviewUI */; };
@@ -1509,7 +1508,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/RimeBridge;
 		};
-
 		E4A100000000000000000011 /* XCLocalSwiftPackageReference "Packages/KeyboardPreviewUI" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/KeyboardPreviewUI;
@@ -1525,7 +1523,6 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = RimeBridge;
 		};
-
 		E4A100000000000000000010 /* KeyboardPreviewUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E4A100000000000000000011 /* XCLocalSwiftPackageReference "Packages/KeyboardPreviewUI" */;

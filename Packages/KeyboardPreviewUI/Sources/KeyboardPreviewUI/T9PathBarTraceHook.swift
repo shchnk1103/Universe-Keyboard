@@ -3,6 +3,7 @@ import UIKit
 #if DEBUG
     /// Debug-only bridge so the extracted path bar can report geometry without
     /// importing the keyboard extension or starting an input session.
+    @MainActor
     public final class T9PathBarTraceHook: NSObject {
         public static let shared = T9PathBarTraceHook()
         public enum Stage {

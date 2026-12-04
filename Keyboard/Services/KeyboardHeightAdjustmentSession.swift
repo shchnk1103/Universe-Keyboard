@@ -38,9 +38,10 @@ enum KeyboardHeightAdjustmentMarker {
     static let prefix = "universe-keyboard:height-adjustment:v1:"
 
     static func token(before: String?, after: String?) -> UUID? {
-        let document = (before ?? "") + (after ?? "")
-        guard document.hasPrefix(prefix), document.count == prefix.count + 36 else { return nil }
-        return UUID(uuidString: String(document.dropFirst(prefix.count)))
+        guard let marker = KeyboardPreviewMarker.parse(before: before, after: after),
+            marker.mode == .heightAdjustment
+        else { return nil }
+        return marker.token
     }
 }
 

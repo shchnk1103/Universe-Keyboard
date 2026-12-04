@@ -146,11 +146,11 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         owner.previewKeyboardRowHeight(10_000)
         XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 87)
         XCTAssertEqual(owner.keyHeight, 60)
-        XCTAssertEqual(owner.keyboardHeightAdjustmentOverlay?.slider.value, 87)
+        XCTAssertEqual(owner.keyboardHeightAdjustmentOverlay?.accessibilityValue, "87 点")
         owner.previewKeyboardRowHeight(-100)
         XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 40)
         XCTAssertEqual(owner.keyHeight, 60)
-        XCTAssertEqual(owner.keyboardHeightAdjustmentOverlay?.slider.value, 40)
+        XCTAssertEqual(owner.keyboardHeightAdjustmentOverlay?.accessibilityValue, "40 点")
         owner.previewKeyboardRowHeight(.nan)
         XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, 40)
         XCTAssertEqual(owner.keyHeight, 60)
@@ -198,7 +198,7 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         let owner = makeOwner(saved: 70)
         owner.keyboardRowHeightSink = { store.write($0) }
         _ = enter(owner)
-        owner.resetKeyboardHeightPreview()
+        owner.applyKeyboardHeightReset()
         XCTAssertEqual(owner.keyboardHeightAdjustmentSession?.pendingRowHeight, KeyboardHeightSettings.defaultRowHeight)
         XCTAssertEqual(owner.keyHeight, 70)
         XCTAssertEqual(store.read(), 70)
@@ -206,11 +206,11 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertEqual(store.read(), 70)
         XCTAssertEqual(owner.keyHeight, 70)
         _ = enter(owner)
-        owner.resetKeyboardHeightPreview()
+        owner.applyKeyboardHeightReset()
         owner.confirmKeyboardHeightAdjustment()
         XCTAssertNil(defaults.object(forKey: KeyboardHeightPreferenceStore.rowHeightKey))
         _ = enter(owner)
-        owner.resetKeyboardHeightPreview()
+        owner.applyKeyboardHeightReset()
         owner.previewKeyboardRowHeight(63)
         owner.confirmKeyboardHeightAdjustment()
         XCTAssertEqual(store.read(), 63)
@@ -357,7 +357,7 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
             XCTAssertTrue(owner.keyboardSurfaceView.accessibilityElementsHidden)
             XCTAssertFalse(owner.keyboardSurfaceView.isUserInteractionEnabled)
             for control in [
-                overlay.slider, overlay.resetButton, overlay.cancelButton, overlay.confirmButton,
+                overlay.resetButton, overlay.cancelButton, overlay.confirmButton,
                 overlay.nextKeyboardButton,
             ] {
                 let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: owner.view)
@@ -434,13 +434,13 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
     }
 
     @MainActor
-    func testVoiceOverEscapeCancelsAndSliderHasAdjustableSemantics() throws {
+    func testVoiceOverEscapeCancelsAndOverlayHasAdjustableSemantics() throws {
         let owner = makeOwner(saved: 60)
         _ = enter(owner)
         let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
-        XCTAssertEqual(overlay.slider.accessibilityLabel, "键盘行高")
-        XCTAssertTrue(overlay.slider.accessibilityTraits.contains(.adjustable))
-        XCTAssertEqual(overlay.slider.accessibilityValue, "60 点")
+        XCTAssertEqual(overlay.accessibilityLabel, "键盘行高")
+        XCTAssertTrue(overlay.accessibilityTraits.contains(.adjustable))
+        XCTAssertEqual(overlay.accessibilityValue, "60 点")
         owner.previewKeyboardRowHeight(70)
         XCTAssertTrue(overlay.accessibilityPerformEscape())
         XCTAssertFalse(owner.isKeyboardHeightAdjusting)
@@ -457,23 +457,16 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         _ = enter(owner)
         layout(owner)
         let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
-        let panel = try XCTUnwrap(overlay.slider.superview)
-        let panelFrame = panel.frame
-        let sliderFrame = overlay.slider.frame
         let request = owner.keyboardHeightConstraint?.constant
         let rows = owner.keyboardHeightConstraints.compactMap { $0.constraint?.constant }
-        for value: Float in [65, 70, 75] {
-            overlay.slider.value = value
-            owner.changeKeyboardHeightPreview(overlay.slider)
+        for value: Double in [65, 70, 75] {
+            owner.previewKeyboardRowHeight(value)
             owner.viewDidLayoutSubviews()
             overlay.layoutIfNeeded()
             XCTAssertEqual(owner.keyHeight, 60)
             XCTAssertEqual(owner.keyboardHeightConstraint?.constant, request)
             XCTAssertEqual(owner.keyboardHeightConstraints.compactMap { $0.constraint?.constant }, rows)
-            XCTAssertEqual(panel.frame, panelFrame)
-            XCTAssertEqual(overlay.slider.frame, sliderFrame)
-            XCTAssertEqual(overlay.slider.value, value)
-            XCTAssertEqual(overlay.valueLabel.text, "键盘行高 · \(Int(value)) 点")
+            XCTAssertEqual(overlay.accessibilityValue, "\(Int(value)) 点")
             XCTAssertEqual(writes, 0)
         }
         owner.endKeyboardHeightDrag()
@@ -481,17 +474,14 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         XCTAssertEqual(owner.keyHeight, 75)
         XCTAssertNotEqual(owner.keyboardHeightConstraint?.constant, request)
         let appliedRequest = owner.keyboardHeightConstraint?.constant
-        let appliedPanel = panel.frame
         owner.endKeyboardHeightDrag()
         XCTAssertEqual(owner.keyHeight, 75)
         XCTAssertEqual(owner.keyboardHeightConstraint?.constant, appliedRequest)
-        XCTAssertEqual(panel.frame, appliedPanel)
         XCTAssertNil(owner.keyboardHeightAdjustmentSession?.dragMaximum)
-        overlay.slider.value = 80
-        owner.changeKeyboardHeightPreview(overlay.slider)
+        owner.previewKeyboardRowHeight(80)
         owner.cancelKeyboardHeightDrag()
         XCTAssertEqual(owner.keyHeight, 75)
-        XCTAssertEqual(overlay.slider.value, 75)
+        XCTAssertEqual(overlay.accessibilityValue, "75 点")
         owner.endKeyboardHeightDrag()
         XCTAssertEqual(owner.keyHeight, 75)
         XCTAssertEqual(writes, 0)
@@ -503,13 +493,13 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
     func testAccessibilityAppliesFivePointStepsWithoutTouchEnd() throws {
         let owner = makeOwner(saved: 60)
         _ = enter(owner)
-        let slider = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay?.slider)
-        slider.accessibilityIncrement()
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+        overlay.accessibilityIncrement()
         XCTAssertEqual(owner.keyHeight, 65)
-        XCTAssertEqual(slider.accessibilityValue, "65 点")
-        slider.accessibilityDecrement()
+        XCTAssertEqual(overlay.accessibilityValue, "65 点")
+        overlay.accessibilityDecrement()
         XCTAssertEqual(owner.keyHeight, 60)
-        XCTAssertEqual(slider.accessibilityValue, "60 点")
+        XCTAssertEqual(overlay.accessibilityValue, "60 点")
         owner.endKeyboardHeightDrag()
         XCTAssertEqual(owner.keyHeight, 60)
         owner.finishKeyboardHeightAdjustment(.cancelled)

@@ -44,113 +44,69 @@ extension KeyboardViewController {
     /// (`emoji` and `选拼音` each one column; space spans two).
     /// RIME still receives digits 2–9 via letter-key identity (ADR 0018).
     func makeT9NineKeyChrome() -> [UIView] {
-        let numbersButton = makeKeyButton(title: "123", action: #selector(switchToNumbersPage(_:)))
-        applyKeyStyle(.function, to: numbersButton)
+        let numbersButton = makeChromeKeyButton(
+            .numbersPage, action: #selector(switchToNumbersPage(_:)))
 
-        let punctuationButton = makeKeyButton(
-            title: T9CommonPunctuationChrome.keyTitle, action: #selector(insertT9CommonPunctuation(_:)))
-        applyKeyStyle(.character, to: punctuationButton)
-        punctuationButton.titleLabel?.adjustsFontSizeToFitWidth = true
-        punctuationButton.titleLabel?.minimumScaleFactor = 0.55
-        punctuationButton.accessibilityLabel = T9CommonPunctuationChrome.accessibilityLabel
+        let punctuationButton = makeChromeKeyButton(
+            .punctuation, action: #selector(insertT9CommonPunctuation(_:)))
 
-        let symbolsButton = makeKeyButton(title: "#+=", action: #selector(switchToSymbolsPage(_:)))
-        applyKeyStyle(.function, to: symbolsButton)
+        let symbolsButton = makeChromeKeyButton(
+            .symbolsPage, action: #selector(switchToSymbolsPage(_:)))
 
-        let kaomojiButton = makeKeyButton(
-            title: KaomojiChrome.keyTitle, action: #selector(insertKaomoji(_:)))
-        applyKeyStyle(.function, to: kaomojiButton)
-        kaomojiButton.titleLabel?.font = .systemFont(ofSize: functionKeyTitlePointSize, weight: .medium)
-        kaomojiButton.titleLabel?.adjustsFontSizeToFitWidth = true
-        kaomojiButton.titleLabel?.minimumScaleFactor = 0.55
-        kaomojiButton.accessibilityLabel = KaomojiChrome.accessibilityLabel
-        kaomojiButton.accessibilityHint = KaomojiChrome.accessibilityHint
+        // 九键右列中间是文本颜表情键 `^_^`，与生产同款（不是 emoji 笑脸符号）。
+        let kaomojiButton = makeChromeKeyButton(
+            .kaomoji, action: #selector(insertKaomoji(_:)))
 
-        let inputModeButton = makeKeyButton(
-            title: inputModeButtonTitle,
-            action: #selector(toggleInputMode(_:))
-        )
-        applyKeyStyle(.function, to: inputModeButton)
+        let inputModeButton = makeChromeKeyButton(
+            .inputMode(inputModeButtonTitle), action: #selector(toggleInputMode(_:)))
 
         let deleteButton = makeDeleteButton()
 
-        returnButton = makeKeyButton(
-            title: "",
-            action: #selector(insertReturn(_:))
-        )
-        applyKeyStyle(.returnKey, to: returnButton)
+        returnButton = makeChromeKeyButton(.returnKey, action: #selector(insertReturn(_:)))
         updateReturnKeyAppearance()
 
-        // Left main pad: 4 equal columns × 3 letter rows + bottom utility row.
-        let row1 = makeT9GridRow([
-            numbersButton,
-            punctuationButton,
-            makeT9KeyButton(digit: "2", letters: "ABC"),
-            makeT9KeyButton(digit: "3", letters: "DEF"),
-        ])
-        let row2 = makeT9GridRow([
-            symbolsButton,
-            makeT9KeyButton(digit: "4", letters: "GHI"),
-            makeT9KeyButton(digit: "5", letters: "JKL"),
-            makeT9KeyButton(digit: "6", letters: "MNO"),
-        ])
-        let row3 = makeT9GridRow([
-            inputModeButton,
-            makeT9KeyButton(digit: "7", letters: "PQRS"),
-            makeT9KeyButton(digit: "8", letters: "TUV"),
-            makeT9KeyButton(digit: "9", letters: "WXYZ"),
-        ])
         let bottom = makeT9BottomRow()
-
-        let leftStack = UIStackView(arrangedSubviews: [row1, row2, row3, bottom])
-        leftStack.axis = .vertical
-        leftStack.spacing = keySpacing
-        leftStack.distribution = .fill
-        leftStack.setCustomSpacing(keyboardGroupSpacing, after: row3)
-
-        // Right function column: delete + 颜表情 + tall return spanning row3+bottom.
-        preferredRowHeightConstraint(for: deleteButton).isActive = true
-        preferredRowHeightConstraint(for: kaomojiButton).isActive = true
-        preferredRowHeightConstraint(for: returnButton, rows: 2, extraHeight: keyboardGroupSpacing).isActive = true
-
-        let rightStack = UIStackView(arrangedSubviews: [deleteButton, kaomojiButton, returnButton])
-        rightStack.axis = .vertical
-        rightStack.spacing = keySpacing
-        rightStack.distribution = .fill
-        rightStack.setCustomSpacing(keySpacing, after: kaomojiButton)
-
-        let host = T9NineKeyChromeHost(arrangedSubviews: [leftStack, rightStack])
-        host.axis = .horizontal
-        host.spacing = keyHorizontalSpacing
-        host.distribution = .fill
-        host.alignment = .fill
-
-        // One-of-five column width: right ≈ 1/4 of the left four-column pad.
-        rightStack.setContentHuggingPriority(.required, for: .horizontal)
-        rightStack.setContentCompressionResistancePriority(.required, for: .horizontal)
-        NSLayoutConstraint.activate([
-            rightStack.widthAnchor.constraint(equalTo: leftStack.widthAnchor, multiplier: 0.25)
-        ])
+        let host = T9NineKeyChromeHost()
+        let layout = KeyboardSurfaceComposer.assembleT9NineKeyChrome(
+            host: host,
+            controls: .init(
+                numbers: numbersButton,
+                punctuation: punctuationButton,
+                abc: makeT9KeyButton(digit: "2", letters: "ABC"),
+                def: makeT9KeyButton(digit: "3", letters: "DEF"),
+                symbols: symbolsButton,
+                ghi: makeT9KeyButton(digit: "4", letters: "GHI"),
+                jkl: makeT9KeyButton(digit: "5", letters: "JKL"),
+                mno: makeT9KeyButton(digit: "6", letters: "MNO"),
+                inputMode: inputModeButton,
+                pqrs: makeT9KeyButton(digit: "7", letters: "PQRS"),
+                tuv: makeT9KeyButton(digit: "8", letters: "TUV"),
+                wxyz: makeT9KeyButton(digit: "9", letters: "WXYZ"),
+                delete: deleteButton,
+                kaomoji: kaomojiButton,
+                returnKey: returnButton,
+                bottom: bottom
+            ),
+            horizontalSpacing: keyHorizontalSpacing,
+            verticalSpacing: keySpacing,
+            groupSpacing: keyboardGroupSpacing,
+            rowHeight: keyboardChromeRowHeight
+        )
         host.configureTouchColumns([
             .init(
-                container: leftStack,
-                rows: [row1, row2, row3, bottom].map { row in
+                container: layout.leftStack,
+                rows: [layout.row1, layout.row2, layout.row3, layout.bottom].map { row in
                     row.arrangedSubviews.compactMap { $0 as? KeyboardKeyButton }
                 }
             ),
             .init(
-                container: rightStack,
+                container: layout.rightStack,
                 rows: [[deleteButton], [kaomojiButton], [returnButton]].compactMap { row in
                     let keys = row.compactMap { $0 as? KeyboardKeyButton }
                     return keys.isEmpty ? nil : keys
                 }
             ),
         ])
-
-        preferredRowHeightConstraint(
-            for: host, rows: 4, extraHeight: keySpacing * 2 + keyboardGroupSpacing
-        ).isActive = true
-
         return [host]
     }
 
@@ -162,68 +118,45 @@ extension KeyboardViewController {
     /// Delete/return live in the right column (return is double-height).
     func makeT9BottomRow() -> UIStackView {
         // Required by UIInputViewController when the system asks for a switch key.
-        nextKeyboardButton = makeKeyButton(
-            title: "",
-            action: #selector(handleInputModeList(from:with:))
-        )
-        applyFunctionKeySymbol("globe", to: nextKeyboardButton)
-        applyKeyStyle(.function, to: nextKeyboardButton)
+        nextKeyboardButton = makeChromeKeyButton(
+            .globe, action: #selector(handleInputModeList(from:with:)))
         nextKeyboardButton.tintColor = .label
         // Keep in hierarchy for the system; stack collapses space while hidden.
         nextKeyboardButton.isHidden = !needsInputModeSwitchKey
 
-        let emojiButton = makeKeyButton(
-            title: "😊",
-            action: #selector(switchToEmojiPage(_:))
-        )
-        configureEmojiSwitchButton(emojiButton)
-        applyKeyStyle(.function, to: emojiButton)
+        let emojiButton = makeChromeKeyButton(
+            .emojiSwitch, action: #selector(switchToEmojiPage(_:)))
         emojiButton.tintColor = .label
 
-        let selectPinyinButton = makeKeyButton(
-            title: "选拼音",
-            action: #selector(t9SelectPinyin(_:))
-        )
-        applyKeyStyle(.function, to: selectPinyinButton)
-        selectPinyinButton.titleLabel?.adjustsFontSizeToFitWidth = true
-        selectPinyinButton.titleLabel?.minimumScaleFactor = 0.45
-        selectPinyinButton.accessibilityLabel = "选拼音"
         // The live state refresh supplies first/next wording and current value.
-        selectPinyinButton.accessibilityHint = "选择拼音"
+        // 读屏文案（标签与提示）来自共享键面描述。
+        let selectPinyinButton = makeChromeKeyButton(
+            .selectPinyin, action: #selector(t9SelectPinyin(_:)))
         t9SelectPinyinButton = selectPinyinButton
         updateSelectPinyinButtonAvailability()
 
-        let spaceButton = makeKeyButton(
-            title: spaceButtonTitle,
-            action: #selector(insertSpace(_:))
-        )
+        let spaceButton = makeChromeKeyButton(
+            .space(spaceButtonTitle), action: #selector(insertSpace(_:)))
         t9SpaceButton = spaceButton
-        applyKeyStyle(.space, to: spaceButton)
         let spaceLongPress = UILongPressGestureRecognizer(
             target: self,
             action: #selector(handleSpaceCursorLongPress(_:))
         )
         spaceButton.addGestureRecognizer(spaceLongPress)
 
-        let row = KeyboardSurfaceComposer.makeWeightedRow(
-            [
-                KeyboardWeightedSlot(nextKeyboardButton),
-                KeyboardWeightedSlot(emojiButton),
-                KeyboardWeightedSlot(selectPinyinButton),
-                KeyboardWeightedSlot(spaceButton),
-            ],
-            spacing: keyHorizontalSpacing
+        // 列宽在共享组装里：表情 = 选拼音 = 1 列，空格 = 2 列加一条间距。
+        return KeyboardSurfaceComposer.assembleT9BottomRow(
+            .init(
+                // A hidden globe still carries its width constraint, which skews
+                // the column widths; pass nothing when the system key is not shown.
+                globe: needsInputModeSwitchKey ? nextKeyboardButton : nil,
+                emoji: emojiButton,
+                selectPinyin: selectPinyinButton,
+                space: spaceButton
+            ),
+            spacing: keyHorizontalSpacing,
+            rowHeight: keyboardChromeRowHeight
         )
-        // Match left pad columns: emoji = 选拼音 = 1 col; space = 2 cols + inner gap.
-        KeyboardSurfaceComposer.pinNineKeyBottomWidths(
-            globe: nextKeyboardButton,
-            emoji: emojiButton,
-            selectPinyin: selectPinyinButton,
-            space: spaceButton,
-            spacing: keyHorizontalSpacing
-        )
-        preferredRowHeightConstraint(for: row).isActive = true
-        return row
     }
 
     /// Chinese nine-key numbers page. Five equal columns: left 1 + middle 3 + right 1.
@@ -358,12 +291,17 @@ extension KeyboardViewController {
     ///   - horizontalInset: 水平内缩距离（第二行使用 18pt 模拟原生键盘的错位布局）
     /// - Returns: 包含字母键的水平 UIStackView
     func makeLetterRow(_ keys: [String], horizontalInset: CGFloat = 0) -> UIStackView {
+        let layout = KeyboardKeyFace.letterLayout(chinese: controller.state.inputMode == .chinese)
         var buttons: [UIView] = []
         for key in keys {
+            let face = KeyboardKeyFace.letter(key, layout: layout)
             let button = makeKeyButton(
-                title: displayTitle(for: key),
+                title: face.title,
                 action: #selector(insertKey(_:))
             )
+            KeyboardKeyFaceApplier.apply(
+                face, to: button, metrics: keyboardKeyMetrics, traits: traitCollection,
+                keyStyle: characterKeyStyle, shifted: isShiftActive)
             (button as? KeyboardKeyButton)?.isOrdinaryRolloverParticipant = true
             button.accessibilityIdentifier = key
             letterButtons.append(button)
@@ -517,21 +455,24 @@ extension KeyboardViewController {
     // MARK: === 第三行（Shift + 字母 + 删除）===
 
     func makeLetterThirdRow() -> UIStackView {
-        shiftButton = makeKeyButton(title: shiftButtonTitle, action: #selector(toggleShift(_:)))
+        shiftButton = makeChromeKeyButton(.shift(shiftButtonTitle), action: #selector(toggleShift(_:)))
         let letterRow = makeLetterRow(["z", "x", "c", "v", "b", "n", "m"])
         let deleteButton = makeDeleteButton()
-        applyKeyStyle(.function, to: shiftButton)
-        let row = KeyboardSurfaceComposer.makeWeightedRow(
-            [
-                KeyboardWeightedSlot(shiftButton, width: primaryFunctionKeyWidth),
-                KeyboardWeightedSlot(letterRow),
-                KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth),
-            ],
-            spacing: thirdRowFunctionSpacing
+        let row = KeyboardSurfaceComposer.assembleEdgeWrappedRow(
+            leading: shiftButton,
+            middle: letterRow,
+            trailing: deleteButton,
+            spacing: thirdRowFunctionSpacing,
+            edgeWidth: primaryFunctionKeyWidth,
+            rowHeight: keyboardChromeRowHeight
         )
-        preferredRowHeightConstraint(for: row).isActive = true
-
         updateShiftButtonAppearance()
         return row
+    }
+}
+
+extension KeyboardViewController {
+    func keyboardChromeRowHeight(_ view: UIView, _ rows: CGFloat, _ extraHeight: CGFloat) -> NSLayoutConstraint {
+        preferredRowHeightConstraint(for: view, rows: rows, extraHeight: extraHeight)
     }
 }

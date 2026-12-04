@@ -12,6 +12,8 @@ public struct KeyboardPreviewSnapshot: Equatable {
     public var composition: String
     public var candidates: [String]
     public var paths: [String]
+    /// 与键盘扩展的 `needsInputModeSwitchKey` 同一含义。默认关，地球键不占位。
+    public var needsInputModeSwitchKey: Bool
     public var metrics: KeyboardKeyMetrics
     public var accessibilityLabel: String
 
@@ -26,7 +28,8 @@ public struct KeyboardPreviewSnapshot: Equatable {
         candidates: [String],
         paths: [String],
         metrics: KeyboardKeyMetrics,
-        accessibilityLabel: String
+        accessibilityLabel: String,
+        needsInputModeSwitchKey: Bool = false
     ) {
         self.layout = layout
         self.rowHeight = rowHeight
@@ -37,6 +40,7 @@ public struct KeyboardPreviewSnapshot: Equatable {
         self.composition = composition
         self.candidates = candidates
         self.paths = paths
+        self.needsInputModeSwitchKey = needsInputModeSwitchKey
         self.metrics = metrics
         self.accessibilityLabel = accessibilityLabel
     }

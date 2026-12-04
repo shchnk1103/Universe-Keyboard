@@ -204,6 +204,7 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         XCTAssertFalse(field.isHidden)
         XCTAssertTrue(field.isEnabled)
         XCTAssertFalse(field.isSecureTextEntry)
+        XCTAssertNotNil(field.textInputContextIdentifier)
         XCTAssertFalse(host.point(inside: .zero, with: nil))
         XCTAssertEqual(field.caretRect(for: field.endOfDocument), .zero)
         if let range = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) {

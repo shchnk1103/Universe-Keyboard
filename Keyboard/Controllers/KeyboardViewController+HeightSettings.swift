@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 /// 来自当前扩展窗口；screenHeight 是界面方向下的整屏 pt 高，不是键盘自身高度。
@@ -59,8 +60,9 @@ extension KeyboardViewController {
             resetKeyboardHeightBudgetTrust()
         }
         let fixedHeight =
-            keyboardContentTopInset + candidateBarHeight + keySpacing * 2
-            + keyboardGroupSpacing + keyboardContentBottomInset + pathHeight
+            KeyboardSurfaceBudget.chromeHeight(
+                verticalSpacing: keySpacing, groupSpacing: keyboardGroupSpacing,
+                includesPathBar: false) + pathHeight
         do {
             let settings = keyboardHeightAdjustmentSession?.previewSettings ?? keyboardHeightSettings
             // PB-008：缺省（无保存值）按 254/844 连续自适应，结果不写回存储；

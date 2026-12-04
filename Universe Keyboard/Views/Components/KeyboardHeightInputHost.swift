@@ -113,6 +113,17 @@ class KeyboardHeightInputHostView: UIView, UITextFieldDelegate {
 }
 
 final class KeyboardHeightInvisibleTextField: UITextField {
+    // UIKit exposes a mode's language, not its extension identifier. Prefer the
+    // registered language as a best effort; the page still offers manual switching.
+    override var textInputMode: UITextInputMode? {
+        UITextInputMode.activeInputModes.first { $0.primaryLanguage == "zh-Hans" }
+            ?? super.textInputMode
+    }
+
+    override var textInputContextIdentifier: String? {
+        "com.DoubleShy0N.Universe-Keyboard.settings-preview"
+    }
+
     override var accessibilityValue: String? {
         get { nil }
         set { /* 标记不得成为可朗读的内容。 */  }

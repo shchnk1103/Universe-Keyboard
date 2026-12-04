@@ -17,6 +17,7 @@ struct CandidateAndKeyStyleSettingsView: View {
     @State private var english26: String
     @State private var previewLayout: KeyboardLayoutStyle
     @State private var hidesTabBar = true
+    @State private var previewSession = KeyboardHeightAdjustmentPageSession(mode: .stylePreview)
     private let defaults: UserDefaults?
 
     init(anchor: String? = nil, defaults: UserDefaults? = nil) {
@@ -50,6 +51,8 @@ struct CandidateAndKeyStyleSettingsView: View {
                     .padding(AppSpacing.screen)
                 }
                 preview
+                KeyboardHeightInputHost(session: previewSession)
+                    .frame(width: 1, height: 1)
             }
             .onAppear {
                 if let scrollAnchor {
@@ -61,8 +64,27 @@ struct CandidateAndKeyStyleSettingsView: View {
         .navigationTitle(KeyboardPreviewCopy.styleTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)
-        .onAppear { hidesTabBar = true }
-        .onDisappear { hidesTabBar = false }
+        .onAppear {
+            hidesTabBar = true
+            defaults?.set(previewLayout.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
+            previewSession.beginIfNeeded()
+        }
+        .onDisappear {
+            previewSession.end()
+            defaults?.removeObject(forKey: KeyboardPreviewNotification.layoutKey)
+            KeyboardPreviewNotification.post()
+            hidesTabBar = false
+        }
+        .onChange(of: fontModel.tier) { _, _ in KeyboardPreviewNotification.post() }
+        .onChange(of: keySize) { _, _ in KeyboardPreviewNotification.post() }
+        .onChange(of: keyBold) { _, _ in KeyboardPreviewNotification.post() }
+        .onChange(of: chinese26) { _, _ in KeyboardPreviewNotification.post() }
+        .onChange(of: chinese9) { _, _ in KeyboardPreviewNotification.post() }
+        .onChange(of: english26) { _, _ in KeyboardPreviewNotification.post() }
+        .onChange(of: previewLayout) { _, layout in
+            defaults?.set(layout.rawValue, forKey: KeyboardPreviewNotification.layoutKey)
+            KeyboardPreviewNotification.post()
+        }
     }
 
     private var controls: some View {
@@ -135,44 +157,16 @@ struct CandidateAndKeyStyleSettingsView: View {
         }
     }
 
-    /// Real UIKit surface. Layout switching stays on `previewLayout` and never writes the scheme.
+    /// 这一页不再画假键盘：真实扩展由隐藏输入宿主唤出，按 `previewLayout`
+    /// 与共享设置渲染；未启用时给出启用与重新唤出指引。
     private var preview: some View {
-        KeyboardSurfacePreview(environment: PreviewEnvironment(snapshot: styleSnapshot))
-            .frame(height: 280)
-            .padding(.horizontal, AppSpacing.screen)
-            .padding(.bottom, AppSpacing.screen)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(KeyboardPreviewSnapshot.accessibilityDescription)
-    }
-
-    private var styleSnapshot: KeyboardPreviewSnapshot {
-        let style = currentStyle
-        let rowHeight: CGFloat = 42
-        return KeyboardPreviewSnapshot(
-            layout: previewLayout,
-            rowHeight: rowHeight,
-            interfaceStyle: .unspecified,
-            candidateTier: fontModel.tier,
-            keyStyle: style,
-            shiftActive: false,
-            composition: KeyboardPreviewSnapshot.sampleComposition,
-            candidates: KeyboardPreviewSnapshot.sampleCandidates,
-            paths: previewLayout == .nineKey ? KeyboardPreviewSnapshot.samplePaths : [],
-            metrics: KeyboardKeyMetrics(
-                characterPointSize: CGFloat(style.size),
-                functionPointSize: 15,
-                spacePointSize: 14,
-                symbolPointSize: 22,
-                cornerRadius: 9,
-                bold: style.bold,
-                rowHeight: rowHeight,
-                horizontalSpacing: 6,
-                verticalSpacing: 8,
-                groupSpacing: 10,
-                liquidGlassEnabled: false
-            ),
-            accessibilityLabel: KeyboardPreviewSnapshot.accessibilityDescription
-        )
+        VStack(spacing: 8) {
+            Text("若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button("重新打开预览键盘") { previewSession.reopen() }
+        }
+        .padding(AppSpacing.screen)
     }
 
     private var currentStyle: CharacterKeyStyle {

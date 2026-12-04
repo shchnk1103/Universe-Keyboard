@@ -10,6 +10,14 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
 
     private let column = UIStackView()
     private let rowsHost = UIStackView()
+    /// 行高约束与它的行数/额外高度，供布局后按实际帧重算行高。
+    private struct RowHeightPin {
+        let constraint: NSLayoutConstraint
+        let rows: CGFloat
+        let extra: CGFloat
+    }
+    private var rowHeightPins: [RowHeightPin] = []
+    private var pinnedRowHeight: CGFloat?
     private var items: [CandidateItem] = []
     private var fontSnapshot = CandidateFontSnapshot(
         settings: CandidateFontSettings(savedValue: 17), traits: UITraitCollection(userInterfaceStyle: .light))
@@ -27,8 +35,9 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
             paths: [],
             metrics: KeyboardKeyMetrics(
                 characterPointSize: 17, functionPointSize: 15, spacePointSize: 14, symbolPointSize: 22,
-                cornerRadius: 9, bold: false, rowHeight: 45, horizontalSpacing: 6, verticalSpacing: 8,
-                groupSpacing: 10, liquidGlassEnabled: false),
+                cornerRadius: 9, bold: false, rowHeight: 45, horizontalSpacing: 6,
+                verticalSpacing: KeyboardSurfaceBudget.verticalSpacing,
+                groupSpacing: KeyboardSurfaceBudget.groupSpacing, liquidGlassEnabled: false),
             accessibilityLabel: KeyboardPreviewSnapshot.accessibilityDescription
         )
     )
@@ -90,11 +99,14 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         column.addArrangedSubview(pathBar)
         column.addArrangedSubview(candidateBar)
         column.addArrangedSubview(rowsHost)
+        // 边距与生产 `setupRootStack` 同一组数：左右 7，顶部 2，底部 0。
         NSLayoutConstraint.activate([
             column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
             column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -7),
-            column.topAnchor.constraint(equalTo: topAnchor, constant: 2),
-            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            column.topAnchor.constraint(
+                equalTo: topAnchor, constant: KeyboardSurfaceBudget.contentTopInset),
+            column.bottomAnchor.constraint(
+                equalTo: bottomAnchor, constant: -KeyboardSurfaceBudget.contentBottomInset),
         ])
         candidateBar.collectionView.dataSource = self
         candidateBar.collectionView.delegate = self
@@ -116,9 +128,8 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
             settings: CandidateFontSettings(savedValue: snapshot.candidateTier),
             traits: UITraitCollection(userInterfaceStyle: snapshot.interfaceStyle)
         )
-        items =
-            [CandidateItem(title: snapshot.composition, kind: .composition)]
-            + snapshot.candidates.map { CandidateItem(title: $0, kind: .candidate) }
+        // 拼音留在路径条。候选栏只放真正的候选，和生产键盘一致，不另造一条 composition。
+        items = snapshot.candidates.map { CandidateItem(title: $0, kind: .candidate) }
         rebuildKeys(snapshot)
         let showPaths = snapshot.layout == .nineKey
         pathBar.setRowVisible(showPaths)
@@ -151,7 +162,7 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         else { return UICollectionViewCell() }
         let item = items[indexPath.item]
         cell.configure(
-            with: item, preferred: item.kind == .candidate && indexPath.item == 1, expanded: false,
+            with: item, preferred: indexPath.item == 0, expanded: false,
             fontSnapshot: fontSnapshot)
         cell.isUserInteractionEnabled = false
         cell.isAccessibilityElement = false
@@ -164,7 +175,7 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
         let item = items[indexPath.item]
-        let preferred = item.kind == .candidate && indexPath.item == 1
+        let preferred = indexPath.item == 0
         return CandidateBarItemSizing.size(
             title: item.title,
             correctionHint: nil,
@@ -179,168 +190,170 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
     private func rebuildKeys(_ snapshot: KeyboardPreviewSnapshot) {
         rowsHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
         keyButtons.removeAll()
+        rowHeightPins.removeAll()
+        pinnedRowHeight = nil
         rowsHost.spacing = snapshot.metrics.verticalSpacing
         if snapshot.layout == .nineKey {
-            installEqualRows(nineRows(snapshot), snapshot: snapshot)
-            rowsHost.addArrangedSubview(nineKeyBottomRow(snapshot))
+            rowsHost.addArrangedSubview(nineKeyChrome(snapshot))
         } else {
-            installEqualRows(twentySixLetterRows(snapshot), snapshot: snapshot, secondRowInset: 18)
-            rowsHost.addArrangedSubview(twentySixThirdRow(snapshot))
-            rowsHost.addArrangedSubview(twentySixBottomRow(snapshot))
+            let top = letterRow("qwertyuiop", snapshot: snapshot, inset: 0)
+            let middle = letterRow("asdfghjkl", snapshot: snapshot, inset: 18)
+            KeyboardSurfaceComposer.installTwentySixLetterPage(
+                into: rowsHost,
+                top: top,
+                middle: middle,
+                third: twentySixThirdRow(snapshot),
+                bottom: twentySixBottomRow(snapshot),
+                groupSpacing: snapshot.metrics.groupSpacing
+            )
         }
     }
 
-    private func installEqualRows(
-        _ rows: [[KeyFace]], snapshot: KeyboardPreviewSnapshot, secondRowInset: CGFloat = 0
-    ) {
-        for (index, titles) in rows.enumerated() {
-            let inset: CGFloat = index == 1 ? secondRowInset : 0
-            let buttons = titles.map { makeKey($0, snapshot: snapshot) }
-            let row = KeyboardSurfaceComposer.makeEqualWidthRow(
-                buttons, spacing: snapshot.metrics.horizontalSpacing, horizontalInset: inset)
-            KeyboardRowGeometry.heightConstraint(for: row, rowHeight: snapshot.rowHeight).isActive = true
-            rowsHost.addArrangedSubview(row)
+    /// 预览的帧就是「键盘总高」。行高不是设置页自己算好塞进来的常量，
+    /// 而是用共享预算把这帧换算成四行：多给少给都由一行不少地分摊，
+    /// 不会出现底行比其余三行高（或矮）的情况。
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        adoptFrameRowHeight()
+    }
+
+    private func adoptFrameRowHeight() {
+        guard let snapshot = appliedSnapshot, bounds.height > 0, !rowHeightPins.isEmpty else { return }
+        guard
+            let rowHeight = KeyboardSurfaceBudget.rowHeight(
+                surfaceHeight: bounds.height,
+                verticalSpacing: snapshot.metrics.verticalSpacing,
+                groupSpacing: snapshot.metrics.groupSpacing,
+                includesPathBar: snapshot.layout == .nineKey)
+        else { return }
+        guard pinnedRowHeight != rowHeight else { return }
+        pinnedRowHeight = rowHeight
+        for pin in rowHeightPins {
+            let constant = rowHeight * pin.rows + pin.extra
+            if pin.constraint.constant != constant {
+                pin.constraint.constant = constant
+            }
         }
     }
 
     private func twentySixThirdRow(_ snapshot: KeyboardPreviewSnapshot) -> UIStackView {
         let letters = KeyboardSurfaceComposer.makeEqualWidthRow(
-            letters("zxcvbnm", layout: CharacterKeyStyle.Layout.chinese26).map { makeKey($0, snapshot: snapshot) },
+            letterFaces("zxcvbnm").map { makeKey($0, snapshot: snapshot) },
             spacing: snapshot.metrics.horizontalSpacing
         )
-        let row = KeyboardSurfaceComposer.makeWeightedRow(
-            [
-                KeyboardWeightedSlot(
-                    makeKey(
-                        KeyFace(title: "⇧", layout: nil, identifier: "shift", style: .function), snapshot: snapshot),
-                    width: KeyboardSurfaceComposer.functionKeyWidth
-                ),
-                KeyboardWeightedSlot(letters),
-                KeyboardWeightedSlot(
-                    symbolKey("delete.left", identifier: "delete", snapshot: snapshot),
-                    width: KeyboardSurfaceComposer.functionKeyWidth
-                ),
-            ],
-            spacing: KeyboardSurfaceComposer.functionRowSpacing
+        return KeyboardSurfaceComposer.assembleEdgeWrappedRow(
+            leading: makeKey(.shift("⇧"), snapshot: snapshot),
+            middle: letters,
+            trailing: makeKey(.delete, snapshot: snapshot),
+            spacing: KeyboardSurfaceComposer.functionRowSpacing,
+            edgeWidth: KeyboardSurfaceComposer.functionKeyWidth,
+            rowHeight: previewRowHeight(snapshot)
         )
-        KeyboardRowGeometry.heightConstraint(for: row, rowHeight: snapshot.rowHeight).isActive = true
-        return row
     }
 
     private func twentySixBottomRow(_ snapshot: KeyboardPreviewSnapshot) -> UIStackView {
-        let row = KeyboardSurfaceComposer.makeWeightedRow(
-            [
-                KeyboardWeightedSlot(
-                    symbolKey("globe", identifier: "globe", snapshot: snapshot),
-                    width: KeyboardSurfaceComposer.functionKeyWidth
-                ),
-                KeyboardWeightedSlot(
-                    makeKey(
-                        KeyFace(title: "123", layout: nil, identifier: "page", style: .function), snapshot: snapshot),
-                    width: KeyboardSurfaceComposer.functionKeyWidth
-                ),
-                KeyboardWeightedSlot(
-                    makeKey(KeyFace(title: "中", layout: nil, identifier: "mode", style: .function), snapshot: snapshot),
-                    width: KeyboardSurfaceComposer.functionKeyWidth
-                ),
-                KeyboardWeightedSlot(
-                    makeKey(KeyFace(title: "空格", layout: nil, identifier: "space", style: .space), snapshot: snapshot)
-                ),
-                KeyboardWeightedSlot(
-                    symbolKey("return", identifier: "return", snapshot: snapshot, style: .returnKey),
-                    width: KeyboardSurfaceComposer.returnKeyWidth
-                ),
-            ],
-            spacing: snapshot.metrics.horizontalSpacing
+        let globe = snapshot.needsInputModeSwitchKey ? makeKey(.globe, snapshot: snapshot) : nil
+        return KeyboardSurfaceComposer.assembleBottomRow(
+            globe: globe,
+            pageSwitch: makeKey(.pageSwitch("123"), snapshot: snapshot),
+            leading: makeKey(.inputMode("中"), snapshot: snapshot),
+            space: makeKey(.space(spaceTitle), snapshot: snapshot),
+            trailing: nil,
+            delete: nil,
+            returnKey: makeKey(.returnKey, snapshot: snapshot),
+            spacing: snapshot.metrics.horizontalSpacing,
+            functionWidth: KeyboardSurfaceComposer.functionKeyWidth,
+            rowHeight: previewRowHeight(snapshot)
         )
-        KeyboardRowGeometry.heightConstraint(for: row, rowHeight: snapshot.rowHeight).isActive = true
-        return row
     }
 
     private func nineKeyBottomRow(_ snapshot: KeyboardPreviewSnapshot) -> UIStackView {
-        let globe = symbolKey("globe", identifier: "globe", snapshot: snapshot)
-        let emoji = symbolKey("face.smiling", identifier: "emoji", snapshot: snapshot)
-        let select = makeKey(
-            KeyFace(title: "选拼音", layout: nil, identifier: "select-pinyin", style: .function), snapshot: snapshot)
-        let space = makeKey(KeyFace(title: "空格", layout: nil, identifier: "space", style: .space), snapshot: snapshot)
-        let row = KeyboardSurfaceComposer.makeWeightedRow(
-            [
-                KeyboardWeightedSlot(globe),
-                KeyboardWeightedSlot(emoji),
-                KeyboardWeightedSlot(select),
-                KeyboardWeightedSlot(space),
-            ],
-            spacing: snapshot.metrics.horizontalSpacing
+        let globe = snapshot.needsInputModeSwitchKey ? makeKey(.globe, snapshot: snapshot) : nil
+        return KeyboardSurfaceComposer.assembleT9BottomRow(
+            .init(
+                globe: globe,
+                emoji: makeKey(.emojiSwitch, snapshot: snapshot),
+                selectPinyin: makeKey(.selectPinyin, snapshot: snapshot),
+                space: makeKey(.space(spaceTitle), snapshot: snapshot)
+            ),
+            spacing: snapshot.metrics.horizontalSpacing,
+            rowHeight: previewRowHeight(snapshot)
         )
-        KeyboardSurfaceComposer.pinNineKeyBottomWidths(
-            globe: globe, emoji: emoji, selectPinyin: select, space: space,
-            spacing: snapshot.metrics.horizontalSpacing
+    }
+
+    /// 预览里的空格键文案。生产用 `spaceButtonTitle`（中文键盘同为“空格”）。
+    private var spaceTitle: String { "空格" }
+
+    /// Mirrors `KeyboardViewController.makeT9NineKeyChrome`: a four-column pad
+    /// plus a right column (delete, 颜表情, double-height return).
+    private func nineKeyChrome(_ snapshot: KeyboardPreviewSnapshot) -> UIView {
+        let host = UIStackView()
+        _ = KeyboardSurfaceComposer.assembleT9NineKeyChrome(
+            host: host,
+            controls: .init(
+                numbers: makeKey(.numbersPage, snapshot: snapshot),
+                punctuation: makeKey(.punctuation, snapshot: snapshot),
+                abc: makeKey(.t9Letters("ABC", digit: "2"), snapshot: snapshot),
+                def: makeKey(.t9Letters("DEF", digit: "3"), snapshot: snapshot),
+                symbols: makeKey(.symbolsPage, snapshot: snapshot),
+                ghi: makeKey(.t9Letters("GHI", digit: "4"), snapshot: snapshot),
+                jkl: makeKey(.t9Letters("JKL", digit: "5"), snapshot: snapshot),
+                mno: makeKey(.t9Letters("MNO", digit: "6"), snapshot: snapshot),
+                inputMode: makeKey(.inputMode("中"), snapshot: snapshot),
+                pqrs: makeKey(.t9Letters("PQRS", digit: "7"), snapshot: snapshot),
+                tuv: makeKey(.t9Letters("TUV", digit: "8"), snapshot: snapshot),
+                wxyz: makeKey(.t9Letters("WXYZ", digit: "9"), snapshot: snapshot),
+                delete: makeKey(.delete, snapshot: snapshot),
+                kaomoji: makeKey(.kaomoji, snapshot: snapshot),
+                returnKey: makeKey(.returnKey, snapshot: snapshot),
+                bottom: nineKeyBottomRow(snapshot)
+            ),
+            horizontalSpacing: snapshot.metrics.horizontalSpacing,
+            verticalSpacing: snapshot.metrics.verticalSpacing,
+            groupSpacing: snapshot.metrics.groupSpacing,
+            rowHeight: previewRowHeight(snapshot)
         )
-        KeyboardRowGeometry.heightConstraint(for: row, rowHeight: snapshot.rowHeight).isActive = true
+        return host
+    }
+
+    private func letterRow(
+        _ keys: String, snapshot: KeyboardPreviewSnapshot, inset: CGFloat
+    ) -> UIStackView {
+        let row = KeyboardSurfaceComposer.makeEqualWidthRow(
+            letterFaces(keys).map { makeKey($0, snapshot: snapshot) },
+            spacing: snapshot.metrics.horizontalSpacing,
+            horizontalInset: inset
+        )
+        previewRowHeight(snapshot)(row, 1, 0).isActive = true
         return row
     }
 
-    private func symbolKey(
-        _ name: String, identifier: String, snapshot: KeyboardPreviewSnapshot, style: KeyVisualStyle = .function
-    ) -> KeyboardKeyButton {
-        let button = makeKey(KeyFace(title: "", layout: nil, identifier: identifier, style: style), snapshot: snapshot)
-        KeyboardKeyFaceFactory.applyFunctionSymbol(
-            name, to: button, pointSize: KeyboardSurfaceComposer.functionSymbolPointSize)
-        return button
-    }
-
-    private func twentySixLetterRows(_ snapshot: KeyboardPreviewSnapshot) -> [[KeyFace]] {
-        let chinese = CharacterKeyStyle.Layout.chinese26
-        let english = CharacterKeyStyle.Layout.english26
-        return [
-            letters("qwertyuiop", layout: chinese),
-            [KeyFace(title: "a", layout: english, identifier: "english-sample")]
-                + letters("asdfghjkl", layout: chinese),
-        ]
-    }
-
-    private func nineRows(_ snapshot: KeyboardPreviewSnapshot) -> [[KeyFace]] {
-        let layout = CharacterKeyStyle.Layout.chinese9
-        return [
-            [
-                KeyFace(title: "符", layout: nil, identifier: "punct", style: .function),
-                KeyFace(title: "ABC", layout: layout, identifier: "2"),
-                KeyFace(title: "DEF", layout: layout, identifier: "3"),
-                KeyFace(title: "⌫", layout: nil, identifier: "delete", style: .function),
-            ],
-            [
-                KeyFace(title: "GHI", layout: layout, identifier: "4"),
-                KeyFace(title: "JKL", layout: layout, identifier: "5"),
-                KeyFace(title: "MNO", layout: layout, identifier: "6"),
-                KeyFace(title: "表情", layout: nil, identifier: "emoji", style: .function),
-            ],
-            [
-                KeyFace(title: "中", layout: nil, identifier: "mode", style: .function),
-                KeyFace(title: "PQRS", layout: layout, identifier: "7"),
-                KeyFace(title: "TUV", layout: layout, identifier: "8"),
-                KeyFace(title: "WXYZ", layout: layout, identifier: "9"),
-            ],
-        ]
-    }
-
-    private func letters(_ keys: String, layout: CharacterKeyStyle.Layout) -> [KeyFace] {
-        keys.map { KeyFace(title: String($0), layout: layout, identifier: String($0)) }
-    }
-
-    private func makeKey(_ face: KeyFace, snapshot: KeyboardPreviewSnapshot) -> KeyboardKeyButton {
-        let shown: String
-        if let layout = face.layout {
-            shown = snapshot.keyStyle.displayTitle(face.title, layout: layout, shifted: snapshot.shiftActive)
-        } else {
-            shown = face.title
+    private func previewRowHeight(_ snapshot: KeyboardPreviewSnapshot) -> KeyboardSurfaceComposer.RowHeight {
+        { [weak self] view, rows, extra in
+            let constraint = KeyboardRowGeometry.heightConstraint(
+                for: view, rowHeight: snapshot.rowHeight, rows: rows, extraHeight: extra)
+            self?.rowHeightPins.append(RowHeightPin(constraint: constraint, rows: rows, extra: extra))
+            return constraint
         }
+    }
+
+    /// 26 键预览画的是中文键盘的字母页，字符键跟 `.chinese26` 大小写规则。
+    private func letterFaces(_ keys: String) -> [KeyboardKeyFace] {
+        keys.map {
+            KeyboardKeyFace.letter(String($0), layout: KeyboardKeyFace.letterLayout(chinese: true))
+        }
+    }
+
+    private func makeKey(_ face: KeyboardKeyFace, snapshot: KeyboardPreviewSnapshot) -> KeyboardKeyButton {
         let button = KeyboardSurfaceComposer.makeKeyButton(
-            title: shown,
+            title: face.title,
             characterPointSize: snapshot.metrics.characterPointSize,
             bold: snapshot.metrics.bold
         )
-        KeyboardKeyFaceFactory.configureInsertKeyTitle(button, identifier: face.identifier)
-        KeyboardKeyStyler.apply(face.style, to: button, metrics: snapshot.metrics, traits: traitCollection)
+        KeyboardKeyFaceApplier.apply(
+            face, to: button, metrics: snapshot.metrics, traits: traitCollection,
+            keyStyle: snapshot.keyStyle, shifted: snapshot.shiftActive)
+        button.accessibilityIdentifier = face.identifier
         button.isUserInteractionEnabled = false
         button.isAccessibilityElement = false
         button.accessibilityElementsHidden = true
@@ -358,11 +371,4 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
     }
 
     @objc private func previewNop() {}
-
-    private struct KeyFace {
-        var title: String
-        var layout: CharacterKeyStyle.Layout?
-        var identifier: String
-        var style: KeyVisualStyle = .character
-    }
 }

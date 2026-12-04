@@ -1,7 +1,50 @@
+import CoreFoundation
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
+/// Darwin notifications carry no payload. The controller reloads shared settings on the main actor.
+final class KeyboardPreviewSignalObserver: @unchecked Sendable {
+    let onChange: @MainActor @Sendable () -> Void
+
+    init(onChange: @escaping @MainActor @Sendable () -> Void) {
+        self.onChange = onChange
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let target = Unmanaged<KeyboardPreviewSignalObserver>.fromOpaque(observer).takeUnretainedValue()
+                Task { @MainActor [weak target] in target?.onChange() }
+            },
+            KeyboardPreviewNotification.name as CFString, nil, .deliverImmediately)
+    }
+
+    deinit {
+        CFNotificationCenterRemoveObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+            CFNotificationName(KeyboardPreviewNotification.name as CFString), nil)
+    }
+}
+
 extension KeyboardViewController {
+    func refreshSettingsPreview() {
+        guard isKeyboardUIInstalled else { return }
+        if isKeyboardHeightAdjusting,
+            let rowHeight = sharedDefaults?.object(forKey: KeyboardPreviewNotification.heightKey) as? Int
+        {
+            previewKeyboardRowHeight(Double(rowHeight))
+            endKeyboardHeightDrag()
+            return
+        }
+        guard isStylePreview else { return }
+        let updated = CharacterKeyStyle(defaults: sharedDefaults)
+        characterKeyStyleNeedsRead = false
+        if updated != characterKeyStyle { characterKeyStyle = updated }
+        candidateFontNeedsRead = true
+        prepareCandidateFontForAppearance()
+        reloadKeyboard()
+    }
+
     var isKeyboardHeightAdjusting: Bool { keyboardHeightAdjustmentSession != nil }
 
     /// 跟随宿主文档回调观察标记；已消费标记在退出后仍保持消费状态。
@@ -40,11 +83,7 @@ extension KeyboardViewController {
         if isPinyinPathExpanded { dismissPinyinPathExpandedPanel(animated: false) }
 
         let overlay = KeyboardHeightAdjustmentOverlay()
-        overlay.slider.addTarget(self, action: #selector(changeKeyboardHeightPreview(_:)), for: .valueChanged)
-        overlay.slider.addTarget(
-            self, action: #selector(endKeyboardHeightDrag), for: [.touchUpInside, .touchUpOutside])
-        overlay.slider.addTarget(self, action: #selector(cancelKeyboardHeightDrag), for: .touchCancel)
-        overlay.slider.onAccessibilityAdjustment = { [weak self] increment in
+        overlay.onAccessibilityAdjustment = { [weak self] increment in
             self?.adjustKeyboardHeightAccessibility(increment: increment)
         }
         overlay.resetButton.addTarget(self, action: #selector(resetKeyboardHeightPreview), for: .touchUpInside)
@@ -57,25 +96,22 @@ extension KeyboardViewController {
         view.addSubview(overlay)
         layoutKeyboardHeightAdjustmentOverlay()
         Logger.shared.debug("keyboardHeightAdjustment: entered", category: .display)
-        UIAccessibility.post(notification: .layoutChanged, argument: overlay.slider)
+        UIAccessibility.post(notification: .layoutChanged, argument: overlay)
     }
 
     /// 意图上限只由产品方向封顶决定；宿主预算只影响本次显示。
     func keyboardHeightAdjustmentMaximum() -> Int? {
         guard let geometry = currentKeyboardHeightGeometry() else { return nil }
         let fixedHeight =
-            keyboardContentTopInset + candidateBarHeight + keySpacing * 2
-            + keyboardGroupSpacing + keyboardContentBottomInset + presentedT9PinyinPathBarHeight
+            KeyboardSurfaceBudget.chromeHeight(
+                verticalSpacing: keySpacing, groupSpacing: keyboardGroupSpacing,
+                includesPathBar: false) + presentedT9PinyinPathBarHeight
         guard
             let maximum = try? KeyboardHeightSettings(savedRowHeight: Int.max).effectiveRowHeight(
                 orientation: geometry.isLandscape ? .landscape : .portrait,
                 screenHeight: geometry.screenHeight, fixedHeight: Double(fixedHeight))
         else { return nil }
         return maximum
-    }
-
-    @objc func changeKeyboardHeightPreview(_ sender: UISlider) {
-        previewKeyboardRowHeight(Double(sender.value))
     }
 
     func previewKeyboardRowHeight(_ value: Double) {
@@ -114,6 +150,20 @@ extension KeyboardViewController {
     }
 
     @objc func resetKeyboardHeightPreview() {
+        // 重置不可撤销，先用系统 sheet 征得确认，避免误触抹掉用户设置。
+        let alert = UIAlertController(
+            title: "重置键盘高度", message: "将恢复默认行高，仍可取消退出本次调整。",
+            preferredStyle: .actionSheet)
+        alert.addAction(
+            UIAlertAction(title: "重置", style: .destructive) { [weak self] _ in
+                self?.applyKeyboardHeightReset()
+            })
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        present(alert, animated: true)
+    }
+
+    /// 仅在重置确认 sheet 里点头确认后调用；确认前不改任何会话状态。
+    func applyKeyboardHeightReset() {
         guard var session = keyboardHeightAdjustmentSession else { return }
         session.reset()
         keyboardHeightAdjustmentSession = session
@@ -121,10 +171,8 @@ extension KeyboardViewController {
     }
 
     private func updateKeyboardHeightPendingDisplay() {
-        guard let session = keyboardHeightAdjustmentSession,
-            let maximum = session.dragMaximum ?? keyboardHeightAdjustmentMaximum()
-        else { return }
-        keyboardHeightAdjustmentOverlay?.update(rowHeight: session.pendingRowHeight, maximum: maximum)
+        guard let session = keyboardHeightAdjustmentSession else { return }
+        keyboardHeightAdjustmentOverlay?.update(rowHeight: session.pendingRowHeight)
     }
 
     @objc func cancelKeyboardHeightAdjustment() {

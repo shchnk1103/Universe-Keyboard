@@ -22,54 +22,33 @@ extension KeyboardViewController {
 
         // System-required input-mode switch key. iOS expects third-party keyboards to provide a way
         // to move to the next keyboard, so this uses `handleInputModeList(from:with:)` directly.
-        nextKeyboardButton = makeKeyButton(
-            title: "",
-            action: #selector(handleInputModeList(from:with:))
-        )
-        applyFunctionKeySymbol("globe", to: nextKeyboardButton)
-
-        let pageSwitchButton = makeKeyButton(
-            title: pageSwitchTitle,
-            action: #selector(toggleKeyboardPage(_:))
-        )
-        if pageSwitchTitle == "😊" {
-            configureEmojiSwitchButton(pageSwitchButton)
-        }
-        let spaceButton = makeKeyButton(
-            title: spaceButtonTitle,
-            action: #selector(insertSpace(_:))
-        )
-        returnButton = makeKeyButton(
-            title: "",
-            action: #selector(insertReturn(_:))
-        )
-
-        applyKeyStyle(.function, to: nextKeyboardButton)
+        nextKeyboardButton = makeChromeKeyButton(
+            .globe, action: #selector(handleInputModeList(from:with:)))
         nextKeyboardButton.tintColor = .label
-        applyKeyStyle(.function, to: pageSwitchButton)
-        applyKeyStyle(.space, to: spaceButton)
-        applyKeyStyle(.returnKey, to: returnButton)
-        updateReturnKeyAppearance()
 
-        var slots = [
-            KeyboardWeightedSlot(nextKeyboardButton, width: primaryFunctionKeyWidth),
-            KeyboardWeightedSlot(pageSwitchButton, width: primaryFunctionKeyWidth),
-        ]
+        let pageSwitchButton: UIButton
+        if pageSwitchTitle == "😊" {
+            pageSwitchButton = makeChromeKeyButton(
+                .emojiSwitch, action: #selector(toggleKeyboardPage(_:)))
+        } else {
+            pageSwitchButton = makeChromeKeyButton(
+                .pageSwitch(pageSwitchTitle), action: #selector(toggleKeyboardPage(_:)))
+        }
+        let spaceButton = makeChromeKeyButton(
+            .space(spaceButtonTitle), action: #selector(insertSpace(_:)))
+        returnButton = makeChromeKeyButton(.returnKey, action: #selector(insertReturn(_:)))
+        updateReturnKeyAppearance()
 
         // Leading-side slot, immediately before the space key.
         // 方案 A（URL-MODE-ENGLISH-IMPL-001）：地址类字段前槽放中/英切换键（46pt）；
         // 被替换的 `/` 在 123 数字页可达，`@` 在英文符号页可达。普通字段仍是输入模式切换键。
         let addressLike = shouldShowEmailShortcutKeys || shouldShowURLShortcutKeys
+        let leadingButton: UIButton
         if addressLike {
-            let toggleButton = addressLikeModeToggle()
-            slots.append(KeyboardWeightedSlot(toggleButton, width: primaryFunctionKeyWidth))
+            leadingButton = addressLikeModeToggle()
         } else {
-            let inputModeButton = makeKeyButton(
-                title: inputModeButtonTitle,
-                action: #selector(toggleInputMode(_:))
-            )
-            applyKeyStyle(.function, to: inputModeButton)
-            slots.append(KeyboardWeightedSlot(inputModeButton, width: primaryFunctionKeyWidth))
+            leadingButton = makeChromeKeyButton(
+                .inputMode(inputModeButtonTitle), action: #selector(toggleInputMode(_:)))
         }
 
         // Add the trackpad-like cursor gesture to the space key. The tap action belongs to the
@@ -79,38 +58,40 @@ extension KeyboardViewController {
         let spaceLongPress = UILongPressGestureRecognizer(
             target: self, action: #selector(handleSpaceCursorLongPress(_:)))
         spaceButton.addGestureRecognizer(spaceLongPress)
-        slots.append(KeyboardWeightedSlot(spaceButton))
 
         // Trailing-side shortcut slot, immediately after the space key.
+        var trailing: (view: UIView, width: CGFloat)?
         if showEmail {
             let dotButton = makeKeyButton(title: ".", action: #selector(insertDirectText(_:)))
             applyKeyStyle(.function, to: dotButton)
-            slots.append(KeyboardWeightedSlot(dotButton, width: 40))
+            trailing = (dotButton, 40)
         } else if showURL {
             let dotComButton = makeKeyButton(title: ".com", action: #selector(insertDirectText(_:)))
             applyKeyStyle(.function, to: dotComButton)
-            slots.append(KeyboardWeightedSlot(dotComButton, width: 60))
+            trailing = (dotComButton, 60)
         }
-
-        if includeDelete {
-            let deleteButton = makeDeleteButton()
-            slots.append(KeyboardWeightedSlot(deleteButton, width: primaryFunctionKeyWidth))
-        }
-
-        slots.append(KeyboardWeightedSlot(returnButton, width: KeyboardSurfaceComposer.returnKeyWidth))
-        let row = KeyboardSurfaceComposer.makeWeightedRow(slots, spacing: keyHorizontalSpacing)
-        preferredRowHeightConstraint(for: row).isActive = true
-        return row
+        let deleteButton = includeDelete ? makeDeleteButton() : nil
+        return KeyboardSurfaceComposer.assembleBottomRow(
+            // Same reason as the nine-key row: an invisible globe key must not
+            // keep a fixed width in the row.
+            globe: needsInputModeSwitchKey ? nextKeyboardButton : nil,
+            pageSwitch: pageSwitchButton,
+            leading: leadingButton,
+            space: spaceButton,
+            trailing: trailing,
+            delete: deleteButton,
+            returnKey: returnButton,
+            spacing: keyHorizontalSpacing,
+            functionWidth: primaryFunctionKeyWidth,
+            rowHeight: keyboardChromeRowHeight
+        )
     }
 
     /// 地址类字段前槽的中/英切换键（方案 A）：复用普通字段的输入模式切换键外观与动作，
     /// 首次进入时展示「英」（自动切英文后的当前模式），点击后在会话内手动切换。
     func addressLikeModeToggle() -> UIButton {
-        let toggleButton = makeKeyButton(
-            title: inputModeButtonTitle,
-            action: #selector(toggleInputMode(_:))
-        )
-        applyKeyStyle(.function, to: toggleButton)
+        let toggleButton = makeChromeKeyButton(
+            .inputMode(inputModeButtonTitle), action: #selector(toggleInputMode(_:)))
         toggleButton.accessibilityIdentifier = "addressLikeModeToggle"
         toggleButton.accessibilityLabel = "中/英切换"
         toggleButton.accessibilityHint = "中/英切换。"
@@ -122,32 +103,15 @@ extension KeyboardViewController {
     /// 系统会在键盘外侧提供地球键和语音入口，这里只保留页内常用功能：
     /// 回到当前语言字母页、进入表情页、空格、动态 Return。
     func makeSymbolicBottomRow(languageTitle: String) -> UIStackView {
-        let languageButton = makeKeyButton(
-            title: languageTitle,
-            action: #selector(switchToLettersPage(_:))
-        )
-        let emojiButton = makeKeyButton(
-            title: "😊",
-            action: #selector(switchToEmojiPage(_:))
-        )
-        configureEmojiSwitchButton(emojiButton)
-        let spaceButton = makeKeyButton(
-            title: "space",
-            action: #selector(insertSpace(_:))
-        )
-        returnButton = makeKeyButton(
-            title: "",
-            action: #selector(insertReturn(_:))
-        )
-
-        applyKeyStyle(.function, to: languageButton)
-        applyKeyStyle(.function, to: emojiButton)
+        let languageButton = makeChromeKeyButton(
+            .lettersPage(languageTitle), action: #selector(switchToLettersPage(_:)))
+        let emojiButton = makeChromeKeyButton(
+            .emojiSwitch, action: #selector(switchToEmojiPage(_:)))
         emojiButton.tintColor = .label
-        applyKeyStyle(.space, to: spaceButton)
-        applyKeyStyle(.returnKey, to: returnButton)
+        let spaceButton = makeChromeKeyButton(
+            .space("space"), action: #selector(insertSpace(_:)))
+        returnButton = makeChromeKeyButton(.returnKey, action: #selector(insertReturn(_:)))
         updateReturnKeyAppearance()
-        languageButton.titleLabel?.adjustsFontSizeToFitWidth = true
-        languageButton.titleLabel?.minimumScaleFactor = 0.65
 
         let spaceLongPress = UILongPressGestureRecognizer(
             target: self, action: #selector(handleSpaceCursorLongPress(_:)))
@@ -166,17 +130,4 @@ extension KeyboardViewController {
         return row
     }
 
-    /// 使用模板 SF Symbol 代替彩色 emoji 字形，使表情切换键跟随功能键文字颜色。
-    func configureEmojiSwitchButton(_ button: UIButton) {
-        let image = UIImage(systemName: "face.smiling")?.withRenderingMode(.alwaysTemplate)
-        button.setTitle(nil, for: .normal)
-        button.setImage(image, for: .normal)
-        button.setPreferredSymbolConfiguration(
-            UIImage.SymbolConfiguration(pointSize: functionKeySymbolPointSize, weight: .regular),
-            forImageIn: .normal
-        )
-        button.tintColor = .label
-        button.accessibilityLabel = "表情键盘"
-        button.accessibilityHint = "切换到表情键盘。"
-    }
 }

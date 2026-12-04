@@ -20,6 +20,10 @@ extension KeyboardViewController: UICollectionViewDataSource, UICollectionViewDe
     /// PB-009-SHORTCUT-BAR-REUSE-001：数字页快捷栏激活时覆盖为快捷符号伪候选，
     /// 与正常候选共用同一渲染/点击管线。
     var presentedCandidates: [CandidateItem] {
+        if isStylePreview {
+            return [CandidateItem(title: "ni hao", kind: .composition)]
+                + ["你", "好", "你好"].map { CandidateItem(title: $0, kind: .candidate) }
+        }
         if shouldBlockT9RecoveryPresentation { return [] }
         if isT9NumberPadShortcutStripActive { return Self.numberPadShortcutCandidateItems }
         return accumulatedCandidates

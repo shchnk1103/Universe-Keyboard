@@ -30,6 +30,7 @@
 //
 
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 /// 一个旋转只消费一次完成事件；提升租约绑定原约束身份，失效时只还原它。
@@ -78,13 +79,15 @@ final class KeyboardHeightRotationPriority {
 }
 
 extension KeyboardViewController {
+    /// 高度账本与设置预览共用 `KeyboardSurfaceBudget`：同一份 chrome 常量，
+    /// 一边由行高算总高，一边由帧高算行高。
     var keyboardHeightWithoutT9Path: CGFloat {
-        keyboardContentTopInset
-            + candidateBarHeight
-            + keyHeight * 4
-            + keySpacing * 2
-            + keyboardGroupSpacing
-            + keyboardContentBottomInset
+        KeyboardSurfaceBudget.surfaceHeight(
+            rowHeight: keyHeight,
+            verticalSpacing: keySpacing,
+            groupSpacing: keyboardGroupSpacing,
+            includesPathBar: false
+        )
     }
 
     var preferredKeyboardHeight: CGFloat {

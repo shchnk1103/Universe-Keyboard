@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import KeyboardCore
+import KeyboardPreviewUI
 
 /// Live state of the keyboard-height preview.
 ///
@@ -12,7 +13,15 @@ struct KeyboardAppearanceHeightDraft {
     /// Draggable well range; mirrors the `80...160` well the row-height mapping expects.
     static let minimumWellHeight: CGFloat = 80
     static let maximumWellHeight: CGFloat = 160
-    static let chromeHeight: CGFloat = 108
+    /// 九键（含 34pt 拼音路径条）的固定 chrome，即 108。拖动到行高的映射是冻结口径
+    /// （`KeyboardHeightSettings.rowHeight(wellHeight:)` 用同一数字），所以这里继续按
+    /// 九键记账；预览自己画 26 键时由 `KeyboardSurfaceBudget` 用 74 反算行高。
+    static var chromeHeight: CGFloat {
+        KeyboardSurfaceBudget.chromeHeight(
+            verticalSpacing: KeyboardSurfaceBudget.verticalSpacing,
+            groupSpacing: KeyboardSurfaceBudget.groupSpacing,
+            includesPathBar: true)
+    }
     static let minimumHitStripHeight: CGFloat = 44
     static let sceneHeightCapFraction: CGFloat = 0.7
     static let minimumPreviewHeight: CGFloat =

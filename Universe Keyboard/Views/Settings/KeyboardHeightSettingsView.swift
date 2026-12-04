@@ -11,9 +11,8 @@ struct KeyboardHeightSettingsView: View {
     @State private var sceneHeight: Double = 0
     @State private var sceneWidth: Double = 0
     @State private var draft = KeyboardAppearanceHeightDraft()
+    @State private var previewSession = KeyboardHeightAdjustmentPageSession()
     @State private var hidesTabBar = true
-    @State private var showingResetSheet = false
-    @State private var resetConfirmed = false
     private var defaults: UserDefaults? { UserDefaults(suiteName: universeAppGroupID) }
 
     var body: some View {
@@ -24,15 +23,28 @@ struct KeyboardHeightSettingsView: View {
                         Text(KeyboardHeightSettingsCopy.fullAccessExplanation)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        NavigationLink(KeyboardPreviewCopy.reopenMarker) {
-                            KeyboardHeightMarkerSessionView()
-                        }
+                        Text("若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button(KeyboardPreviewCopy.reopenMarker) { previewSession.reopen() }
                     }
                     .padding(AppSpacing.screen)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 preview
                     .id("appearance.height")
+                KeyboardHeightInputHost(session: previewSession)
+                    .frame(width: 1, height: 1)
+            }
+            // 拖动时在目标键盘顶边画一条 120Hz 虚线，抬手消失。
+            .overlay(alignment: .bottom) {
+                if draft.isDragging {
+                    Rectangle()
+                        .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+                        .frame(height: 1)
+                        .padding(.bottom, draft.previewHeight)
+                        .allowsHitTesting(false)
+                }
             }
             .onAppear {
                 if anchor == "appearance.height" {
@@ -46,6 +58,7 @@ struct KeyboardHeightSettingsView: View {
             hidesTabBar = true
             draft.lockWidth(screenWidth: CGFloat(sceneWidth))
             draft.adoptScene(sceneHeight: sceneHeight, defaults: defaults)
+            previewSession.beginIfNeeded()
         }
         .onChange(of: sceneHeight) { _, newValue in
             guard !draft.isDragging else { return }
@@ -57,143 +70,62 @@ struct KeyboardHeightSettingsView: View {
         .navigationTitle(KeyboardPreviewCopy.heightTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)
-        .onDisappear { hidesTabBar = false }
-        .sheet(isPresented: $showingResetSheet, onDismiss: { resetConfirmed = false }) {
-            resetSheet
+        .onDisappear {
+            previewSession.end()
+            defaults?.removeObject(forKey: KeyboardPreviewNotification.heightKey)
+            hidesTabBar = false
         }
     }
 
-    private var resetSheet: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.section) {
-                Text(KeyboardPreviewCopy.resetSheetTitle)
-                    .font(.headline)
-                Text(KeyboardPreviewCopy.resetSheetMessage)
-                    .font(.body)
-                AppActionButton(
-                    title: KeyboardPreviewCopy.resetSheetConfirm, systemImage: "arrow.counterclockwise",
-                    prominence: .primary, minHeight: 44
-                ) {
-                    confirmReset()
-                }
-                .accessibilityIdentifier("keyboardHeight.reset.confirm")
-                AppActionButton(
-                    title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44
-                ) {
-                    showingResetSheet = false
-                }
-                .accessibilityIdentifier("keyboardHeight.reset.cancel")
-            }
-            .padding(AppSpacing.screen)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .presentationDetents([.height(220), .medium])
-        .presentationDragIndicator(.visible)
-    }
-
-    private func confirmReset() {
-        guard !resetConfirmed else { return }
-        let width = CGFloat(sceneWidth)
-        if draft.confirmReset(sceneHeight: sceneHeight, sceneWidth: width, defaults: defaults) {
-            resetConfirmed = true
-            showingResetSheet = false
-            UIAccessibility.post(notification: .announcement, argument: KeyboardPreviewCopy.resetSucceeded)
-        } else {
-            showingResetSheet = false
-            UIAccessibility.post(notification: .announcement, argument: KeyboardPreviewCopy.resetUnavailable)
-        }
-    }
-
-    private var previewSnapshot: KeyboardPreviewSnapshot {
-        let rowHeight = max(1, (draft.previewHeight - KeyboardAppearanceHeightDraft.chromeHeight) / 4)
-        let style = CharacterKeyStyle(
-            size: 17, bold: false, chinese26: .upper, chinese9: .upper, english26: .followShift)
-        return KeyboardPreviewSnapshot(
-            layout: .twentySixKey,
-            rowHeight: rowHeight,
-            interfaceStyle: .light,
-            candidateTier: 17,
-            keyStyle: style,
-            shiftActive: false,
-            composition: KeyboardPreviewCopy.composition,
-            candidates: KeyboardPreviewCopy.candidates,
-            paths: [],
-            metrics: KeyboardKeyMetrics(
-                characterPointSize: 17, functionPointSize: 15, spacePointSize: 14, symbolPointSize: 22,
-                cornerRadius: 9, bold: false, rowHeight: rowHeight, horizontalSpacing: 6, verticalSpacing: 8,
-                groupSpacing: 10, liquidGlassEnabled: false),
-            accessibilityLabel: KeyboardPreviewCopy.previewLayoutTitle
-        )
-    }
-
+    /// 顶部拖条：只负责改草稿并在拖动/抬手时把目标行高同步给真实键盘。
     private var preview: some View {
-        let width =
-            draft.previewWidth > 0
-            ? draft.previewWidth
-            : KeyboardAppearanceHeightDraft.previewWidth(screenWidth: CGFloat(sceneWidth))
-        return VStack(spacing: 8) {
-            KeyboardHeightDragHitStrip(draft: $draft, sceneHeight: sceneHeight)
-            ViewThatFits(in: .horizontal) {
-                actionRow
-                VStack(spacing: 8) { actionRowContents }
-            }
-            KeyboardSurfacePreview(environment: PreviewEnvironment(snapshot: previewSnapshot))
-                .frame(height: max(draft.previewHeight - KeyboardAppearanceHeightDraft.minimumHitStripHeight - 52, 120))
-                .allowsHitTesting(true)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(KeyboardPreviewCopy.previewLayoutTitle)
-        }
-        .frame(width: width > 0 ? width : nil)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 8)
-        .padding(.bottom, AppSpacing.screen)
-        .background(Color(.secondarySystemBackground))
+        KeyboardHeightDragHitStrip(draft: $draft, sceneHeight: sceneHeight, onCommit: sendHeightPreview)
+            .background(Color(.secondarySystemBackground))
     }
 
-    private var actionRow: some View {
-        HStack(spacing: 8) { actionRowContents }
-    }
-
-    @ViewBuilder
-    private var actionRowContents: some View {
-        AppActionButton(
-            title: KeyboardPreviewCopy.reset, systemImage: "arrow.counterclockwise", prominence: .secondary,
-            minHeight: 44
-        ) {
-            showingResetSheet = true
-        }
-        .accessibilityIdentifier("keyboardHeight.reset")
-        AppActionButton(title: KeyboardPreviewCopy.cancel, systemImage: "xmark", prominence: .secondary, minHeight: 44)
-        {
-            draft.cancel()
-            dismiss()
-        }
-        AppActionButton(
-            title: KeyboardPreviewCopy.confirm, systemImage: "checkmark", prominence: .primary, minHeight: 44
-        ) {
-            draft.confirm(sceneHeight: sceneHeight, defaults: defaults)
-        }
+    private func sendHeightPreview() {
+        guard let defaults,
+            let rowHeight = try? KeyboardHeightSettings.rowHeight(
+                wellHeight: Double(draft.wellHeight), sceneHeight: sceneHeight)
+        else { return }
+        defaults.set(rowHeight, forKey: KeyboardPreviewNotification.heightKey)
+        KeyboardPreviewNotification.post()
     }
 }
 
 /// The only draggable region. Horizontal movement is ignored. Dragging does not write.
 private struct KeyboardHeightDragHitStrip: View {
+    /// 拖动中的实时预览节流间隔；比 120Hz 手势回调慢，避免每帧跨进程通知。
+    private static let previewThrottle: TimeInterval = 0.1
+
     @Binding var draft: KeyboardAppearanceHeightDraft
     var sceneHeight: Double
+    var onCommit: () -> Void
+    @State private var lastSentAt = Date.distantPast
 
     var body: some View {
-        Color.clear
-            .frame(height: KeyboardAppearanceHeightDraft.minimumHitStripHeight)
+        Capsule()
+            .fill(Color.secondary)
+            .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity)
+            .frame(height: KeyboardAppearanceHeightDraft.minimumHitStripHeight)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         draft.beginDrag()
                         draft.updateDrag(translation: value.translation, sceneHeight: sceneHeight)
+                        // 拖动中节流通知真实键盘；抬手时再无条件同步一次终值。
+                        let now = Date()
+                        if now.timeIntervalSince(lastSentAt) >= Self.previewThrottle {
+                            lastSentAt = now
+                            onCommit()
+                        }
                     }
                     .onEnded { _ in
                         draft.endDrag(sceneHeight: sceneHeight)
+                        lastSentAt = .distantPast
+                        onCommit()
                     }
             )
             .accessibilityElement(children: .ignore)
@@ -202,8 +134,10 @@ private struct KeyboardHeightDragHitStrip: View {
                 switch direction {
                 case .increment:
                     announce(draft.adjust(increased: true, sceneHeight: sceneHeight))
+                    onCommit()
                 case .decrement:
                     announce(draft.adjust(increased: false, sceneHeight: sceneHeight))
+                    onCommit()
                 @unknown default:
                     return
                 }
