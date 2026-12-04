@@ -37,41 +37,41 @@ UI3 P3/P4 字号及受本次抽取影响的来源核对基线为 `76bfd4fbdd1673
 
 | 名称（符号） | 值 | 来源（基线） | 使用处 / 说明 |
 |---|---|---|---|
-| CandidateBar.totalHeight / normalCellHeight | 46 / 派生为 46 | `Keyboard/Views/KeyboardDesignTokens.swift:6`；`Keyboard/Views/KeyboardDesignTokens.swift:7` | 普通候选与组字 cell 总高 |
-| CandidateBar.actionZoneWidth / actionSymbolSize | 56 / 22 | `Keyboard/Views/KeyboardDesignTokens.swift:8`；`Keyboard/Views/KeyboardDesignTokens.swift:9` | 操作区宽度 / 符号字号；操作区高 46 |
-| CandidateBar.minimumTouchSize | 44 | `Keyboard/Views/KeyboardDesignTokens.swift:10` | 定义值，不将其误当 46pt 栏高 |
-| CandidateBar.horizontalPadding / trailingContentPadding | 6 / 8 | `Keyboard/Views/KeyboardDesignTokens.swift:11`；`Keyboard/Views/KeyboardDesignTokens.swift:12` | collection section 左右边距 |
-| CandidateBar.actionSeparatorPixelWidth / actionSeparatorHeightRatio | 1 / 0.6 | `Keyboard/Views/KeyboardDesignTokens.swift` | 紧凑栏按钮前沿竖分隔线：宽为 1 物理像素（视图内再除以 `displayScale`），高为栏高的 0.6 并垂直居中，颜色 `.separator` |
-| Paste preview icon / icon box / text gap | 17 / 28×28 / 8 | `Keyboard/Views/CandidateBar/PastePreviewView.swift` | 候选栏内预览图标及间距 |
-| Paste preview primary / secondary font | 15 semibold / 12 | `Keyboard/Views/CandidateBar/PastePreviewView.swift` | 两行随动态字号缩放，超出栏高回退系统按钮 |
+| CandidateBar.totalHeight / normalCellHeight | 46 / 派生为 46 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 普通候选与组字 cell 总高 |
+| CandidateBar.actionZoneWidth / actionSymbolSize | 56 / 22 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 操作区宽度 / 符号字号；操作区高 46 |
+| CandidateBar.minimumTouchSize | 44 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 定义值，不将其误当 46pt 栏高 |
+| CandidateBar.horizontalPadding / trailingContentPadding | 6 / 8 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | collection section 左右边距 |
+| CandidateBar.actionSeparatorPixelWidth / actionSeparatorHeightRatio | 1 / 0.6 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 紧凑栏按钮前沿竖分隔线：宽为 1 物理像素（视图内再除以 `displayScale`），高为栏高的 0.6 并垂直居中，颜色 `.separator` |
+| Paste preview icon / icon box / text gap | 17 / 28×28 / 8 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/PastePreviewView.swift` | 候选栏内预览图标及间距 |
+| Paste preview primary / secondary font | 15 semibold / 12 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/PastePreviewView.swift` | 两行随动态字号缩放，超出栏高回退系统按钮 |
 | Paste preview limit / deadline | 8000 UTF-16 / 500 ms | `Keyboard/Services/ClipboardPreviewReader.swift`；`Keyboard/Services/PasteToolbarSession.swift` | 超长不保留全文；期限后丢弃结果 |
-| CandidateBarView sectionInset / layout spacing | 上下 0，左右 6/8；行 / item 0 | `Keyboard/Views/CandidateBar/CandidateBarView.swift:122` | cell 触摸区连续，视觉空隙放在 cell 内 |
-| ExpandedCandidates.rowHeight | 42 | `Keyboard/Views/KeyboardDesignTokens.swift:16` | 展开 cell 高度，不随文字撑高 |
-| ExpandedCandidates.contentInsets | top (46−42)/2=2，left 6，bottom 6，right 8 | `Keyboard/Views/KeyboardDesignTokens.swift:18` | 展开列表内边距 |
-| ExpandedCandidates.itemSpacing | 0 | `Keyboard/Views/KeyboardDesignTokens.swift:21` | 展开行 / item 间距 |
-| minimumReadableExtent / minimumReadableFraction | 12 / 0.2 | `Keyboard/Views/KeyboardDesignTokens.swift:22`；`Keyboard/Views/KeyboardDesignTokens.swift:23` | 展开时首个可读项的可见程度判定 |
+| CandidateBarView sectionInset / layout spacing | 上下 0，左右 6/8；行 / item 0 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift` | cell 触摸区连续，视觉空隙放在 cell 内 |
+| ExpandedCandidates.rowHeight | 42 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 展开 cell 高度，不随文字撑高 |
+| ExpandedCandidates.contentInsets | top (46−42)/2=2，left 6，bottom 6，right 8 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 展开列表内边距 |
+| ExpandedCandidates.itemSpacing | 0 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 展开行 / item 间距 |
+| minimumReadableExtent / minimumReadableFraction | 12 / 0.2 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 展开时首个可读项的可见程度判定 |
 | trailingBoundaryInset | minimumTouchSize=44 | `Keyboard/Controllers/KeyboardViewController+ExpandedCandidatePanel.swift` | 展开面板每一行的右边界是面板宽度减 44pt，不再叠加右内边距或整段 56pt 操作区 |
 | CandidateSizing.visualHorizontalGap / minimumTouchWidth | 4 / 44 | `Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:6`；`Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:7` | 自然宽度至少 44，再加入视觉间隙 4 |
-| CandidateSizing.correctionHintSpacing | 3 | `Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:8`；`Keyboard/Views/CandidateBar/CandidateCell.swift:70` | 测量和内容 stack 的提示间距一致 |
+| CandidateSizing.correctionHintSpacing | 3 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarItemSizing.swift`（`correctionHintSpacing`）；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateCell.swift` | 测量和内容 stack 的提示间距一致 |
 | titleInsets | 首选 16；普通 24 | `Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:199` | 测量时加入的横向文字内边距总和 |
 | expanded maxWidth | max(44, collectionWidth−16) | `Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:218` | 展开测量上限，随后仍受 flow 剩余行宽限制 |
-| VisualSpacing.horizontalGap / verticalGap | 4 / 4 | `Keyboard/Views/CandidateBar/CandidateCell.swift:9`；`Keyboard/Views/CandidateBar/CandidateCell.swift:10`；`Keyboard/Views/CandidateBar/CandidateCell.swift:261` | 左右各缩 2；展开上下各缩 2，普通上下不缩 |
-| CandidateActionAppearance.symbolColor | .secondaryLabel | `Keyboard/Views/KeyboardDesignTokens.swift` | 紧凑栏与展开收起按钮共用符号色；展开收起按钮不再有圆形材质底 |
-| recoveryLabel | caption1，无显式数值上限；2 行；左右 8 | `Keyboard/Views/CandidateBar/CandidateBarView.swift:158`；`Keyboard/Views/CandidateBar/CandidateBarView.swift:160`；`Keyboard/Views/CandidateBar/CandidateBarView.swift:166` | 恢复提示位于固定候选栏内 |
+| VisualSpacing.horizontalGap / verticalGap | 4 / 4 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateCell.swift`（`VisualSpacing.horizontalGap`、`VisualSpacing.verticalGap` 及其布局使用处） | 左右各缩 2；展开上下各缩 2，普通上下不缩 |
+| CandidateActionAppearance.symbolColor | .secondaryLabel | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 紧凑栏与展开收起按钮共用符号色；展开收起按钮不再有圆形材质底 |
+| recoveryLabel | caption1，无显式数值上限；2 行；左右 8 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift` | 恢复提示位于固定候选栏内 |
 
 ### 九键路径栏与路径面板
 
 | 名称（符号） | 值 | 来源（基线） | 使用处 / 说明 |
 |---|---|---|---|
-| T9PinyinBar.visibleHeight | 34 | `Keyboard/Views/KeyboardDesignTokens.swift:29` | 已展开可见高度 |
+| T9PinyinBar.visibleHeight | 34 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift` | 已展开可见高度 |
 | presentedT9PinyinPathBarHeight | 合格九键字母页34；其它0 | `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:50`；`Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:51` | 始终预留实际34，空内容无交互/AX；adaptive0/34仅归档策略 |
-| setRowVisible collectionBottomConstraint | 显示 −1；折叠 0 | `Keyboard/Views/T9PinyinPathBarView.swift:199`；`Keyboard/Views/T9PinyinPathBarView.swift:203` | 折叠时 row 高 0，无触摸或 AX 内容 |
-| Path compact sectionInset / spacing | 上下 0，左右 4；行 / item 0 | `Keyboard/Views/T9PinyinPathBarView.swift:67` | 横向 collection |
-| Path compact item size | width=max(44,ceil(textWidth)+20)，height=max(0,34−1)=33 | `Keyboard/Views/T9PinyinPathBarView.swift:396` | 宽度测量按未选中 inset 10×2 |
-| Path compact separator | 1/max(displayScale,1) | `Keyboard/Views/T9PinyinPathBarView.swift:135` | 1 物理像素；collection 单独保留 1pt 底部 |
-| T9PinyinPathBarCell.horizontalInset | selected 8；普通 10 | `Keyboard/Views/T9PinyinPathBarView.swift:560` | 单侧文字 inset |
-| T9PinyinPathBarCell contentView 最小尺寸 | 宽 44 / 高 32 | `Keyboard/Views/T9PinyinPathBarView.swift:612` | 不等于 44pt 外扩触摸高度 |
-| idleHintLabel | 字号 14；左右 12 | `Keyboard/Views/T9PinyinPathBarView.swift:107`；`Keyboard/Views/T9PinyinPathBarView.swift:129` | 保留实现定义，不据此声称空闲提示实际展示 |
+| setRowVisible collectionBottomConstraint | 显示 −1；折叠 0 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 折叠时 row 高 0，无触摸或 AX 内容 |
+| Path compact sectionInset / spacing | 上下 0，左右 4；行 / item 0 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 横向 collection |
+| Path compact item size | width=max(44,ceil(textWidth)+20)，height=max(0,34−1)=33 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 宽度测量按未选中 inset 10×2 |
+| Path compact separator | 1/max(displayScale,1) | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 1 物理像素；collection 单独保留 1pt 底部 |
+| T9PinyinPathBarCell.horizontalInset | selected 8；普通 10 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 单侧文字 inset |
+| T9PinyinPathBarCell contentView 最小尺寸 | 宽 44 / 高 32 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 不等于 44pt 外扩触摸高度 |
+| idleHintLabel | 字号 14；左右 12 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 保留实现定义，不据此声称空闲提示实际展示 |
 | makePinyinPathExpandedPanel layout | item / line 8；inset top/left/bottom/right=12/12/12/56 | `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:336` | 旧路径展开面板定义，与紧凑栏分开 |
 | makePinyinPathExpandedPanel / container 最小高度 | 4×h+8×3；默认 204 | `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:360` 的 preferredRowHeightConstraint；`:361` 的 rows: 4 / extraHeight: keySpacing * 3 / minimum: true（约束调用至362） | 最小高度约束，不是九键 host 206 |
 | 路径展开 close / cell 最小尺寸 | 44×44 | `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:367`；`Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:468` | 关闭按钮与旧路径 cell |
@@ -104,36 +104,36 @@ UI3 P3/P4 字号及受本次抽取影响的来源核对基线为 `76bfd4fbdd1673
 | KeyTouchCellLayout 中线规则 | 无固定扩展常量，取相邻键中线 | `Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:53`；`Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:129`；`Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:146` | 实时 frame 计算；首末行保持可视上下边界，首末键填至容器横边界 |
 | midlineFilledColumnBounds | 相邻列中线；除以 2 | `Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:244` | 九键分列，不使 tall return 抢左列热区 |
 | groupedIdentifiedRows / groupedRows | 排序 midY 差阈值 1；分行 max(8,height×0.5) | `Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:268`；`Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:278`；`Packages/KeyboardCore/Sources/KeyboardCore/KeyTouchCellLayout.swift:307` | 分行启发式常量，非热区 padding |
-| KeyboardKeyButton.touchSlop | 4 | `Keyboard/Controllers/KeyboardKeyButton.swift:16`；`Keyboard/Controllers/KeyboardKeyButton.swift:29` | 有 localTouchBounds 时优先用快照；无快照时才使用 slop/outsets 回退 |
+| KeyboardKeyButton.touchSlop | 4 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyButton.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyButton.swift` | 有 localTouchBounds 时优先用快照；无快照时才使用 slop/outsets 回退 |
 | ChromeTouchHitGeometry.pathBarMinimumHitHeight | 44 | `Packages/KeyboardCore/Sources/KeyboardCore/ChromeTouchHitGeometry.swift:9`；`Packages/KeyboardCore/Sources/KeyboardCore/ChromeTouchHitGeometry.swift:14` | max(0,(44−barHeight)/2) 向上下外扩，不增加布局高 |
-| CandidateBar action hit | 全部可见 56×46，无额外 outset | `Keyboard/Views/CandidateBar/CandidateBarView.swift:4`；`Keyboard/Views/CandidateBar/CandidateBarView.swift:130`；`Keyboard/Views/CandidateBar/CandidateBarView.swift:177` | 候选 viewport 与操作区分开 |
+| CandidateBar action hit | 全部可见 56×46，无额外 outset | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift` | 候选 viewport 与操作区分开 |
 | ExpandedCandidateCollapseButton.hitOutsets | 初值 zero | `Keyboard/Controllers/KeyboardViewController+ExpandedCandidatePanel.swift:93` | 收起操作区不侵占旁边候选 |
-| 触摸资格 / frame 有效性门槛 | alpha > 0.01；frame 宽高 > 0 | `Keyboard/Controllers/KeyboardInputHitAreaStackView.swift:435`；`Keyboard/Controllers/KeyboardInputHitAreaStackView.swift:439`；`Keyboard/Controllers/KeyboardKeyButton.swift:30` | 隐藏或不可交互对象排除；这影响命中资格，不是几何扩展 padding |
+| 触摸资格 / frame 有效性门槛 | alpha > 0.01；frame 宽高 > 0 | `Keyboard/Controllers/KeyboardInputHitAreaStackView.swift:435`；`Keyboard/Controllers/KeyboardInputHitAreaStackView.swift:439`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyButton.swift` | 隐藏或不可交互对象排除；这影响命中资格，不是几何扩展 padding |
 
 ### 字号与高度请求
 
 | 名称（符号） | 值 | 来源（基线） | 使用处 / 说明 |
 |---|---|---|---|
-| CandidateFontSettings.policy(isComposition:) / CandidateFontSnapshot.titleFont(kind:preferred:) | 默认 composition 15 / candidate 17；其它档 n−2 / n | `Packages/KeyboardCore/Sources/KeyboardCore/CandidateFontSettings.swift:28`；`Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift:15`；`Keyboard/Views/CandidateBar/CandidateCell.swift:321` | 首选 semibold，其余 regular；预览共用此函数 |
-| CandidateFontSnapshot.titleFont(kind:preferred:) Dynamic Type maximumPointSize | 默认档各28；其它档不缩放 | `Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift:20`；`Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift:22`；`Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:198` | 渲染 / 测量共用同一快照 |
-| CandidateFontSnapshot.correctionHintFont fontSize / maximumPointSize | 13 / 18 | `Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift:25`；`Keyboard/Views/CandidateBar/CandidateFontSnapshot.swift:27`；`Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:203` | caption1 缩放，提示为 semibold |
-| T9PinyinPathBarCell.titlePointSize | 16 | `Keyboard/Views/T9PinyinPathBarView.swift:548`；`Keyboard/Views/T9PinyinPathBarView.swift:588` | 当前紧凑 Path；普通 systemFont，没有 UIFontMetrics 上限 |
+| CandidateFontSettings.policy(isComposition:) / CandidateFontSnapshot.titleFont(kind:preferred:) | 默认 composition 15 / candidate 17；其它档 n−2 / n | `Packages/KeyboardCore/Sources/KeyboardCore/CandidateFontSettings.swift:28`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateFontSnapshot.swift`（`titleFont(kind:preferred:)`）；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateCell.swift` | 首选 semibold，其余 regular；预览共用此函数 |
+| CandidateFontSnapshot.titleFont(kind:preferred:) Dynamic Type maximumPointSize | 默认档各28；其它档不缩放 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateFontSnapshot.swift`（`titleFont(kind:preferred:)` 的 `maximumPointSize`）；`Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:198` | 渲染 / 测量共用同一快照 |
+| CandidateFontSnapshot.correctionHintFont fontSize / maximumPointSize | 13 / 18 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateFontSnapshot.swift`（`correctionHintFont`）；`Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:203` | caption1 缩放，提示为 semibold |
+| T9PinyinPathBarCell.titlePointSize | 16 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` | 当前紧凑 Path；普通 systemFont，没有 UIFontMetrics 上限 |
 | T9PinyinPathCell label / measurement | 17 | `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:458`；`Keyboard/Controllers/KeyboardViewController+CandidateDataSource.swift:163` | 旧展开 Path，不等于紧凑 chip |
-| CandidateButtonFactory.candidateConfiguration | composition 14 / candidate 16；上限 28 | `Keyboard/Views/CandidateBar/CandidateButtonFactory.swift:100`；`Keyboard/Views/CandidateBar/CandidateButtonFactory.swift:122` | 基线 Swift 检索仅有定义，无生产调用命中；不得据此断言动态运行绝不调用 |
+| CandidateButtonFactory.candidateConfiguration | composition 14 / candidate 16；上限 28 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateButtonFactory.swift`（`candidateConfiguration`） | 基线 Swift 检索仅有定义，无生产调用命中；不得据此断言动态运行绝不调用 |
 | functionKeySymbol / characterKeyTitle / functionKeyTitle / spaceKeyTitlePointSize | 22 / 17 / 15 / 14 | `Keyboard/Controllers/KeyboardViewController.swift:388`；`Keyboard/Controllers/KeyboardViewController.swift:390`；`Keyboard/Controllers/KeyboardViewController.swift:392`；`Keyboard/Controllers/KeyboardViewController.swift:394` | 公共按键 type scale，非候选 Dynamic Type |
 | makeT9KeyButton 字母组 minimumScaleFactor | 0.7 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyFace.swift`（`KeyboardKeyFace.t9Letters`） | 已有 adjustsFontSizeToFitWidth 宽度适配比例下限，不是固定字号或 Dynamic Type 上限 |
 | punctuationButton / kaomojiButton minimumScaleFactor | 均 0.55 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyFace.swift`（`KeyboardKeyFace.punctuation`、`KeyboardKeyFace.kaomoji`） | 标点 / 颜文字已有宽度适配比例，不表示始终按该倍率渲染 |
-| selectPinyinButton minimumScaleFactor | 0.45 | `Keyboard/Controllers/KeyboardViewController+Rows.swift:202`；`Keyboard/Controllers/KeyboardViewController+Rows.swift:203` | 选拼音已有宽度适配下限，不是固定字号 |
-| languageButton minimumScaleFactor（符号页返回语言键） | 0.65 | `Keyboard/Controllers/KeyboardViewController+BottomRow.swift:156`；`Keyboard/Controllers/KeyboardViewController+BottomRow.swift:157` | makeSymbolicBottomRow 内已有宽度适配下限，不是固定字号或 Dynamic Type 上限 |
+| selectPinyinButton minimumScaleFactor | 0.45 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyFace.swift`（`KeyboardKeyFace.selectPinyin`） | 选拼音已有宽度适配下限，不是固定字号 |
+| languageButton minimumScaleFactor（符号页返回语言键） | 0.65 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardKeyFace.swift`（`KeyboardKeyFace.lettersPage`） | 符号页返回语言键已有宽度适配下限，不是固定字号或 Dynamic Type 上限 |
 | installPreferredKeyboardHeight priority | 常态 defaultHigh（750）；旋转后条件性 999 | P3-R2：`Keyboard/Controllers/KeyboardViewController+Layout.swift` 的 KeyboardHeightRotationPriority / installPreferredKeyboardHeight；`Keyboard/Controllers/KeyboardViewController.swift` 的 viewWillTransition / viewWillDisappear | 持有租约绑定约束身份；下一旋转、消失、换约束、窗口移除或宿主suspend恢复750，不是硬性指定系统实授 |
 | preferredRowHeightConstraint priority | defaultHigh（750） | `Keyboard/Controllers/KeyboardViewController+Layout.swift:66`；`Keyboard/Controllers/KeyboardViewController+Layout.swift:68` ；外部 SDK `/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/UIKit.framework/Headers/NSLayoutConstraint.h:19`（非仓库文件，随 Xcode 版本变化） | 系统可压缩；不是硬性指定实际高度 |
-| 路径 row / 候选 row / 旧路径最小高度 | 未显式降 priority，NSLayoutConstraint 默认 required（1000） | `Keyboard/Views/T9PinyinPathBarView.swift:121`；`Keyboard/Views/CandidateBar/CandidateBarView.swift:187`；`Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:358` ；外部 SDK `/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/UIKit.framework/Headers/NSLayoutConstraint.h:18`（非仓库文件，随 Xcode 版本变化） | 与公共按键行的 defaultHigh 区别；实际求解需运行证据 |
+| 路径 row / 候选 row / 旧路径最小高度 | 未显式降 priority，NSLayoutConstraint 默认 required（1000） | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift`；`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift`；`Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:358` ；外部 SDK `/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/UIKit.framework/Headers/NSLayoutConstraint.h:18`（非仓库文件，随 Xcode 版本变化） | 与公共按键行的 defaultHigh 区别；实际求解需运行证据 |
 
 ### 独立检索补充的内边距与页面参数
 
 | 名称（符号） | 值 | 来源（基线） | 使用处 / 说明 |
 |---|---|---|---|
-| CandidateCollectionCell title label inset | 高亮左右各 8；普通各 12；上下各 4 | `Keyboard/Views/CandidateBar/CandidateCell.swift:333`；`Keyboard/Views/CandidateBar/CandidateCell.swift:137` | 与 titleInsets 16/24 配对，独立于外层 gap |
+| CandidateCollectionCell title label inset | 高亮左右各 8；普通各 12；上下各 4 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateCell.swift`（标题 label 的 `titleInsets` 使用处） | 与 titleInsets 16/24 配对，独立于外层 gap |
 | bottom row return / context key widths | Return 78；@、slash、dot 40；.com 60 | `Keyboard/Controllers/KeyboardViewController+BottomRow.swift:66`；`Keyboard/Controllers/KeyboardViewController+BottomRow.swift:74`；`Keyboard/Controllers/KeyboardViewController+BottomRow.swift:79`；`Keyboard/Controllers/KeyboardViewController+BottomRow.swift:103`；`Keyboard/Controllers/KeyboardViewController+BottomRow.swift:108` | 符号底行 Return 同为 78（同文件 :171） |
 | T9 bottom space width | emojiWidth×2+keyHorizontalSpacing | `Keyboard/Controllers/KeyboardViewController+Rows.swift:239` | 1+1+2 列节奏，额外间隙为 6 |
 | 旧路径展开 close placement | top 4；trailing −8 | `Keyboard/Controllers/KeyboardViewController+T9PinyinPath.swift:365` | 44×44 按钮的边距 |
@@ -268,12 +268,12 @@ App Group 保存整数档位13–22；17、缺省/删除、非法类型或越界
 5. `Keyboard/Controllers/KeyboardViewController+Presentation.swift:5` 注释称不请求自定义高度；
    同文件 `:116,176` 实际安装请求。`+Layout.swift:49–50` 的 compact/reduction 注释不能完整表达当前
    `:45–46` 与 `+T9PinyinPath.swift:49–65` 的 0/34 高度变化。另 `KeyboardViewController.swift:371` 仍称 fixed reservation。
-6. `Keyboard/Views/CandidateBar/CandidateButtonFactory.swift:100` 定义 14/16，`:119` 注释称候选栏 44；
-   当前 `CandidateFontSnapshot.swift:15` / `CandidateFontSettings.swift:28` 定义默认15/17，`+CandidateDataSource.swift:198` 共用快照，`KeyboardDesignTokens.swift:6` 为 46。
-   同一文件 `Keyboard/Views/CandidateBar/CandidateButtonFactory.swift:89` 的注释写高亮 contentInsets 为 6，
-   实际 `Keyboard/Views/CandidateBar/CandidateButtonFactory.swift:110` 为左右各 8；仅记录，不改源码。
+6. `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateButtonFactory.swift`（`candidateConfiguration`）定义 14/16，`:119` 注释称候选栏 44；
+   当前 `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateFontSnapshot.swift`（`titleFont(kind:preferred:)`）/ `CandidateFontSettings.swift` 定义默认15/17，`+CandidateDataSource.swift:198` 共用快照，`KeyboardDesignTokens.swift:6` 为 46。
+   同一文件 `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateButtonFactory.swift` 的注释写高亮 contentInsets 为 6，
+   实际 `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateButtonFactory.swift` 的 `candidateConfiguration` 为左右各 8；仅记录，不改源码。
    全仓 Swift 引用检索只有 factory 定义与测试注释，未发现生产调用；“完全死代码”不作运行时结论。
-7. 盘点材料把 Path chip 记为 17；紧凑 Path `Keyboard/Views/T9PinyinPathBarView.swift:548` 实为 16，
+7. 盘点材料把 Path chip 记为 17；紧凑 Path `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/T9PinyinPathBarView.swift` 实为 16，
    17 对应旧展开 Path `+T9PinyinPath.swift:458`。这属于参数归属差异，不修代码。
 8. 独立重复常量：44 分别出现在 `ChromeTouchHitGeometry.swift:9`、`+CandidateDataSource.swift:7`、
    `KeyboardDesignTokens.swift:10` 与 `T9PinyinPathBarView.swift:612`；34 同时用于
@@ -351,7 +351,7 @@ Human 观察 / 夹具 / UNKNOWN 层级一致。上面本次修订的 Return、�
 
 ```bash
 git rev-parse origin/main
-git show b62bde16c9b8653be58243d6ce6a6b40435a65d7:Keyboard/Views/KeyboardDesignTokens.swift
+git show b62bde16c9b8653be58243d6ce6a6b40435a65d7:Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift
 git show b62bde16c9b8653be58243d6ce6a6b40435a65d7:Keyboard/Controllers/KeyboardViewController+Layout.swift
 git grep -n -E 'keyHeight|keySpacing|keyboardContent|PointSize' b62bde16c9b8653be58243d6ce6a6b40435a65d7 -- Keyboard/Controllers/KeyboardViewController.swift
 git grep -n -E 'fontSize|maximumPointSize|titlePointSize|touchSlop|pathBarMinimumHitHeight' b62bde16c9b8653be58243d6ce6a6b40435a65d7 -- Keyboard/ Packages/KeyboardCore/
