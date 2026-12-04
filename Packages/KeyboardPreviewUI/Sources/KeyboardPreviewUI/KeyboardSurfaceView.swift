@@ -32,6 +32,35 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         )
     )
 
+    /// Production chrome host. The extension installs material, fill, highlight and the
+    /// hit-area stack itself. This path does not build sample keys, does not become one
+    /// accessibility element, and does not disable interaction.
+    public init(productionHost: ()) {
+        candidateBar = CandidateBarView(
+            backgroundColor: .clear,
+            interactionTarget: nil,
+            expandAction: #selector(KeyboardSurfaceView.previewNop)
+        )
+        pathBar = T9PinyinPathBarView(
+            height: KeyboardDesignTokens.T9PinyinBar.visibleHeight,
+            target: nil,
+            selectAction: #selector(KeyboardSurfaceView.previewNop)
+        )
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = .clear
+        isAccessibilityElement = false
+    }
+
+    /// Places the extension's existing chrome inside the shared surface.
+    /// Order matches the previous plain-UIView host: material, fill, highlight, content.
+    public func installProductionChrome(material: UIView, fill: UIView, highlight: UIView, content: UIView) {
+        addSubview(material)
+        addSubview(fill)
+        addSubview(highlight)
+        addSubview(content)
+    }
+
     public override init(frame: CGRect) {
         candidateBar = CandidateBarView(
             backgroundColor: .clear,

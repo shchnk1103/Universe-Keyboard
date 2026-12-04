@@ -5,8 +5,7 @@ import KeyboardPreviewUI
 extension KeyboardViewController {
     /// 在系统输入容器中安装内容；所有行与总高使用同一份有效行高。
     func setupRootStack() {
-        keyboardSurfaceView = UIView()
-        keyboardSurfaceView.translatesAutoresizingMaskIntoConstraints = false
+        keyboardSurfaceView = KeyboardSurfaceView(productionHost: ())
 
         keyboardSurfaceMaterialView = UIVisualEffectView(effect: nil)
         keyboardSurfaceMaterialView.translatesAutoresizingMaskIntoConstraints = false
@@ -28,10 +27,12 @@ extension KeyboardViewController {
         applyKeyboardSurfaceStyle()
 
         view.addSubview(keyboardSurfaceView)
-        keyboardSurfaceView.addSubview(keyboardSurfaceMaterialView)
-        keyboardSurfaceView.addSubview(keyboardSurfaceFillView)
-        keyboardSurfaceView.addSubview(keyboardSurfaceHighlightView)
-        keyboardSurfaceView.addSubview(rootStack)
+        keyboardSurfaceView.installProductionChrome(
+            material: keyboardSurfaceMaterialView,
+            fill: keyboardSurfaceFillView,
+            highlight: keyboardSurfaceHighlightView,
+            content: rootStack
+        )
         NSLayoutConstraint.activate([
             keyboardSurfaceView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             keyboardSurfaceView.trailingAnchor.constraint(equalTo: view.trailingAnchor),

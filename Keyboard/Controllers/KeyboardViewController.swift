@@ -167,8 +167,9 @@ class KeyboardViewController: UIInputViewController {
 
     // MARK: - 视图引用
 
-    /// Liquid Glass-inspired 外层承载面。只负责背景、圆角和轻量层次，不参与输入逻辑。
-    var keyboardSurfaceView: UIView!
+    /// Shared with the App preview. Production installs its own chrome into this host;
+    /// it does not use the preview snapshot rows.
+    var keyboardSurfaceView: KeyboardSurfaceView!
     /// 实验性系统材质层。默认关闭；由主 App 的实验开关控制。
     var keyboardSurfaceMaterialView: UIVisualEffectView!
     /// 统一 surface 底色层。覆盖整个键盘区域，避免候选栏单独形成矩形断层。
