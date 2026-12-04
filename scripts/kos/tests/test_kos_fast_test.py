@@ -1,10 +1,15 @@
 """Invariants for the fast build workflow."""
 
+import fcntl
 import importlib.util
 import os
 import plistlib
 import re
+import signal
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -51,10 +56,11 @@ class FastRunnerBehaviorTests(unittest.TestCase):
 
     def test_core_only_invokes_strict_swift_without_xcode(self):
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"KOS_FAST_CACHE": tmp}), \
+                mock.patch.object(self.runner, "shared_cache_root", return_value=Path(tmp)), \
                 mock.patch("sys.argv", ["fast_test", "--base", "base"]), \
                 mock.patch.object(self.runner, "changed_paths", return_value=["Packages/KeyboardCore/a.swift"]), \
                 mock.patch.object(self.runner, "run") as run:
+            os.environ.pop("KOS_FAST_CACHE", None)
             self.runner.main()
         command = run.call_args.args[0]
         self.assertEqual(command[:2], ["swift", "test"])
@@ -71,6 +77,113 @@ class FastRunnerBehaviorTests(unittest.TestCase):
         self.assertFalse(self.runner.suites_executed(result, ["OtherTests/One"]))
         result["testNodes"][0]["children"][0]["children"][0]["children"][0]["result"] = "Skipped"
         self.assertFalse(self.runner.suites_executed(result, ["RimeBridgeTests/One"]))
+
+    def test_method_selector_requires_the_full_signature(self):
+        # B1: testFoo(bar:) passing must not satisfy a request for testFoo(baz:).
+        result = {"testNodes": [{"nodeType": "Unit test bundle", "name": "T", "children": [
+            {"nodeType": "Test Suite", "name": "C", "children": [
+                {"nodeType": "Test Case", "name": "testFoo(bar:)", "result": "Passed"}]}]}]}
+        self.assertTrue(self.runner.suites_executed(result, ["T/C/testFoo(bar:)"]))
+        self.assertFalse(self.runner.suites_executed(result, ["T/C/testFoo(baz:)"]))
+
+    def test_cache_outside_the_shared_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch = Path(tmp) / "KOS-TASK" / "scratch" / "fast-cache"
+            shared = Path(tmp) / "Universe-Keyboard" / "_cache" / "local"
+            with mock.patch.object(self.runner, "shared_cache_root", return_value=shared.parent):
+                with mock.patch.dict(os.environ, {"KOS_FAST_CACHE": str(scratch)}):
+                    with self.assertRaises(RuntimeError):
+                        self.runner.resolve_fast_cache()
+                with mock.patch.dict(os.environ, {"KOS_FAST_CACHE": str(shared)}):
+                    self.assertEqual(self.runner.resolve_fast_cache(), shared.resolve())
+
+    def test_home_override_and_symlinked_shared_cache_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            task_scratch = Path(tmp) / "task" / "scratch"
+            task_scratch.mkdir(parents=True)
+            with mock.patch.object(Path, "home", return_value=home):
+                with mock.patch.dict(os.environ, {"KOS_HOME": str(task_scratch)}):
+                    with self.assertRaises(RuntimeError):
+                        self.runner.shared_cache_root()
+                kos_home = home / (".kos" + "-work")
+                shared_parent = kos_home / "Universe-Keyboard"
+                shared_parent.mkdir(parents=True)
+                (shared_parent / "_cache").symlink_to(task_scratch, target_is_directory=True)
+                with mock.patch.dict(os.environ, {"KOS_HOME": str(kos_home)}):
+                    with self.assertRaises(RuntimeError):
+                        self.runner.shared_cache_root()
+
+    def test_slot_lock_survives_wrapper_termination(self):
+        # B2: the wrapper is killed while its child is still running. The slot
+        # lock has to stay held until that child exits.
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / "xcode-0.lock"
+            wrapper = subprocess.Popen(
+                [sys.executable, "-c",
+                 "import importlib.util, sys\n"
+                 "spec = importlib.util.spec_from_file_location('fast_test', sys.argv[1])\n"
+                 "mod = importlib.util.module_from_spec(spec)\n"
+                 "spec.loader.exec_module(mod)\n"
+                 "mod.run([sys.executable, '-c', 'import time; time.sleep(60)'], lock=sys.argv[2])\n",
+                 str(ROOT / "scripts/ci/fast_test.py"), str(lock)])
+            try:
+                self.assertTrue(_wait_until(_lock_held, lock), "locker never acquired the slot")
+                self.assertTrue(_wait_until(lambda pid: len(_descendants(pid)) >= 2, wrapper.pid),
+                                "locker did not start its child")
+                descendants = _descendants(wrapper.pid)
+                self.assertGreaterEqual(len(descendants), 2)
+                os.kill(wrapper.pid, signal.SIGKILL)
+                wrapper.wait(timeout=5)
+                self.assertTrue(_lock_held(lock), "killing the wrapper released the slot lock")
+            finally:
+                for pid in _descendants(wrapper.pid) + descendants:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                wrapper.wait(timeout=5)
+            self.assertTrue(_wait_until(lambda path: not _lock_held(path), lock),
+                            "slot remained locked after all children exited")
+
+
+def _lock_held(path):
+    if not Path(path).exists():
+        return False
+    fd = os.open(str(path), os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def _wait_until(predicate, argument, attempts=50):
+    for _ in range(attempts):
+        if predicate(argument):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _descendants(pid):
+    found = []
+    pending = [pid]
+    while pending:
+        current = pending.pop()
+        listed = subprocess.run(["pgrep", "-P", str(current)], capture_output=True, text=True)
+        if listed.returncode != 0:
+            continue
+        for line in listed.stdout.split():
+            child = int(line)
+            found.append(child)
+            pending.append(child)
+    return found
 
 
 class SharedCacheTests(unittest.TestCase):
