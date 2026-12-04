@@ -91,7 +91,7 @@ extension KeyboardViewController {
     func makeKeyButton(title: String, action: Selector) -> UIButton {
         // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton
         // 以获得扩展的触控区域
-        let button = KeyboardKeyFaceFactory.makeButton(
+        let button = KeyboardSurfaceComposer.makeKeyButton(
             title: title, characterPointSize: characterKeyTitlePointSize, bold: characterKeyStyle.bold)
         if action == #selector(insertKey(_:)) {
             KeyboardKeyFaceFactory.configureInsertKeyTitle(button, identifier: title)

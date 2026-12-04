@@ -25,7 +25,7 @@ extension KeyboardViewController {
 
     /// Builds one equal-width five-column nine-key row (native 九宫格 rhythm).
     func makeT9GridRow(_ views: [UIView]) -> UIStackView {
-        let row = KeyboardRowGeometry.makeEqualWidthRow(views, spacing: keyHorizontalSpacing)
+        let row = KeyboardSurfaceComposer.makeEqualWidthRow(views, spacing: keyHorizontalSpacing)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
     }
@@ -401,7 +401,7 @@ extension KeyboardViewController {
             buttons.append(button)
         }
 
-        let row = KeyboardRowGeometry.makeEqualWidthRow(
+        let row = KeyboardSurfaceComposer.makeEqualWidthRow(
             buttons, spacing: keyHorizontalSpacing, horizontalInset: horizontalInset)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
@@ -419,7 +419,7 @@ extension KeyboardViewController {
             }
             buttons.append(button)
         }
-        let row = KeyboardRowGeometry.makeEqualWidthRow(buttons, spacing: keyHorizontalSpacing)
+        let row = KeyboardSurfaceComposer.makeEqualWidthRow(buttons, spacing: keyHorizontalSpacing)
         preferredRowHeightConstraint(for: row).isActive = true
         return row
     }

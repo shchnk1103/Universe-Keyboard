@@ -36,12 +36,12 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
     /// hit-area stack itself. This path does not build sample keys, does not become one
     /// accessibility element, and does not disable interaction.
     public init(productionHost: ()) {
-        candidateBar = CandidateBarView(
+        candidateBar = KeyboardSurfaceComposer.makeCandidateBar(
             backgroundColor: .clear,
             interactionTarget: nil,
             expandAction: #selector(KeyboardSurfaceView.previewNop)
         )
-        pathBar = T9PinyinPathBarView(
+        pathBar = KeyboardSurfaceComposer.makePathBar(
             height: KeyboardDesignTokens.T9PinyinBar.visibleHeight,
             target: nil,
             selectAction: #selector(KeyboardSurfaceView.previewNop)
@@ -62,12 +62,12 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
     }
 
     public override init(frame: CGRect) {
-        candidateBar = CandidateBarView(
+        candidateBar = KeyboardSurfaceComposer.makeCandidateBar(
             backgroundColor: .clear,
             interactionTarget: nil,
             expandAction: #selector(KeyboardSurfaceView.previewNop)
         )
-        pathBar = T9PinyinPathBarView(
+        pathBar = KeyboardSurfaceComposer.makePathBar(
             height: KeyboardDesignTokens.T9PinyinBar.visibleHeight,
             target: nil,
             selectAction: #selector(KeyboardSurfaceView.previewNop)
@@ -180,7 +180,7 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         for (index, titles) in rows.enumerated() {
             let inset: CGFloat = snapshot.layout == .twentySixKey && index == 1 ? 18 : 0
             let buttons = titles.map { makeKey($0, snapshot: snapshot) }
-            let row = KeyboardRowGeometry.makeEqualWidthRow(
+            let row = KeyboardSurfaceComposer.makeEqualWidthRow(
                 buttons, spacing: snapshot.metrics.horizontalSpacing, horizontalInset: inset)
             KeyboardRowGeometry.heightConstraint(for: row, rowHeight: snapshot.rowHeight).isActive = true
             rowsHost.addArrangedSubview(row)
@@ -242,7 +242,7 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
         } else {
             shown = face.title
         }
-        let button = KeyboardKeyFaceFactory.makeButton(
+        let button = KeyboardSurfaceComposer.makeKeyButton(
             title: shown,
             characterPointSize: snapshot.metrics.characterPointSize,
             bold: snapshot.metrics.bold

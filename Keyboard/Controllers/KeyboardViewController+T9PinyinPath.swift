@@ -85,7 +85,7 @@ extension KeyboardViewController {
         #if DEBUG
             T9PathBarTraceInstaller.install()
         #endif
-        let bar = T9PinyinPathBarView(
+        let bar = KeyboardSurfaceComposer.makePathBar(
             height: t9PinyinPathBarHeight,
             target: self,
             selectAction: #selector(handleT9PinyinPathButton(_:))
