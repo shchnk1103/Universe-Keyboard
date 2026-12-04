@@ -14,6 +14,16 @@
 
 Run `bash scripts/ci/fast_test.sh --base <base-commit>` to route a KeyboardCore-only change to strict Swift package tests. Mixed changes require an explicit Xcode suite, for example `bash scripts/ci/fast_test.sh --base <base-commit> --scheme RimeBridgeTests --only-testing RimeBridgeTests/RimeEngineContractTests --result-bundle <new-result-path>`. Repeat `--only-testing` for each target/class; every requested suite must execute at least one test. `--core` explicitly selects the Core smoke test. The result bundle must not already exist. The runner checks running xcodebuild processes and uses two locked, separate SourcePackages and DerivedData slots under `${KOS_HOME:-$HOME/.kos-work}/Universe-Keyboard/_cache/`; `KOS_FAST_CACHE` overrides this root for isolated tests. These scoped tests do not replace the applicable local or hosted CI gates below.
 
+## 轻量检查与 TMPDIR
+
+`bash scripts/ci/run_lightweight_checks.sh <base> <head>`（`scripts/kos/doc_verify.sh` 内部也会调用它）中的用例用 `tempfile` 建夹具、会继承 `TMPDIR`。`TMPDIR` 必须是**在 KOS 根之外、且本身是规范（canonical）路径**的目录：
+
+- **不要**把 `TMPDIR` 指到 `<kos-root>/<TASK>/scratch` 之类任务目录内。四个 block-generation 测试会从夹具路径反推任务 id，指进任务目录时它们推出的是当前任务 id 而不是夹具 id，导致与环境相关的假失败。
+- **不要**用 `TMPDIR=/tmp`。本机（macOS）`/tmp` 是指向 `private/tmp` 的软链接，会触发 canonical-directory 守卫（B3 hygiene 回归）。
+- 系统默认 `TMPDIR` 一般可用；若其路径本身含符号链接，先取真实路径再运行。macOS 上默认 `TMPDIR` 常为 `/var/folders/...`，而 `/var` 指向 `/private/var`，未规范化时同一 canonical-directory 守卫也会误判，例如：`TMPDIR="$(realpath "$TMPDIR")" bash scripts/ci/run_lightweight_checks.sh <base> <head>`。
+
+这些覆盖都只制造环境噪声，与分支内容无关；把 `TMPDIR` 放在 KOS 根之外并规范化到真实路径即可稳定通过。
+
 ## 本机定向快验（local-fast）与托管门禁
 
 Code 站默认执行本机定向快验：Swift 改动必须通过 `AGENTS.md` 的 `swift-format lint --strict` 硬门槛；改 `KeyboardCore` 跑 `swift test --package-path Packages/KeyboardCore`；改主 App、Keyboard 或 RimeBridge 时，默认使用 `-only-testing:<本次新增及直接受影响的测试类>` 跑相应 scheme。按改动范围组合执行；纯文档或 KOS 脚本等无 Swift 改动按任务指定的适用检查执行。
