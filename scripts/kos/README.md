@@ -69,6 +69,25 @@ python3 -B scripts/kos/freeze.py /Users/me/.kos-work/Universe-Keyboard/T-001/ins
 - **输出：** 输出文件已存在就拒绝覆盖。成功时写出冻结包，打印其 SHA-256 和可直接粘贴的派发块。
 - 固定条款库见 [`docs/kos/pm-packet-clauses.md`](../../docs/kos/pm-packet-clauses.md)，PM 工作规则见 [`docs/kos/pm-playbook.md`](../../docs/kos/pm-playbook.md)。
 
+## kos-freeze-dispatch.py：冻结、检查、出块一条命令
+
+```bash
+cd "/Users/me/Dev/Universe Keyboard"
+python3 -B scripts/kos/kos-freeze-dispatch.py \
+  --draft /Users/me/.kos-work/Universe-Keyboard/T-001/instructions/x.draft.md \
+  --out /Users/me/.kos-work/Universe-Keyboard/T-001/instructions/task-package-x.md \
+  --title "T-001 实现" --role "Executor（代码）" --task T-001 \
+  --task-dir /Users/me/.kos-work/Universe-Keyboard/T-001 \
+  --start <本阶段起点提交SHA> [--step code-r1] [--no-git-check]
+```
+
+- **何时用：** 派发前，用一条命令代替「freeze → kos-pkg-lint → 手抄 SHA → kos_handoff.py dispatch」。
+- **行为：** 依次调用 `freeze.py`（冻结草稿）、`kos-pkg-lint.py`（检查冻结包）、`kos_handoff.py dispatch`（出块，含领岗/交牌页脚与席位守卫）。SHA-256 在冻结后由本工具实测，没有 `--sha256` 参数；出块后再核对一次，渲染出的 SHA 与实测不符即失败。
+- **落盘：** `<task-dir>/packets/<step>.block.txt`（5 行派发块 + 页脚）与 `<task-dir>/packets/<step>.params.txt`（包路径与实测 SHA）；`--step` 缺省取 `--out` 的文件名主干。已存在时拒绝覆盖，`--overwrite` 才替换。
+- **失败：** 任一步失败打印 `STOPPED: step=<名称>: 原因` 并以非零退出，不写 `packets/`；本次新建的冻结包会回滚删除，可直接重跑。lint 在出块之前，lint 失败不会生成派发块。
+- **透传：** lint 用 `--start/--prev/--charter/--repo-root/--no-git-check`；freeze 用 `--forbid/--requires-commit/--readonly/--identity`；dispatch 用 `--department/--members/--requested/--force-seats`。
+
+
 ## check_report.py：核对返回的报告
 
 ```bash

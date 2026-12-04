@@ -515,6 +515,22 @@
       "deprecated_names": []
     },
     {
+      "id": "freeze-dispatch",
+      "script": "kos-freeze-dispatch.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "files"
+      ],
+      "mutating_precondition": "freeze -> lint -> dispatch in one command; writes the frozen packet path, <task-dir>/packets/<step>.block.txt and <task-dir>/packets/<step>.params.txt from argv, and rolls the frozen packet back on failure",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_dispatch_no_manual_hash_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
       "id": "handoff",
       "script": "kos_handoff.py",
       "kind": "impl",
