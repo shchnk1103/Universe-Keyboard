@@ -15,6 +15,9 @@ def _inspect(directory, kos_root, task_worktree, main_checkout, active_seconds):
     row = {"dir": str(directory), "workspace_path": None, "owner": None,
            "owner_exists": None, "bytes": 0, "decision": "KEEP", "reason": ""}
     try:
+        if _within(directory.resolve(), (kos_root / "_cache").resolve()):
+            row["reason"] = "shared build cache"
+            return row
         if directory.is_symlink() or not directory.is_dir():
             row["reason"] = "not a real directory"
             return row

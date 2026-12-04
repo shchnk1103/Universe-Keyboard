@@ -10,6 +10,10 @@
 `test-app-keyboard`、`test-rime-sync-keychain`、`build-release`）。未知路径、workflow 或 `scripts/ci/**`
 变更按下方受控分类矩阵选择门禁；未知或混合路径走完整门禁。
 
+## Fast local runner
+
+Run `bash scripts/ci/fast_test.sh --base <base-commit>` to route a KeyboardCore-only change to strict Swift package tests. Mixed changes require an explicit Xcode suite, for example `bash scripts/ci/fast_test.sh --base <base-commit> --scheme RimeBridgeTests --only-testing RimeBridgeTests/RimeEngineContractTests --result-bundle <new-result-path>`. Repeat `--only-testing` for each target/class; every requested suite must execute at least one test. `--core` explicitly selects the Core smoke test. The result bundle must not already exist. The runner checks running xcodebuild processes and uses two locked, separate SourcePackages and DerivedData slots under `${KOS_HOME:-$HOME/.kos-work}/Universe-Keyboard/_cache/`; `KOS_FAST_CACHE` overrides this root for isolated tests. These scoped tests do not replace the applicable local or hosted CI gates below.
+
 ## 本机定向快验（local-fast）与托管门禁
 
 Code 站默认执行本机定向快验：Swift 改动必须通过 `AGENTS.md` 的 `swift-format lint --strict` 硬门槛；改 `KeyboardCore` 跑 `swift test --package-path Packages/KeyboardCore`；改主 App、Keyboard 或 RimeBridge 时，默认使用 `-only-testing:<本次新增及直接受影响的测试类>` 跑相应 scheme。按改动范围组合执行；纯文档或 KOS 脚本等无 Swift 改动按任务指定的适用检查执行。

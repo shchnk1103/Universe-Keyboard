@@ -24,6 +24,8 @@
         "check_no_local_paths.py",
         "classify_changes.py",
         "ensure_iphone_17_pro_simulator.sh",
+        "fast_test.py",
+        "fast_test.sh",
         "run_lightweight_checks.sh",
         "seal_run.py",
         "summarize_test_retries.py",
