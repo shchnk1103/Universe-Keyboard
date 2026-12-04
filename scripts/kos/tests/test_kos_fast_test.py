@@ -187,6 +187,58 @@ def _descendants(pid):
 
 
 class SharedCacheTests(unittest.TestCase):
+    def test_hygiene_deletes_orphans_without_touching_live_fast_cache(self):
+        def load(name):
+            spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/kos" / (name + ".py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+        artifacts = load("kos_hygiene_artifacts")
+        derived = load("kos_hygiene_derived_data")
+        with tempfile.TemporaryDirectory() as tmp:
+            kos_root = Path(tmp) / "Universe-Keyboard"
+            task = kos_root / "KOS-OLD"
+            scratch_file = task / "scratch" / "build" / "orphan.o"
+            scratch_file.parent.mkdir(parents=True)
+            scratch_file.write_bytes(b"orphan")
+            cache = kos_root / "_cache"
+            lock = cache / "locks" / "xcode-0.lock"
+            lock.parent.mkdir(parents=True)
+            lock.write_bytes(b"live lock")
+            core_lock = cache / "core.lock"
+            core_lock.write_bytes(b"core lock")
+            live = cache / "slot-0" / "DerivedData" / "build.o"
+            live.parent.mkdir(parents=True)
+            live.write_bytes(b"live build")
+            # Also make the protected cache look like an orphaned DerivedData candidate.
+            protected = cache / "Universe_Keyboard-protected"
+            orphan = kos_root / "derived" / "Universe_Keyboard-orphan"
+            for directory in (protected, orphan):
+                directory.mkdir(parents=True)
+                with (directory / "info.plist").open("wb") as stream:
+                    plistlib.dump({"WorkspacePath": str(task / "worktree" / "project.xcodeproj")}, stream)
+                os.utime(directory / "info.plist", (1, 1))
+                os.utime(directory, (1, 1))
+            receipts = []
+            with lock.open("r+b") as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                artifacts.collect_artifacts(task, 20, 200, True,
+                                            lambda row, operation: (receipts.append(row), operation()),
+                                            protected_segments=set())
+                for root in (cache, orphan.parent):
+                    derived.collect_derived_data(root, "Universe Keyboard", kos_root, task / "worktree",
+                                                 Path(tmp) / "main", 1, True,
+                                                 lambda row, operation: (receipts.append(row.copy()), operation()))
+                self.assertFalse(scratch_file.exists())
+                self.assertFalse(orphan.exists())
+                self.assertTrue(protected.is_dir())
+                self.assertEqual(live.read_bytes(), b"live build")
+                self.assertEqual(core_lock.read_bytes(), b"core lock")
+                self.assertEqual(lock.read_bytes(), b"live lock")
+                self.assertTrue(_lock_held(lock))
+                self.assertGreaterEqual(len(receipts), 2)
+
     def test_shared_cache_is_never_an_orphan(self):
         spec = importlib.util.spec_from_file_location(
             "derived_data", ROOT / "scripts/kos/kos_hygiene_derived_data.py")
