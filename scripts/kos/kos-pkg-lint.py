@@ -314,6 +314,10 @@ def main():
                 # exemption applies to the dequoted path) and quoted
                 # report/worktree paths are judged on their real spelling.
                 quoted = _quoted_abs_paths(line)
+                # Markdown code spans can contain spaces on any platform.
+                # Only treat spans beginning with an absolute path as paths;
+                # command spans remain subject to the normal command scanner.
+                quoted.extend(re.findall(r'`((?:/|~/)[^`\n]+)`', line))
                 cands = []
                 for m in re.finditer(r"(?<![A-Za-z0-9_.-])(/Users/[^`'\n，。；;）)]*|/[^\s`'\"，。；;）)]+|~/.kos-work/[^\s`'\"，。；;）)]+)", line):
                     p = m.group(1).strip().rstrip(".,:")

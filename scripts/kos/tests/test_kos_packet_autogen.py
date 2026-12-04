@@ -134,6 +134,17 @@ class E5GitMetadataBoundaryTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("E5", out)
 
+    def test_linux_nonexistent_space_path_metadata_is_accepted(self) -> None:
+        main = "/home/runner/Dev/Universe Keyboard"
+        for text in (
+            "仅允许 `%s/.git/` 下：objects/；其它 worktree。\n" % main,
+            "该分支检出的 git 控制目录：`%s/.git/worktrees/x/`。\n" % main,
+        ):
+            with self.subTest(text=text):
+                out, code = lint(text)
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("E5", out)
+
     def test_absolute_git_control_dir_is_accepted(self) -> None:
         text = (
             "- 该分支检出的 git 控制目录：`%s/.git/worktrees/x/`"
