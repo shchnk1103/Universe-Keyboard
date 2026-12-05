@@ -98,15 +98,15 @@ private final class CandidateBarGestureBridge: NSObject, UIGestureRecognizerDele
 
 /// Lightweight settings control. `Link` is the iOS 18 path that opens the
 /// containing app without a responder-chain call.
-struct QuickMenuSettingsLink: View {
-    nonisolated static let destination = URL(string: "universekeyboard://settings")!
+public struct QuickMenuSettingsLink: View {
+    public nonisolated static let destination = URL(string: "universekeyboard://settings")!
 
     private static var symbolName: String {
         if UIImage(systemName: "gearshape") != nil { return "gearshape" }
         return "slider.horizontal.3"
     }
 
-    var body: some View {
+    public var body: some View {
         Link(destination: Self.destination) {
             Image(systemName: Self.symbolName)
                 .renderingMode(.template)
@@ -126,12 +126,16 @@ struct QuickMenuSettingsLink: View {
 
 /// 44×46 slot immediately left of the expand button. Hosts `QuickMenuSettingsLink`
 /// and stays out of `CandidateBarGestureBridge`'s stored participants.
-final class QuickMenuSettingsLinkSlot: UIView {
+public final class QuickMenuSettingsLinkSlot: UIView {
     private let hostingController: UIHostingController<QuickMenuSettingsLink>
 
-    var linkDestination: URL { QuickMenuSettingsLink.destination }
-    var hostedView: UIView { hostingController.view! }
-    var hostingParent: UIViewController? { hostingController.parent }
+    /// The URL the hosted link opens. Exposed on the slot so cross-module
+    /// tests can compare the destination without reaching into the view.
+    public static let destination = URL(string: "universekeyboard://settings")!
+
+    public var linkDestination: URL { Self.destination }
+    public var hostedView: UIView { hostingController.view! }
+    public var hostingParent: UIViewController? { hostingController.parent }
 
     override init(frame: CGRect) {
         let controller = UIHostingController(rootView: QuickMenuSettingsLink())
@@ -167,7 +171,7 @@ final class QuickMenuSettingsLinkSlot: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func didMoveToWindow() {
+    override public func didMoveToWindow() {
         super.didMoveToWindow()
         attachHostingControllerIfNeeded()
     }
@@ -436,7 +440,7 @@ final public class CandidateBarView: UIView {
     /// Measured slot width for `Universe` at `pointSize`, including the 10pt
     /// horizontal padding on both sides. Tests compare this with the laid-out
     /// button instead of assuming the retired 56pt badge.
-    static func universeWordmarkSlotWidth(pointSize: CGFloat) -> CGFloat {
+    public static func universeWordmarkSlotWidth(pointSize: CGFloat) -> CGFloat {
         let label = UILabel()
         label.attributedText = universeWordmarkText(pointSize: pointSize)
         let textWidth = ceil(label.intrinsicContentSize.width)
@@ -445,7 +449,7 @@ final public class CandidateBarView: UIView {
             textWidth + KeyboardDesignTokens.CandidateBar.wordmarkHorizontalPadding * 2)
     }
 
-    static func universeWordmarkFont(pointSize: CGFloat) -> UIFont {
+    public static func universeWordmarkFont(pointSize: CGFloat) -> UIFont {
         let base = UIFont.systemFont(ofSize: pointSize, weight: .bold)
         guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
         return UIFont(descriptor: rounded, size: pointSize)
@@ -556,7 +560,7 @@ final public class CandidateBarView: UIView {
 
     /// True when any bridge-owned recognizer would claim a touch on `view`.
     /// The settings slot must stay false so its `Link` receives the click.
-    func barGesturesReceiveTouch(on view: UIView) -> Bool {
+    public func barGesturesReceiveTouch(on view: UIView) -> Bool {
         var recognizers: [UIGestureRecognizer] = [itemTapRecognizer]
         if let horizontalFallbackRecognizer { recognizers.append(horizontalFallbackRecognizer) }
         if let swipeDownRecognizer { recognizers.append(swipeDownRecognizer) }

@@ -512,7 +512,7 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
     func testCommitterNeverWritesDuringDragAndOnlyWritesOnRelease() {
         var writes: [Int] = []
         var notifications = 0
-        let committer = KeyboardHeightPreviewCommitter(
+        var committer = KeyboardHeightPreviewCommitter(
             sink: .init(
                 write: { writes.append($0) },
                 notify: { notifications += 1 }))
@@ -627,16 +627,18 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         XCTAssertEqual(writes.last, 46)
 
         // 键盘里的「重置」把键盘改回 45 并自报 45。
+        let baseWrites = writes.count
+        let baseNotifications = notifications
         pipeline.adoptReportedHeight(rowHeight: 45, totalHeight: 4 * 45 + 74)
         XCTAssertEqual(pipeline.postedRowHeight, 45, "重置报告必须同步“上一次发出去的行高”")
 
-        // 拖回 46：必须重新提交，键盘不能停在 45。
-        let well = Self.wellHeightForRow(46, sceneHeight: 874, chrome: 74)
-        pipeline.draft.restore(well)
+        // 拖回 46：走真实手势（begin→update→end），必须重新提交，键盘不能停在 45。
+        // 行高 45 的预览高 = 4×45+74 = 254，行高 46 的预览高 = 258，手指上移 4pt。
+        pipeline.dragChanged(translationY: -4)
         pipeline.dragEnded()
-        XCTAssertEqual(writes.count, 2, "重置后拖回原高度必须重新提交")
+        XCTAssertEqual(writes.count, baseWrites + 1, "重置后拖回原高度必须重新提交")
         XCTAssertEqual(writes.last, 46)
-        XCTAssertEqual(notifications, 2)
+        XCTAssertEqual(notifications, baseNotifications + 1)
     }
 
     /// 井高 → 行高：用页面同一套映射反解出某个行高对应的井，供上面的重置场景构造输入。
@@ -673,9 +675,9 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
             keyboardTop: staleSystemTop,
             reportedKeyboardTop: reportedTop)
 
-        XCTAssertLessThan(
+        XCTAssertGreaterThan(
             parkedByReportedTop, parkedByStaleTop,
-            "自报高度必须把虚线压到更矮的新键盘顶，而不是停在过期的系统 frame 上")
+            "自报高度必须把虚线压到更矮的新键盘顶（y 变大、更靠近屏幕底），而不是停在过期的系统 frame 上")
         XCTAssertEqual(
             parkedByReportedTop, reportedTop - KeyboardHeightGuideGeometry.parkedInset, accuracy: 0.001)
     }
@@ -690,7 +692,7 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         let staleY = indicator.lastIndicatorY
 
         indicator.reportedKeyboardTop = 874 - 254
-        XCTAssertLessThan(indicator.lastIndicatorY, staleY, "自报高度到达后虚线必须下移贴到新键盘顶")
+        XCTAssertGreaterThan(indicator.lastIndicatorY, staleY, "自报高度到达后虚线必须下移贴到更矮的新键盘顶（y 变大）")
         XCTAssertEqual(
             indicator.lastIndicatorY,
             (874 - 254) - KeyboardHeightGuideGeometry.parkedInset,
@@ -716,7 +718,7 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         observer.handleSignal()
         XCTAssertTrue(observer.hasLiveReport)
         XCTAssertEqual(observer.report?.rowHeight, 45)
-        XCTAssertEqual(observer.report?.totalHeight, 254, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(observer.report?.totalHeight), 254, accuracy: 0.001)
     }
 
     @MainActor

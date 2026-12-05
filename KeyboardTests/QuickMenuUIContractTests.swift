@@ -297,7 +297,7 @@ final class QuickMenuUIContractTests: XCTestCase {
     }
 
     func testLightModeWordmarkUsesLabelTint() throws {
-        let source = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        let source = try sourceFile("Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift")
         let tint = try body(ofFunction: "private static var ukQuickMenuEntryTint", in: source)
         XCTAssertTrue(tint.contains(".label"))
         XCTAssertFalse(tint.contains("secondaryLabel"))
@@ -342,7 +342,7 @@ final class QuickMenuUIContractTests: XCTestCase {
     }
 
     func testSettingsLinkReplacesTheResponderChainOpener() throws {
-        let bar = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        let bar = try sourceFile("Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift")
         XCTAssertTrue(bar.contains("UIHostingController"))
         XCTAssertTrue(bar.contains("Link(destination:"))
         XCTAssertTrue(bar.contains("universekeyboard://settings"))
