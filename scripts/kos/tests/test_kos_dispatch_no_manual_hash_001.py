@@ -605,6 +605,39 @@ class FreezeDispatchTest(unittest.TestCase):
             f" files under {self.task_dir}: {sorted(str(p) for p in self.task_dir.rglob('*'))}",
         )
 
+    # (F1) a `.prior-params` left behind by an earlier failed run is the only
+    # recovery copy of the params it could not restore. A retrying --overwrite
+    # that also fails must not have destroyed it on the way in.
+    def test_retrying_overwrite_keeps_a_leftover_prior_params_backup(self) -> None:
+        block_path, params_path = self._artifact_paths()
+        _write(params_path, PRIOR_PARAMS_TEXT)
+        _write(block_path, PRIOR_BLOCK_TEXT)
+        leftover = block_path.parent / f".{block_path.stem}.prior-params"
+        # Distinct bytes, so "still there" cannot be satisfied by a fresh
+        # backup this run created from the current params.
+        leftover_text = "leftover recovery copy from an earlier failed run\n"
+        _write(leftover, leftover_text)
+        module = self._load_tool_module()
+        saved_os = module.os
+        module.os = _InjectingOs(block_path, params_path, PRIOR_PARAMS_BYTES)
+        try:
+            code, stdout, stderr = self._run_in_process(module, "--overwrite")
+        finally:
+            module.os = saved_os
+
+        self.assertNotEqual(code, 0, "a refused retry must not report success")
+        self.assertEqual(stdout, "", "a failing run must not emit a block")
+        self.assertTrue(
+            leftover.is_file(),
+            "the retry discarded a leftover prior-params backup, which is the only"
+            f" recovery copy for an earlier failed run; stderr={stderr!r}",
+        )
+        self.assertEqual(
+            leftover.read_text(encoding="utf-8"), leftover_text,
+            "the leftover backup must keep the exact bytes it was holding, not a"
+            " copy this run made from the current params",
+        )
+
     # (d) nothing in the tool transcribes a hash by hand.
     def test_flow_carries_no_manual_hash(self) -> None:
         source = TOOL.read_text(encoding="utf-8")
