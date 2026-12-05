@@ -161,6 +161,9 @@ def alerts(db):
 
 
 TERMINAL_SUCCESS = ('DONE', 'PASS')
+# A closure station is what turns "this station finished" into "the whole task
+# finished". Only these report-name prefixes count (case-insensitive).
+CLOSURE_PREFIXES = ('publish', 'merge', 'land', 'release', 'close', 'closure', 'final')
 AUDIT_ZONES = ('queue', 'human', 'parked')
 
 
@@ -225,6 +228,12 @@ def live_worktree_paths(main_checkout):
             for line in proc.stdout.splitlines() if line.startswith('worktree ')}
 
 
+def is_closure_report(filename):
+    """True when a report belongs to a closing station (publish/merge/...)."""
+    stem = os.path.splitext(filename)[0].lower()
+    return stem.startswith(CLOSURE_PREFIXES)
+
+
 def board_busy_lines():
     path = os.path.join(ROOT, 'KOS-ROLES-001', 'BOARD.md')
     try:
@@ -279,21 +288,25 @@ def audit_item(record, worktrees, busy_lines):
                      or os.path.realpath(os.path.join(ROOT, name, 'worktree')) in worktrees]
     busy = any(any(name in line for name in dirs) or item_id in line for line in busy_lines)
 
-    if worktree_dirs or busy or non_terminal:
+    all_success = bool(statuses) and all(s in TERMINAL_SUCCESS for s in statuses)
+    closure = any(is_closure_report(x['file']) for x in reports)
+    if worktree_dirs or busy or non_terminal or (statuses and not all_success):
+        # Any non-success terminal (FAIL/STOPPED/BLOCKED/...) keeps the task
+        # in progress; a single station saying DONE is not the whole task.
         classification = 'in-progress'
     elif not dirs or unreadable or not reports:
         classification = 'uncertain'
-    elif any(s in TERMINAL_SUCCESS for s in statuses) and \
-            all(s in TERMINAL_SUCCESS for s in statuses):
+    elif all_success and closure:
         classification = 'complete'
+    elif all_success:
+        classification = 'single-station'
     else:
-        # Terminal but unsuccessful, or a later non-success term is mixed in:
-        # never guess completion.
         classification = 'uncertain'
     return {
         'id': item_id, 'zone': record['zone'], 'classification': classification,
         'evidence': {'task_dirs': dirs, 'reports': reports,
-                     'live_worktree': worktree_dirs, 'board_busy': busy},
+                     'live_worktree': worktree_dirs, 'board_busy': busy,
+                     'closure_station': closure},
     }
 
 
@@ -306,10 +319,11 @@ def audit(db, main_checkout=None):
 
 
 def print_audit(rows, as_json):
+    classes = ('complete', 'single-station', 'in-progress', 'uncertain')
     if as_json:
         print(json.dumps({'items': rows,
                           'summary': {c: sum(1 for r in rows if r['classification'] == c)
-                                      for c in ('complete', 'in-progress', 'uncertain')}},
+                                      for c in classes}},
                          ensure_ascii=False, indent=1))
         return
     for row in rows:
@@ -319,10 +333,8 @@ def print_audit(rows, as_json):
               f'dirs={",".join(ev["task_dirs"]) or "-"} reports={reports} '
               f'worktree={"yes" if ev["live_worktree"] else "no"} '
               f'board={"busy" if ev["board_busy"] else "idle"}')
-    counts = {c: sum(1 for r in rows if r['classification'] == c)
-              for c in ('complete', 'in-progress', 'uncertain')}
-    print(f'summary: complete={counts["complete"]} '
-          f'in-progress={counts["in-progress"]} uncertain={counts["uncertain"]}')
+    counts = {c: sum(1 for r in rows if r['classification'] == c) for c in classes}
+    print('summary: ' + ' '.join(f'{c}={counts[c]}' for c in classes))
 
 
 def digest(db):
@@ -372,10 +384,17 @@ def render(db):
 
 
 AUDIT_RULES = """Classification rules (read-only):
-  in-progress : live worktree, non-terminal report first line, or a busy badge
-  complete    : at least one report, every status DONE/PASS, no worktree, no badge
-  uncertain   : no task directory, unreadable/missing report, or conflicting terms
-Evidence lists task directory, report file/status/sha256 prefix, worktree and badge."""
+  in-progress    : live worktree, busy badge, or any report line not DONE/PASS
+  single-station : every report is DONE/PASS but none is a closing station
+                   (report name starts with publish/merge/land/release/close/
+                   closure/final) — a station finishing is not the task finishing
+  complete       : every report DONE/PASS and at least one closing-station report
+  uncertain      : no task directory, no readable report, or unclassifiable evidence
+Evidence lists task directory, report file/status/sha256 prefix, worktree and badge.
+
+retire only accepts `complete`. in-progress, single-station and uncertain all
+exit 3 and write nothing. There is no --force/--why override: an exceptional
+retirement is a Human decision and needs a separately authorized packet."""
 
 
 def retire(db, a):
@@ -385,9 +404,9 @@ def retire(db, a):
                      board_busy_lines())
     classification = row['classification']
     evidence = a.evidence or ''
-    if classification in ('in-progress', 'uncertain') and not (a.force and a.why):
-        print(f'拒绝退役 {r["id"]}：分类 {classification}（需 --force --why 才继续）',
-              file=sys.stderr)
+    if classification != 'complete':
+        print(f'拒绝退役 {r["id"]}：分类 {classification}；仅 complete 可退役。'
+              ' 例外退役属 Human 决策，需另开授权包。', file=sys.stderr)
         print(json.dumps(row, ensure_ascii=False, indent=1), file=sys.stderr)
         return 3
     tombstone = (
@@ -396,8 +415,6 @@ def retire(db, a):
         f'from zone={r["zone"]} rank={r["rank"]} owner={r.get("owner", "") or "-"} '
         f'title={r.get("title", "")} next={r.get("next", "") or "-"}'
     )
-    if classification in ('in-progress', 'uncertain'):
-        tombstone += f'; why={a.why}; classification={classification}'
     if not a.apply:
         print(f'dry-run: would move {r["id"]} from {r["zone"]} to done '
               f'(classification={classification})')
@@ -438,8 +455,6 @@ def main():
     a.add_argument('--reason', required=True)
     a.add_argument('--evidence', default='')
     a.add_argument('--apply', action='store_true')
-    a.add_argument('--force', action='store_true')
-    a.add_argument('--why', default='')
     a.add_argument('--main-checkout', default=os.environ.get('KOS_MAIN_CHECKOUT', ''))
     a = p.parse_args()
     require_queue(a.cmd)
