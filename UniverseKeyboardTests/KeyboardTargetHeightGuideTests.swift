@@ -28,7 +28,8 @@ final class KeyboardTargetHeightGuideTests: XCTestCase {
         let parked = KeyboardHeightGuideGeometry.indicatorY(
             windowHeight: 844, targetHeight: 200, keyboardTop: 594)
         XCTAssertEqual(parked, 594 - KeyboardHeightGuideGeometry.parkedInset)
-        let handleBottom = KeyboardHeightGuideGeometry.handleCenterY(lineY: parked)
+        let handleBottom =
+            KeyboardHeightGuideGeometry.handleCenterY(lineY: parked)
             + KeyboardHeightGuideGeometry.handleHeight / 2
         XCTAssertLessThan(handleBottom, 594, "整条把手都要落在键盘顶边上方，不能被键盘窗口切掉")
         XCTAssertGreaterThanOrEqual(

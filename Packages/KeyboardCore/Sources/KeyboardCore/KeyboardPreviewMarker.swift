@@ -35,7 +35,8 @@ public enum KeyboardHeightReport {
         let rows = Int(rowHeight.rounded())
         let total = (totalHeight * 2).rounded() / 2  // 半点位精度足够，且避免浮点抖动反复发信号
         let rowsUnchanged = defaults.object(forKey: rowHeightKey) as? Int == rows
-        let totalUnchanged = (defaults.object(forKey: totalHeightKey) as? Double).map { abs($0 - total) < 0.25 } ?? false
+        let totalUnchanged =
+            (defaults.object(forKey: totalHeightKey) as? Double).map { abs($0 - total) < 0.25 } ?? false
         if rowsUnchanged && totalUnchanged { return }
         defaults.set(rows, forKey: rowHeightKey)
         defaults.set(total, forKey: totalHeightKey)
@@ -61,8 +62,7 @@ public final class KeyboardPreviewSignalObserver: @unchecked Sendable {
     private let name: String
 
     /// 默认订阅预览信号；传入 `KeyboardHeightReport.name` 可单独订阅真实高度通道。
-    public init(name: String = KeyboardPreviewNotification.name, onChange: @escaping @MainActor @Sendable () -> Void)
-    {
+    public init(name: String = KeyboardPreviewNotification.name, onChange: @escaping @MainActor @Sendable () -> Void) {
         self.name = name
         self.onChange = onChange
         CFNotificationCenterAddObserver(

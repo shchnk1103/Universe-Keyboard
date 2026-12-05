@@ -647,7 +647,8 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         let span = upper > floorRow ? upper - floorRow : 1
         let fraction = min(max((Double(row) - floorRow) / span, 0), 1)
         return KeyboardAppearanceHeightDraft.minimumWellHeight
-            + fraction * (KeyboardAppearanceHeightDraft.maximumWellHeight - KeyboardAppearanceHeightDraft.minimumWellHeight)
+            + fraction
+            * (KeyboardAppearanceHeightDraft.maximumWellHeight - KeyboardAppearanceHeightDraft.minimumWellHeight)
     }
 
     // MARK: - r10 B3：重置后虚线必须跟着新键盘顶走
