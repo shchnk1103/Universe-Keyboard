@@ -75,9 +75,15 @@ class RetireFixture(unittest.TestCase):
             json.dumps({"acked": self.acks}, ensure_ascii=False, indent=1),
             encoding="utf-8")
 
-    def make_task(self, name, report_text="DONE\nworker\n", ack=True):
+    def make_task(self, name, report_text="DONE\nworker\n", ack=True,
+                  branch="main", metadata=True):
         task = self.kos / name
         (task / "reports").mkdir(parents=True)
+        # Branch metadata is part of the retirement contract: a task without it
+        # is kept (fail closed), so the happy-path fixture records a merged branch.
+        if metadata:
+            (task / "CURRENT.json").write_text(
+                json.dumps({"task_id": name, "branch": branch}), encoding="utf-8")
         report = task / "reports" / "code-r1.md"
         report.write_text(report_text, encoding="utf-8")
         if ack:
@@ -244,6 +250,86 @@ class SymlinkSafetyTests(RetireFixture):
         r = run_tool("--kos-root", str(self.kos / "KOS-ROLES-001" / "BOARD.md"))
         self.assertEqual(r.returncode, 2)
         self.assertIn("STOPPED", r.stderr)
+
+
+class HardenFailClosedTests(RetireFixture):
+    """KOS-RETIRE-HARDEN-001: three fail-open defects reported by PF023 code-r1."""
+
+    # 1) --task must filter both evaluation and deletion.
+    def test_task_option_limits_evaluation_and_deletion(self):
+        selected = self.make_task("KOS-SELECTED-001")
+        other = self.make_task("KOS-OTHER-001")
+        payload = self.plan("--json", "--apply", "--task", selected.name)
+        self.assertEqual(payload["removed"], ["KOS-SELECTED-001"])
+        self.assertFalse(selected.exists())
+        self.assertTrue(other.is_dir(), "--task must not delete unselected tasks")
+        self.assertEqual([row["task"] for row in payload["tasks"]], ["KOS-SELECTED-001"])
+
+    # 2) Every non-idle board state blocks retirement, not just 工作中.
+    def test_every_non_idle_board_state_blocks(self):
+        board = self.kos / "KOS-ROLES-001" / "BOARD.md"
+        for status in ("待转达", "已预占", "忙碌", "WAITING_CI"):
+            with self.subTest(status=status):
+                task = self.make_task("KOS-STATE-%s-001" % abs(hash(status)))
+                board.write_text(
+                    BOARD_HEADER + "| Lucy | %s | %s | t | c |\n" % (status, task.name),
+                    encoding="utf-8")
+                payload = self.plan("--json", "--apply", "--task", task.name)
+                self.assertEqual(payload["removed"], [])
+                row = payload["tasks"][0]
+                self.assertEqual(row["status"], "KEEP", "non-idle state must block")
+                self.assertTrue(task.is_dir())
+
+    def test_unreadable_board_blocks_every_candidate(self):
+        task = self.make_task("KOS-NO-BOARD-001")
+        (self.kos / "KOS-ROLES-001" / "BOARD.md").unlink()
+        payload = self.plan("--json", "--apply", "--task", task.name)
+        self.assertEqual(payload["removed"], [])
+        self.assertEqual(payload["tasks"][0]["status"], "KEEP")
+        self.assertTrue(task.is_dir())
+
+    # 3) Missing or malformed branch metadata must fail closed.
+    def test_missing_branch_metadata_blocks(self):
+        task = self.make_task("KOS-NO-METADATA-001", metadata=False)
+        payload = self.plan("--json", "--apply", "--task", task.name)
+        self.assertEqual(payload["removed"], [])
+        row = payload["tasks"][0]
+        self.assertEqual(row["status"], "KEEP")
+        self.assertTrue(any("branch metadata" in reason for reason in row["reasons"]))
+        self.assertTrue(task.is_dir())
+
+    def test_malformed_branch_metadata_blocks(self):
+        task = self.make_task("KOS-BAD-METADATA-001")
+        (task / "CURRENT.json").write_text("{not json", encoding="utf-8")
+        payload = self.plan("--json", "--apply", "--task", task.name)
+        self.assertEqual(payload["removed"], [])
+        row = payload["tasks"][0]
+        self.assertEqual(row["status"], "KEEP")
+        self.assertTrue(any("branch metadata" in reason for reason in row["reasons"]))
+        self.assertTrue(task.is_dir())
+
+    def test_metadata_without_branch_field_blocks(self):
+        task = self.make_task("KOS-NO-BRANCH-FIELD-001")
+        (task / "CURRENT.json").write_text(
+            json.dumps({"task_id": task.name, "state": "DONE"}), encoding="utf-8")
+        payload = self.plan("--json", "--apply", "--task", task.name)
+        self.assertEqual(payload["removed"], [])
+        self.assertEqual(payload["tasks"][0]["status"], "KEEP")
+        self.assertTrue(task.is_dir())
+
+    def test_git_query_error_blocks(self):
+        task = self.make_task("KOS-GIT-ERROR-001")
+        not_a_repo = self.kos.parent / "not-a-repo"
+        not_a_repo.mkdir()
+        r = run_tool("--kos-root", str(self.kos), "--repo", str(not_a_repo),
+                     "--apply", "--task", task.name, "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        payload = json.loads(r.stdout)
+        self.assertEqual(payload["removed"], [])
+        row = payload["tasks"][0]
+        self.assertEqual(row["status"], "KEEP")
+        self.assertTrue(any("branch" in reason for reason in row["reasons"]))
+        self.assertTrue(task.is_dir())
 
 
 if __name__ == "__main__":

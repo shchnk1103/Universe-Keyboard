@@ -74,62 +74,101 @@ def load_acks(kos_root: Path) -> dict:
     return payload.get("acked", {}) if isinstance(payload, dict) else {}
 
 
-def board_busy_tasks(kos_root: Path) -> set:
-    """Task ids named on board rows that are still busy (工作中)."""
+IDLE_BOARD_STATE = "空闲"
+
+
+def board_occupied_tasks(kos_root: Path):
+    """Task ids whose board row is not idle, or ``None`` when the board is unreadable.
+
+    Only an explicit 空闲 row is free. 待转达, 工作中, 已预占 and any other
+    unrecognised status still occupy the seat, so they must block retirement.
+    A missing or unreadable board returns ``None`` (fail closed): the caller
+    keeps every candidate instead of assuming no task is active.
+    """
     board = kos_root / "KOS-ROLES-001" / "BOARD.md"
-    busy = set()
     if not board.is_file():
-        return busy
+        return None
     try:
         lines = board.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return busy
+        return None
+    occupied = set()
     for line in lines:
         if not line.lstrip().startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if len(cells) < 3:
             continue
-        if any(token in cell for token in BUSY_TOKENS for cell in cells[:2]):
-            busy.add(cells[2])
-    return busy
+        status = cells[1]
+        if status and status != IDLE_BOARD_STATE:
+            occupied.add(cells[2])
+    return occupied
 
 
-def task_branches(task_dir: Path) -> list:
-    """Branch names CURRENT.json records for this task (read-only)."""
+def task_branches(task_dir: Path):
+    """``(branch names, error)`` for this task; ``error`` keeps the task.
+
+    Missing or malformed branch metadata is never read as "no branch": the
+    caller must keep the directory when anything is unprovable.
+    """
     current = task_dir / "CURRENT.json"
     if not current.is_file():
-        return []
+        return [], "branch metadata missing: CURRENT.json absent"
     try:
         payload = json.loads(current.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return []
+        return [], "branch metadata unparseable: CURRENT.json is not valid JSON"
+    if not isinstance(payload, dict):
+        return [], "branch metadata malformed: CURRENT.json is not an object"
     names = []
     for key in ("branch", "branches"):
-        value = payload.get(key) if isinstance(payload, dict) else None
+        value = payload.get(key)
         if isinstance(value, str):
-            names.append(value)
+            if value.strip():
+                names.append(value.strip())
         elif isinstance(value, list):
-            names.extend(v for v in value if isinstance(v, str))
-    return names
+            for item in value:
+                if not isinstance(item, str) or not item.strip():
+                    return [], "branch metadata malformed: non-string entry in %s" % key
+                names.append(item.strip())
+        elif value is not None:
+            return [], "branch metadata malformed: %s is not a string or list" % key
+    if not names:
+        return [], "branch metadata missing: no branch field in CURRENT.json"
+    return names, None
 
 
-def branch_unmerged(repo: Path, branch: str) -> bool:
-    """True when the branch exists locally and is not in origin/main yet."""
+GIT_OK = 0
+GIT_ABSENT = 1
+GIT_ERROR = 2
+
+
+def branch_state(repo: Path, branch: str):
+    """``(state, detail)`` for one branch: merged, unmerged, absent or error."""
+    git_dir = subprocess.run(["git", "-C", str(repo), "rev-parse", "--git-dir"],
+                             capture_output=True, text=True)
+    if git_dir.returncode != GIT_OK:
+        return GIT_ERROR, "git query failed: not a usable repository"
     exists = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet",
          "refs/heads/" + branch],
         capture_output=True, text=True)
-    if exists.returncode != 0:
-        return False  # no local branch, nothing unmerged
+    if exists.returncode == GIT_ABSENT:
+        return GIT_ABSENT, "no local branch"
+    if exists.returncode != GIT_OK:
+        return GIT_ERROR, "git query failed while resolving the branch"
     ancestor = subprocess.run(
         ["git", "-C", str(repo), "merge-base", "--is-ancestor",
          "refs/heads/" + branch, "origin/main"],
         capture_output=True, text=True)
-    return ancestor.returncode != 0
+    if ancestor.returncode == 0:
+        return GIT_OK, "merged"
+    if ancestor.returncode == 1:
+        return GIT_OK, "unmerged"
+    return GIT_ERROR, "git query failed while checking merge state"
 
 
-def evaluate(task_dir: Path, acks: dict, busy: set, current_task: str,
+def evaluate(task_dir: Path, acks: dict, occupied, current_task: str,
              repo: Path) -> dict:
     """(row dict): one guard table row for a single task directory."""
     row = {"task": task_dir.name, "status": "KEEP"}
@@ -143,7 +182,9 @@ def evaluate(task_dir: Path, acks: dict, busy: set, current_task: str,
         reasons.append("refused: task directory is a symlink")
     if current_task and name == current_task:
         reasons.append("current task")
-    if name in busy:
+    if occupied is None:
+        reasons.append("board state unavailable: cannot prove the task is idle")
+    elif name in occupied:
         reasons.append("active board claim")
     if (task_dir / "worktree").exists() or (task_dir / "worktree").is_symlink():
         reasons.append("live worktree")
@@ -166,8 +207,14 @@ def evaluate(task_dir: Path, acks: dict, busy: set, current_task: str,
             continue
         if ack.get("sha256") != sha256(report):
             reasons.append("report changed since ack: %s" % report.name)
-    for branch in task_branches(task_dir):
-        if branch_unmerged(repo, branch):
+    branches, branch_error = task_branches(task_dir)
+    if branch_error:
+        reasons.append(branch_error)
+    for branch in branches:
+        state, detail = branch_state(repo, branch)
+        if state == GIT_ERROR:
+            reasons.append("branch state unprovable: %s (%s)" % (branch, detail))
+        elif state == GIT_OK and detail == "unmerged":
             reasons.append("unmerged branch: %s" % branch)
     if reasons:
         row["reasons"] = reasons
@@ -206,26 +253,34 @@ def main(argv=None) -> int:
         return 2
 
     acks = load_acks(kos_root)
-    busy = board_busy_tasks(kos_root)
+    occupied = board_occupied_tasks(kos_root)
     rows = []
 
     def protected(name):
         return (name.startswith("_") or name.startswith(".")
                 or name in PROTECTED_NAMES)
 
+    selected = set(args.task)
     for task_dir in sorted(kos_root.iterdir()):
         name = task_dir.name
+        # --task limits the evaluated set: unselected directories are never
+        # read, never evaluated and (below) never deleted.
+        if selected and name not in selected:
+            continue
         if task_dir.is_symlink() or not task_dir.is_dir():
             continue  # never a retirement candidate; silently skipped
-        if protected(name) and name not in args.task:
+        if protected(name) and name not in selected:
             # Protected/system directories are not task rows at all. Only an
             # explicit --task request surfaces one, and the guard in
             # evaluate() then keeps it with the reason printed.
             continue
-        rows.append(evaluate(task_dir, acks, busy, args.current_task, args.repo))
+        rows.append(evaluate(task_dir, acks, occupied, args.current_task, args.repo))
 
     removed = []
     for row in rows:
+        # Defense in depth: deletion is limited to the selected set as well.
+        if selected and row["task"] not in selected:
+            continue
         if row["status"] == "RETIRE" and args.apply:
             task_dir = kos_root / row["task"]
             # Re-assert the guards' invariants right before the deletion:
