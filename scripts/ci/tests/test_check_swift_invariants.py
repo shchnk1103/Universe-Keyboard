@@ -37,6 +37,18 @@ class CheckSwiftInvariantsTests(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn(".synchronize()", violations[0])
 
+    def test_rejects_new_source_text_test_using_filepath(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self._write(
+                root,
+                "UniverseKeyboardTests/FakeContractTests.swift",
+                "let src = try String(contentsOf: URL(fileURLWithPath: #filePath))\n",
+            )
+            violations = check_swift_invariants.scan_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("#filePath", violations[0])
+
     def test_ignores_comments_and_accepts_clean_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

@@ -33,6 +33,32 @@ RATCHETED_KEYBOARD_SYNC = {
     "Packages/KeyboardCore/Sources/KeyboardCore/ResponsiveRimePreflight.swift": 1,
 }
 
+# Pre-existing test files using #filePath + contentsOf:; new files are blocked.
+RATCHETED_SOURCE_TEXT_TESTS = {
+    "Packages/KeyboardCore/Tests/KeyboardCoreTests/DiagnosticsJournalV6WriterTests.swift",
+    "Packages/KeyboardCore/Tests/KeyboardCoreTests/LunaT9RewriteContractTests.swift",
+    "KeyboardTests/CandidateAccessibilityContractTests.swift",
+    "KeyboardTests/CandidateBarIdleDismissContractTests.swift",
+    "KeyboardTests/DeleteKeyScrubContractTests.swift",
+    "KeyboardTests/KeyAccessibilityContractTests.swift",
+    "KeyboardTests/KeyboardFeedbackSyncContractTests.swift",
+    "KeyboardTests/QuickMenuSessionReleaseContractTests.swift",
+    "KeyboardTests/QuickMenuUIContractTests.swift",
+    "KeyboardTests/T9KaomojiChromeContractTests.swift",
+    "KeyboardTests/T9PunctuationChromeContractTests.swift",
+    "KeyboardTests/URLModeBottomRowContractTests.swift",
+    "UniverseKeyboardTests/DiagnosticsSchemaSwitchDisplayTests.swift",
+    "UniverseKeyboardTests/NineKeyLunaEnableTests.swift",
+    "UniverseKeyboardTests/UniverseKeyboardSettingsRouteTests.swift",
+}
+
+TEST_SOURCE_TEXT_PREFIXES = (
+    "Packages/KeyboardCore/Tests/",
+    "KeyboardTests/",
+    "UniverseKeyboardTests/",
+    "KeyboardLayoutIntegrationTests/",
+)
+
 EXTENSION_DEPLOY_RE = re.compile(
     r"\b(?:RimeDeployer|SchemaManager|deployIfNeeded|performDeploy)\b"
 )
@@ -58,6 +84,9 @@ def scan_repo(root: pathlib.Path) -> list[str]:
         root / "Packages",
         root / "Keyboard",
         root / "Universe Keyboard",
+        root / "KeyboardTests",
+        root / "UniverseKeyboardTests",
+        root / "KeyboardLayoutIntegrationTests",
     ]
     for base in swift_roots:
         if not base.exists():
@@ -98,6 +127,12 @@ def scan_repo(root: pathlib.Path) -> list[str]:
                     violations.append(
                         f"{rel}: found {sync_count} '.synchronize()' calls in hot-path module "
                         f"(allowed ratchet={allowed_sync})"
+                    )
+
+            if rel.startswith(TEST_SOURCE_TEXT_PREFIXES) and rel not in RATCHETED_SOURCE_TEXT_TESTS:
+                if "#filePath" in code and "contentsOf:" in code:
+                    violations.append(
+                        f"{rel}: new Swift tests must test behavior/API, not read source text via #filePath + contentsOf:"
                     )
     return violations
 
