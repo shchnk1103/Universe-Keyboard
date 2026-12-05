@@ -3,12 +3,15 @@ import UIKit
 #if DEBUG
     /// In-memory overlay flag. Set only from settings snapshots / visibility.
     /// `hitTest` must never read App Group to decide this.
+    ///
+    /// Debug scratch state is only ever touched from UIKit drawing/hit-testing
+    /// code, which is already main-actor isolated; the annotation replaces the
+    /// previous `nonisolated(unsafe)` escape hatch with that real isolation.
+    @MainActor
     public enum DebugHitboxOverlayPresentation {
-        // Cross-module mutable state. The keyboard target is Swift 6; these
-        // flags stay process-local debug scratch, same as before the extract.
-        nonisolated(unsafe) static public var isShowing = false
-        nonisolated(unsafe) static public var probeLine = "hit=—"
-        nonisolated(unsafe) static public var refreshProbeLabel: (() -> Void)?
+        static public var isShowing = false
+        static public var probeLine = "hit=—"
+        static public var refreshProbeLabel: (() -> Void)?
 
         static public func publishProbeLine(_ line: String) {
             probeLine = line

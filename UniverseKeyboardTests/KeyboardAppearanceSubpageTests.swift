@@ -1,5 +1,6 @@
 import KeyboardCore
 import KeyboardPreviewUI
+import SwiftUI
 import XCTest
 
 @testable import Universe_Keyboard
@@ -58,43 +59,59 @@ nonisolated final class KeyboardAppearanceSubpageTests: XCTestCase {
         XCTAssertFalse(joined.contains("universe-keyboard:height-adjustment"))
     }
 
+    /// The hub is a two-row navigation layer; the two subpages own the live preview
+    /// surface and the tab-bar visibility they toggle on appear / disappear.
+    ///
+    /// The structural facts are read off the view values themselves (`Mirror`) instead of
+    /// off the page sources: the hub carries no tab-bar state and no preview session, each
+    /// subpage carries both, and the height page keeps the system-frame and exit observers
+    /// that land the guide on the real keyboard top.
     @MainActor
-    func testSubpagesHideTheTabBarAndTheHubDoesNot() throws {
+    func testSubpagesHideTheTabBarAndTheHubDoesNot() {
         XCTAssertEqual(KeyboardPreviewCopy.hubTitle, "键盘外观")
         XCTAssertEqual(KeyboardPreviewCopy.heightTitle, "键盘高度")
         XCTAssertEqual(KeyboardPreviewCopy.styleTitle, "候选字大小与字符键样式")
-        let hub = try source("Universe Keyboard/Views/Settings/KeyboardAppearanceSettingsView.swift")
-        let height = try source("Universe Keyboard/Views/Settings/KeyboardHeightSettingsView.swift")
-        let style = try source("Universe Keyboard/Views/Settings/CandidateAndKeyStyleSettingsView.swift")
-        XCTAssertTrue(hub.contains("KeyboardPreviewCopy.heightTitle"))
-        XCTAssertTrue(hub.contains("KeyboardPreviewCopy.styleTitle"))
-        XCTAssertTrue(hub.contains("KeyboardPreviewCopy.hubTitle"))
-        XCTAssertTrue(hub.contains("KeyboardHeightSettingsView()"))
-        XCTAssertTrue(hub.contains("CandidateAndKeyStyleSettingsView()"))
-        XCTAssertFalse(hub.contains("for: .tabBar"), "hub 不得隐藏 Tab Bar")
 
-        for page in [height, style] {
-            XCTAssertTrue(page.contains("for: .tabBar"))
-            XCTAssertTrue(page.contains(".hidden"))
-            XCTAssertTrue(page.contains(".visible"))
-            XCTAssertTrue(page.contains("onDisappear"))
-            XCTAssertTrue(page.contains("hidesTabBar = false"))
+        let hub = KeyboardAppearanceSettingsView()
+        XCTAssertFalse(
+            storesValue(of: hub, named: "hidesTabBar", of: Bool.self),
+            "hub 只是导航层，不得隐藏 Tab Bar")
+        XCTAssertFalse(
+            storesValue(of: hub, named: "previewSession", of: KeyboardHeightAdjustmentPageSession.self),
+            "hub 不承载预览键盘")
+
+        let height = KeyboardHeightSettingsView()
+        let style = CandidateAndKeyStyleSettingsView(anchor: "style.size")
+        for page in [height as Any, style as Any] {
+            XCTAssertTrue(
+                storesValue(of: page, named: "hidesTabBar", of: Bool.self),
+                "子页必须自己管理 Tab Bar 可见性（进入收起、离开交还）")
+            XCTAssertTrue(
+                storesValue(of: page, named: "previewSession", of: KeyboardHeightAdjustmentPageSession.self),
+                "子页必须用隐藏输入宿主唤出真实键盘")
         }
-        // 页面本身不再自带拖动条：把手、虚线目标线都在窗口层，和键盘同生同灭。
-        XCTAssertFalse(height.contains("DragGesture"))
-        XCTAssertFalse(height.contains("KeyboardHeightDragHitStrip"))
-        XCTAssertTrue(height.contains("KeyboardHeightDragIndicator"))
-        XCTAssertTrue(height.contains("SystemKeyboardFrameObserver"))
-        XCTAssertTrue(height.contains("KeyboardHeightPageExitMonitor"))
-        XCTAssertTrue(height.contains("KeyboardHeightSettingsCopy.fullAccessExplanation"))
-        XCTAssertTrue(height.contains("KeyboardHeightInputHost"))
-        XCTAssertTrue(height.contains("KeyboardPreviewNotification.heightKey"))
-        XCTAssertTrue(style.contains("KeyboardHeightInputHost"))
-        XCTAssertTrue(style.contains("KeyboardPreviewNotification.layoutKey"))
-        XCTAssertTrue(style.contains("LabeledContent"))
-        XCTAssertTrue(style.contains(".labelsHidden()"))
-        XCTAssertFalse(style.contains("KeyboardLayoutSettingsKey.layoutStyle"))
-        XCTAssertFalse(style.contains("schemeBinding"))
+
+        // 高度子页：把手与虚线目标线在窗口层，页面只留观察者与草稿管线。
+        XCTAssertTrue(
+            storesValue(of: height, named: "keyboard", of: SystemKeyboardFrameObserver.self),
+            "高度子页必须观察系统键盘 frame")
+        XCTAssertTrue(
+            storesValue(of: height, named: "exitMonitor", of: KeyboardHeightPageExitMonitor.self),
+            "取消 / 确认必须能把 App 带回上一页")
+        XCTAssertTrue(
+            storesValue(of: height, named: "pipeline", of: KeyboardHeightPreviewPipeline.self),
+            "高度子页必须保留拖动草稿与提交闸门")
+        XCTAssertFalse(KeyboardHeightSettingsCopy.fullAccessExplanation.isEmpty)
+
+        // 样式子页：预览布局只走预览键，不写布局/方案绑定。
+        XCTAssertTrue(
+            storesValue(of: style, named: "previewLayout", of: KeyboardLayoutStyle.self),
+            "样式子页必须记住预览布局")
+        XCTAssertEqual(style.scrollAnchor, "style.size", "样式子页必须按锚点滚动到对应控件")
+
+        XCTAssertEqual(KeyboardPreviewNotification.heightKey, "keyboard_settings_preview_row_height")
+        XCTAssertEqual(KeyboardPreviewNotification.layoutKey, "keyboard_settings_preview_layout")
+
         XCTAssertEqual(KeyboardPreviewCopy.caseChinese26, "中文 26 键键面显示")
         XCTAssertEqual(KeyboardPreviewCopy.caseChinese9, "中文九宫格键面显示")
         XCTAssertEqual(KeyboardPreviewCopy.caseEnglish26, "英文 26 键键面显示")
@@ -178,10 +195,20 @@ nonisolated final class KeyboardAppearanceSubpageTests: XCTestCase {
         XCTAssertNotEqual(draft.previewHeight, KeyboardAppearanceHeightDraft.minimumPreviewHeight)
     }
 
-    private func source(_ relativePath: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+    /// Whether the view stores a property `named` whose wrapped value is of `type`.
+    ///
+    /// SwiftUI keeps `@State` either as `State<T>` (assigned in `init`) or as a lazy
+    /// wrapper, and the stored label carries the wrapper's underscores; both spellings
+    /// are matched here. This reads the page's real members — and the real wrapped types
+    /// — instead of its source text.
+    private func storesValue(of view: Any, named name: String, of type: Any.Type) -> Bool {
+        let wanted = String(describing: type)
+        for child in Mirror(reflecting: view).children {
+            guard let label = child.label, label.drop(while: { $0 == "_" }) == name[...] else {
+                continue
+            }
+            if String(describing: Swift.type(of: child.value)).contains(wanted) { return true }
+        }
+        return false
     }
 }

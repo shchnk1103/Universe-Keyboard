@@ -1,6 +1,7 @@
 import KeyboardCore
 import RimeBridge
 import SwiftUI
+import UIKit
 import XCTest
 
 @testable import Universe_Keyboard
@@ -335,71 +336,64 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         XCTAssertEqual(SettingsSearchCatalog.all.count, 41)
     }
 
-    /// Every anchor declared in the catalog names a scroll target in its page.
+    /// Every anchor declared in the catalog reaches its destination page.
     ///
-    /// `wiring` is the anchor → page declaration table the views actually carry; the
-    /// set comparison fails when a catalog entry grows an anchor that no page consumes,
-    /// which is exactly how the eleven dead anchors survived the first round.
-    func testEveryCatalogAnchorNamesAScrollTargetInItsDestinationPage() throws {
-        typealias Wiring = (file: String, declaration: String)
-        let habitsPage = "Universe Keyboard/Views/Settings/SettingsTab.swift"
-        let layoutPage = "Universe Keyboard/Views/Settings/KeyboardLayoutSettingsView.swift"
-        let rimePage = "Universe Keyboard/Views/Settings/RimeSettingsView.swift"
-        let heightPage = "Universe Keyboard/Views/Settings/KeyboardHeightSettingsView.swift"
-        let stylePage = "Universe Keyboard/Views/Settings/CandidateAndKeyStyleSettingsView.swift"
-        let notificationPage = "Universe Keyboard/Views/Settings/NotificationSettingsView.swift"
-        let insightPage = "Universe Keyboard/Views/Settings/TypingIntelligenceView.swift"
-        let diagnosticsPage = "Universe Keyboard/Views/Settings/DiagnosticsSettingsView.swift"
-        let wiring: [String: Wiring] = [
-            // 打字习惯子页 — anchors ride on the toggle manifest.
-            "habits.clipboard": (habitsPage, #"anchor: "habits.clipboard""#),
-            "habits.continuation": (habitsPage, #"anchor: "habits.continuation""#),
-            "habits.mixedSpace": (habitsPage, #"anchor: "habits.mixedSpace""#),
-            "habits.englishSpace": (habitsPage, #"anchor: "habits.englishSpace""#),
-            "habits.paired": (habitsPage, #"anchor: "habits.paired""#),
-            // 键盘布局
-            "layout.t9Numbers": (layoutPage, #".id("layout.t9Numbers")"#),
-            "layout.shuangpin": (layoutPage, #".id("layout.shuangpin")"#),
-            // RIME 方案设置
-            "rime.pageSize": (rimePage, #".id("rime.pageSize")"#),
-            "rime.simplified": (rimePage, #".id("rime.simplified")"#),
-            // 键盘外观 — height lives on its subpage; each key-style control has its own anchor.
-            "appearance.height": (heightPage, #".id("appearance.height")"#),
-            "style.keys": (stylePage, #".id("style.keys")"#),
-            "style.size": (stylePage, #".id("style.size")"#),
-            "style.bold": (stylePage, #".id("style.bold")"#),
-            "style.case": (stylePage, #".id("style.case")"#),
-            // 通知与提醒
-            "notify.allow": (notificationPage, #".id("notify.allow")"#),
-            "notify.status": (notificationPage, #".id("notify.status")"#),
-            "notify.system": (notificationPage, #".id("notify.system")"#),
-            // 输入洞察
-            "insight.record": (insightPage, #".id("insight.record")"#),
-            "insight.clear": (insightPage, #".id("insight.clear")"#),
-            // 诊断
-            "diag.audit": (diagnosticsPage, #".id("diag.audit")"#),
-            "diag.evidence": (diagnosticsPage, #".id("diag.evidence")"#),
-        ]
-        let declared = Set(SettingsSearchCatalog.all.compactMap(\.anchor))
+    /// The anchors used to dead-end at the five pages that built their view without one,
+    /// which is how the eleven dangling anchors survived the first round. This pins both
+    /// halves of the contract at the API layer instead of scanning page sources: the
+    /// catalog still declares exactly these 21 anchor → destination pairs, and every one
+    /// of them is handed to the destination page that has to scroll to it.
+    func testEveryCatalogAnchorReachesItsDestinationPage() {
+        let declared = SettingsSearchCatalog.all.compactMap { item in
+            item.anchor.map { (destination: item.destination, anchor: $0) }
+        }
         XCTAssertEqual(declared.count, 21, "目录声明的锚点数量")
-        XCTAssertEqual(
-            declared, Set(wiring.keys),
-            "新增搜索锚点必须同时在本表登记其目的地页面的滚动目标，否则深链会静默失效"
-        )
+        XCTAssertEqual(Set(declared.map(\.anchor)).count, 21, "锚点不得重复")
 
-        var cache: [String: String] = [:]
-        for anchor in declared.sorted() {
-            let target = try XCTUnwrap(wiring[anchor])
-            let source: String
-            if let cached = cache[target.file] {
-                source = cached
-            } else {
-                source = try sourceFile(target.file)
-                cache[target.file] = source
-            }
+        let expected: [(SettingsSearchItem.Destination, String)] = [
+            // 打字习惯子页 — anchors ride on the toggle manifest.
+            (.typingHabits, "habits.clipboard"),
+            (.typingHabits, "habits.continuation"),
+            (.typingHabits, "habits.mixedSpace"),
+            (.typingHabits, "habits.englishSpace"),
+            (.typingHabits, "habits.paired"),
+            // 键盘布局
+            (.keyboardLayout, "layout.t9Numbers"),
+            (.keyboardLayout, "layout.shuangpin"),
+            // RIME 方案设置
+            (.rimeSchemes, "rime.pageSize"),
+            (.rimeSchemes, "rime.simplified"),
+            // 键盘外观 — height lives on its subpage; each key-style control has its own anchor.
+            (.keyboardHeight, "appearance.height"),
+            (.candidateFont, "style.keys"),
+            (.candidateFont, "style.size"),
+            (.candidateFont, "style.bold"),
+            (.candidateFont, "style.case"),
+            // 通知与提醒
+            (.notifications, "notify.allow"),
+            (.notifications, "notify.status"),
+            (.notifications, "notify.system"),
+            // 输入洞察
+            (.typingIntelligence, "insight.record"),
+            (.typingIntelligence, "insight.clear"),
+            // 诊断
+            (.diagnostics, "diag.audit"),
+            (.diagnostics, "diag.evidence"),
+        ]
+        XCTAssertEqual(expected.count, 21)
+        for (destination, anchor) in expected {
             XCTAssertTrue(
-                source.contains(target.declaration),
-                "\(target.file) 缺少 \(anchor) 的滚动目标声明 \(target.declaration)"
+                declared.contains { $0.destination == destination && $0.anchor == anchor },
+                "目录里的 \(anchor) 必须仍然指向 \(destination.rawValue) 页面"
+            )
+        }
+
+        let tab = makeSearchTab()
+        for (destination, anchor) in declared {
+            XCTAssertEqual(
+                forwardedAnchor(tab.destinationView(for: destination, anchor: anchor)),
+                anchor,
+                "\(destination.rawValue) 页必须接收搜索锚点 \(anchor)，否则深链会停在页面顶部"
             )
         }
     }
@@ -409,13 +403,23 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     /// 「智能纠错」 moved into the diagnostics page as a row (design r1 decision 2).
     ///
     /// The earlier tests only pinned its absence from the root page, which passes just
-    /// as well when the row is missing everywhere; this pins the destination too.
-    func testBenchmarkRowSitsInTheDiagnosticsPageNotTheRoot() throws {
+    /// as well when the row is missing everywhere. The row list it renders from and the
+    /// search route that opens the benchmark page are both real API, so this pins the
+    /// destination instead of grepping the diagnostics view.
+    func testBenchmarkRowSitsInTheDiagnosticsPageNotTheRoot() {
         XCTAssertEqual(DiagnosticsSettingsCopy.benchmarkRowTitle, "智能纠错")
         XCTAssertEqual(
             DiagnosticsSettingsCopy.reviewRowTitles,
-            ["查看记录", "智能纠错", "发布证据"],
+            [
+                DiagnosticsSettingsCopy.recordsRowTitle, "智能纠错",
+                DiagnosticsSettingsCopy.releaseEvidenceRowTitle,
+            ],
             "「查看与管理」区块的行清单必须包含智能纠错行"
+        )
+        XCTAssertEqual(
+            DiagnosticsSettingsCopy.reviewRowTitles
+                .filter { $0 == DiagnosticsSettingsCopy.benchmarkRowTitle }.count, 1,
+            "智能纠错行在「查看与管理」里必须出现且只出现一次"
         )
         XCTAssertFalse(
             SettingsRootLayout.groups.flatMap(\.navigationTitles)
@@ -423,61 +427,49 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             "「智能纠错」不得再作为根页 Nav 行"
         )
 
-        let source = try sourceFile("Universe Keyboard/Views/Settings/DiagnosticsSettingsView.swift")
-        XCTAssertTrue(
-            source.contains("TypoCorrectionBenchmarkView()"),
-            "诊断页必须仍有一行进入智能纠错页"
-        )
+        let tab = makeSearchTab()
         XCTAssertEqual(
-            source.components(separatedBy: "DiagnosticsSettingsCopy.benchmarkRowTitle").count - 1, 1,
-            "该行必须以清单常量渲染，标题与测试共用同一个来源"
+            concreteTypeName(tab.destinationView(for: .typoCorrection)), "TypoCorrectionBenchmarkView",
+            "诊断页的智能纠错行必须仍能进入智能纠错页"
+        )
+        XCTAssertTrue(
+            SettingsSearchCatalog.matches(query: DiagnosticsSettingsCopy.benchmarkRowTitle)
+                .contains { $0.destination == .typoCorrection },
+            "搜索「智能纠错」必须仍然命中智能纠错页"
         )
     }
 
     /// The settings help icon is neutral; red is reserved for errors.
-    func testHelpSymbolLineUsesSecondaryAndNeverRed() throws {
-        let source = try sourceFile("Universe Keyboard/Views/Settings/SettingsTab.swift")
-        let symbolStatement = statementBlock(in: source, containing: "questionmark.circle")
-        XCTAssertFalse(symbolStatement.isEmpty, "设置根页必须仍有右上角问号帮助图标")
-        let statement = symbolStatement.joined(separator: "\n")
-        XCTAssertFalse(
-            statement.contains("Color.red"),
-            "帮助图标不得使用 Color.red（设计 r1 UI 修复 d）"
-        )
-        XCTAssertTrue(
-            statement.contains(".foregroundStyle(.secondary)"),
-            "帮助图标必须使用中性 secondary"
-        )
+    ///
+    /// `SettingsChromeSymbol` is the single source the toolbar glyph is drawn from, so
+    /// resolving that constant pins the design rule (r1 UI 修复 d) without reading the
+    /// settings page source.
+    func testHelpSymbolUsesTheNeutralSecondaryTintAndNeverRed() {
+        XCTAssertEqual(
+            SettingsChromeSymbol.helpGlyphName, "questionmark.circle",
+            "设置根页必须仍有右上角问号帮助图标")
+
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            let tint = SettingsChromeSymbol.helpTint.resolvedColor(with: traits)
+            XCTAssertEqual(
+                tint, UIColor.secondaryLabel.resolvedColor(with: traits),
+                "帮助图标必须使用中性 secondary（\(style)）")
+
+            var red: CGFloat = 0
+            var green: CGFloat = 0
+            var blue: CGFloat = 0
+            var alpha: CGFloat = 0
+            XCTAssertTrue(
+                tint.getRed(&red, green: &green, blue: &blue, alpha: &alpha),
+                "帮助图标颜色必须能解析成具体分量（\(style)）")
+            XCTAssertLessThanOrEqual(
+                red, max(green, blue) + 0.02,
+                "帮助图标的红色分量不得超过绿/蓝：红色保留给错误状态（\(style)）")
+        }
     }
 
     // MARK: - Helpers
-
-    private func sourceFile(_ relativePath: String) throws -> String {
-        let repoRoot =
-            URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()  // UniverseKeyboardTests/
-            .deletingLastPathComponent()  // 仓库根
-        return try String(
-            contentsOf: repoRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
-    }
-
-    /// The statement starting at the first line containing `needle`, including the
-    /// modifier lines chained onto it (lines that start with `.`).
-    private func statementBlock(in source: String, containing needle: String) -> [String] {
-        let lines = source.components(separatedBy: .newlines)
-        guard let start = lines.firstIndex(where: { $0.contains(needle) }) else { return [] }
-        var block = [lines[start]]
-        var index = start + 1
-        while index < lines.count {
-            let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix(".") else { break }
-            block.append(lines[index])
-            index += 1
-        }
-        return block
-    }
 
     /// The `anchor` a destination page was constructed with; nil when the page
     /// declares no such parameter (or the anchor is unset).

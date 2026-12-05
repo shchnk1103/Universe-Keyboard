@@ -57,28 +57,42 @@ public enum KeyboardHeightReport {
 /// Reads the shared signal on the main actor. The App and the extension both need it:
 /// the extension refreshes its live preview, the App leaves the page after a terminal
 /// in-keyboard action. `CFNotificationCenter` only delivers names, never payloads.
-public final class KeyboardPreviewSignalObserver: @unchecked Sendable {
+public final class KeyboardPreviewSignalObserver: Sendable {
     public let onChange: @MainActor @Sendable () -> Void
-    private let name: String
+    /// 真正的订阅句柄。`CFNotificationCenter` 只收裸指针，所以可变生命周期
+    /// 全部收在这条只读隧道里，外层只持有一个不允许改写的引用。
+    private let registration: Registration
 
     /// 默认订阅预览信号；传入 `KeyboardHeightReport.name` 可单独订阅真实高度通道。
     public init(name: String = KeyboardPreviewNotification.name, onChange: @escaping @MainActor @Sendable () -> Void) {
-        self.name = name
         self.onChange = onChange
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let target = Unmanaged<KeyboardPreviewSignalObserver>.fromOpaque(observer).takeUnretainedValue()
-                Task { @MainActor [weak target] in target?.onChange() }
-            },
-            name as CFString, nil, .deliverImmediately)
+        self.registration = Registration(name: name, onChange: onChange)
     }
 
-    deinit {
-        CFNotificationCenterRemoveObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-            CFNotificationName(name as CFString), nil)
+    /// 注册令牌：只持有不可变、可发送的存储属性，因此由编译器检查 `Sendable`，
+    /// 不需要 `@unchecked` 的逃生口。
+    private final class Registration: Sendable {
+        let name: String
+        let onChange: @MainActor @Sendable () -> Void
+
+        init(name: String, onChange: @escaping @MainActor @Sendable () -> Void) {
+            self.name = name
+            self.onChange = onChange
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                { _, observer, _, _, _ in
+                    guard let observer else { return }
+                    let target = Unmanaged<Registration>.fromOpaque(observer).takeUnretainedValue()
+                    Task { @MainActor [weak target] in target?.onChange() }
+                },
+                name as CFString, nil, .deliverImmediately)
+        }
+
+        deinit {
+            CFNotificationCenterRemoveObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                CFNotificationName(name as CFString), nil)
+        }
     }
 }
 

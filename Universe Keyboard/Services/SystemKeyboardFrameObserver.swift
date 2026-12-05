@@ -2,6 +2,7 @@ import KeyboardCore
 import Observation
 import QuartzCore
 import UIKit
+import os
 
 /// 系统键盘在窗口里的位置：既是“键盘是否可见”的唯一判据，也是指示器停靠的上界。
 ///
@@ -20,9 +21,12 @@ final class SystemKeyboardFrameObserver {
     /// 它就是真实键盘顶，优先于自报高度换算出的上沿。键盘不可见时为 `nil`。
     private(set) var lastFrameTime: CFTimeInterval?
 
-    /// 观察令牌在 `deinit` 里也要能读到，因此显式退出隔离检查；只在本类型的
-    /// 主线程生命周期内读写，没有跨线程并发访问。
-    @ObservationIgnored nonisolated(unsafe) private var tokens: [NSObjectProtocol] = []
+    /// 观察令牌只在主线程的 `start()` / `stop()` 与对象的 `deinit` 里读写。
+    ///
+    /// `NSObjectProtocol` 不是 `Sendable`，而 `deinit` 是 nonisolated 的，所以令牌
+    /// 放在带锁的盒子里：主线程从盒子里取放，`deinit` 也只需抱着盒子注销，
+    /// 不需要退出隔离检查。
+    @ObservationIgnored private let tokens = OSAllocatedUnfairLock<[NSObjectProtocol]>(uncheckedState: [])
     @ObservationIgnored private let center: NotificationCenter
 
     /// 注册留给 `start()`：SwiftUI 每次重建页面结构体都会构造一个临时实例，
@@ -32,18 +36,20 @@ final class SystemKeyboardFrameObserver {
     }
 
     deinit {
-        for token in tokens { NotificationCenter.default.removeObserver(token) }
+        tokens.withLockUnchecked { stored in
+            for token in stored { NotificationCenter.default.removeObserver(token) }
+        }
     }
 
     /// 开始观察；重复调用不会重复注册。
     func start() {
-        guard tokens.isEmpty else { return }
+        guard tokens.withLockUnchecked({ $0.isEmpty }) else { return }
         let names: [Notification.Name] = [
             UIResponder.keyboardWillShowNotification,
             UIResponder.keyboardWillChangeFrameNotification,
             UIResponder.keyboardWillHideNotification,
         ]
-        tokens = names.map { name in
+        let registered = names.map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 // Notification 本身不是 Sendable：只把可发送的取值带进主线程。
                 let hidden = note.name == UIResponder.keyboardWillHideNotification
@@ -51,12 +57,16 @@ final class SystemKeyboardFrameObserver {
                 MainActor.assumeIsolated { self?.apply(isHidden: hidden, frame: end) }
             }
         }
+        tokens.withLockUnchecked { stored in stored = registered }
     }
 
     /// 停止观察并丢弃位置；页面离开时必须调用，否则会跟着下一次键盘出现再显示指示器。
     func stop() {
-        for token in tokens { center.removeObserver(token) }
-        tokens.removeAll()
+        let removed = tokens.withLockUnchecked { stored -> [NSObjectProtocol] in
+            defer { stored.removeAll() }
+            return stored
+        }
+        for token in removed { center.removeObserver(token) }
         frame = nil
         lastFrameTime = nil
     }
@@ -110,7 +120,7 @@ final class KeyboardActualHeightObserver {
     private(set) var lastReportTime: CFTimeInterval?
 
     private let defaults: UserDefaults?
-    @ObservationIgnored nonisolated(unsafe) private var signalObserver: KeyboardPreviewSignalObserver?
+    @ObservationIgnored private var signalObserver: KeyboardPreviewSignalObserver?
 
     init(defaults: UserDefaults? = UserDefaults(suiteName: universeAppGroupID)) {
         self.defaults = defaults

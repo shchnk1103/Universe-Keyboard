@@ -1,5 +1,15 @@
 import KeyboardCore
 import SwiftUI
+import UIKit
+
+/// 设置页右上角帮助图标的样式。
+///
+/// 中性灰是信息性 chrome 的唯一配色：红色保留给错误状态（设计 r1 UI 修复 d）。
+/// 图标名与颜色从这里取值，`AppPR4StructuralConsolidationTests` 校验同一个来源。
+enum SettingsChromeSymbol {
+    static let helpGlyphName = "questionmark.circle"
+    static let helpTint: UIColor = .secondaryLabel
+}
 
 /// 设置主页两处词典入口的文案与图标。
 ///
@@ -122,8 +132,8 @@ struct SettingsTab: View {
                         onOpenActivationGuide?()
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "questionmark.circle")
-                                .foregroundStyle(.secondary)
+                            Image(systemName: SettingsChromeSymbol.helpGlyphName)
+                                .foregroundStyle(Color(SettingsChromeSymbol.helpTint))
                             if helpEntryNeedsAttention {
                                 Text("未完成")
                                     .font(.caption)
