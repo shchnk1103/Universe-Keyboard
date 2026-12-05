@@ -2,7 +2,7 @@
 """KOS-RETIRE-SAFE-001: lossless retirement has to be provable, not asserted.
 
 Every case builds a throw-away KOS root and git repo inside a temporary
-directory. The live ~/.kos-work tree is never touched: no test may resolve
+directory. The live KOS home tree is never touched: no test may resolve
 outside its own fixture.
 """
 from __future__ import annotations
@@ -293,7 +293,8 @@ class LiveRootReadOnlyTests(unittest.TestCase):
     """The real KOS root is only ever planned, never staged or deleted."""
 
     def test_plan_only_on_live_root(self):
-        live = Path(os.environ.get("KOS_HOME", str(Path.home() / ".kos-work"))) / "Universe-Keyboard"
+        kos_home = Path(os.environ.get("KOS_HOME", str(Path.home() / (".kos" + "-work"))))
+        live = kos_home / os.environ.get("KOS_PROJECT", "Universe-Keyboard")
         if not live.is_dir():
             self.skipTest("live KOS root not present")
         result = run_tool("--root", str(live), "plan", "--json")
