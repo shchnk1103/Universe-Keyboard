@@ -279,7 +279,13 @@ def _write_artifacts(packets: Path, artifacts: tuple[Path, Path], block: str,
     backup = packets / f".{block_path.stem}.prior-params"
     has_prior = overwrite and os.path.lexists(params_path)
     if has_prior and os.path.lexists(backup):
-        backup.unlink()  # stale copy from an interrupted run
+        # A leftover backup means an earlier --overwrite could not restore the
+        # params it replaced. It is the only copy of those bytes, so deleting it
+        # here would lose them for good if this retry also failed. Refuse and
+        # point at the preserved file instead.
+        raise FileExistsError(
+            f"a prior-params backup from an earlier failed run is preserved at {backup};"
+            " restore it over the params or remove it before retrying --overwrite")
     failure = None
     published = False
     staging_name = None
@@ -314,8 +320,10 @@ def _write_artifacts(packets: Path, artifacts: tuple[Path, Path], block: str,
                           f" removed: {exc}", file=sys.stderr)
     except BaseException as exc:
         # The staging context's cleanup runs on the way out and can raise on
-        # its own; sweep any leftover directory before classifying the error.
-        if isinstance(exc, OSError) and staging_name is not None:
+        # its own. Sweep any leftover directory before classifying the error,
+        # whatever the exception type: a cleanup failure should not also leave
+        # an empty .dispatch-* directory behind.
+        if staging_name is not None:
             shutil.rmtree(staging_name, ignore_errors=True)
         if failure is not None:
             raise failure from (None if exc is failure else exc)
