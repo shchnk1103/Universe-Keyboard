@@ -29,11 +29,23 @@ enum KeyboardHeightGuideGeometry {
 
     /// 指示器（虚线 + 把手）唯一使用的高度。`keyboardTop` 是键盘上沿在窗口内的 Y；
     /// 目标高度低于键盘当前高度时整条指示器停靠在键盘上方，而不是钻到键盘体下面。
-    static func indicatorY(windowHeight: CGFloat, targetHeight: CGFloat, keyboardTop: CGFloat?) -> CGFloat {
+    ///
+    /// `reportedKeyboardTop` 是键盘**自报**真实高度换算出来的键盘上沿：键盘里的
+    /// 「重置」等改动不触发系统 `keyboardWillChangeFrame`，系统 frame 因此停在旧值，
+    /// 拿它当上界会把虚线钉在过期的键盘顶边。重置到更矮的键盘后必须用自报高度算出的
+    /// 真实上沿，否则虚线停在旧高度上方，怎么拖都落不到新键盘顶。
+    /// 自报高度优先于可能过期的系统 frame。
+    static func indicatorY(
+        windowHeight: CGFloat,
+        targetHeight: CGFloat,
+        keyboardTop: CGFloat?,
+        reportedKeyboardTop: CGFloat? = nil
+    ) -> CGFloat {
         let height = windowHeight.isFinite && windowHeight > 0 ? windowHeight : 0
         var y = lineY(viewHeight: height, previewHeight: targetHeight)
-        if let keyboardTop, keyboardTop.isFinite, keyboardTop > 0 {
-            y = min(y, keyboardTop - parkedInset)
+        let effectiveTop = reportedKeyboardTop ?? keyboardTop
+        if let effectiveTop, effectiveTop.isFinite, effectiveTop > 0 {
+            y = min(y, effectiveTop - parkedInset)
         }
         return min(max(y, 0), height)
     }
@@ -129,6 +141,15 @@ final class KeyboardHeightDragIndicatorView: UIView {
         didSet { updateIndicator() }
     }
 
+    /// 键盘**自报**真实高度换算出来的键盘上沿。
+    ///
+    /// 键盘里的「重置」不触发系统 `keyboardWillChangeFrame`，系统 frame 会停在旧值；
+    /// 自报高度是键盘当下的真实状态，指示器必须用它而不是旧 frame 来定上界，
+    /// 否则重置到更矮的键盘后虚线会被钉在过期的键盘顶边上方。
+    var reportedKeyboardTop: CGFloat? {
+        didSet { updateIndicator() }
+    }
+
     /// 键盘是否可见：不可见时虚线和把手一起隐藏。
     var isKeyboardVisible = false {
         didSet { applyVisibility() }
@@ -183,7 +204,10 @@ final class KeyboardHeightDragIndicatorView: UIView {
     /// 把目标高度与键盘上沿换算成唯一的高度，再同步把手位置与虚线。
     func updateIndicator() {
         let y = KeyboardHeightGuideGeometry.indicatorY(
-            windowHeight: bounds.height, targetHeight: targetHeight, keyboardTop: keyboardTop)
+            windowHeight: bounds.height,
+            targetHeight: targetHeight,
+            keyboardTop: keyboardTop,
+            reportedKeyboardTop: reportedKeyboardTop)
         lastIndicatorY = y
         guide.previewHeight = bounds.height - y
         let handleSize = CGSize(
@@ -256,6 +280,8 @@ final class KeyboardHeightDragIndicatorView: UIView {
 struct KeyboardHeightDragIndicator: UIViewRepresentable {
     var targetHeight: CGFloat
     var keyboardFrame: CGRect?
+    /// 键盘自报真实高度换算出的键盘上沿（窗口坐标）；键盘不可见或没有自报时为 `nil`。
+    var reportedKeyboardTop: CGFloat?
     var onDragChanged: (CGFloat) -> Void
     var onDragEnded: () -> Void
     var onAccessibilityAdjust: (Bool) -> Void
@@ -265,7 +291,7 @@ struct KeyboardHeightDragIndicator: UIViewRepresentable {
         view.indicator.onDragChanged = onDragChanged
         view.indicator.onDragEnded = onDragEnded
         view.indicator.onAccessibilityAdjust = onAccessibilityAdjust
-        view.apply(targetHeight: targetHeight, keyboardFrame: keyboardFrame)
+        view.apply(targetHeight: targetHeight, keyboardFrame: keyboardFrame, reportedKeyboardTop: reportedKeyboardTop)
         return view
     }
 
@@ -273,7 +299,10 @@ struct KeyboardHeightDragIndicator: UIViewRepresentable {
         uiView.indicator.onDragChanged = onDragChanged
         uiView.indicator.onDragEnded = onDragEnded
         uiView.indicator.onAccessibilityAdjust = onAccessibilityAdjust
-        uiView.apply(targetHeight: targetHeight, keyboardFrame: keyboardFrame)
+        uiView.apply(
+            targetHeight: targetHeight,
+            keyboardFrame: keyboardFrame,
+            reportedKeyboardTop: reportedKeyboardTop)
     }
 
     static func dismantleUIView(_ uiView: KeyboardHeightDragIndicatorAttachmentView, coordinator: ()) {
@@ -286,6 +315,7 @@ final class KeyboardHeightDragIndicatorAttachmentView: UIView {
     let indicator = KeyboardHeightDragIndicatorView()
     private var targetHeight: CGFloat = 0
     private var keyboardFrame: CGRect?
+    private var reportedKeyboardTop: CGFloat?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -303,9 +333,10 @@ final class KeyboardHeightDragIndicatorAttachmentView: UIView {
         if window == nil { detach() } else { attach() }
     }
 
-    func apply(targetHeight: CGFloat, keyboardFrame: CGRect?) {
+    func apply(targetHeight: CGFloat, keyboardFrame: CGRect?, reportedKeyboardTop: CGFloat? = nil) {
         self.targetHeight = targetHeight
         self.keyboardFrame = keyboardFrame
+        self.reportedKeyboardTop = reportedKeyboardTop
         sync()
     }
 
@@ -335,6 +366,7 @@ final class KeyboardHeightDragIndicatorAttachmentView: UIView {
         }
         let visible = top.map { $0.isFinite && $0 > 0 && $0 < window.bounds.height - 1 } ?? false
         indicator.keyboardTop = visible ? top : nil
+        indicator.reportedKeyboardTop = visible ? reportedKeyboardTop : nil
         indicator.targetHeight = targetHeight
         indicator.isKeyboardVisible = visible
     }

@@ -539,7 +539,7 @@ final public class CandidateBarView: UIView {
     /// Shows the settings control only while the quick menu is open. The hit
     /// area is the full candidate-bar height by 44pt, immediately left of the
     /// trailing expand button, and it is not a gesture-bridge participant.
-    func setQuickMenuSettingsVisible(_ visible: Bool) {
+    public func setQuickMenuSettingsVisible(_ visible: Bool) {
         guard quickMenuSettingsButton.isHidden == visible else { return }
         if visible {
             candidateTrailingConstraint.isActive = false
@@ -729,7 +729,7 @@ final public class CandidateBarView: UIView {
         onPasteFailureTap?()
     }
 
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         super.layoutSubviews()
         updateUniverseWordmarkFit()
         updateActionSeparatorWidth()
@@ -827,7 +827,7 @@ final public class CandidateBarView: UIView {
         return result
     }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01, bounds.contains(point) else { return nil }
         if isShowingRecoveryNotice { return self }
         #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
@@ -1231,7 +1231,7 @@ final public class CandidateBarView: UIView {
 
     /// Collapse glyph while the quick menu is presented. Distinct from the
     /// rotated expand chevron so the control reads as "close quick settings".
-    static func quickMenuCollapseImage() -> UIImage? {
+    static public func quickMenuCollapseImage() -> UIImage? {
         UIImage(
             systemName: "chevron.up",
             withConfiguration: UIImage.SymbolConfiguration(

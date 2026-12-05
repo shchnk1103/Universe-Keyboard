@@ -81,6 +81,13 @@ final class KeyboardActualHeightObserver {
     /// 扩展报告的真实高度；尚未收到过完整报告时为 `nil`。
     private(set) var report: KeyboardActualHeightReport?
 
+    /// 报告是否来自**本次会话内的实时信号**。
+    ///
+    /// `start()` 读到的可能是上一次会话留在 App Group 里的历史值；只有 Darwin
+    /// 信号带来的报告才说明键盘刚刚真的改了高度（重置等）。系统键盘 frame 通知
+    /// 在这种改动里可能不触发，历史值不能用来判断“frame 已过期”。
+    private(set) var hasLiveReport = false
+
     private let defaults: UserDefaults?
     @ObservationIgnored nonisolated(unsafe) private var signalObserver: KeyboardPreviewSignalObserver?
 
@@ -93,6 +100,7 @@ final class KeyboardActualHeightObserver {
     /// 进入页面：先读一次现存值（可能是上一次会话留下的），再订阅后续报告。
     func start() {
         report = currentReport()
+        hasLiveReport = false
         signalObserver = KeyboardPreviewSignalObserver(name: KeyboardHeightReport.name) { [weak self] in
             self?.handleSignal()
         }
@@ -100,11 +108,14 @@ final class KeyboardActualHeightObserver {
 
     func stop() {
         signalObserver = nil
+        hasLiveReport = false
     }
 
     /// Darwin 回调边界，测试可单独驱动。
     func handleSignal() {
-        report = currentReport()
+        guard let report = currentReport() else { return }
+        self.report = report
+        hasLiveReport = true
     }
 
     private func currentReport() -> KeyboardActualHeightReport? {

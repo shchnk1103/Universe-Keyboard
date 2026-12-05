@@ -417,7 +417,6 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         return window
     }
 
-    /// 通知投递到主队列，等条件成立即可，不引入固定 sleep。
     @MainActor
     private func waitUntil(_ condition: () -> Bool) async {
         let clock = ContinuousClock()
@@ -500,6 +499,223 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         KeyboardHeightReport.publish(rowHeight: 63, totalHeight: 326, defaults: defaults)
         XCTAssertEqual(KeyboardHeightReport.read(defaults: defaults), 63)
         XCTAssertEqual(try XCTUnwrap(KeyboardHeightReport.readTotalHeight(defaults: defaults)), 326, accuracy: 0.001)
+    }
+
+    // MARK: - r10 B2：拖动中一个字节都不写，只有抬手才提交
+
+    /// 生产用的提交闸门：拖动过程中不得写 App Group、不得发 Darwin 通知。
+    ///
+    /// 这里驱动的是页面真正使用的类型（`KeyboardHeightPreviewCommitter`），
+    /// 而不是注入的回调桩：拖动每一帧只调用 `previewRowHeight`（只算，不写），
+    /// 抬手才调用 `commit`（唯一允许写与发信号的时刻）。
+    @MainActor
+    func testCommitterNeverWritesDuringDragAndOnlyWritesOnRelease() {
+        var writes: [Int] = []
+        var notifications = 0
+        let committer = KeyboardHeightPreviewCommitter(
+            sink: .init(
+                write: { writes.append($0) },
+                notify: { notifications += 1 }))
+
+        // 拖动：每一帧只解析行高，一个字节都不写。
+        for well in stride(from: 80.0, through: 160.0, by: 10.0) {
+            let row = committer.previewRowHeight(wellHeight: well, sceneHeight: 844, chrome: 108)
+            XCTAssertNotNil(row)
+        }
+        XCTAssertTrue(writes.isEmpty, "拖动过程中不得写 App Group")
+        XCTAssertEqual(notifications, 0, "拖动过程中不得发 Darwin 通知")
+
+        // 抬手：唯一允许写的时刻。
+        let committed = committer.commit(wellHeight: 160, sceneHeight: 844, chrome: 108)
+        XCTAssertEqual(committed, writes.last)
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(notifications, 1)
+
+        // 同一个行高再抬手一次：不重复写、不重复发。
+        XCTAssertEqual(committer.commit(wellHeight: 160, sceneHeight: 844, chrome: 108), committed)
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(notifications, 1)
+
+        // 换成一个不同的行高：写一次、发一次。
+        committer.commit(wellHeight: 120, sceneHeight: 844, chrome: 108)
+        XCTAssertEqual(writes.count, 2)
+        XCTAssertEqual(notifications, 2)
+    }
+
+    /// 键盘自报新高度后，页面必须忘掉“上一次发出去的行高”。
+    ///
+    /// 场景（`quality-r4` B3）：App 发出 46，键盘里的「重置」把键盘改回 45 并自报 45。
+    /// 页面若还记着 46，下一次拖回 46 会被当成“没变”而跳过提交，键盘就永远停在 45。
+    @MainActor
+    func testCommitterResetsRememberedRowHeightAfterExtensionReset() {
+        var writes: [Int] = []
+        var notifications = 0
+        var committer = KeyboardHeightPreviewCommitter(
+            sink: .init(
+                write: { writes.append($0) },
+                notify: { notifications += 1 }))
+
+        committer.commit(wellHeight: 160, sceneHeight: 844, chrome: 74)
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(notifications, 1)
+
+        // 键盘自报 45（重置后的真实高度）：页面的记忆必须同步成 45。
+        committer.adoptReportedRowHeight(45)
+        XCTAssertEqual(committer.postedRowHeight, 45)
+
+        // 拖回 46：必须真的写出去，不能被“值没变”挡住。
+        let well = Self.wellHeightForRow(46, sceneHeight: 844, chrome: 74)
+        committer.commit(wellHeight: well, sceneHeight: 844, chrome: 74)
+        XCTAssertEqual(writes.count, 2, "重置后拖回原高度必须重新提交")
+        XCTAssertEqual(writes.last, 46)
+        XCTAssertEqual(notifications, 2)
+    }
+
+    /// 生产路径的拖动/抬手：走的是页面真正使用的管线类型，不是注入的回调桩。
+    ///
+    /// 拖动过程中 App Group 一个字节都不写、Darwin 通知一个都不发；
+    /// 抬手那一次才写一次、发一次。
+    @MainActor
+    func testProductionPipelineWritesOnlyOnRelease() {
+        var writes: [Int] = []
+        var notifications = 0
+        var pipeline = KeyboardHeightPreviewPipeline(
+            sceneHeight: 844,
+            committer: KeyboardHeightPreviewCommitter(
+                sink: .init(
+                    write: { writes.append($0) },
+                    notify: { notifications += 1 })))
+        pipeline.draft.lockWidth(screenWidth: 390)
+
+        let start = pipeline.previewHeight
+        // 拖动：多帧位移，虚线与把手跟着走。
+        for step in stride(from: CGFloat(0), through: -60, by: -10) {
+            pipeline.dragChanged(translationY: step)
+            XCTAssertTrue(writes.isEmpty, "拖动过程中不得写 App Group")
+            XCTAssertEqual(notifications, 0, "拖动过程中不得发 Darwin 通知")
+        }
+        XCTAssertGreaterThan(pipeline.previewHeight, start, "拖动必须真的移动预览")
+
+        // 抬手：唯一允许写的时刻。
+        pipeline.dragEnded()
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(notifications, 1)
+
+        // 再抬手一次且高度没变：不重复写、不重复发。
+        pipeline.dragEnded()
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(notifications, 1)
+    }
+
+    /// 生产路径的重置→拖回：键盘自报 45 之后，拖回 46 必须真的重新提交。
+    @MainActor
+    func testProductionPipelineCommitsAgainAfterResetThenDragBack() {
+        var writes: [Int] = []
+        var notifications = 0
+        var pipeline = KeyboardHeightPreviewPipeline(
+            sceneHeight: 874,
+            committer: KeyboardHeightPreviewCommitter(
+                sink: .init(
+                    write: { writes.append($0) },
+                    notify: { notifications += 1 })))
+        pipeline.draft.lockWidth(screenWidth: 402)
+
+        // 先按 46 提交一次。
+        pipeline.draft.adoptReportedHeight(rowHeight: 46, totalHeight: 4 * 46 + 74, sceneHeight: 874)
+        pipeline.dragEnded()
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(writes.last, 46)
+
+        // 键盘里的「重置」把键盘改回 45 并自报 45。
+        pipeline.adoptReportedHeight(rowHeight: 45, totalHeight: 4 * 45 + 74)
+        XCTAssertEqual(pipeline.postedRowHeight, 45, "重置报告必须同步“上一次发出去的行高”")
+
+        // 拖回 46：必须重新提交，键盘不能停在 45。
+        let well = Self.wellHeightForRow(46, sceneHeight: 874, chrome: 74)
+        pipeline.draft.restore(well)
+        pipeline.dragEnded()
+        XCTAssertEqual(writes.count, 2, "重置后拖回原高度必须重新提交")
+        XCTAssertEqual(writes.last, 46)
+        XCTAssertEqual(notifications, 2)
+    }
+
+    /// 井高 → 行高：用页面同一套映射反解出某个行高对应的井，供上面的重置场景构造输入。
+    @MainActor
+    private static func wellHeightForRow(_ row: Int, sceneHeight: Double, chrome: CGFloat) -> CGFloat {
+        let upper = KeyboardAppearanceHeightDraft.portraitUpperBound(sceneHeight: sceneHeight, chrome: chrome) ?? 0
+        let floorRow = Double(KeyboardHeightSettings.minimumRowHeight)
+        let span = upper > floorRow ? upper - floorRow : 1
+        let fraction = min(max((Double(row) - floorRow) / span, 0), 1)
+        return KeyboardAppearanceHeightDraft.minimumWellHeight
+            + fraction * (KeyboardAppearanceHeightDraft.maximumWellHeight - KeyboardAppearanceHeightDraft.minimumWellHeight)
+    }
+
+    // MARK: - r10 B3：重置后虚线必须跟着新键盘顶走
+
+    /// 键盘里的「重置」不触发系统 `keyboardWillChangeFrame`：系统 frame 停在旧值。
+    /// 指示器必须改用键盘自报高度算出的真实上沿，否则虚线被钉在过期的键盘顶边上方。
+    @MainActor
+    func testGuideUsesReportedKeyboardTopAfterResetToShorterKeyboard() {
+        let windowHeight: CGFloat = 874
+        // 重置前：键盘 326 高，顶边在 548。
+        let staleSystemTop: CGFloat = 874 - 326
+        // 重置后：键盘自报 254 高（26 键 chrome 74 + 4×45），顶边在 620。
+        let reportedTop: CGFloat = 874 - 254
+
+        let parkedByStaleTop = KeyboardHeightGuideGeometry.indicatorY(
+            windowHeight: windowHeight,
+            targetHeight: 254,
+            keyboardTop: staleSystemTop)
+        let parkedByReportedTop = KeyboardHeightGuideGeometry.indicatorY(
+            windowHeight: windowHeight,
+            targetHeight: 254,
+            keyboardTop: staleSystemTop,
+            reportedKeyboardTop: reportedTop)
+
+        XCTAssertLessThan(
+            parkedByReportedTop, parkedByStaleTop,
+            "自报高度必须把虚线压到更矮的新键盘顶，而不是停在过期的系统 frame 上")
+        XCTAssertEqual(
+            parkedByReportedTop, reportedTop - KeyboardHeightGuideGeometry.parkedInset, accuracy: 0.001)
+    }
+
+    /// 指示器视图本身：自报上沿到达后立刻重算，虚线落到新的键盘顶。
+    @MainActor
+    func testIndicatorRepositionedWhenReportedKeyboardTopArrives() {
+        let indicator = KeyboardHeightDragIndicatorView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        indicator.isKeyboardVisible = true
+        indicator.keyboardTop = 874 - 326
+        indicator.targetHeight = 254
+        let staleY = indicator.lastIndicatorY
+
+        indicator.reportedKeyboardTop = 874 - 254
+        XCTAssertLessThan(indicator.lastIndicatorY, staleY, "自报高度到达后虚线必须下移贴到新键盘顶")
+        XCTAssertEqual(
+            indicator.lastIndicatorY,
+            (874 - 254) - KeyboardHeightGuideGeometry.parkedInset,
+            accuracy: 0.001)
+    }
+
+    /// 历史报告（上一次会话留下的）不能被当成“本次的实时高度”：系统 frame 可能已经过期。
+    @MainActor
+    func testStaleHistoricalReportIsNotTreatedAsLiveKeyboardTop() throws {
+        let suite = "height-stale-report-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        KeyboardHeightReport.publish(rowHeight: 63, totalHeight: 326, defaults: defaults)
+
+        let observer = KeyboardActualHeightObserver(defaults: defaults)
+        observer.start()
+        defer { observer.stop() }
+        XCTAssertNotNil(observer.report, "进入页面时先读到现存值")
+        XCTAssertFalse(observer.hasLiveReport, "进入页面读到的是历史值，不算实时报告")
+
+        // 实时信号到达后才算实时。
+        KeyboardHeightReport.publish(rowHeight: 45, totalHeight: 254, defaults: defaults)
+        observer.handleSignal()
+        XCTAssertTrue(observer.hasLiveReport)
+        XCTAssertEqual(observer.report?.rowHeight, 45)
+        XCTAssertEqual(observer.report?.totalHeight, 254, accuracy: 0.001)
     }
 
     @MainActor
