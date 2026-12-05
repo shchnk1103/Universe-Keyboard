@@ -58,6 +58,17 @@ xcrun swift-format lint --strict --configuration .swift-format <file>
 
 `lint --strict` 失败即停止；**不得** commit 或 push。推荐先 `format --in-place` 再 `lint`，避免 CI `Check Swift formatting` 反复红灯（历史：PR #100 多次卡在换行/折行）。
 
+逐文件留证可改用统一封装（`swift-format` 不在默认 `PATH` 时也能定位）：
+
+```bash
+python3 scripts/ci/check_swift_format.py --base origin/main --head HEAD
+python3 scripts/ci/check_swift_format.py --base origin/main --head HEAD --fix
+```
+
+脚本按 `--swift-format` → `SWIFT_FORMAT` → `PATH` → `xcrun --find` → Xcode 工具链的顺序解析二进制，
+对每个变更的 `.swift` 文件单独执行 `lint --strict`，并打印 `PASS:`/`FAIL:` 清单与总数；
+没有变更文件时打印 `PASS: 0 changed Swift files`，因此空日志和真正通过不会再混淆。
+
 ## 七步命令（托管 CI 对齐及特殊场景）
 
 1. **（若改了 RIME 二进制依赖）** `bash scripts/ensure_rime_vendor.sh fetch`
