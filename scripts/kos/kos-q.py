@@ -14,10 +14,13 @@ View   PRIORITY.md     generated, do not hand-edit
   done ID [-m NOTE]
   gate ID_OR_DIR [--why REASON]   exit 0 = may dispatch; 2 = not registered; 3 = jumps the queue
   show ID | list [ZONE] | render
+  audit [--json] [--main-checkout REPO]   read-only completion audit with evidence
+  retire ID --reason TEXT [--evidence TEXT] [--apply] [--force --why TEXT]
+                                  move one record to done, append a tombstone
 Zones: queue (can move now) / human (waiting on Human or outside) / parked / inbox / done
 ID is also a task-directory prefix: record T9-PINYIN-CYCLE covers T9-PINYIN-CYCLE-009.
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, hashlib, json, os, re, subprocess, sys, time
 
 def queue_root():
     explicit = os.environ.get('KOS_QUEUE_ROOT')
@@ -157,6 +160,171 @@ def alerts(db):
     return out
 
 
+TERMINAL_SUCCESS = ('DONE', 'PASS')
+AUDIT_ZONES = ('queue', 'human', 'parked')
+
+
+def _terminal_status_module():
+    """Load the sibling terminal-status parser without import side effects."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kos_terminal_status.py')
+    try:
+        spec = importlib.util.spec_from_file_location('_kos_terminal_status', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+def first_line_status(path):
+    """Terminal status word of a report's first line, or None when non-terminal."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            first = f.readline().strip()
+    except OSError:
+        return None
+    module = _terminal_status_module()
+    if module is not None:
+        # The second value is the legacy-suffix flag, not an acceptance flag:
+        # a bare `DONE` returns (DONE, False). A non-None status is terminal.
+        status, _legacy = module.is_terminal_first_line(first)
+        return status
+    token = first.split()[0] if first else ''
+    return token if token in TERMINAL_SUCCESS + (
+        'FAIL', 'STOPPED', 'BLOCKED', 'PARTIAL', 'CHANGES_REQUESTED', 'WAITING_CI') else None
+
+
+def task_dirs(item_id):
+    """Directory names under the KOS root covered by an item id prefix."""
+    out = []
+    try:
+        names = sorted(os.listdir(ROOT))
+    except OSError:
+        return out
+    for name in names:
+        if not os.path.isdir(os.path.join(ROOT, name)):
+            continue
+        if name == item_id or name.startswith(item_id + '-'):
+            out.append(name)
+    return out
+
+
+def live_worktree_paths(main_checkout):
+    """Paths reported by `git worktree list` in the main checkout (read-only)."""
+    if not main_checkout:
+        return set()
+    try:
+        proc = subprocess.run(['git', '-C', main_checkout, 'worktree', 'list', '--porcelain'],
+                              capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if proc.returncode != 0:
+        return set()
+    return {os.path.realpath(line.split(' ', 1)[1])
+            for line in proc.stdout.splitlines() if line.startswith('worktree ')}
+
+
+def board_busy_lines():
+    path = os.path.join(ROOT, 'KOS-ROLES-001', 'BOARD.md')
+    try:
+        with open(path, encoding='utf-8') as f:
+            return [line for line in f if '工作中' in line]
+    except OSError:
+        return []
+
+
+def audit_item(record, worktrees, busy_lines):
+    """Classify one queue record and collect per-item evidence (read-only)."""
+    item_id = record['id']
+    dirs = task_dirs(item_id)
+    reports, statuses, unreadable, non_terminal = [], [], False, False
+    for name in dirs:
+        reports_dir = os.path.join(ROOT, name, 'reports')
+        if not os.path.isdir(reports_dir):
+            continue
+        for filename in sorted(os.listdir(reports_dir)):
+            if not filename.endswith('.md') or filename.startswith('.'):
+                continue
+            # Authorization receipts and dispatch artifacts are not work
+            # reports; their first line is prose and would force every task
+            # to in-progress. Same exclusion as active_dirs().
+            if filename.startswith(('authorization-', 'human-authorization',
+                                    'next-block', 'block-', 'params-')):
+                continue
+            path = os.path.join(reports_dir, filename)
+            status = first_line_status(path)
+            if status is None:
+                # An unreadable file and a readable non-terminal line are both
+                # "not proof of completion", but only the former is uncertain.
+                try:
+                    with open(path, 'rb') as f:
+                        f.read(1)
+                except OSError:
+                    unreadable = True
+                else:
+                    non_terminal = True
+            else:
+                statuses.append(status)
+            try:
+                with open(path, 'rb') as f:
+                    digest = hashlib.sha256(f.read()).hexdigest()[:12]
+            except OSError:
+                digest = '?'
+            reports.append({'task': name, 'file': filename, 'status': status or 'NON-TERMINAL',
+                            'sha256_12': digest})
+
+    worktree_dirs = [name for name in dirs
+                     if os.path.isdir(os.path.join(ROOT, name, 'worktree'))
+                     or os.path.realpath(os.path.join(ROOT, name, 'worktree')) in worktrees]
+    busy = any(any(name in line for name in dirs) or item_id in line for line in busy_lines)
+
+    if worktree_dirs or busy or non_terminal:
+        classification = 'in-progress'
+    elif not dirs or unreadable or not reports:
+        classification = 'uncertain'
+    elif any(s in TERMINAL_SUCCESS for s in statuses) and \
+            all(s in TERMINAL_SUCCESS for s in statuses):
+        classification = 'complete'
+    else:
+        # Terminal but unsuccessful, or a later non-success term is mixed in:
+        # never guess completion.
+        classification = 'uncertain'
+    return {
+        'id': item_id, 'zone': record['zone'], 'classification': classification,
+        'evidence': {'task_dirs': dirs, 'reports': reports,
+                     'live_worktree': worktree_dirs, 'board_busy': busy},
+    }
+
+
+def audit(db, main_checkout=None):
+    worktrees = live_worktree_paths(main_checkout)
+    busy_lines = board_busy_lines()
+    rows = [audit_item(r, worktrees, busy_lines) for r in db['items']
+            if r['zone'] in AUDIT_ZONES]
+    return rows
+
+
+def print_audit(rows, as_json):
+    if as_json:
+        print(json.dumps({'items': rows,
+                          'summary': {c: sum(1 for r in rows if r['classification'] == c)
+                                      for c in ('complete', 'in-progress', 'uncertain')}},
+                         ensure_ascii=False, indent=1))
+        return
+    for row in rows:
+        ev = row['evidence']
+        reports = ','.join(f'{r["file"]}:{r["status"]}:{r["sha256_12"]}' for r in ev['reports']) or '-'
+        print(f'{row["id"]} [{row["zone"]}] {row["classification"]} '
+              f'dirs={",".join(ev["task_dirs"]) or "-"} reports={reports} '
+              f'worktree={"yes" if ev["live_worktree"] else "no"} '
+              f'board={"busy" if ev["board_busy"] else "idle"}')
+    counts = {c: sum(1 for r in rows if r['classification'] == c)
+              for c in ('complete', 'in-progress', 'uncertain')}
+    print(f'summary: complete={counts["complete"]} '
+          f'in-progress={counts["in-progress"]} uncertain={counts["uncertain"]}')
+
+
 def digest(db):
     print(f'聚焦规则：{db.get("focus") or "未设"}')
     for r in queue(db)[:3]:
@@ -197,11 +365,50 @@ def render(db):
         for r in rows:
             L.append(f'- {str(r["rank"]) + ". " if z == "queue" else ""}**{r["id"]}** {r.get("title", "")}｜{line(r).split("｜", 1)[1]}')
         L.append('')
-    done = sorted((r for r in db['items'] if r['zone'] == 'done'), key=lambda r: r['touched'], reverse=True)[:5]
-    L.append('## 近期完成')
-    L += [f'- {r["touched"]} {r["id"]} {r.get("title", "")}' for r in done]
+    # KOS-TODO-MAINT-001: the current view never repeats done-zone items.
+    # Their history lives in QUEUE-LOG.md, which is append-only.
     with open(VIEW, 'w', encoding='utf-8') as f:
         f.write('\n'.join(L) + '\n')
+
+
+AUDIT_RULES = """Classification rules (read-only):
+  in-progress : live worktree, non-terminal report first line, or a busy badge
+  complete    : at least one report, every status DONE/PASS, no worktree, no badge
+  uncertain   : no task directory, unreadable/missing report, or conflicting terms
+Evidence lists task directory, report file/status/sha256 prefix, worktree and badge."""
+
+
+def retire(db, a):
+    """Move one record to `done` and append an immutable tombstone (dry-run default)."""
+    r = find(db, a.id)
+    row = audit_item(r, live_worktree_paths(getattr(a, 'main_checkout', None)),
+                     board_busy_lines())
+    classification = row['classification']
+    evidence = a.evidence or ''
+    if classification in ('in-progress', 'uncertain') and not (a.force and a.why):
+        print(f'拒绝退役 {r["id"]}：分类 {classification}（需 --force --why 才继续）',
+              file=sys.stderr)
+        print(json.dumps(row, ensure_ascii=False, indent=1), file=sys.stderr)
+        return 3
+    tombstone = (
+        f'retire {r["id"]}: reason={a.reason}; '
+        f'evidence={evidence or "(none provided)"}; '
+        f'from zone={r["zone"]} rank={r["rank"]} owner={r.get("owner", "") or "-"} '
+        f'title={r.get("title", "")} next={r.get("next", "") or "-"}'
+    )
+    if classification in ('in-progress', 'uncertain'):
+        tombstone += f'; why={a.why}; classification={classification}'
+    if not a.apply:
+        print(f'dry-run: would move {r["id"]} from {r["zone"]} to done '
+              f'(classification={classification})')
+        print(f'dry-run tombstone: {tombstone}')
+        return 0
+    r['zone'] = 'done'
+    r['touched'] = TODAY
+    renumber(db)
+    save(db, tombstone)  # one append-only QUEUE-LOG line, then PRIORITY.md is regenerated
+    print(f'retired {r["id"]}: zone=done (record preserved; tombstone in QUEUE-LOG.md)')
+    return 0
 
 
 def main():
@@ -220,6 +427,20 @@ def main():
     a = s.add_parser('show'); a.add_argument('id')
     a = s.add_parser('list'); a.add_argument('zone', nargs='?', choices=ZONES)
     a = s.add_parser('focus'); a.add_argument('text')
+    a = s.add_parser('audit', description=AUDIT_RULES,
+                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('--json', action='store_true')
+    a.add_argument('--main-checkout', default=os.environ.get('KOS_MAIN_CHECKOUT', ''),
+                   help='repository used for `git worktree list` (read-only)')
+    a = s.add_parser('retire', description=AUDIT_RULES,
+                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('id')
+    a.add_argument('--reason', required=True)
+    a.add_argument('--evidence', default='')
+    a.add_argument('--apply', action='store_true')
+    a.add_argument('--force', action='store_true')
+    a.add_argument('--why', default='')
+    a.add_argument('--main-checkout', default=os.environ.get('KOS_MAIN_CHECKOUT', ''))
     a = p.parse_args()
     require_queue(a.cmd)
     db = load()
@@ -230,6 +451,10 @@ def main():
         os.makedirs(ROOT, exist_ok=True)
         save({'focus': '', 'items': []}, 'init')
         print(f'initialized: {os.path.abspath(DATA)}')
+    elif a.cmd == 'audit':
+        print_audit(audit(db, a.main_checkout), a.json)
+    elif a.cmd == 'retire':
+        sys.exit(retire(db, a))
     elif a.cmd == 'digest':
         digest(db)
     elif a.cmd == 'render':
