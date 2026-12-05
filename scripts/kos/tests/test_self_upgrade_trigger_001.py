@@ -152,9 +152,37 @@ class EnglishSectionParsingTests(unittest.TestCase):
         items = self.items("## Findings\n\n- None\n- real finding\n")
         self.assertEqual(items, ["real finding"])
 
+    def test_findings_prose_paragraph_is_not_a_suggestion(self) -> None:
+        # F2: a prose Findings body must not become one suggestion per line.
+        items = self.items(
+            "## Findings\n\n"
+            "The gate passed and the merge tree is clean; no follow-up is needed.\n"
+        )
+        self.assertEqual(items, [])
+
+    def test_findings_prose_plus_bullets_keeps_only_bullets(self) -> None:
+        items = self.items(
+            "## Findings\n\n"
+            "A prose summary that should be ignored.\n\n"
+            "- first real item\n"
+            "- second real item\n\n"
+            "Another prose paragraph.\n"
+        )
+        self.assertEqual(items, ["first real item", "second real item"])
+
+    def test_findings_numbered_items_are_extracted(self) -> None:
+        items = self.items("## Findings\n\n1. numbered one\n2. numbered two\n")
+        self.assertEqual(items, ["numbered one", "numbered two"])
+
     def test_chinese_heading_still_works(self) -> None:
         items = self.items("## 观察与改进意见\n\n- 意见甲\n")
         self.assertIn("意见甲", "\n".join(items))
+
+    def test_chinese_heading_prose_behaviour_is_unchanged(self) -> None:
+        # The legacy Chinese section keeps collecting plain lines: only the
+        # English-only headings are list-item filtered.
+        items = self.items("## 观察与改进意见\n\n这句是正文，不是列表项。\n")
+        self.assertEqual(items, ["这句是正文，不是列表项。"])
 
     def test_observations_and_suggestions_heading_still_works(self) -> None:
         items = self.items("## Observations & Suggestions\n\n- idea en\n")
@@ -408,11 +436,14 @@ class ClosedVocabularyParityTests(unittest.TestCase):
 
     def test_pm_poll_closed_vocabulary_matches_kos_suggest(self) -> None:
         suggest = load_suggest()
-        expected = set(suggest.CLOSED) | set(suggest.CANON_CLOSED)
+        # KOS-SUGGEST-PARITY-001: the canonical source is the alias table, so
+        # 完成/已处理 are closed here too (the old CLOSED tuple omitted them).
+        expected = {alias for alias, canon in suggest.STATUS_ALIAS.items()
+                    if canon in suggest.CANON_CLOSED}
         poll = self._poll_constants(("PROPOSAL_CLOSED_STATUSES",))
         self.assertEqual(set(poll["PROPOSAL_CLOSED_STATUSES"]), expected,
                          "kos-pm-poll.PROPOSAL_CLOSED_STATUSES 与 "
-                         "kos_suggest.CLOSED|CANON_CLOSED 已分叉")
+                         "kos_suggest.STATUS_ALIAS 的完结别名已分叉")
 
     def test_early_escalation_thresholds_match_kos_suggest(self) -> None:
         """两侧各自实现早期升级，阈值与优先级词表不许静默分叉。"""
@@ -427,6 +458,60 @@ class ClosedVocabularyParityTests(unittest.TestCase):
                          suggest.EARLY_ESCALATION_REPEAT_MIN)
         self.assertEqual(tuple(poll["PROPOSAL_PRIORITIES"]), tuple(suggest.PRIORITIES))
         self.assertEqual(poll["PROPOSAL_DEFAULT_PRIORITY"], suggest.DEFAULT_PRIORITY)
+
+
+class ClosedBehaviourParityTests(unittest.TestCase):
+    """KOS-SUGGEST-PARITY-001：完结词表按**行为**对齐，而不只比声明。"""
+
+    CLOSED_ALIASES = ("已完成", "已关闭", "关闭", "完成", "已处理",
+                      "已拒绝", "不采纳", "done", "rejected")
+    OPEN_ALIASES = ("新", "已采纳", "open", "in-progress", "needs-Human")
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="kos-suggest-parity-")
+        self.home = Path(self._tmp.name) / "kos-home"
+        self.home.mkdir()
+        os.environ["KOS_PM_POLL_WORK_DIR"] = str(self.home)
+        tools = self.home / "tools"
+        tools.mkdir()
+        (tools / "kos-board.py").write_text("#!/usr/bin/env python3\n",
+                                            encoding="utf-8")
+
+    def tearDown(self) -> None:
+        os.environ.pop("KOS_PM_POLL_WORK_DIR", None)
+        self._tmp.cleanup()
+
+    def write_suggestions(self, topics: dict) -> None:
+        (self.home / "SUGGESTIONS.json").write_text(
+            json.dumps({"topics": topics}, ensure_ascii=False, indent=1) + "\n",
+            encoding="utf-8")
+
+    def listed_topics(self) -> list[str]:
+        proc = subprocess.run([PY, "-B", str(POLL), "proposals", "--json"],
+                              capture_output=True, text=True, timeout=120,
+                              env=dict(os.environ))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return [p["topic"] for p in json.loads(proc.stdout)["proposals"]]
+
+    def test_every_closed_alias_is_hidden_by_pm_poll(self) -> None:
+        topics = {f"closed-{index}": topic(status=alias) for index, alias
+                  in enumerate(self.CLOSED_ALIASES)}
+        self.write_suggestions(topics)
+        self.assertEqual(self.listed_topics(), [],
+                         "kos-pm-poll 仍把完结别名当作开放提案")
+
+    def test_both_tools_agree_on_closed_aliases(self) -> None:
+        suggest = load_suggest()
+        for alias in self.CLOSED_ALIASES:
+            with self.subTest(status=alias):
+                self.assertTrue(suggest.is_closed({"status": alias}),
+                                f"kos_suggest 未把 {alias} 视为完结")
+
+    def test_open_aliases_remain_listed(self) -> None:
+        topics = {f"open-{index}": topic(status=alias) for index, alias
+                  in enumerate(self.OPEN_ALIASES)}
+        self.write_suggestions(topics)
+        self.assertEqual(sorted(self.listed_topics()), sorted(topics))
 
 
 if __name__ == "__main__":
