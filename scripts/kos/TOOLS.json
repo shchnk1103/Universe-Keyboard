@@ -53,10 +53,14 @@
       "kind": "internal",
       "load": "import",
       "deploy": "repo-only",
-      "may_mutate": ["task-artifacts"],
+      "may_mutate": [
+        "task-artifacts"
+      ],
       "mutating_precondition": "Caller authorizes apply after merge proof and provides a durable action callback",
       "owner": "executor",
-      "tests": ["scripts/kos/tests/test_kos_hygiene_artifacts.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_hygiene_artifacts.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -65,10 +69,14 @@
       "kind": "internal",
       "load": "import",
       "deploy": "repo-only",
-      "may_mutate": ["derived-data"],
+      "may_mutate": [
+        "derived-data"
+      ],
       "mutating_precondition": "Caller authorizes apply after merge proof and provides a durable action callback",
       "owner": "executor",
-      "tests": ["scripts/kos/tests/test_kos_reaper_derived_data_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_kos_reaper_derived_data_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -585,7 +593,9 @@
       "load": "import",
       "deploy": "repo-only",
       "owner": "pm",
-      "tests": ["scripts/kos/tests/test_review_focus_tolerance_001.py"],
+      "tests": [
+        "scripts/kos/tests/test_review_focus_tolerance_001.py"
+      ],
       "deprecated_names": []
     },
     {
@@ -734,6 +744,22 @@
       "owner": "pm",
       "tests": [
         "scripts/kos/tests/test_kos_task_dir_retire.py"
+      ],
+      "deprecated_names": []
+    },
+    {
+      "id": "retire-safe",
+      "script": "kos-retire-safe.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "files"
+      ],
+      "mutating_precondition": "stage writes only into an archive directory outside the KOS root and never deletes the source; no delete verb exists in this tool",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_retire_safe_001.py"
       ],
       "deprecated_names": []
     }
