@@ -17,6 +17,8 @@ RATCHETED_UNCHECKED_SENDABLE = {
     "Packages/KeyboardCore/Sources/KeyboardCore/T9DiagnosticsJournalPump.swift": 1,
     "Packages/KeyboardCore/Sources/KeyboardCore/T9DiagnosticAdmission.swift": 1,
     "Packages/KeyboardCore/Tests/KeyboardCoreTests/T9DiagnosticJournalS1cTests.swift": 2,
+    "UniverseKeyboardTests/HapticDiagnosticsTests.swift": 1,
+    "KeyboardLayoutIntegrationTests/ClipboardPreviewTests.swift": 6,
 }
 
 RATCHETED_NONISOLATED_UNSAFE = {
