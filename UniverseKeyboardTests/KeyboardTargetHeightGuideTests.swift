@@ -206,6 +206,105 @@ final class KeyboardTargetHeightGuideTests: XCTestCase {
         XCTAssertEqual(events, 0)
     }
 
+    // MARK: - r11：首次松手 / 重置后虚线与把手必须留在真实键盘顶之上
+
+    /// 报告比最新系统 frame 新（首次松手后）时，不得把指示器推到真实键盘顶下方。
+    @MainActor
+    func testLiveReportAfterReleaseKeepsIndicatorAboveRealKeyboardTop() {
+        let (window, attachment) = makeAttachmentWindow()
+        defer { window.isHidden = true }
+        let realTop: CGFloat = 545
+        // 系统 frame 停在真实键盘顶 545；自报 raw 上沿 620（= 874-254）比它新。
+        attachment.apply(
+            targetHeight: 254,
+            keyboardFrame: CGRect(x: 0, y: realTop, width: 402, height: 329),
+            keyboardFrameTime: 10,
+            reportedKeyboardTop: 620,
+            reportedKeyboardTopTime: 20)
+
+        XCTAssertLessThanOrEqual(
+            attachment.indicator.lastIndicatorY, realTop - KeyboardHeightGuideGeometry.parkedInset + 0.001,
+            "自报总高不能把虚线推到真实键盘顶下方")
+        assertBandStaysAbove(attachment.indicator, realTop: realTop)
+    }
+
+    /// 任意次数松手之后，虚线与把手命中带始终在真实键盘顶之上。
+    @MainActor
+    func testRepeatedReleaseCyclesKeepHitBandAboveKeyboardTop() {
+        let (window, attachment) = makeAttachmentWindow()
+        defer { window.isHidden = true }
+        // 每一代 raw 上沿都比真实顶高 75（实测底部带），自报时间与 frame 时间交错。
+        let steps: [(top: CGFloat, raw: CGFloat, frameTime: CFTimeInterval, reportTime: CFTimeInterval)] = [
+            (545, 620, 10, 5),
+            (525, 600, 20, 15),
+            (525, 600, 20, 25),
+            (505, 580, 30, 25),
+            (505, 580, 30, 35),
+            (545, 620, 40, 45),
+        ]
+        for step in steps {
+            attachment.apply(
+                targetHeight: 254,
+                keyboardFrame: CGRect(x: 0, y: step.top, width: 402, height: 874 - step.top),
+                keyboardFrameTime: step.frameTime,
+                reportedKeyboardTop: step.raw,
+                reportedKeyboardTopTime: step.reportTime)
+            assertBandStaysAbove(attachment.indicator, realTop: step.top)
+        }
+    }
+
+    /// 键盘里的重置（无 frame 通知）到更矮键盘：虚线与把手跟着下移到新的真实键盘顶。
+    @MainActor
+    func testResetToShorterKeyboardWithoutFrameMovesGuideToNewRealTop() {
+        let (window, attachment) = makeAttachmentWindow()
+        defer { window.isHidden = true }
+        // 稳态：真实键盘顶 545，自报 raw 620（26 键 total 254，底部带 75）。
+        attachment.apply(
+            targetHeight: 254,
+            keyboardFrame: CGRect(x: 0, y: 545, width: 402, height: 329),
+            keyboardFrameTime: 10,
+            reportedKeyboardTop: 620,
+            reportedKeyboardTopTime: 5)
+        let before = attachment.indicator.lastIndicatorY
+
+        // 重置到更矮键盘（total 200 → raw 674），系统 frame 不更新，只有更新的自报到达。
+        let newRealTop: CGFloat = 674 - 75  // 实测底部带 75：raw − band
+        attachment.apply(
+            targetHeight: 200,
+            keyboardFrame: CGRect(x: 0, y: 545, width: 402, height: 329),
+            keyboardFrameTime: 10,
+            reportedKeyboardTop: 674,
+            reportedKeyboardTopTime: 20)
+
+        XCTAssertGreaterThan(attachment.indicator.lastIndicatorY, before, "重置到更矮键盘后虚线必须下移")
+        XCTAssertEqual(
+            attachment.indicator.lastIndicatorY, newRealTop - KeyboardHeightGuideGeometry.parkedInset,
+            accuracy: 0.5, "必须落在新的真实键盘顶，而不是 raw sceneHeight - totalHeight")
+        assertBandStaysAbove(attachment.indicator, realTop: newRealTop)
+    }
+
+    @MainActor
+    private func makeAttachmentWindow() -> (UIWindow, KeyboardHeightDragIndicatorAttachmentView) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        let attachment = KeyboardHeightDragIndicatorAttachmentView()
+        window.rootViewController?.view.addSubview(attachment)
+        attachment.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+        return (window, attachment)
+    }
+
+    /// 整个命中带（含把手和 `+6` 余量）都必须留在真实键盘顶之上：键盘顶以下的点不得命中。
+    @MainActor
+    private func assertBandStaysAbove(_ indicator: KeyboardHeightDragIndicatorView, realTop: CGFloat) {
+        let midX = indicator.bounds.midX
+        XCTAssertTrue(indicator.point(inside: indicator.handle.center, with: nil))
+        XCTAssertTrue(indicator.point(inside: CGPoint(x: midX, y: realTop - 1), with: nil))
+        XCTAssertTrue(indicator.point(inside: CGPoint(x: midX, y: realTop - 45), with: nil))
+        XCTAssertFalse(indicator.point(inside: CGPoint(x: midX, y: realTop - 46), with: nil))
+        XCTAssertFalse(indicator.point(inside: CGPoint(x: midX, y: realTop), with: nil))
+    }
+
     func testInputModeOnlySwitchesWhenCurrentIsNotAlreadyChinese() {
         let zh = KeyboardInputModePreference.preferredLanguage
         XCTAssertNil(KeyboardInputModePreference.indexToSelect(currentLanguage: zh, activeLanguages: [zh]))

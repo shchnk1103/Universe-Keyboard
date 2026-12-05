@@ -1,5 +1,6 @@
 import KeyboardCore
 import Observation
+import QuartzCore
 import UIKit
 
 /// 系统键盘在窗口里的位置：既是“键盘是否可见”的唯一判据，也是指示器停靠的上界。
@@ -12,6 +13,12 @@ import UIKit
 final class SystemKeyboardFrameObserver {
     /// 键盘在屏幕坐标里的 frame；键盘不可见时为 `nil`。
     private(set) var frame: CGRect?
+
+    /// 最近一次收到系统键盘 frame 通知的单调时间（`CACurrentMediaTime`）。
+    ///
+    /// 与键盘自报高度的 `lastReportTime` 比新旧：系统 frame 不旧于最新报告时，
+    /// 它就是真实键盘顶，优先于自报高度换算出的上沿。键盘不可见时为 `nil`。
+    private(set) var lastFrameTime: CFTimeInterval?
 
     /// 观察令牌在 `deinit` 里也要能读到，因此显式退出隔离检查；只在本类型的
     /// 主线程生命周期内读写，没有跨线程并发访问。
@@ -51,14 +58,22 @@ final class SystemKeyboardFrameObserver {
         for token in tokens { center.removeObserver(token) }
         tokens.removeAll()
         frame = nil
+        lastFrameTime = nil
     }
 
     private func apply(isHidden: Bool, frame end: CGRect?) {
         guard !isHidden, let end else {
             frame = nil
+            lastFrameTime = nil
+            KeyboardHeightGuideDiagnostics.trace("frame hidden")
             return
         }
         frame = end
+        lastFrameTime = CACurrentMediaTime()
+        KeyboardHeightGuideDiagnostics.trace(
+            "frame screen minY=\(KeyboardHeightGuideDiagnostics.format(end.minY))"
+                + " height=\(KeyboardHeightGuideDiagnostics.format(end.height))"
+                + " at=\(KeyboardHeightGuideDiagnostics.format(self.lastFrameTime.map { CGFloat($0) }))")
     }
 }
 
@@ -88,6 +103,12 @@ final class KeyboardActualHeightObserver {
     /// 在这种改动里可能不触发，历史值不能用来判断“frame 已过期”。
     private(set) var hasLiveReport = false
 
+    /// 最近一次收到实时高度报告的单调时间（`CACurrentMediaTime`）。
+    ///
+    /// 与系统 frame 的 `lastFrameTime` 比新旧：报告比 frame 新时才代表“仅报告变化”
+    /// （键盘里的重置不触发 frame），这时才需要用报告换算的键盘顶。
+    private(set) var lastReportTime: CFTimeInterval?
+
     private let defaults: UserDefaults?
     @ObservationIgnored nonisolated(unsafe) private var signalObserver: KeyboardPreviewSignalObserver?
 
@@ -101,6 +122,7 @@ final class KeyboardActualHeightObserver {
     func start() {
         report = currentReport()
         hasLiveReport = false
+        lastReportTime = nil
         signalObserver = KeyboardPreviewSignalObserver(name: KeyboardHeightReport.name) { [weak self] in
             self?.handleSignal()
         }
@@ -109,6 +131,7 @@ final class KeyboardActualHeightObserver {
     func stop() {
         signalObserver = nil
         hasLiveReport = false
+        lastReportTime = nil
     }
 
     /// Darwin 回调边界，测试可单独驱动。
@@ -116,6 +139,7 @@ final class KeyboardActualHeightObserver {
         guard let report = currentReport() else { return }
         self.report = report
         hasLiveReport = true
+        lastReportTime = CACurrentMediaTime()
     }
 
     private func currentReport() -> KeyboardActualHeightReport? {

@@ -77,6 +77,13 @@ struct KeyboardHeightSettingsView: View {
         // 下一次拖回 46 会被当成没变而跳过提交，键盘就永远停在 45。
         .onChange(of: actualHeight.report) { _, newValue in
             guard let newValue else { return }
+            KeyboardHeightGuideDiagnostics.trace(
+                "report row=\(newValue.rowHeight)"
+                    + " total=\(KeyboardHeightGuideDiagnostics.format(newValue.totalHeight))"
+                    + " chrome=\(KeyboardHeightGuideDiagnostics.format(newValue.chrome))"
+                    + " live=\(self.actualHeight.hasLiveReport)"
+                    + " scene=\(KeyboardHeightGuideDiagnostics.format(CGFloat(self.sceneHeight)))"
+                    + " derivedTop=\(KeyboardHeightGuideDiagnostics.format(self.reportedKeyboardTop))")
             pipeline.adoptReportedHeight(
                 rowHeight: newValue.rowHeight,
                 totalHeight: newValue.totalHeight)
@@ -101,7 +108,9 @@ struct KeyboardHeightSettingsView: View {
         KeyboardHeightDragIndicator(
             targetHeight: pipeline.previewHeight,
             keyboardFrame: keyboard.frame,
+            keyboardFrameTime: keyboard.lastFrameTime,
             reportedKeyboardTop: reportedKeyboardTop,
+            reportedKeyboardTopTime: actualHeight.lastReportTime,
             onDragChanged: { translation in
                 pipeline.dragChanged(translationY: translation)
             },

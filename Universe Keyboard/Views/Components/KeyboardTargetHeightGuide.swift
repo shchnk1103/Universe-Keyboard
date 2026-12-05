@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -195,10 +196,9 @@ final class KeyboardHeightDragIndicatorView: UIView {
     /// 触摸只在自己的带状区域命中；页面其余部分保持可交互。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard !isHidden else { return false }
-        // 命中带从把手顶部到虚线略下方：把手画在虚线上方，拖动仍以虚线为基准。
-        let band = Self.hitHeight()
-        let top = KeyboardHeightGuideGeometry.handleCenterY(lineY: lastIndicatorY) - band / 2
-        return point.y >= top && point.y <= lastIndicatorY + 6
+        // Move the whole touch band above the keyboard so clamping does not shrink the target.
+        let bottom = min(lastIndicatorY + 6, keyboardTop.map { $0 - 1 } ?? bounds.maxY)
+        return point.y >= max(bounds.minY, bottom - Self.hitHeight()) && point.y <= bottom
     }
 
     /// 把目标高度与键盘上沿换算成唯一的高度，再同步把手位置与虚线。
@@ -210,6 +210,12 @@ final class KeyboardHeightDragIndicatorView: UIView {
             reportedKeyboardTop: reportedKeyboardTop)
         lastIndicatorY = y
         guide.previewHeight = bounds.height - y
+        KeyboardHeightGuideDiagnostics.trace(
+            "indicator y=\(KeyboardHeightGuideDiagnostics.format(y))"
+                + " target=\(KeyboardHeightGuideDiagnostics.format(self.targetHeight))"
+                + " systemTop=\(KeyboardHeightGuideDiagnostics.format(self.keyboardTop))"
+                + " reportedTop=\(KeyboardHeightGuideDiagnostics.format(self.reportedKeyboardTop))"
+                + " windowH=\(KeyboardHeightGuideDiagnostics.format(self.bounds.height))")
         let handleSize = CGSize(
             width: KeyboardHeightGuideGeometry.handleWidth, height: KeyboardHeightGuideGeometry.handleHeight)
         handle.bounds = CGRect(origin: .zero, size: handleSize)
@@ -232,9 +238,19 @@ final class KeyboardHeightDragIndicatorView: UIView {
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
-        case .began, .changed:
+        case .began:
+            KeyboardHeightGuideDiagnostics.trace(
+                "pan began at=\(KeyboardHeightGuideDiagnostics.format(recognizer.location(in: self)))"
+                    + " indicatorY=\(KeyboardHeightGuideDiagnostics.format(self.lastIndicatorY))")
+            dragChanged(translationY: recognizer.translation(in: self).y)
+        case .changed:
             dragChanged(translationY: recognizer.translation(in: self).y)
         case .ended, .cancelled, .failed:
+            KeyboardHeightGuideDiagnostics.trace(
+                "pan ended state=\(recognizer.state.rawValue)"
+                    + " translation=\(KeyboardHeightGuideDiagnostics.format(recognizer.translation(in: self).y))"
+                    + " indicatorY=\(KeyboardHeightGuideDiagnostics.format(self.lastIndicatorY))"
+                    + " target=\(KeyboardHeightGuideDiagnostics.format(self.targetHeight))")
             dragEnded()
         default:
             break
@@ -280,8 +296,12 @@ final class KeyboardHeightDragIndicatorView: UIView {
 struct KeyboardHeightDragIndicator: UIViewRepresentable {
     var targetHeight: CGFloat
     var keyboardFrame: CGRect?
+    /// 最近一次系统键盘 frame 通知的时间，用来判断 frame 是否不旧于最新报告。
+    var keyboardFrameTime: CFTimeInterval?
     /// 键盘自报真实高度换算出的键盘上沿（窗口坐标）；键盘不可见或没有自报时为 `nil`。
     var reportedKeyboardTop: CGFloat?
+    /// 最近一次实时高度报告的时间，用来判断报告是否比 frame 新（仅报告变化）。
+    var reportedKeyboardTopTime: CFTimeInterval?
     var onDragChanged: (CGFloat) -> Void
     var onDragEnded: () -> Void
     var onAccessibilityAdjust: (Bool) -> Void
@@ -291,7 +311,12 @@ struct KeyboardHeightDragIndicator: UIViewRepresentable {
         view.indicator.onDragChanged = onDragChanged
         view.indicator.onDragEnded = onDragEnded
         view.indicator.onAccessibilityAdjust = onAccessibilityAdjust
-        view.apply(targetHeight: targetHeight, keyboardFrame: keyboardFrame, reportedKeyboardTop: reportedKeyboardTop)
+        view.apply(
+            targetHeight: targetHeight,
+            keyboardFrame: keyboardFrame,
+            keyboardFrameTime: keyboardFrameTime,
+            reportedKeyboardTop: reportedKeyboardTop,
+            reportedKeyboardTopTime: reportedKeyboardTopTime)
         return view
     }
 
@@ -302,7 +327,9 @@ struct KeyboardHeightDragIndicator: UIViewRepresentable {
         uiView.apply(
             targetHeight: targetHeight,
             keyboardFrame: keyboardFrame,
-            reportedKeyboardTop: reportedKeyboardTop)
+            keyboardFrameTime: keyboardFrameTime,
+            reportedKeyboardTop: reportedKeyboardTop,
+            reportedKeyboardTopTime: reportedKeyboardTopTime)
     }
 
     static func dismantleUIView(_ uiView: KeyboardHeightDragIndicatorAttachmentView, coordinator: ()) {
@@ -315,7 +342,16 @@ final class KeyboardHeightDragIndicatorAttachmentView: UIView {
     let indicator = KeyboardHeightDragIndicatorView()
     private var targetHeight: CGFloat = 0
     private var keyboardFrame: CGRect?
+    private var keyboardFrameTime: CFTimeInterval?
     private var reportedKeyboardTop: CGFloat?
+    private var reportedKeyboardTopTime: CFTimeInterval?
+
+    /// 键盘窗口底部的系统带宽：`自报上沿 − 系统上沿` 的实测常量。
+    ///
+    /// 扩展的 `totalHeight` 不含系统自有的底部带（地球键/听写/home 指示条），
+    /// 所以 raw `sceneHeight - totalHeight` 比真实键盘顶低这么多。学到一次之后，
+    /// 仅报告变化时用 `自报上沿 − band` 换算，得到与系统 frame 完全一致的键盘顶。
+    private var keyboardBottomBand: CGFloat?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -333,10 +369,18 @@ final class KeyboardHeightDragIndicatorAttachmentView: UIView {
         if window == nil { detach() } else { attach() }
     }
 
-    func apply(targetHeight: CGFloat, keyboardFrame: CGRect?, reportedKeyboardTop: CGFloat? = nil) {
+    func apply(
+        targetHeight: CGFloat,
+        keyboardFrame: CGRect?,
+        keyboardFrameTime: CFTimeInterval? = nil,
+        reportedKeyboardTop: CGFloat? = nil,
+        reportedKeyboardTopTime: CFTimeInterval? = nil
+    ) {
         self.targetHeight = targetHeight
         self.keyboardFrame = keyboardFrame
+        self.keyboardFrameTime = keyboardFrameTime
         self.reportedKeyboardTop = reportedKeyboardTop
+        self.reportedKeyboardTopTime = reportedKeyboardTopTime
         sync()
     }
 
@@ -365,9 +409,62 @@ final class KeyboardHeightDragIndicatorAttachmentView: UIView {
             return scene.coordinateSpace.convert(rect, to: window).minY
         }
         let visible = top.map { $0.isFinite && $0 > 0 && $0 < window.bounds.height - 1 } ?? false
-        indicator.keyboardTop = visible ? top : nil
-        indicator.reportedKeyboardTop = visible ? reportedKeyboardTop : nil
+        let systemTop = visible ? top : nil
+        let rawReportedTop = visible ? reportedKeyboardTop : nil
+        if !visible { keyboardBottomBand = nil }
+        let effectiveTop = resolveKeyboardTop(systemTop: systemTop, reportedTop: rawReportedTop)
+        // 上沿已经在这里按“系统 frame 优先、仅报告变化才用报告平移”的唯一口径解算完毕，
+        // 指示器只收一个 `keyboardTop`，不再自己做 raw 自报上沿的二次优先。
+        indicator.keyboardTop = effectiveTop
+        indicator.reportedKeyboardTop = nil
         indicator.targetHeight = targetHeight
         indicator.isKeyboardVisible = visible
+        KeyboardHeightGuideDiagnostics.trace(
+            "sync windowH=\(KeyboardHeightGuideDiagnostics.format(window.bounds.height))"
+                + " safeBottom=\(KeyboardHeightGuideDiagnostics.format(window.safeAreaInsets.bottom))"
+                + " keyboardRectH=\(KeyboardHeightGuideDiagnostics.format(self.keyboardFrame?.height))"
+                + " systemTop=\(KeyboardHeightGuideDiagnostics.format(systemTop))"
+                + " reportedTop=\(KeyboardHeightGuideDiagnostics.format(rawReportedTop))"
+                + " frameTime=\(KeyboardHeightGuideDiagnostics.format(self.keyboardFrameTime.map { CGFloat($0) }))"
+                + " reportTime=\(KeyboardHeightGuideDiagnostics.format(self.reportedKeyboardTopTime.map { CGFloat($0) }))"
+                + " effectiveTop=\(KeyboardHeightGuideDiagnostics.format(effectiveTop))"
+                + " target=\(KeyboardHeightGuideDiagnostics.format(self.targetHeight))"
+                + " visible=\(visible)")
+    }
+
+    /// 解算指示器唯一的键盘上沿（窗口坐标）。
+    ///
+    /// - 系统 frame **不旧于**最新报告时，它就是真实键盘顶，直接用它（修复：首次松手后
+    ///   自报总高把虚线与把手推进键盘体、被键盘窗口盖住、再也拖不动）。
+    /// - 只有报告比 frame 新（键盘里的重置不触发 `keyboardWillChangeFrame`）时才用报告：
+    ///   但不是用 raw `sceneHeight - totalHeight`，而是减去实测到的底部带常量，
+    ///   得到和系统 frame 完全一致的键盘顶。
+    private func resolveKeyboardTop(systemTop: CGFloat?, reportedTop: CGFloat?) -> CGFloat? {
+        // 报告比最新系统 frame 新才可能是“仅报告变化”（键盘里的重置不触发 frame）。
+        let reportIsNewer: Bool = {
+            guard let reportedKeyboardTopTime else { return false }
+            guard let keyboardFrameTime else { return true }
+            return reportedKeyboardTopTime > keyboardFrameTime
+        }()
+        let frameIsFresh = systemTop != nil && !reportIsNewer
+
+        // 两者同时在场时就地量一次底部带常量（与具体高度无关，只量一次）。
+        if keyboardBottomBand == nil, let systemTop, let reportedTop {
+            let band = reportedTop - systemTop
+            if band.isFinite { keyboardBottomBand = band }
+        }
+
+        // 系统 frame 不旧于最新报告：它就是真实键盘顶，绝不让自报总高把指示器推进键盘体。
+        if frameIsFresh, let systemTop {
+            return systemTop
+        }
+        // 仅报告变化：用底部带把自报上沿换算回真实键盘顶，和系统 frame 同一口径。
+        if let reportedTop, let band = keyboardBottomBand {
+            let calibratedTop = reportedTop - band
+            if calibratedTop.isFinite, calibratedTop > 0, calibratedTop < indicator.bounds.height {
+                return calibratedTop
+            }
+        }
+        return systemTop
     }
 }
