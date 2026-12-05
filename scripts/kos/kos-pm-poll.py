@@ -38,6 +38,19 @@ KOS-FROZEN-HASH-GUARD-TOOLIZE-001（台账 report-revised-after-ack-frozen-hash-
   legacy 标记与漂移检测正交：legacy 报告同样被检测，--reack 重冻结时按当前
   首行重分类并保留 legacy 标记。
 
+KOS-SUGGEST-AUTOREG-001（Human 2026-12-05 23:56：每位员工返报告后自动提取并
+登记「观察与改进意见」）：
+  ack 成功后（ACKED / REACKED / ACK-NOOP）自动调用同级 kos_suggest.py 的
+  register_report，把该报告 观察与改进意见 / Findings 段的每条意见登记进权威
+  SUGGESTIONS.json——复用其解析（section_items / is_none_item）与写入路径
+  （apply_mention，同一 [task, 报告 sha8, 原文] 幂等键），不建第二套台账。
+  登记只记账：status=open、layer=KOS 流程、不自动挂接、不改 priority、不把
+  count>=3 的自动入账带进 ack；空意见段与「没有更多」哨兵零登记、零写盘，
+  同一份报告重复登记字节一致。`--no-suggest` 关闭（回到旧行为）；`--all`
+  对本次新销账的每份报告逐份登记（不回填历史）。登记失败只打
+  `SUGGEST-AUTOREG-SKIPPED` 可见警告，绝不改变 ack 退出码、冻结哈希与
+  既有 lint/badge 守卫。
+
 KOS-DISK-THRESHOLD-ALERT-TOOLIZE-001（台账 storage-priority-no-tool-enforcement，
 背景 2026-11-30：根分区 14Gi 可用低于 PM 手册 15Gi 存储优先阈值，回收仅因
 PM 手动 df 才发生）：磁盘阈值告警——
@@ -1372,11 +1385,88 @@ def _check_badge_guard(task_id: str) -> list[str]:
     return blockers
 
 
+# KOS-SUGGEST-AUTOREG-001：销账成功后自动、幂等地把报告的「观察与改进意见」
+# 登记进权威 SUGGESTIONS.json。复用同级 kos_suggest.py 的解析与写入路径
+# （register_report），不建第二套台账。登记永远只是 ack 的副作用，不是门禁：
+# 失败只打可见警告，退出码与冻结哈希一律不动。
+SUGGEST_AUTOREG_OK = "SUGGEST-AUTOREG"
+SUGGEST_AUTOREG_SKIPPED = "SUGGEST-AUTOREG-SKIPPED"
+_SUGGEST_AUTOREG_CACHE: dict = {}
+
+
+def _suggest_autoreg_module(root: str):
+    """Load the sibling kos_suggest.py for auto-registration (cached per data root).
+
+    Same-directory import, kos_suggest.py's own convention. The module's data root
+    follows this tool's workspace (`KOS_HOME` when set, else this tool's
+    `KOS_WORK_DIR`) so a redirected/sandboxed workspace can never write the live
+    `SUGGESTIONS.json`. Returns None when the sibling is missing or unloadable.
+    """
+    if root in _SUGGEST_AUTOREG_CACHE:
+        return _SUGGEST_AUTOREG_CACHE[root]
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos_suggest.py")
+    module = None
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_suggest_autoreg", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - a broken sibling must not break ack
+        print(f"WARN: {SUGGEST_AUTOREG_SKIPPED} cannot load {path}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        module = None
+    if module is not None:
+        module.ROOT = root
+        module.DATA = os.path.join(root, "SUGGESTIONS.json")
+        module.LEDGER = os.path.join(root, "PM-LOG", "suggestions-ledger.md")
+        module.QUEUE = os.path.join(root, "QUEUE.json")
+        module.REGISTER = os.path.join(root, "KOS-IMPROVEMENT-REGISTER.md")
+    _SUGGEST_AUTOREG_CACHE[root] = module
+    return module
+
+
+def _suggest_root() -> str:
+    """Where auto-registration reads/writes SUGGESTIONS.json (never a hard-coded home)."""
+    return os.environ.get("KOS_HOME") or KOS_WORK_DIR
+
+
+def _task_id_from_rel(rel: str) -> str:
+    """Task ID from a `<TASK-ID>/reports/<file>.md` workspace-relative path."""
+    return rel.split(os.sep)[0].split("/")[0]
+
+
+def autoreg_suggestions(report_path: str, rel: str = "", enabled: bool = True) -> None:
+    """Register one acked report's suggestions (best-effort, never raises).
+
+    `enabled=False` (`--no-suggest`) keeps the historical ack behaviour exactly.
+    Everything else is printed so a failure is visible: SUGGEST-AUTOREG for the
+    counts, SUGGEST-AUTOREG-SKIPPED (stderr) when registration could not run.
+    """
+    if not enabled:
+        return
+    root = _suggest_root()
+    module = _suggest_autoreg_module(root)
+    if module is None:
+        print(f"WARN: {SUGGEST_AUTOREG_SKIPPED} sibling kos_suggest.py unavailable; "
+              f"suggestions of {report_path} were not registered", file=sys.stderr)
+        return
+    try:
+        res = module.register_report(report_path, _task_id_from_rel(rel) if rel else "")
+    except Exception as exc:  # noqa: BLE001 - registration must never gate ack
+        print(f"WARN: {SUGGEST_AUTOREG_SKIPPED} {report_path}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    if not res.get("section"):
+        return  # 没有观察与改进意见段：无登记、无输出、零写盘
+    print(f"{SUGGEST_AUTOREG_OK} {rel or report_path} "
+          f"registered={len(res['registered'])} duplicate={len(res['duplicate'])} "
+          f"unparsed={len(res['unparsed'])}")
+
+
 def cmd_ack(report_arg: str | None, ack_all: bool = False,
             reack: bool = False, no_lint_gate: bool = False,
-            force_while_working: bool = False) -> int:
+            force_while_working: bool = False, suggest: bool = True) -> int:
     if ack_all:
-        return _cmd_ack_all()
+        return _cmd_ack_all(suggest=suggest)
     if report_arg is None:
         print("ERROR: ack 需要 <report路径> 或 --all（二选一）", file=sys.stderr)
         return 2
@@ -1424,8 +1514,8 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
         lint_gate = LINT_GATE_PASSED
     # KOS-ACK-WORKTREE-GUARD-001：冻结前检查 BOARD.md 是否有工作中的 badge。
     # rel 格式为 <TASK-ID>/reports/<file>.md；取第一路径段得任务 ID。
+    task_id = _task_id_from_rel(rel)
     if not force_while_working:
-        task_id = rel.split(os.sep)[0].split("/")[0]
         blockers = _check_badge_guard(task_id)
         if blockers:
             names_str = ", ".join(blockers)
@@ -1444,32 +1534,33 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
         book = load_ack_book()
         existing = book["acked"].get(rel)
         if isinstance(existing, dict) and existing.get("sha256") == digest:
-            print(f"ACK-NOOP {rel} sha256={digest} (already acked, unchanged)")
-            return 0
-        # KOS-FROZEN-HASH-GUARD-TOOLIZE-001：已有销账记录但磁盘哈希不匹配
-        # ⇒ 冻结哈希漂移。绝不静默重冻结：仅显式 --reack 才用新哈希重冻结。
-        if (isinstance(existing, dict)
-                and isinstance(existing.get("sha256"), str)):
-            old = existing["sha256"]
-            if not reack:
-                print(f"ERROR: HASH-DRIFT {rel} ack={old} disk={digest} "
+            ack_line = f"ACK-NOOP {rel} sha256={digest} (already acked, unchanged)"
+        else:
+            # KOS-FROZEN-HASH-GUARD-TOOLIZE-001：已有销账记录但磁盘哈希不匹配
+            # ⇒ 冻结哈希漂移。绝不静默重冻结：仅显式 --reack 才用新哈希重冻结。
+            refreeze = (isinstance(existing, dict)
+                        and isinstance(existing.get("sha256"), str))
+            suffix = " legacy" if legacy else ""
+            if refreeze and not reack:
+                print(f"ERROR: HASH-DRIFT {rel} ack={existing['sha256']} disk={digest} "
                       f"（报告在 ack 后被修改；绝不静默重冻结，PM 授权修正后"
                       f"用 ack <report> --reack 重冻结）", file=sys.stderr)
                 return 1
             book["acked"][rel] = _ack_record(digest, legacy, lint_gate)
             save_ack_book(book)
-            suffix = " legacy" if legacy else ""
-            print(f"REACKED {rel} status={status} sha256={digest} "
-                  f"(was {old}){suffix}")
-            return 0
-        book["acked"][rel] = _ack_record(digest, legacy, lint_gate)
-        save_ack_book(book)
-    suffix = " legacy" if legacy else ""
-    print(f"ACKED {rel} status={status} sha256={digest}{suffix}")
+            if refreeze:
+                ack_line = (f"REACKED {rel} status={status} sha256={digest} "
+                            f"(was {existing['sha256']}){suffix}")
+            else:
+                ack_line = f"ACKED {rel} status={status} sha256={digest}{suffix}"
+    print(ack_line)
+    # KOS-SUGGEST-AUTOREG-001：冻结完成后再自动登记意见（只写 SUGGESTIONS.json，
+    # 不碰 REPORT_ACK.json；幂等，失败可见但不改变退出码）。
+    autoreg_suggestions(report_path, rel, enabled=suggest)
     return 0
 
 
-def _cmd_ack_all() -> int:
+def _cmd_ack_all(suggest: bool = True) -> int:
     """批量销账：单次 fcntl 独占锁内把全部当前未阅终态报告原子写入
     REPORT_ACK.json（幂等，已销账项 no-op；零触碰 QUEUE.json）。
     输出 `ACK_ALL count=N`（N = 本次新销账数）。
@@ -1477,7 +1568,10 @@ def _cmd_ack_all() -> int:
     记录同样带 `"legacy": true` 标记。
     KOS-FROZEN-HASH-GUARD-TOOLIZE-001：已有销账记录但磁盘哈希不匹配的
     报告（冻结哈希漂移）被跳过、不清漂移——绝不静默重冻结，须逐份走
-    `ack <report> --reack`；跳过数在输出尾行报告。"""
+    `ack <report> --reack`；跳过数在输出尾行报告。
+    KOS-SUGGEST-AUTOREG-001：批量路径对本次新销账的每份报告逐份自动登记意见
+    （`--no-suggest` 关闭）；历史上已销账的报告不在批量路径回填，避免一次
+    批量运行把旧意见一次性灌进台账。"""
     os.makedirs(os.path.dirname(REPORT_ACK_LOCK), exist_ok=True)
     with open(REPORT_ACK_LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -1513,6 +1607,8 @@ def _cmd_ack_all() -> int:
               f"（ack 后被修改，绝不静默重冻结；逐份 ack <report> --reack）")
         for rel in skipped_drift:
             print(f"  skipped {rel}")
+    for rel in newly:
+        autoreg_suggestions(os.path.join(KOS_WORK_DIR, rel), rel, enabled=suggest)
     return 0
 
 
@@ -1541,6 +1637,9 @@ def main() -> int:
                        action="store_true",
                        help="KOS-ACK-WORKTREE-GUARD-001：强制跳过工作中 badge 守卫"
                             "（仅 PM 在已确认 badge 释放延迟时使用）")
+    ack_p.add_argument("--no-suggest", dest="no_suggest", action="store_true",
+                       help="KOS-SUGGEST-AUTOREG-001：销账后不自动登记该报告的"
+                            "「观察与改进意见」（默认登记；失败绝不阻断销账）")
     drift_p = sub.add_parser("drift",
                              help="KOS-FROZEN-HASH-GUARD-TOOLIZE-001：只读列出全部冻结哈希"
                                   "漂移条目（旧/新 SHA）；--json 输出机器可读 JSON")
@@ -1582,7 +1681,8 @@ def main() -> int:
             return 2
         return cmd_ack(args.report, ack_all=args.ack_all, reack=args.reack,
                        no_lint_gate=args.no_lint_gate,
-                       force_while_working=args.force_while_working)
+                       force_while_working=args.force_while_working,
+                       suggest=not args.no_suggest)
     if args.cmd == "drift":
         return cmd_drift(args.as_json)
     if args.unacked:
