@@ -269,8 +269,28 @@ SUGGESTIONS_FILE = os.path.join(KOS_WORK_DIR, "SUGGESTIONS.json")
 # KOS-SUGGESTION-BACKLOG-SPLIT-001 起把状态存成规范值，只认中文别名会让已收尾
 # 的提案继续当开放提案催办。两侧词表逐值比对见
 # tests/test_self_upgrade_trigger_001.py（ClosedVocabularyParityTests）。
-PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", "关闭",
-                            "done", "rejected")
+def _suggest_closed_statuses() -> tuple:
+    """Derive the closed vocabulary from kos_suggest's canonical alias table.
+
+    KOS-SUGGEST-PARITY-001: a literal copy silently drifted (完成/已处理 were
+    closed in kos_suggest but not here).  Loading the sibling module keeps one
+    source of truth; a deployed copy without the sibling falls back to the
+    historical set instead of failing every status pass.
+    """
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos_suggest.py")
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_suggest_vocabulary", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return tuple(alias for alias, canon in module.STATUS_ALIAS.items()
+                     if canon in module.CANON_CLOSED)
+    except Exception:
+        return ("已拒绝", "不采纳", "已完成", "已关闭", "关闭", "完成", "已处理",
+                "done", "rejected")
+
+
+PROPOSAL_CLOSED_STATUSES = _suggest_closed_statuses()
 # KOS-PROPOSAL-HEADING-BILINGUAL-001-REV2：建议段标题词表在 clauses_spec（唯一
 # 一份）。撤回上一轮的说法——这里原先写「与 kos_suggest.py 的 HEADINGS /
 # tools/kos-report-lint.py 同口径（小写 substring）」，实测那几处都是锚定标题行、

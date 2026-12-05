@@ -211,6 +211,10 @@ EARLY_ESCALATION_MARK = '!!! '
 # （可带 `(non-blocking)` 后缀）与 `## Findings`，此前都漏检为 MISSING_SECTION。
 # 它们与 `observations & suggestions` 一样按小写 substring 认，不另立匹配规则。
 HEADINGS = ('观察与改进意见', 'observations & suggestions', 'observations', 'findings')
+# KOS-SUGGEST-PARITY-001（F2）：`## Observations` / `## Findings` 是英文报告的
+# 散文段落标题，只有列表项才算建议；中文旧标题与 `Observations & Suggestions`
+# 保持逐行收集的既有行为。编号兼容 `1.` / `1)` / `1、` 与旧的 `O-1:` 写法。
+LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)、]|O-?\d+[:：])\s+')
 NONE_WORDS = ('没有', '没有。', '无', '无。', 'None', 'none')
 # KOS-SELF-UPGRADE-TRIGGER-001：英文「无意见」写法（`- None` / `- No blocking
 # findings.`）。比对前统一去尾句点、转小写，所以大小写与句点都不敏感。
@@ -282,6 +286,12 @@ def section_items(path):
         return None
     body = []
     for start in starts:
+        heading = lines[start].lower()
+        # Only the two English-only headings are prose sections; the legacy
+        # Chinese heading and the explicit "& Suggestions" heading keep the
+        # historical line-by-line collection.
+        list_only = ('观察与改进意见' not in lines[start]
+                     and 'observations & suggestions' not in heading)
         level = len(lines[start]) - len(lines[start].lstrip('#'))
         for l in lines[start + 1:]:
             if l.startswith('```'):
@@ -298,6 +308,8 @@ def section_items(path):
             if any(p.search(l) for p in BADGE_RELEASE_PATTERNS):
                 continue  # R3 交卸尾注：跳过但不停收（交卸行后的普通文本仍按原逻辑处理）
             if l.strip():
+                if list_only and not LIST_ITEM.match(l):
+                    continue  # prose paragraph in an English-only section
                 body.append(l.strip())
     items = [re.sub(r'^([-*]|\d+[.、)]|O-?\d+[:：]?)\s*', '', l) for l in body]
     return [i for i in items if i and not is_none_item(i)
