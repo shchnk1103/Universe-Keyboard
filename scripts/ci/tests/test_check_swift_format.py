@@ -119,6 +119,92 @@ class CheckSwiftFormatTests(unittest.TestCase):
         self.assertIn("--in-place", calls[0])
         self.assertEqual(calls[1][0], "lint")
 
+    def _checking_tool(self, name: str = "swift-format") -> Path:
+        """A fake swift-format that fails unless the given path exists in its cwd.
+
+        This is what makes "linted nothing but printed PASS" observable: the
+        real binary exits 0 for a missing path, so the fake refuses instead.
+        """
+        path = Path(self.tmp.name) / name
+        path.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "target = sys.argv[-1]\n"
+            "with open(os.environ['FAKE_SWIFT_FORMAT_LOG'], 'a', encoding='utf-8') as handle:\n"
+            "    handle.write(json.dumps({'argv': sys.argv[1:], 'cwd': os.getcwd(),"
+            " 'exists': os.path.exists(target)}) + '\\n')\n"
+            "if not os.path.exists(target):\n"
+            "    sys.stderr.write('injected: path not visible from cwd: %s\\n' % target)\n"
+            "    raise SystemExit(3)\n"
+            "raise SystemExit(0)\n",
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+        return path
+
+    def test_repo_option_from_another_cwd_lints_the_repo_files(self) -> None:
+        """F1: --repo <fixture> from a different cwd must lint the fixture's files."""
+        far_name = "Far.swift"
+        self._commit(far_name, "let far = 1\n")
+        tool = self._checking_tool()
+        elsewhere = Path(self.tmp.name) / "elsewhere"
+        elsewhere.mkdir()
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "--repo", str(self.repo),
+             "--base", "HEAD~1", "--head", "HEAD"],
+            cwd=elsewhere, capture_output=True, text=True,
+            env={**os.environ, "PATH": str(tool.parent) + os.pathsep + os.environ.get("PATH", ""),
+                 "FAKE_SWIFT_FORMAT_LOG": str(self.log)},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS: " + far_name, result.stdout)
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(calls, "the fake tool must actually run")
+        self.assertTrue(all(call["exists"] for call in calls),
+                        "every linted path must exist from the tool's cwd")
+        self.assertEqual(Path(calls[0]["cwd"]).resolve(), self.repo.resolve())
+
+    def test_missing_file_on_disk_fails_without_pass(self) -> None:
+        """F2: a range naming a deleted file must not print PASS for it."""
+        gone_name = "Gone.swift"
+        self._commit(gone_name, "let gone = 1\n")
+        (self.repo / "Gone.swift").unlink()
+        tool = self._checking_tool()
+        result = self._run(tool)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("PASS: " + gone_name, result.stdout)
+        self.assertIn("FAIL: Gone.swift", result.stdout)
+
+    def test_subdirectory_invocation_sees_repo_wide_diff(self) -> None:
+        """F1: running from a subdirectory must not scope the diff to it."""
+        nested_name = "Nested.swift"
+        self._commit(nested_name, "let nested = 1\n")
+        sub = self.repo / "sub" / "dir"
+        sub.mkdir(parents=True)
+        tool = self._checking_tool()
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "--base", "HEAD~1", "--head", "HEAD"],
+            cwd=sub, capture_output=True, text=True,
+            env={**os.environ, "PATH": str(tool.parent) + os.pathsep + os.environ.get("PATH", ""),
+                 "FAKE_SWIFT_FORMAT_LOG": str(self.log)},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS: " + nested_name, result.stdout)
+
+    def test_explicit_invalid_tool_fails_closed_even_with_path_tool(self) -> None:
+        """F3: an invalid explicit path must never fall back to PATH."""
+        self._commit("D.swift", "let d = 4\n")
+        usable = self._tool("swift-format", 0)
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "--base", "HEAD~1", "--head", "HEAD",
+             "--swift-format", "/nonexistent/definitely-not-swift-format"],
+            cwd=self.repo, capture_output=True, text=True,
+            env={**os.environ, "PATH": str(usable.parent) + os.pathsep + os.environ.get("PATH", ""),
+                 "FAKE_SWIFT_FORMAT_LOG": str(self.log)},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.log.exists(), "the PATH tool must not be used as a fallback")
+
     def test_missing_tool_fails_closed_with_message(self) -> None:
         result = subprocess.run(
             [sys.executable, "-B", str(SCRIPT), "--base", "HEAD", "--head", "HEAD",
