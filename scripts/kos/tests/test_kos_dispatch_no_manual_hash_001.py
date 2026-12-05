@@ -315,9 +315,53 @@ class FreezeDispatchTest(unittest.TestCase):
         )
         result = self._run()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("step=lint", result.stderr)
+        # The same pkg-lint rejection can surface from freeze.py's internal gate
+        # (step=freeze) or from the standalone lint step (step=lint); which one
+        # fires depends on the runner's path forms, not on the tool's contract.
+        # Both are a fail-closed lint rejection, so accept either stage.
+        self.assertRegex(result.stderr, r"step=(?:freeze|lint):")
+        # Both stage labels carry the same E8 lint rejection; a non-lint stop
+        # (for example a missing draft) would not.
+        self.assertIn("E8", result.stderr)
+        self.assertEqual(result.stdout, "")
         self.assertFalse((self.task_dir / "packets").exists())
         # The frozen packet this run created is rolled back, so a retry is clean.
+        self.assertFalse(self.out.exists())
+
+    def test_freeze_stage_lint_failure_is_also_rejected(self) -> None:
+        # Pin the other stage explicitly: a freeze tool that already applies the
+        # pkg-lint gate must abort at step=freeze with the same fail-closed
+        # guarantees, so the test above cannot silently widen to accept a
+        # non-lint error.
+        freeze = _write(
+            self.root / "freeze-rejects.py",
+            "import sys\n"
+            "sys.stderr.write('pkg-lint failed (injected at the freeze stage)\\n')\n"
+            "sys.exit(1)\n",
+        )
+        result = self._run("--freeze-tool", str(freeze))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step=freeze", result.stderr)
+        self.assertIn("pkg-lint", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse((self.task_dir / "packets").exists())
+        self.assertFalse(self.out.exists())
+
+    def test_standalone_lint_stage_failure_aborts_before_dispatch(self) -> None:
+        # Pin the lint stage on its own: freeze succeeds, the standalone lint
+        # rejects, and nothing is emitted or persisted.
+        lint = _write(
+            self.root / "lint-rejects.py",
+            "import sys\n"
+            "sys.stderr.write('pkg-lint failed (injected at the lint stage)\\n')\n"
+            "sys.exit(1)\n",
+        )
+        result = self._run("--lint-tool", str(lint))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step=lint", result.stderr)
+        self.assertIn("pkg-lint", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse((self.task_dir / "packets").exists())
         self.assertFalse(self.out.exists())
 
     # (b2) a failing dispatch also leaves no packets residue.
