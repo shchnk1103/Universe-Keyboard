@@ -163,6 +163,48 @@ class FreezeDispatchTest(unittest.TestCase):
         self.assertIn("step=dispatch", result.stderr)
         self.assertFalse((self.task_dir / "packets").exists())
 
+    # (B1) the frozen packet must not alias either persisted artifact.
+    def test_out_colliding_with_artifact_is_rejected_before_writing(self) -> None:
+        for artifact in ("block", "params"):
+            with self.subTest(artifact=artifact):
+                self.out = self.task_dir / "packets" / f"code-r1.{artifact}.txt"
+                result = self._run("--overwrite")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("step=validate_paths", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(self.out.exists())
+                self.assertFalse((self.task_dir / "packets").exists())
+
+    # (B2) a failed pair publish must not leave newly written params behind.
+    def test_block_write_failure_removes_new_params(self) -> None:
+        packets = self.task_dir / "packets"
+        block_path = packets / "code-r1.block.txt"
+        params_path = packets / "code-r1.params.txt"
+        block_path.mkdir(parents=True)
+
+        result = self._run("--overwrite")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step=write_packets", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse(params_path.exists())
+        self.assertEqual(list(packets.iterdir()), [block_path])
+        self.assertFalse(self.out.exists())
+
+    # (B2) a failed overwrite must restore the prior params byte for byte.
+    def test_block_write_failure_preserves_prior_params(self) -> None:
+        packets = self.task_dir / "packets"
+        block_path = packets / "code-r1.block.txt"
+        params_path = _write(packets / "code-r1.params.txt", "prior params\n")
+        block_path.mkdir()
+
+        result = self._run("--overwrite")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step=write_packets", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(params_path.read_text(encoding="utf-8"), "prior params\n")
+        self.assertEqual(set(packets.iterdir()), {block_path, params_path})
+        self.assertFalse(self.out.exists())
+
     # (d) nothing in the tool transcribes a hash by hand.
     def test_flow_carries_no_manual_hash(self) -> None:
         source = TOOL.read_text(encoding="utf-8")

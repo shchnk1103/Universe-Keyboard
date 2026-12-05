@@ -37,10 +37,12 @@ shells out to it exactly as the PM would.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -149,23 +151,56 @@ def _check_block(block: str, task: str, packet: Path, measured: str) -> str:
     return block
 
 
-def _write_artifacts(task_dir: Path, step: str, block: str, packet: Path,
-                     measured: str, overwrite: bool) -> tuple:
-    """Persist the block and params; params first, block last as the marker."""
-    packets = task_dir / "packets"
-    block_path = packets / f"{step}.block.txt"
-    params_path = packets / f"{step}.params.txt"
-    if (block_path.exists() or params_path.exists()) and not overwrite:
-        raise FileExistsError(
-            f"{block_path} already exists; pass --overwrite to replace")
+def _artifact_paths(packets: Path, step: str) -> tuple[Path, Path]:
+    return packets / f"{step}.block.txt", packets / f"{step}.params.txt"
+
+
+def _validate_paths(packet: Path, artifacts: tuple[Path, Path]) -> None:
+    resolved = packet.resolve()
+    for artifact in artifacts:
+        if resolved == artifact.resolve() or (
+            packet.exists() and artifact.exists() and packet.samefile(artifact)
+        ):
+            raise ValueError(f"--out must differ from persisted artifact {artifact}")
+
+
+def _write_artifacts(packets: Path, artifacts: tuple[Path, Path], block: str,
+                     packet: Path, measured: str, overwrite: bool) -> None:
+    """Stage both files, then publish params first and the block last."""
+    block_path, params_path = artifacts
     packets.mkdir(parents=True, exist_ok=True)
-    params = (
-        "参数文件（由 kos-freeze-dispatch.py 生成；SHA-256 均为生成时对文件实测）\n"
-        f"- package_path: {packet.resolve()}（SHA-256 {measured}）\n"
-    )
-    params_path.write_text(params, encoding="utf-8")
-    block_path.write_text(block + "\n", encoding="utf-8")
-    return block_path, params_path
+    dir_fd = os.open(packets, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(dir_fd, fcntl.LOCK_EX)
+        if not overwrite:
+            for path in artifacts:
+                if os.path.lexists(path):
+                    raise FileExistsError(f"{path} already exists; pass --overwrite to replace")
+        params = (
+            "参数文件（由 kos-freeze-dispatch.py 生成；SHA-256 均为生成时对文件实测）\n"
+            f"- package_path: {packet.resolve()}（SHA-256 {measured}）\n"
+        )
+        with tempfile.TemporaryDirectory(dir=packets, prefix=".dispatch-") as staging:
+            staged_params = Path(staging) / "params"
+            staged_block = Path(staging) / "block"
+            backup = Path(staging) / "prior-params"
+            staged_params.write_text(params, encoding="utf-8")
+            staged_block.write_text(block + "\n", encoding="utf-8")
+            has_prior = overwrite and os.path.lexists(params_path)
+            if has_prior:
+                os.link(params_path, backup, follow_symlinks=False)
+            publish = os.replace if overwrite else os.link
+            publish(staged_params, params_path)
+            try:
+                publish(staged_block, block_path)
+            except OSError:
+                if has_prior:
+                    os.replace(backup, params_path)
+                else:
+                    params_path.unlink()
+                raise
+    finally:
+        os.close(dir_fd)
 
 
 class _StepFailed(Exception):
@@ -179,6 +214,13 @@ class _StepFailed(Exception):
 def run(args) -> int:
     """Run freeze -> lint -> dispatch -> persist, failing closed at each step."""
     out = Path(args.out)
+    packets = Path(args.task_dir) / "packets"
+    artifacts = _artifact_paths(packets, args.step)
+    try:
+        _validate_paths(out, artifacts)
+    except (OSError, RuntimeError, ValueError) as exc:
+        return _fail("validate_paths", str(exc))
+
     created_out = not out.exists()
     step = "freeze"
     try:
@@ -212,8 +254,8 @@ def run(args) -> int:
 
         # 4. Persist under packets/<step>.{block,params}.txt.
         step = "write_packets"
-        block_path, params_path = _write_artifacts(
-            Path(args.task_dir), args.step, block, out, measured, args.overwrite)
+        _validate_paths(out, artifacts)
+        _write_artifacts(packets, artifacts, block, out, measured, args.overwrite)
     except _StepFailed as exc:
         if created_out:
             try:
@@ -230,8 +272,8 @@ def run(args) -> int:
         return _fail(step, str(exc))
 
     print(block)
-    print(f"persisted: {block_path}", file=sys.stderr)
-    print(f"persisted: {params_path}", file=sys.stderr)
+    for artifact in artifacts:
+        print(f"persisted: {artifact}", file=sys.stderr)
     return 0
 
 
