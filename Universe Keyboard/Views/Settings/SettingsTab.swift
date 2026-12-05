@@ -1,5 +1,15 @@
 import KeyboardCore
 import SwiftUI
+import UIKit
+
+/// 设置页右上角帮助图标的样式。
+///
+/// 中性灰是信息性 chrome 的唯一配色：红色保留给错误状态（设计 r1 UI 修复 d）。
+/// 图标名与颜色从这里取值，`AppPR4StructuralConsolidationTests` 校验同一个来源。
+enum SettingsChromeSymbol {
+    static let helpGlyphName = "questionmark.circle"
+    static let helpTint: UIColor = .secondaryLabel
+}
 
 /// 设置主页两处词典入口的文案与图标。
 ///
@@ -24,11 +34,13 @@ enum SettingsTabCopy {
 ///
 /// 原 Settings 根页 Group 1 的 5 张内联开关卡整体迁入 `TypingHabitsSettingsView`；
 /// `@AppStorage` 键、App Group store、默认值与描述文案保持不变，仅承载位置变化。
-/// 图标与标题钉在此处，`TypingHabitsSettingsView` 与
+/// 图标、标题与搜索锚点钉在此处，`TypingHabitsSettingsView` 与
 /// `AppPR4StructuralConsolidationTests` 共同回归。
 struct ToggleManifestEntry {
     let title: String
     let systemImage: String
+    /// 该开关在子页内的滚动目标；与 `SettingsSearchCatalog` 的 `anchor` 一字不差。
+    let anchor: String
 }
 
 enum SettingsRootLayout {
@@ -41,41 +53,38 @@ enum SettingsRootLayout {
 
     static let typingHabits = Group(
         title: "打字习惯",
-        footer: "布局、反馈、删除键和纠错都只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。"
-            + "粘贴需要系统完全访问。开关和完全访问都开启时，键盘会读取剪贴板文字用于预览，"
-            + "只保存在内存里，不上传。未开启时键盘不显示粘贴条，打字不受影响。",
-        navigationTitles: ["打字习惯", "键盘布局", "键盘反馈", "删除键"],
+        footer: "布局、反馈、删除和外观都只改本机打字，可随时改回。",
+        navigationTitles: ["剪贴板、联想与符号", "键盘布局", "键盘反馈", "删除键", "键盘外观"],
         toggleCardTitles: []
     )
 
     static let typingHabitsPageToggles: [ToggleManifestEntry] = [
-        ToggleManifestEntry(title: "显示剪贴板预览", systemImage: "doc.on.clipboard"),
-        ToggleManifestEntry(title: "上屏后联想", systemImage: "text.append"),
-        ToggleManifestEntry(title: "中英混排自动加空格", systemImage: "textformat.space"),
-        ToggleManifestEntry(title: "英文候选自动补空格", systemImage: "character.cursor.ibeam"),
-        ToggleManifestEntry(title: "成对符号自动匹配", systemImage: "parentheses"),
+        ToggleManifestEntry(title: "显示剪贴板预览", systemImage: "doc.on.clipboard", anchor: "habits.clipboard"),
+        ToggleManifestEntry(title: "上屏后联想", systemImage: "text.append", anchor: "habits.continuation"),
+        ToggleManifestEntry(title: "中英混排自动加空格", systemImage: "textformat.space", anchor: "habits.mixedSpace"),
+        ToggleManifestEntry(
+            title: "英文候选自动补空格", systemImage: "character.cursor.ibeam", anchor: "habits.englishSpace"),
+        ToggleManifestEntry(title: "成对符号自动匹配", systemImage: "parentheses", anchor: "habits.paired"),
     ]
 
     static let rimeSchemes = Group(
         title: "输入方案",
-        footer: "方案与候选偏好写在本地；改完后如需部署，会在后台安静处理。"
-            + "高级输入功能、模糊音、候选数量与默认简体已并入 RIME 方案设置页。",
-        navigationTitles: ["RIME 方案设置", "用户词典"],
+        footer: "方案与候选偏好在 RIME 方案设置页，含高级输入、模糊音、候选数量与简繁。",
+        navigationTitles: ["RIME 方案设置"],
         toggleCardTitles: []
     )
 
     static let dataAndTools = Group(
         title: "数据与工具",
-        footer: "词典与同步都在你的设备侧处理，按需开启即可。",
-        navigationTitles: ["RIME 云同步", "词典文件"],
+        footer: "词典、同步和本机计数都在这组。",
+        navigationTitles: ["用户词典", "词典文件", "RIME 云同步", "输入洞察"],
         toggleCardTitles: []
     )
 
     static let general = Group(
         title: "通用",
-        footer: "外观与通知只影响主 App；输入仍在键盘扩展里完成。"
-            + "版本、联系与隐私说明在关于页，诊断入口也在关于页。启用指南可随时从右上角问号重看。",
-        navigationTitles: ["显示与外观", "通知与提醒", "智能纠错", "输入洞察", "关于"],
+        footer: "这里只改主 App 的显示和通知。诊断在关于页。",
+        navigationTitles: ["显示与外观", "通知与提醒", "关于"],
         toggleCardTitles: []
     )
 
@@ -122,8 +131,15 @@ struct SettingsTab: View {
                     Button {
                         onOpenActivationGuide?()
                     } label: {
-                        Image(systemName: "questionmark.circle")
-                            .foregroundStyle(helpEntryNeedsAttention ? Color.red : Color.primary)
+                        HStack(spacing: 4) {
+                            Image(systemName: SettingsChromeSymbol.helpGlyphName)
+                                .foregroundStyle(Color(SettingsChromeSymbol.helpTint))
+                            if helpEntryNeedsAttention {
+                                Text("未完成")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.orange)
+                            }
+                        }
                     }
                     .accessibilityLabel(ActivationCopy.settingsHelpEntryTitle)
                     .accessibilityValue(
@@ -147,36 +163,51 @@ struct SettingsTab: View {
             title: SettingsRootLayout.typingHabits.title,
             footer: SettingsRootLayout.typingHabits.footer
         ) {
-            SettingsNavigationLink(
-                systemImage: "slider.horizontal.3",
-                title: SettingsRootLayout.typingHabits.title,
-                subtitle: "剪贴板预览、联想、自动加空格与成对符号"
-            ) {
-                TypingHabitsSettingsView()
-            }
+            AppCard(verticalPadding: 0) {
+                VStack(spacing: 0) {
+                    SettingsNavigationLink(
+                        systemImage: "slider.horizontal.3",
+                        title: "剪贴板、联想与符号",
+                        subtitle: "预览、联想、空格与成对符号"
+                    ) {
+                        TypingHabitsSettingsView()
+                    }
+                    settingsDivider
 
-            SettingsNavigationLink(
-                systemImage: "keyboard",
-                title: "键盘布局",
-                subtitle: layoutSubtitle
-            ) {
-                KeyboardLayoutSettingsView(rimeStore: rimeStore)
-            }
+                    SettingsNavigationLink(
+                        systemImage: "keyboard",
+                        title: "键盘布局",
+                        subtitle: layoutSubtitle
+                    ) {
+                        KeyboardLayoutSettingsView(rimeStore: rimeStore)
+                    }
+                    settingsDivider
 
-            SettingsNavigationLink(
-                systemImage: "waveform",
-                title: "键盘反馈",
-                subtitle: "按键音、触感震动"
-            ) {
-                FeedbackSettingsView()
-            }
+                    SettingsNavigationLink(
+                        systemImage: "waveform",
+                        title: "键盘反馈",
+                        subtitle: "按键音、触感震动、按键气泡预览"
+                    ) {
+                        FeedbackSettingsView()
+                    }
+                    settingsDivider
 
-            SettingsNavigationLink(
-                systemImage: "delete.left",
-                title: "删除键",
-                subtitle: "垃圾桶、滑动擦除、组字左滑"
-            ) {
-                DeleteKeySettingsView()
+                    SettingsNavigationLink(
+                        systemImage: "delete.left",
+                        title: "删除键",
+                        subtitle: "垃圾桶、滑动擦除、组字左滑"
+                    ) {
+                        DeleteKeySettingsView()
+                    }
+                    settingsDivider
+                    SettingsNavigationLink(
+                        systemImage: "keyboard",
+                        title: "键盘外观",
+                        subtitle: "高度、候选字与字符键"
+                    ) {
+                        KeyboardAppearanceSettingsView()
+                    }
+                }
             }
         }
     }
@@ -190,20 +221,16 @@ struct SettingsTab: View {
             title: SettingsRootLayout.rimeSchemes.title,
             footer: SettingsRootLayout.rimeSchemes.footer
         ) {
-            SettingsNavigationLink(
-                systemImage: "character.book.closed.zh",
-                title: "RIME 方案设置",
-                subtitle: "方案列表、部署与输入偏好"
-            ) {
-                RimeSettingsView(store: rimeStore)
-            }
-
-            SettingsNavigationLink(
-                systemImage: SettingsTabCopy.userDictionarySystemImage,
-                title: SettingsTabCopy.userDictionaryTitle,
-                subtitle: SettingsTabCopy.userDictionarySubtitle
-            ) {
-                RimeUserDictionarySettingsView(store: rimeStore)
+            AppCard(verticalPadding: 0) {
+                VStack(spacing: 0) {
+                    SettingsNavigationLink(
+                        systemImage: "character.book.closed.zh",
+                        title: "RIME 方案设置",
+                        subtitle: "方案列表、部署与输入偏好"
+                    ) {
+                        RimeSettingsView(store: rimeStore)
+                    }
+                }
             }
         }
     }
@@ -215,23 +242,44 @@ struct SettingsTab: View {
             title: SettingsRootLayout.dataAndTools.title,
             footer: SettingsRootLayout.dataAndTools.footer
         ) {
-            SettingsNavigationLink(
-                systemImage: "icloud",
-                title: "RIME 云同步",
-                subtitle: syncModel.statusText
-            ) {
-                RimeSyncSettingsView(
-                    model: syncModel,
-                    notificationSettings: notificationSettings
-                )
-            }
+            AppCard(verticalPadding: 0) {
+                VStack(spacing: 0) {
+                    SettingsNavigationLink(
+                        systemImage: SettingsTabCopy.userDictionarySystemImage,
+                        title: SettingsTabCopy.userDictionaryTitle,
+                        subtitle: SettingsTabCopy.userDictionarySubtitle
+                    ) {
+                        RimeUserDictionarySettingsView(store: rimeStore)
+                    }
+                    settingsDivider
+                    SettingsNavigationLink(
+                        systemImage: SettingsTabCopy.localDictionarySystemImage,
+                        title: SettingsTabCopy.localDictionaryTitle,
+                        subtitle: SettingsTabCopy.localDictionarySubtitle
+                    ) {
+                        DictionaryBrowserView()
+                    }
+                    settingsDivider
+                    SettingsNavigationLink(
+                        systemImage: "icloud",
+                        title: "RIME 云同步",
+                        subtitle: syncModel.statusText
+                    ) {
+                        RimeSyncSettingsView(
+                            model: syncModel,
+                            notificationSettings: notificationSettings
+                        )
+                    }
+                    settingsDivider
 
-            SettingsNavigationLink(
-                systemImage: SettingsTabCopy.localDictionarySystemImage,
-                title: SettingsTabCopy.localDictionaryTitle,
-                subtitle: SettingsTabCopy.localDictionarySubtitle
-            ) {
-                DictionaryBrowserView()
+                    SettingsNavigationLink(
+                        systemImage: "chart.xyaxis.line",
+                        title: "输入洞察",
+                        subtitle: "本机字符计数，不是人工智能"
+                    ) {
+                        TypingIntelligenceView()
+                    }
+                }
             }
         }
     }
@@ -243,51 +291,50 @@ struct SettingsTab: View {
             title: SettingsRootLayout.general.title,
             footer: SettingsRootLayout.general.footer
         ) {
-            SettingsNavigationLink(
-                systemImage: "circle.lefthalf.filled",
-                title: "显示与外观",
-                subtitle: "深色浅色、键盘高度、候选字大小与字符键样式"
-            ) {
-                AppearanceSettingsView()
-            }
+            AppCard(verticalPadding: 0) {
+                VStack(spacing: 0) {
+                    SettingsNavigationLink(
+                        systemImage: "circle.lefthalf.filled",
+                        title: "显示与外观",
+                        subtitle: "浅色、深色与跟随系统"
+                    ) {
+                        AppearanceSettingsView()
+                    }
+                    settingsDivider
 
-            SettingsNavigationLink(
-                systemImage: "bell.badge",
-                title: "通知与提醒",
-                subtitle: notificationSettings.notificationsEnabled
-                    ? "管理通知和操作状态提示"
-                    : "通知已关闭，可单独保留操作状态提示"
-            ) {
-                NotificationSettingsView(
-                    model: notificationSettings,
-                    isRimeSyncMethodConfigured: syncModel.provider != .none
-                )
-            }
+                    SettingsNavigationLink(
+                        systemImage: "bell.badge",
+                        title: "通知与提醒",
+                        subtitle: notificationSettings.notificationsEnabled
+                            ? "管理通知和操作状态提示"
+                            : "通知已关闭，可单独保留操作状态提示"
+                    ) {
+                        NotificationSettingsView(
+                            model: notificationSettings,
+                            isRimeSyncMethodConfigured: syncModel.provider != .none
+                        )
+                    }
+                    settingsDivider
 
-            SettingsNavigationLink(
-                systemImage: "wand.and.stars",
-                title: "智能纠错",
-                subtitle: "本地邻键旁路建议，不自动改写"
-            ) {
-                TypoCorrectionBenchmarkView()
-            }
-
-            SettingsNavigationLink(
-                systemImage: "chart.xyaxis.line",
-                title: "输入洞察",
-                subtitle: "本机字符计数，不是人工智能"
-            ) {
-                TypingIntelligenceView()
-            }
-
-            SettingsNavigationLink(
-                systemImage: "info.circle",
-                title: "关于",
-                subtitle: "版本、联系、隐私与诊断"
-            ) {
-                AboutSettingsView(notificationSettings: notificationSettings)
+                    SettingsNavigationLink(
+                        systemImage: "info.circle",
+                        title: "关于",
+                        subtitle: "版本、联系、隐私与诊断"
+                    ) {
+                        AboutSettingsView(notificationSettings: notificationSettings)
+                    }
+                }
             }
         }
+    }
+
+    private var settingsDivider: some View {
+        Rectangle()
+            .fill(
+                AppSilverToken.fillStyle(
+                    AppSilverToken.resolved(.hairline, reduceTransparency: false, increaseContrast: false))
+            )
+            .frame(height: 0.5)
     }
 }
 
@@ -296,7 +343,8 @@ struct SettingsTab: View {
 /// 原 Settings 根页 Group 1 的 5 张内联开关卡整体迁入本页；`@AppStorage` 键、
 /// App Group store、默认值与描述文案保持不变，仅承载位置变化。标题与图标钉在
 /// `SettingsRootLayout.typingHabitsPageToggles`，与本结构共同渲染。
-private struct TypingHabitsSettingsView: View {
+struct TypingHabitsSettingsView: View {
+    var anchor: String? = nil
     @AppStorage(
         KeyboardInputSettingsKey.clipboardPreviewEnabled,
         store: UserDefaults(suiteName: universeAppGroupID)
@@ -328,23 +376,29 @@ private struct TypingHabitsSettingsView: View {
     private var pairedSymbolCompletionEnabled = true
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.sectionLoose) {
-                SettingsGroup(
-                    title: SettingsRootLayout.typingHabits.title,
-                    footer: "以上开关只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。"
-                ) {
-                    ForEach(SettingsRootLayout.typingHabitsPageToggles, id: \.title) { entry in
-                        AppCard {
-                            SettingsIconRow(systemImage: entry.systemImage) {
-                                toggleRow(for: entry.title)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.sectionLoose) {
+                    SettingsGroup(
+                        title: SettingsRootLayout.typingHabits.title,
+                        footer: "布局、反馈、删除键和纠错都只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。"
+                            + "粘贴需要系统完全访问。开关和完全访问都开启时，键盘会读取剪贴板文字用于预览，"
+                            + "只保存在内存里，不上传。未开启时键盘不显示粘贴条，打字不受影响。"
+                    ) {
+                        ForEach(SettingsRootLayout.typingHabitsPageToggles, id: \.title) { entry in
+                            AppCard {
+                                SettingsIconRow(systemImage: entry.systemImage) {
+                                    toggleRow(for: entry.title)
+                                }
                             }
+                            .id(entry.anchor)
                         }
                     }
                 }
+                .padding(.horizontal, AppSpacing.screen)
+                .padding(.vertical, AppSpacing.screen)
             }
-            .padding(.horizontal, AppSpacing.screen)
-            .padding(.vertical, AppSpacing.screen)
+            .onAppear { if let anchor { proxy.scrollTo(anchor) } }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(SettingsRootLayout.typingHabits.title)

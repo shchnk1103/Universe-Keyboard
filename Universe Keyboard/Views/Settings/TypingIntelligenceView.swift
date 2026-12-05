@@ -4,42 +4,53 @@ import SwiftUI
 
 struct TypingIntelligenceView: View {
     @Environment(\.scenePhase) private var scenePhase
+    /// Search deep link target (`insight.record` / `insight.clear`).
+    var anchor: String? = nil
     @State private var model = TypingIntelligenceViewModel()
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                controlSection
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    controlSection
+                        .id("insight.record")
 
-                if model.isEnabled {
-                    if let issue = model.storeIssueDescription {
-                        storeIssueSection(issue)
-                    } else if model.hasStatistics {
-                        periodPicker
-                        overviewSection
-                        trendSection
-                        compositionSection
-                        activitySection
+                    if model.isEnabled {
+                        if let issue = model.storeIssueDescription {
+                            storeIssueSection(issue)
+                        } else if model.hasStatistics {
+                            periodPicker
+                            overviewSection
+                            trendSection
+                            compositionSection
+                            activitySection
+                        } else {
+                            emptySection
+                        }
                     } else {
-                        emptySection
+                        disabledSection
                     }
-                } else {
-                    disabledSection
-                }
 
-                privacySection
-                if model.hasStatistics || model.canClearStoreIssue {
-                    dataControlSection
+                    privacySection
+                    if model.hasStatistics || model.canClearStoreIssue {
+                        // Mounted only when there is something to clear; `insight.clear`
+                        // then resolves to the action it names.
+                        dataControlSection
+                            .id("insight.clear")
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 78)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 78)
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("输入洞察")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                model.reload()
+                if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+            }
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("输入洞察")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { model.reload() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             model.reload()

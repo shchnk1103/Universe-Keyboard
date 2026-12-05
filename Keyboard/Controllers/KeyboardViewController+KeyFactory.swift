@@ -14,6 +14,7 @@
 //     对齐该触摸单元，使缝里转发的触摸在抬手时仍算 touchUpInside。
 //
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 extension KeyboardViewController {
@@ -26,35 +27,16 @@ extension KeyboardViewController {
     /// 悬浮（与主标题最小间距 2pt），不参与无障碍朗读（a11y 由 label 拼接承
     /// 担），不改 `CharacterKeyStyle` 与 17pt 主标题管线、不突破 45pt 冻结键高。
     /// 方案/开关变化走 `reloadKeyboard()` 重建键帽（既有路径）。
-    static let shuangpinSublegendTag = 0x53504C47  // 'SPLG'
+    static let shuangpinSublegendTag = KeyboardKeyFaceFactory.shuangpinSublegendTag
 
     func applyShuangpinSublegend(to button: UIButton, key: String) {
-        button.viewWithTag(Self.shuangpinSublegendTag)?.removeFromSuperview()
-        guard
-            let legend = cachedShuangpinLegendTable?.sublegend(for: key),
-            cachedShuangpinSublegendEnabled
-        else {
-            // 副标隐藏时还原默认 a11y label（与 configureKeyAccessibility 一致）。
-            button.accessibilityLabel = displayTitle(for: key)
-            return
-        }
-        let sublabel = UILabel()
-        sublabel.tag = Self.shuangpinSublegendTag
-        sublabel.text = legend
-        sublabel.font = .systemFont(ofSize: 9, weight: .regular)
-        sublabel.textColor = .secondaryLabel
-        sublabel.textAlignment = .right
-        sublabel.isAccessibilityElement = false
-        sublabel.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(sublabel)
-        NSLayoutConstraint.activate([
-            sublabel.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -3),
-            sublabel.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -2),
-            // 与主标题（17pt，居中）的最小垂直间距 2pt：副标顶不低于中心线 +2pt。
-            sublabel.topAnchor.constraint(greaterThanOrEqualTo: button.centerYAnchor, constant: 2),
-            sublabel.widthAnchor.constraint(lessThanOrEqualTo: button.widthAnchor, constant: -6),
-        ])
-        button.accessibilityLabel = "\(key.uppercased())，双拼 \(legend)"
+        KeyboardKeyFaceFactory.applyShuangpinSublegend(
+            to: button,
+            legend: cachedShuangpinLegendTable?.sublegend(for: key),
+            enabled: cachedShuangpinSublegendEnabled,
+            fallbackAccessibilityLabel: displayTitle(for: key),
+            key: key
+        )
     }
 
     /// Creates a native-style T9 letter-group key.
@@ -63,28 +45,21 @@ extension KeyboardViewController {
     /// digit identity in `accessibilityIdentifier` (e.g. `2`). `insertKey` prefers that
     /// identifier when `accessibilityValue == t9DigitAccessibilityValue`.
     func makeT9KeyButton(digit: String, letters: String) -> UIButton {
-        let button = makeKeyButton(title: letters.isEmpty ? digit : letters, action: #selector(insertKey(_:)))
+        let face = KeyboardKeyFace.t9Letters(letters, digit: digit)
+        let button = makeKeyButton(title: face.title, action: #selector(insertKey(_:)))
         (button as? KeyboardKeyButton)?.isOrdinaryRolloverParticipant = true
         button.accessibilityIdentifier = digit
         button.accessibilityValue = Self.t9DigitAccessibilityValue
-        if letters.isEmpty {
-            button.accessibilityLabel = "数字 \(digit)"
-            applyKeyStyle(.character, to: button)
-            return button
-        }
-
-        button.accessibilityLabel = "\(letters)，数字 \(digit)"
         #if T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
-            // Slot order follows the visible ABC…WXYZ construction order.
-            devicePreflightT9LetterGroupButtons.append(button)
+            if !letters.isEmpty {
+                // Slot order follows the visible ABC…WXYZ construction order.
+                devicePreflightT9LetterGroupButtons.append(button)
+            }
         #endif
-        button.setTitle(
-            characterKeyStyle.displayTitle(letters, layout: .chinese9, shifted: isShiftActive), for: .normal)
-        button.titleLabel?.numberOfLines = 1
         button.titleLabel?.textAlignment = .center
-        button.titleLabel?.adjustsFontSizeToFitWidth = true
-        button.titleLabel?.minimumScaleFactor = 0.7
-        applyKeyStyle(.character, to: button)
+        KeyboardKeyFaceApplier.apply(
+            face, to: button, metrics: keyboardKeyMetrics, traits: traitCollection,
+            keyStyle: characterKeyStyle, shifted: isShiftActive)
         return button
     }
 
@@ -109,15 +84,11 @@ extension KeyboardViewController {
     func makeKeyButton(title: String, action: Selector) -> UIButton {
         // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton
         // 以获得扩展的触控区域
-        let button = KeyboardKeyButton(type: .system)
-        button.setTitle(title, for: .normal)
+        let button = KeyboardSurfaceComposer.makeKeyButton(
+            title: title, characterPointSize: characterKeyTitlePointSize, bold: characterKeyStyle.bold)
         if action == #selector(insertKey(_:)) {
-            button.accessibilityIdentifier = title
-            button.titleLabel?.numberOfLines = 1
-            button.titleLabel?.adjustsFontSizeToFitWidth = true
-            button.titleLabel?.minimumScaleFactor = 0.7
+            KeyboardKeyFaceFactory.configureInsertKeyTitle(button, identifier: title)
         }
-        button.titleLabel?.font = .systemFont(ofSize: characterKeyTitlePointSize, weight: .regular)
         #if DEBUG
             button.trackingEventHandler = { [weak self] button, phase in
                 self?.recordKeyboardTrackingDiagnostic(button: button, phase: phase)
@@ -147,16 +118,22 @@ extension KeyboardViewController {
         return button
     }
 
+    /// 共享键面描述 → 带动作的键帽。
+    ///
+    /// 标题、键面样式、符号、缩放下限与朗读文案都来自 `KeyboardKeyFace`，
+    /// 设置预览用同一份描述画不带动画的同一颗键。动作、`accessibilityIdentifier`、
+    /// `accessibilityValue`（九键数字载荷）与手势仍由这里决定。
+    func makeChromeKeyButton(_ face: KeyboardKeyFace, action: Selector) -> UIButton {
+        let button = makeKeyButton(title: face.title, action: action)
+        KeyboardKeyFaceApplier.apply(
+            face, to: button, metrics: keyboardKeyMetrics, traits: traitCollection,
+            keyStyle: characterKeyStyle, shifted: isShiftActive)
+        return button
+    }
+
     /// Applies a template SF Symbol used by Delete / Return / Globe-style function keys.
     func applyFunctionKeySymbol(_ systemName: String, to button: UIButton) {
-        button.setTitle(nil, for: .normal)
-        button.setAttributedTitle(nil, for: .normal)
-        let image = UIImage(systemName: systemName)?.withRenderingMode(.alwaysTemplate)
-        button.setImage(image, for: .normal)
-        button.setPreferredSymbolConfiguration(
-            UIImage.SymbolConfiguration(pointSize: functionKeySymbolPointSize, weight: .regular),
-            forImageIn: .normal
-        )
+        KeyboardKeyFaceFactory.applyFunctionSymbol(systemName, to: button, pointSize: functionKeySymbolPointSize)
     }
 
     /// 创建删除键按钮（按住会话：单击松手、水平擦除、长按重复）。
@@ -169,7 +146,9 @@ extension KeyboardViewController {
     func makeDeleteButton() -> UIButton {
         let lift = #selector(deleteKeyTouchUpInside(_:forEvent:))
         let button = makeKeyButton(title: "", action: lift)
-        applyFunctionKeySymbol("delete.left", to: button)
+        KeyboardKeyFaceApplier.apply(
+            .delete, to: button, metrics: keyboardKeyMetrics, traits: traitCollection,
+            keyStyle: characterKeyStyle, shifted: isShiftActive)
 
         button.removeTarget(self, action: lift, for: .touchUpInside)
         button.removeTarget(self, action: #selector(keyTouchDown(_:)), for: .touchDown)
@@ -193,9 +172,7 @@ extension KeyboardViewController {
         )
         button.addTarget(self, action: #selector(deleteKeyTouchCancel(_:)), for: .touchCancel)
 
-        // 删除键使用功能键样式（灰色背景）
-        applyKeyStyle(.function, to: button)
-        // applyKeyStyle may reset title color; keep template symbol tint on the image.
+        // 删除键的功能键样式已由 `.delete` 键面描述给出；模板符号的 tint 保持 .label。
         button.tintColor = .label
         return button
     }

@@ -1,3 +1,4 @@
+import KeyboardPreviewUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import XCTest
@@ -18,7 +19,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
                 return nil
             }, emit: { _, _ in events += 1 })
         sut.commitTrace = recorder
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.loadViewIfNeeded()
         XCTAssertTrue(sut.controller.textClient is TracingTextInputClient)
         sut.textDidChange(nil)
@@ -51,7 +54,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
                 return "x"
             }, emit: { _, fields in events.append(fields) })
         sut.commitTrace = recorder
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.loadViewIfNeeded()
         sut.textDidChange(nil)
         recorder.enabled = true
@@ -67,7 +72,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
         reads = 0
         now = 5.001
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.textDidChange(nil)
         XCTAssertEqual(events.count, 1)
         XCTAssertTrue(events[0].contains(.count(.traceSuppressed, 1)))
@@ -110,7 +117,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
         var events: [[DiagnosticEvent.Field]] = []
         let recorder = CommitTraceRecorder(context: { nil }, emit: { _, fields in events.append(fields) })
         sut.commitTrace = recorder
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.loadViewIfNeeded()
         sut.controller.onActionObserved = { recorder.observeAction($0) }
         recorder.enabled = true
@@ -213,7 +222,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
                 return "x"
             }, emit: { _, fields in events.append(fields) })
         sut.commitTrace = recorder
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.loadViewIfNeeded()
         sut.textDidChange(nil)
         recorder.enabled = true
@@ -221,7 +232,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
         recorder.willWrite(.insert, text: "x")
         recorder.endSyncPhase(preeditAfter: false, partialAfter: false)
         reads = 0
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.textDidChange(nil)
         XCTAssertEqual(reads, 0)
         XCTAssertTrue(events[0].contains(.count(.traceCloseReason, 2)))
@@ -247,7 +260,9 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
                 return "x"
             }, emit: { _, fields in events.append(fields) })
         sut.commitTrace = recorder
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.loadViewIfNeeded()
         sut.textDidChange(nil)
         recorder.enabled = true
@@ -255,10 +270,14 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
         recorder.willWrite(.insert, text: "x")
         recorder.endSyncPhase(preeditAfter: false, partialAfter: false)
         reads = 0
-        sut.commitTraceTestForceUnavailable = true
+        #if DEBUG
+            sut.commitTraceTestForceUnavailable = true
+        #endif
         sut.textDidChange(nil)
         XCTAssertEqual(reads, 0)
-        sut.commitTraceTestForceUnavailable = false
+        #if DEBUG
+            sut.commitTraceTestForceUnavailable = false
+        #endif
         sut.textDidChange(nil)
         XCTAssertEqual(reads, 1)
         recorder.close(.disappear)

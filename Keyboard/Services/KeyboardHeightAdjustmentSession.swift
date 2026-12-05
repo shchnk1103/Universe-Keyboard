@@ -1,19 +1,33 @@
 import Foundation
 import KeyboardCore
 
-/// 扩展进程自己的偏好域；不访问 App Group，也不以完全访问为前提。
+/// A present App Group value wins. When the suite exists and the key is absent, that
+/// absence is an explicit reset: the private copy is deleted instead of revived.
+/// A nil suite keeps the private full-access-free path.
 @MainActor
 struct KeyboardHeightPreferenceStore {
     static let rowHeightKey = "keyboard_private_row_height"
     let defaults: UserDefaults
+    var sharedDefaults: UserDefaults? = UserDefaults(suiteName: KeyboardViewController.appGroupID)
 
-    func read() -> Int? { defaults.object(forKey: Self.rowHeightKey) as? Int }
+    func read() -> Int? {
+        guard let sharedDefaults else {
+            return defaults.object(forKey: Self.rowHeightKey) as? Int
+        }
+        if let shared = sharedDefaults.object(forKey: Self.rowHeightKey) as? Int {
+            return shared
+        }
+        defaults.removeObject(forKey: Self.rowHeightKey)
+        return nil
+    }
 
     func write(_ value: Int?) {
         if let value {
             defaults.set(value, forKey: Self.rowHeightKey)
+            sharedDefaults?.set(value, forKey: Self.rowHeightKey)
         } else {
             defaults.removeObject(forKey: Self.rowHeightKey)
+            sharedDefaults?.removeObject(forKey: Self.rowHeightKey)
         }
     }
 }
@@ -24,9 +38,10 @@ enum KeyboardHeightAdjustmentMarker {
     static let prefix = "universe-keyboard:height-adjustment:v1:"
 
     static func token(before: String?, after: String?) -> UUID? {
-        let document = (before ?? "") + (after ?? "")
-        guard document.hasPrefix(prefix), document.count == prefix.count + 36 else { return nil }
-        return UUID(uuidString: String(document.dropFirst(prefix.count)))
+        guard let marker = KeyboardPreviewMarker.parse(before: before, after: after),
+            marker.mode == .heightAdjustment
+        else { return nil }
+        return marker.token
     }
 }
 
@@ -122,6 +137,8 @@ struct KeyboardHeightAdjustmentSession {
     }
 }
 
+/// 会话终态。只有 `confirmed` / `cancelled` 是用户请求，主 App 据此返回上一页；
+/// 其余是页面离开、宿主换文档或键盘销毁等被动收尾。
 enum KeyboardHeightAdjustmentExit: String {
-    case confirmed, cancelled, pageLeft, hostChanged, keyboardSwitched, windowRemoved, disappeared
+    case confirmed, cancelled, pageLeft, hostChanged, windowRemoved, disappeared
 }

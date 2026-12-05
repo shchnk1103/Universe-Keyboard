@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import SwiftUI
 import UIKit
 
@@ -73,7 +74,7 @@ struct CandidateFontSettingsView: View {
     }
 }
 
-private struct CandidateFontPreview: UIViewRepresentable {
+struct CandidateFontPreview: UIViewRepresentable {
     let tier: Int
 
     func makeUIView(context: Context) -> CandidateFontPreviewBar { CandidateFontPreviewBar() }

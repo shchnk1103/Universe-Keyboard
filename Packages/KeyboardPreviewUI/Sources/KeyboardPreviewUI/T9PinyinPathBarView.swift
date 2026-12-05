@@ -27,7 +27,7 @@ private final class T9PinyinPathBarCollectionView: UICollectionView {
 /// Presentation mirrors the candidate bar: transparent scroll container, plain `UILabel`
 /// cells, and an explicit selected pill — avoiding `UIButton.Configuration` material
 /// compositing that washed the entire Path strip on iOS 26 keyboard chrome.
-final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+final public class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
     private let collectionView: T9PinyinPathBarCollectionView
     /// Non-interactive empty-state education; never a Path option (ADR 0023).
     private let idleHintLabel = UILabel()
@@ -48,7 +48,7 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
     private var hasPendingPathReload = false
     #if DEBUG
         /// Counts actual reload calls, without capturing path contents or changing scheduling.
-        private(set) var debugPathReloadCount = 0
+        public private(set) var debugPathReloadCount = 0
     #endif
     private var lastDeliveredPathID: String?
     private var lastDeliveredAt: CFTimeInterval = 0
@@ -58,7 +58,7 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
         private var restoresClipsToBounds = true
     #endif
 
-    init(height: CGFloat, target: AnyObject?, selectAction: Selector) {
+    public init(height: CGFloat, target: AnyObject?, selectAction: Selector) {
         self.height = height
         self.target = target
         self.selectAction = selectAction
@@ -141,12 +141,12 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required public init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     #if DEBUG
-        func qa001ViewMetrics(in root: UIView?, overlay: UIView?) -> [String: Double] {
+        public func qa001ViewMetrics(in root: UIView?, overlay: UIView?) -> [String: Double] {
             let cell = collectionView.visibleCells.compactMap { $0 as? T9PinyinPathBarCell }.first
             let label = cell?.qa001TitleLabel
             var hidden = false
@@ -197,7 +197,7 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
 
     /// Collapse the actual arranged row, including hit testing and accessibility.
     /// Keep the collection's required edges valid even at zero height.
-    func setRowVisible(_ visible: Bool) {
+    public func setRowVisible(_ visible: Bool) {
         let targetHeight = visible ? height : 0
         guard rowHeightConstraint.constant != targetHeight else { return }
         rowHeightConstraint.constant = targetHeight
@@ -206,13 +206,13 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
         isHidden = !visible
         setNeedsLayout()
         #if DEBUG
-            T9QA001DeviceTrace.shared.bar(.row, bar: self)
+            T9PathBarTraceHook.shared.bar(.row, bar: self)
         #endif
     }
 
     /// Hide content, not the arranged row. In reserved idle state the transparent
     /// spacer cannot intercept touches or expose an empty accessibility container.
-    func setReservedContentVisible(_ visible: Bool, interactionAllowed: Bool) {
+    public func setReservedContentVisible(_ visible: Bool, interactionAllowed: Bool) {
         isUserInteractionEnabled = visible && interactionAllowed
         accessibilityElementsHidden = !visible || isHidden
         collectionView.alpha = visible ? 1 : 0
@@ -226,7 +226,7 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
     ///   - selected: currently selected path (complete or prefix).
     ///   - idleHintText: empty-state education only; ignored when `paths` is non-empty.
     ///     Not a Path option — static secondary label, no selection plumbing.
-    func setPaths(
+    public func setPaths(
         _ paths: [T9PinyinPath],
         selected: T9PinyinPath?,
         compositionRevision: UInt64,
@@ -261,7 +261,7 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
             collectionView.layoutIfNeeded()
         }
         #if DEBUG
-            T9QA001DeviceTrace.shared.bar(.bound, bar: self)
+            T9PathBarTraceHook.shared.bar(.bound, bar: self)
         #endif
 
         revealPendingPathIfPossible()
@@ -386,11 +386,11 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
 
     // MARK: - UICollectionView
 
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+    public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         paths.count
     }
 
-    func collectionView(
+    public func collectionView(
         _ collectionView: UICollectionView,
         cellForItemAt indexPath: IndexPath
     ) -> UICollectionViewCell {
@@ -403,12 +403,12 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
         let selected = selectedPath.map { $0.id == path.id || $0 == path } ?? false
         cell.configure(path: path, selected: selected)
         #if DEBUG
-            T9QA001DeviceTrace.shared.bar(.label, bar: self, label: cell.qa001TitleLabel)
+            T9PathBarTraceHook.shared.bar(.label, bar: self, label: cell.qa001TitleLabel)
         #endif
         return cell
     }
 
-    func collectionView(
+    public func collectionView(
         _ collectionView: UICollectionView,
         layout collectionViewLayout: UICollectionViewLayout,
         sizeForItemAt indexPath: IndexPath
@@ -422,18 +422,18 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
         return CGSize(width: width, height: max(0, height - 1))
     }
 
-    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+    public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         deliverSelection(at: indexPath, source: "didSelect")
     }
 
     /// Expand the vertical hit target toward the 44pt accessibility minimum without
     /// changing the fixed 34pt Path Bar reservation used by keyboard chrome.
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         !isHidden && rowHeightConstraint.constant > 0
             && ChromeTouchHitGeometry.pathBarExpandedHitBounds(barBounds: bounds).contains(point)
     }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isUserInteractionEnabled, !isHidden, rowHeightConstraint.constant > 0, alpha > 0.01 else { return nil }
         guard ChromeTouchHitGeometry.pathBarExpandedHitBounds(barBounds: bounds).contains(point)
         else { return nil }
@@ -453,19 +453,19 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
         return super.hitTest(point, with: event) ?? self
     }
 
-    override func layoutSubviews() {
+    override public func layoutSubviews() {
         super.layoutSubviews()
         renderPendingPathsIfPossible()
         collectionView.layoutIfNeeded()
         revealPendingPathIfPossible()
         #if DEBUG
-            T9QA001DeviceTrace.shared.bar(.pathLayout, bar: self)
+            T9PathBarTraceHook.shared.bar(.pathLayout, bar: self)
             refreshDebugHitboxOverlay()
         #endif
     }
 
     #if DEBUG
-        func refreshDebugHitboxOverlay() {
+        public func refreshDebugHitboxOverlay() {
             for case let cell as T9PinyinPathBarCell in collectionView.visibleCells {
                 cell.refreshDebugHitboxOverlay()
             }
@@ -541,14 +541,14 @@ final class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICollectio
 
 /// Selection plumbing only — not used for on-screen Path rendering.
 /// `handleT9PinyinPathButton` still receives this type and reads `path`.
-final class T9PinyinPathButton: UIButton {
-    private(set) var path: T9PinyinPath?
+final public class T9PinyinPathButton: UIButton {
+    public private(set) var path: T9PinyinPath?
 
-    func bind(path: T9PinyinPath) {
+    public func bind(path: T9PinyinPath) {
         self.path = path
     }
 
-    static func accessibilityLabel(for path: T9PinyinPath, selected: Bool) -> String {
+    static public func accessibilityLabel(for path: T9PinyinPath, selected: Bool) -> String {
         let kindText: String
         switch path.kind {
         case .completeSyllable:
@@ -564,9 +564,9 @@ final class T9PinyinPathButton: UIButton {
 
 /// Plain-label Path chip. Selected state uses an explicit inverted pill (same language as
 /// preferred candidate), without `UIButton.Configuration` material compositing.
-final class T9PinyinPathBarCell: UICollectionViewCell {
-    static let reuseID = "T9PinyinPathBarCell"
-    static let titlePointSize: CGFloat = 16
+final public class T9PinyinPathBarCell: UICollectionViewCell {
+    static public let reuseID = "T9PinyinPathBarCell"
+    static public let titlePointSize: CGFloat = 16
     private static let highlightCornerRadius: CGFloat = 8
 
     private let titleLabel = UILabel()
@@ -578,11 +578,11 @@ final class T9PinyinPathBarCell: UICollectionViewCell {
         private var debugHitboxOverlay: DebugKeyTouchRangeOverlayView?
     #endif
 
-    static func horizontalInset(selected: Bool) -> CGFloat {
+    static public func horizontalInset(selected: Bool) -> CGFloat {
         selected ? 8 : 10
     }
 
-    override init(frame: CGRect) {
+    override public init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         backgroundView = nil
@@ -638,15 +638,15 @@ final class T9PinyinPathBarCell: UICollectionViewCell {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required public init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         ChromeTouchHitGeometry.pathBarExpandedHitBounds(barBounds: bounds).contains(point)
     }
 
-    override func prepareForReuse() {
+    override public func prepareForReuse() {
         super.prepareForReuse()
         path = nil
         titleLabel.text = nil
@@ -656,7 +656,7 @@ final class T9PinyinPathBarCell: UICollectionViewCell {
         accessibilityTraits = .button
     }
 
-    override func layoutSubviews() {
+    override public func layoutSubviews() {
         super.layoutSubviews()
         #if DEBUG
             refreshDebugHitboxOverlay()
@@ -664,7 +664,7 @@ final class T9PinyinPathBarCell: UICollectionViewCell {
     }
 
     #if DEBUG
-        func refreshDebugHitboxOverlay() {
+        public func refreshDebugHitboxOverlay() {
             guard DebugHitboxOverlayPresentation.isShowing else {
                 debugHitboxOverlay?.isHidden = true
                 return
@@ -688,10 +688,10 @@ final class T9PinyinPathBarCell: UICollectionViewCell {
     #endif
 
     #if DEBUG
-        var qa001TitleLabel: UILabel { titleLabel }
+        public var qa001TitleLabel: UILabel { titleLabel }
     #endif
 
-    func configure(path: T9PinyinPath, selected: Bool) {
+    public func configure(path: T9PinyinPath, selected: Bool) {
         self.path = path
         titleLabel.text = path.displayText
         applySelectionStyle(selected: selected)

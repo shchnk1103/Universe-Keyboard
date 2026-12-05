@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 import XCTest
 

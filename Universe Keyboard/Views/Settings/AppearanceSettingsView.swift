@@ -10,21 +10,12 @@ import SwiftUI
 enum DisplayAppearanceCopy {
     static let navigationTitle = "显示与外观"
     static let characterKeyStyleEntryTitle = "字符键样式"
-    static let relocatedEntryTitles = [
-        KeyboardHeightSettingsCopy.title, CandidateFontSettingsCopy.title, characterKeyStyleEntryTitle,
-    ]
+    static let relocatedEntryTitles: [String] = []
 }
 
 struct AppearanceSettingsView: View {
     @AppStorage(AppAppearance.storageKey, store: AppAppearance.storage)
     private var appearanceRawValue = AppAppearance.system.rawValue
-    #if DEBUG
-        @AppStorage(
-            KeyboardAppearanceSettingsKey.liquidGlassMaterialEnabled,
-            store: UserDefaults(suiteName: universeAppGroupID)
-        )
-        private var liquidGlassMaterialEnabled = false
-    #endif
 
     private var appearance: AppAppearance {
         AppAppearance(rawValue: appearanceRawValue) ?? .system
@@ -40,10 +31,7 @@ struct AppearanceSettingsView: View {
                         }
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: option.symbolName)
-                                .font(.body.weight(.medium))
-                                .frame(width: 28, height: 28)
-                                .foregroundStyle(.primary)
+                            AppIconTile(systemImage: option.symbolName)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.title)
@@ -84,30 +72,6 @@ struct AppearanceSettingsView: View {
                 Text("按钮与选中状态采用随外观切换的黑白高对比样式。")
             }
 
-            // PB-015 PR-4（M2）：从键盘布局页迁入的两个 Entry（Section 形态）。
-            KeyboardHeightSettingsEntry()
-            CandidateFontSettingsEntry()
-
-            // PB-015 SETTINGS-POLISH §1：字符键样式 Entry 从「键盘布局」页迁入。
-            Section {
-                NavigationLink(DisplayAppearanceCopy.characterKeyStyleEntryTitle) {
-                    CharacterKeyStyleSettingsView()
-                }
-            }
-
-            #if DEBUG
-                Section {
-                    ToggleRow(
-                        title: "实验性 Liquid Glass 材质",
-                        description: "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。",
-                        isOn: $liquidGlassMaterialEnabled
-                    )
-                } header: {
-                    Text("实验性功能")
-                } footer: {
-                    Text("该开关用于调试键盘外观。开启后需要重新唤起键盘，才能稳定观察扩展中的材质变化。")
-                }
-            #endif
         }
         .navigationTitle(DisplayAppearanceCopy.navigationTitle)
         .tint(.primary)
@@ -131,9 +95,9 @@ private struct ThemeSample: View {
         .frame(maxWidth: .infinity)
         .frame(height: 40)
         .background(background)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous)
                 .stroke(Color.primary.opacity(0.12), lineWidth: 1)
         }
     }

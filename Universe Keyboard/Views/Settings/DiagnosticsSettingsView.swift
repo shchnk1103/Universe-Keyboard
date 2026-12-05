@@ -11,6 +11,18 @@ enum DiagnosticsSettingsCopy {
     /// Release 可见的实验开关审计区块标题。
     static let experimentalAuditSectionTitle = "实验开关审计"
 
+    /// 「查看与管理」区块的行清单（顺序固定）。
+    ///
+    /// 「智能纠错」整页自原位置迁入本页作为一行（设计 r1 决策 2），因此该标题必须
+    /// 出现在本页清单里、且不得再出现在根页 Nav 行清单里。
+    static let reviewSectionTitle = "查看与管理"
+    static let recordsRowTitle = "查看记录"
+    static let benchmarkRowTitle = "智能纠错"
+    static let releaseEvidenceRowTitle = "发布证据"
+    static var reviewRowTitles: [String] {
+        [recordsRowTitle, benchmarkRowTitle, releaseEvidenceRowTitle]
+    }
+
     /// Debug 区间内的内部实验开关区块标题。
     static let developerExperimentSectionTitle = "内部实验开关"
 
@@ -32,6 +44,8 @@ enum DiagnosticsSettingsCopy {
 /// - Category flags stay in a plain `@State` dictionary (no `@Observable` fan-out).
 struct DiagnosticsSettingsView: View {
     @Bindable var notificationSettings: AppNotificationSettingsModel
+    /// Search deep link target (`diag.audit` / `diag.evidence`).
+    var anchor: String? = nil
     @State private var loggingEnabled: Bool = {
         UserDefaults(suiteName: universeAppGroupID)?.bool(forKey: "logging_enabled") ?? false
     }()
@@ -45,6 +59,10 @@ struct DiagnosticsSettingsView: View {
     #if DEBUG
         @State private var highFidelityEnabled = false
         @State private var keyHitboxOverlayEnabled = false
+        @AppStorage(
+            KeyboardAppearanceSettingsKey.liquidGlassMaterialEnabled,
+            store: UserDefaults(suiteName: universeAppGroupID)
+        ) private var liquidGlassMaterialEnabled = false
 
         @AppStorage(
             TypoCorrectionExperimentalSettings.insertionEnabledKey,
@@ -67,34 +85,37 @@ struct DiagnosticsSettingsView: View {
     }
 
     var body: some View {
-        Form {
-            statusSection
-            recordingControlSection
-            categoriesSection
-            #if DEBUG
-                highFidelitySection
-                keyHitboxOverlaySection
-                developerExperimentSection
-            #endif
-            reviewSection
-            advancedSection
-            experimentalAuditSection
-        }
-        .navigationTitle(DiagnosticsSettingsCopy.navigationTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .tint(.primary)
-        .onAppear {
-            categoryEnabled = DiagnosticsCategoryCatalog.loadEnabledMap()
-            loggingEnabled = defaults?.bool(forKey: "logging_enabled") ?? false
-            #if DEBUG
-                highFidelityEnabled = DiagnosticsHighFidelityConfiguration.isEnabled(in: defaults)
-                keyHitboxOverlayEnabled = DebugKeyHitboxConfiguration.isEnabled(
-                    in: defaults,
-                    isDebugBuild: true
-                )
-                refreshLearnedCorrectionCount()
-                Task { await notificationSettings.synchronizeDiagnosticsHighFidelityExpiryNotification() }
-            #endif
+        ScrollViewReader { proxy in
+            Form {
+                statusSection
+                recordingControlSection
+                categoriesSection
+                #if DEBUG
+                    highFidelitySection
+                    keyHitboxOverlaySection
+                    developerExperimentSection
+                #endif
+                reviewSection
+                advancedSection
+                experimentalAuditSection
+            }
+            .navigationTitle(DiagnosticsSettingsCopy.navigationTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .tint(.primary)
+            .onAppear {
+                categoryEnabled = DiagnosticsCategoryCatalog.loadEnabledMap()
+                loggingEnabled = defaults?.bool(forKey: "logging_enabled") ?? false
+                #if DEBUG
+                    highFidelityEnabled = DiagnosticsHighFidelityConfiguration.isEnabled(in: defaults)
+                    keyHitboxOverlayEnabled = DebugKeyHitboxConfiguration.isEnabled(
+                        in: defaults,
+                        isDebugBuild: true
+                    )
+                    refreshLearnedCorrectionCount()
+                    Task { await notificationSettings.synchronizeDiagnosticsHighFidelityExpiryNotification() }
+                #endif
+                if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+            }
         }
     }
 
@@ -244,6 +265,11 @@ struct DiagnosticsSettingsView: View {
         /// 智能纠错页迁入的内部实验开关（整块带 `#if DEBUG` 边界迁移，键名不改）。
         private var developerExperimentSection: some View {
             Section {
+                ToggleRow(
+                    title: "实验性 Liquid Glass 材质",
+                    description: "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。",
+                    isOn: $liquidGlassMaterialEnabled
+                )
                 Text("仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -312,6 +338,7 @@ struct DiagnosticsSettingsView: View {
                 CapsuleBadge(text: auditModel.experimentalStatusText, color: .purple)
                 CapsuleBadge(text: "通过 \(auditModel.experimentalPassRateText)", color: .blue)
             }
+            .id("diag.audit")
 
             Text("这是 V0.8/V0.9 默认关闭能力的 flag-on 本地审计，只用于判断是否值得进入真机验证，不代表键盘运行时已经启用。")
                 .font(.caption)
@@ -448,25 +475,33 @@ struct DiagnosticsSettingsView: View {
                 DiagnosticsView()
             } label: {
                 HStack {
-                    Label("查看记录", systemImage: "doc.text.magnifyingglass")
+                    Label(DiagnosticsSettingsCopy.recordsRowTitle, systemImage: "doc.text.magnifyingglass")
                     Spacer()
                     Text("实时预览")
                         .foregroundStyle(.secondary)
                 }
             }
 
+            // 智能纠错整页自原位置迁入本页（设计 r1 决策 2）：单入口，本周转。
+            NavigationLink {
+                TypoCorrectionBenchmarkView()
+            } label: {
+                Label(DiagnosticsSettingsCopy.benchmarkRowTitle, systemImage: "wand.and.stars")
+            }
+
             NavigationLink {
                 ReleaseEvidenceView()
             } label: {
                 HStack {
-                    Label("发布证据", systemImage: "checklist")
+                    Label(DiagnosticsSettingsCopy.releaseEvidenceRowTitle, systemImage: "checklist")
                     Spacer()
                     Text("Beta / 外部候选")
                         .foregroundStyle(.secondary)
                 }
             }
+            .id("diag.evidence")
         } header: {
-            Text("查看与管理")
+            Text(DiagnosticsSettingsCopy.reviewSectionTitle)
         } footer: {
             Text("可在记录页刷新、筛选、复制或清空；发布证据页只保存有限字段。请勿分享含敏感上下文的日志。")
         }

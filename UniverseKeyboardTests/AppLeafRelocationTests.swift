@@ -7,6 +7,11 @@ import XCTest
 
 @MainActor
 final class AppLeafRelocationTests: XCTestCase {
+    func testSchemeSubtitleUsesNameAndFallsBackForEmptyName() {
+        XCTAssertEqual(KeyboardLayoutSettingsCopy.schemeSubtitle(name: "雾凇拼音"), "雾凇拼音")
+        XCTAssertEqual(KeyboardLayoutSettingsCopy.schemeSubtitle(name: ""), "未命名方案")
+    }
+
     // MARK: - 双词典文案同步（枚举 case 名不变）
 
     func testUserDictionarySearchEntryUsesNewDisplayName() throws {
@@ -37,9 +42,9 @@ final class AppLeafRelocationTests: XCTestCase {
             "keyboardLayout", "candidateFont", "keyboardHeight", "feedback", "deleteKey",
             "typoCorrection", "typingIntelligence", "rimeSchemes", "advancedInput", "fuzzyPinyin",
             "rimeSync", "userDictionary", "appearance", "notifications", "about", "privacy",
-            "openSource", "localDictionary", "diagnostics", "activationHelp",
+            "openSource", "localDictionary", "diagnostics", "activationHelp", "typingHabits",
         ]
-        XCTAssertEqual(SettingsSearchCatalog.all.count, 20)
+        XCTAssertEqual(SettingsSearchCatalog.all.count, 41)
         XCTAssertEqual(
             Set(SettingsSearchCatalog.all.map { $0.destination.rawValue }),
             expectedRawValues

@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -154,7 +155,9 @@ nonisolated final class PasteToolbarIntegrationTests: XCTestCase {
         let sut = await owner()
         let client = PasteClient()
         sut.controller.textClient = client
-        sut.commitTraceTestDocumentIdentifier = UUID()
+        #if DEBUG
+            sut.commitTraceTestDocumentIdentifier = UUID()
+        #endif
         sut.synchronizeAfterTextChange()
         sut.controller.textClient = client
         client.onInsert = {

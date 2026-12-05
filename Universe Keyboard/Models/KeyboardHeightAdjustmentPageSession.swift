@@ -1,4 +1,5 @@
 import Foundation
+import KeyboardCore
 import Observation
 
 /// 主 App 只管理页面的进入标记与焦点，不读取键盘偏好或完全访问状态。
@@ -6,6 +7,11 @@ import Observation
 final class KeyboardHeightAdjustmentPageSession {
     private(set) var marker: String?
     @ObservationIgnored weak var inputHost: KeyboardHeightInputHostView?
+    private let mode: KeyboardPreviewMarker.Mode
+
+    init(mode: KeyboardPreviewMarker.Mode = .heightAdjustment) {
+        self.mode = mode
+    }
 
     func beginIfNeeded() {
         guard marker == nil else { return }
@@ -14,7 +20,7 @@ final class KeyboardHeightAdjustmentPageSession {
 
     func reopen() {
         inputHost?.stop()
-        marker = KeyboardHeightSettingsCopy.markerPrefix + UUID().uuidString
+        marker = KeyboardPreviewMarker(mode: mode, token: UUID()).documentText
         inputHost?.update(marker: marker)
     }
 

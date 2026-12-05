@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 /// A persistent, invisible UIControl for the part of one touch cell that lies

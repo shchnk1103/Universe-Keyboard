@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 //
 //  KeyboardViewController+CandidateBar.swift
 //  Keyboard
@@ -29,7 +30,7 @@ extension KeyboardViewController {
 
     /// Connects the presentation-only candidate container to controller state.
     func makeCandidateBar() -> UIView {
-        let view = CandidateBarView(
+        let view = KeyboardSurfaceComposer.makeCandidateBar(
             backgroundColor: .clear,
             interactionTarget: self,
             expandAction: #selector(handleCandidateBarTrailingButton)

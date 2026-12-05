@@ -25,6 +25,7 @@
 //
 
 import KeyboardCore
+import KeyboardPreviewUI
 import RimeBridge
 import UIKit
 
@@ -166,8 +167,9 @@ class KeyboardViewController: UIInputViewController {
 
     // MARK: - 视图引用
 
-    /// Liquid Glass-inspired 外层承载面。只负责背景、圆角和轻量层次，不参与输入逻辑。
-    var keyboardSurfaceView: UIView!
+    /// Shared with the App preview. Production installs its own chrome into this host;
+    /// it does not use the preview snapshot rows.
+    var keyboardSurfaceView: KeyboardSurfaceView!
     /// 实验性系统材质层。默认关闭；由主 App 的实验开关控制。
     var keyboardSurfaceMaterialView: UIVisualEffectView!
     /// 统一 surface 底色层。覆盖整个键盘区域，避免候选栏单独形成矩形断层。
@@ -194,6 +196,11 @@ class KeyboardViewController: UIInputViewController {
     /// 激活时 `presentedCandidates` 覆盖为 `T9NumberPadLayout.shortcutSymbols`
     /// 的伪候选，由原生 `CandidateCollectionCell` 管线渲染与提交。
     var isT9NumberPadShortcutStripActive = false
+    /// A settings preview must never send key or candidate actions to its host.
+    var isStylePreview = false
+    /// 样式预览当前画出来的版式；只有它变化才需要重建视图树。
+    var previewedLayoutStyle: KeyboardLayoutStyle?
+    var previewSignalObserver: KeyboardPreviewSignalObserver?
     /// 地球键（输入法切换），iOS 要求所有第三方键盘必须提供
     var nextKeyboardButton: UIButton!
     /// Shift 键，位于第 3 行左侧
@@ -461,9 +468,10 @@ class KeyboardViewController: UIInputViewController {
     // MARK: - 布局常量
 
     /// 键盘内容顶部留白。保留少量空间，避免候选栏贴住系统外层圆角。
-    let keyboardContentTopInset: CGFloat = 2
-    /// 键盘内容底部留白。底部由系统容器提供圆角与安全区域，这里只保留极小间距。
-    let keyboardContentBottomInset: CGFloat = 0
+    /// 数值与设置预览共用 `KeyboardSurfaceBudget`，两端不再各写一个 2。
+    var keyboardContentTopInset: CGFloat { KeyboardSurfaceBudget.contentTopInset }
+    /// 键盘内容底部留白。底部由系统容器提供圆角与安全区域，这里不额外加间距。
+    var keyboardContentBottomInset: CGFloat { KeyboardSurfaceBudget.contentBottomInset }
     /// 候选栏高度（点）。系统键盘外层容器已提供顶部承载面，候选栏保持更紧凑。
     var candidateBarHeight: CGFloat { KeyboardDesignTokens.CandidateBar.totalHeight }
     /// Fixed precise pinyin path bar reservation for Chinese nine-key (ADR 0020).
@@ -507,11 +515,11 @@ class KeyboardViewController: UIInputViewController {
     /// 行内按键水平间距（点）。保持 6pt 紧凑排列，与原生键盘一致（行内键距 < 行间距）。
     let keyHorizontalSpacing: CGFloat = 6
     /// 第三行功能键与字母组之间的分组间距，对齐字母区与底部功能区的视觉节奏。
-    let thirdRowFunctionSpacing: CGFloat = 10
+    let thirdRowFunctionSpacing: CGFloat = KeyboardSurfaceComposer.functionRowSpacing
     /// 主要功能键宽度（Shift、123、删除、语言切换），保持触控舒适但弱化视觉占比。
-    let primaryFunctionKeyWidth: CGFloat = 46
+    let primaryFunctionKeyWidth: CGFloat = KeyboardSurfaceComposer.functionKeyWidth
     /// 功能键 SF Symbol 字号（Delete / Return / Globe / 表情）。与文字标题字号分离。
-    let functionKeySymbolPointSize: CGFloat = 22
+    let functionKeySymbolPointSize: CGFloat = KeyboardSurfaceComposer.functionSymbolPointSize
     /// 字母键文字字号（26 键字母、九键 ABC… 字母组）。
     var characterKeyStyle = CharacterKeyStyle()
     var characterKeyStyleNeedsRead = true
@@ -561,6 +569,9 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        previewSignalObserver = KeyboardPreviewSignalObserver { [weak self] in
+            self?.refreshSettingsPreview()
+        }
         commitTrace.enabled = Logger.isLiveCategoryEnabled(.display)
         controller.t9DiagnosticCaptureEnabled = Logger.isLiveCategoryEnabled(.engine)
         if characterKeyStyleNeedsRead {
@@ -682,6 +693,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        previewSignalObserver = nil
         // PB-013 退出矩阵：键盘隐藏退出标点续接态（进程内存态，随隐藏清理）。
         _ = controller.clearPunctuationContinuation()
         pasteSession.discardPreview()

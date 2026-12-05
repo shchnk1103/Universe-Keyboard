@@ -1,3 +1,4 @@
+import KeyboardPreviewUI
 import XCTest
 
 final class CandidateBarIdleDismissContractTests: XCTestCase {
@@ -6,7 +7,7 @@ final class CandidateBarIdleDismissContractTests: XCTestCase {
         let panel = try sourceFile(
             "Keyboard/Controllers/KeyboardViewController+ExpandedCandidatePanel.swift"
         )
-        let view = try sourceFile("Keyboard/Views/CandidateBar/CandidateBarView.swift")
+        let view = try sourceFile("Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateBarView.swift")
 
         XCTAssertTrue(bar.contains("handleCandidateBarTrailingButton"))
         XCTAssertTrue(bar.contains("dismissKeyboard()"))

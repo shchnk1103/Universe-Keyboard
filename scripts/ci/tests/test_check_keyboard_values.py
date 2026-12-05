@@ -16,7 +16,7 @@ FIXTURE_DOC = """# 键盘数值索引
 | 名称（符号） | 值 | 来源（基线） | 使用处 / 说明 |
 |---|---|---|---|
 | keySpacing | 8 | `Keyboard/Controllers/KeyboardViewController.swift:465` | 行间距 |
-| T9PinyinBar.visibleHeight | 34 | `Keyboard/Views/KeyboardDesignTokens.swift:29` | 已展开可见高度 |
+| T9PinyinBar.visibleHeight | 34 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift:29` | 已展开可见高度 |
 | CandidateFontSettings.storageKey | keyboard_candidate_font_size | `Packages/KeyboardCore/Sources/KeyboardCore/CandidateFontSettings.swift:6` | 共享档位键 |
 """
 
@@ -31,7 +31,7 @@ FIXTURE_TOKENS = """import UIKit
 
 enum KeyboardDesignTokens {
     enum T9PinyinBar {
-        static let visibleHeight: CGFloat = 34
+        static public let visibleHeight: CGFloat = 34
     }
 }
 """
@@ -52,7 +52,7 @@ def make_fixture(root: Path, doc_text: str = FIXTURE_DOC, drop_symbol_line: bool
     controller_dir = root / "Keyboard" / "Controllers"
     controller_dir.mkdir(parents=True)
     (controller_dir / "KeyboardViewController.swift").write_text(FIXTURE_CONTROLLER, encoding="utf-8")
-    tokens_dir = root / "Keyboard" / "Views"
+    tokens_dir = root / "Packages" / "KeyboardPreviewUI" / "Sources" / "KeyboardPreviewUI"
     tokens_dir.mkdir(parents=True)
     (tokens_dir / "KeyboardDesignTokens.swift").write_text(FIXTURE_TOKENS, encoding="utf-8")
     font_dir = root / "Packages" / "KeyboardCore" / "Sources" / "KeyboardCore"
@@ -89,7 +89,7 @@ class CheckKeyboardValuesTests(unittest.TestCase):
             make_fixture(
                 root,
                 doc_text=FIXTURE_DOC.replace(
-                    "| T9PinyinBar.visibleHeight | 34 | `Keyboard/Views/KeyboardDesignTokens.swift:29` | 已展开可见高度 |\n",
+                    "| T9PinyinBar.visibleHeight | 34 | `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/KeyboardDesignTokens.swift:29` | 已展开可见高度 |\n",
                     ""),
             )
             failures = ckv.collect_failures(root, subset_checks())

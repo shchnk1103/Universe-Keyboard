@@ -112,7 +112,36 @@ class KeyboardHeightInputHostView: UIView, UITextFieldDelegate {
     }
 }
 
+/// 选择输入模式的纯逻辑：公开 API 只能看到语言，不能看到扩展标识，所以这里也只能
+/// “尽量选到中文键盘”。当前上下文已经是中文时不动，避免抢掉系统按上下文恢复的键盘。
+enum KeyboardInputModePreference {
+    static let preferredLanguage = "zh-Hans"
+
+    /// 返回需要切换到的模式下标；nil 表示保留当前模式。
+    static func indexToSelect(currentLanguage: String?, activeLanguages: [String?]) -> Int? {
+        if currentLanguage == preferredLanguage { return nil }
+        return activeLanguages.firstIndex { $0 == preferredLanguage }
+    }
+}
+
 final class KeyboardHeightInvisibleTextField: UITextField {
+    // UIKit exposes a mode's language, not its extension identifier. 因此这里最多只能
+    // 选出“某个 zh-Hans 键盘”（可能是系统拼音）；页面始终保留手动切换与 fallback 提示。
+    override var textInputMode: UITextInputMode? {
+        let inherited = super.textInputMode
+        let active = UITextInputMode.activeInputModes
+        guard
+            let index = KeyboardInputModePreference.indexToSelect(
+                currentLanguage: inherited?.primaryLanguage,
+                activeLanguages: active.map(\.primaryLanguage))
+        else { return inherited }
+        return active[index]
+    }
+
+    override var textInputContextIdentifier: String? {
+        "com.DoubleShy0N.Universe-Keyboard.settings-preview"
+    }
+
     override var accessibilityValue: String? {
         get { nil }
         set { /* 标记不得成为可朗读的内容。 */  }

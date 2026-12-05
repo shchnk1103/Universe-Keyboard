@@ -1,4 +1,5 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE

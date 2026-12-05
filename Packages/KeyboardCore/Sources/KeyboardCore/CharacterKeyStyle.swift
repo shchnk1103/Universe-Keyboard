@@ -31,6 +31,15 @@ public struct CharacterKeyStyle: Equatable, Sendable {
         english26 = defaults?.string(forKey: Self.english26Key).flatMap(EnglishCase.init(rawValue:)) ?? .followShift
     }
 
+    /// In-memory style for a live preview. Does not read or write `UserDefaults`.
+    public init(size: Int, bold: Bool, chinese26: ChineseCase, chinese9: ChineseCase, english26: EnglishCase) {
+        self.size = size
+        self.bold = bold
+        self.chinese26 = chinese26
+        self.chinese9 = chinese9
+        self.english26 = english26
+    }
+
     public static func saveSize(_ size: Int, defaults: UserDefaults?) {
         if size == 17 {
             defaults?.removeObject(forKey: sizeKey)

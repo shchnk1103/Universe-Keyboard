@@ -1,7 +1,22 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 extension KeyboardViewController {
+    /// Darwin 通知不带载荷：高度预览只在抬手后收到一次值，样式预览则就地刷新字体。
+    func refreshSettingsPreview() {
+        guard isKeyboardUIInstalled else { return }
+        if isKeyboardHeightAdjusting,
+            let rowHeight = sharedDefaults?.object(forKey: KeyboardPreviewNotification.heightKey) as? Int
+        {
+            previewKeyboardRowHeight(Double(rowHeight))
+            endKeyboardHeightDrag()
+            return
+        }
+        guard isStylePreview else { return }
+        refreshStylePreviewInPlace()
+    }
+
     var isKeyboardHeightAdjusting: Bool { keyboardHeightAdjustmentSession != nil }
 
     /// 跟随宿主文档回调观察标记；已消费标记在退出后仍保持消费状态。
@@ -40,42 +55,37 @@ extension KeyboardViewController {
         if isPinyinPathExpanded { dismissPinyinPathExpandedPanel(animated: false) }
 
         let overlay = KeyboardHeightAdjustmentOverlay()
-        overlay.slider.addTarget(self, action: #selector(changeKeyboardHeightPreview(_:)), for: .valueChanged)
-        overlay.slider.addTarget(
-            self, action: #selector(endKeyboardHeightDrag), for: [.touchUpInside, .touchUpOutside])
-        overlay.slider.addTarget(self, action: #selector(cancelKeyboardHeightDrag), for: .touchCancel)
-        overlay.slider.onAccessibilityAdjustment = { [weak self] increment in
+        overlay.onAccessibilityAdjustment = { [weak self] increment in
             self?.adjustKeyboardHeightAccessibility(increment: increment)
         }
         overlay.resetButton.addTarget(self, action: #selector(resetKeyboardHeightPreview), for: .touchUpInside)
         overlay.cancelButton.addTarget(self, action: #selector(cancelKeyboardHeightAdjustment), for: .touchUpInside)
         overlay.confirmButton.addTarget(self, action: #selector(confirmKeyboardHeightAdjustment), for: .touchUpInside)
-        overlay.nextKeyboardButton.addTarget(
-            self, action: #selector(switchKeyboardDuringHeightAdjustment), for: .touchUpInside)
+        overlay.resetConfirmButton.addTarget(
+            self, action: #selector(confirmKeyboardHeightReset), for: .touchUpInside)
+        overlay.resetCancelButton.addTarget(
+            self, action: #selector(dismissKeyboardHeightResetSheet), for: .touchUpInside)
         overlay.onEscape = { [weak self] in self?.cancelKeyboardHeightAdjustment() }
         keyboardHeightAdjustmentOverlay = overlay
         view.addSubview(overlay)
         layoutKeyboardHeightAdjustmentOverlay()
         Logger.shared.debug("keyboardHeightAdjustment: entered", category: .display)
-        UIAccessibility.post(notification: .layoutChanged, argument: overlay.slider)
+        UIAccessibility.post(notification: .layoutChanged, argument: overlay)
     }
 
     /// 意图上限只由产品方向封顶决定；宿主预算只影响本次显示。
     func keyboardHeightAdjustmentMaximum() -> Int? {
         guard let geometry = currentKeyboardHeightGeometry() else { return nil }
         let fixedHeight =
-            keyboardContentTopInset + candidateBarHeight + keySpacing * 2
-            + keyboardGroupSpacing + keyboardContentBottomInset + presentedT9PinyinPathBarHeight
+            KeyboardSurfaceBudget.chromeHeight(
+                verticalSpacing: keySpacing, groupSpacing: keyboardGroupSpacing,
+                includesPathBar: false) + presentedT9PinyinPathBarHeight
         guard
             let maximum = try? KeyboardHeightSettings(savedRowHeight: Int.max).effectiveRowHeight(
                 orientation: geometry.isLandscape ? .landscape : .portrait,
                 screenHeight: geometry.screenHeight, fixedHeight: Double(fixedHeight))
         else { return nil }
         return maximum
-    }
-
-    @objc func changeKeyboardHeightPreview(_ sender: UISlider) {
-        previewKeyboardRowHeight(Double(sender.value))
     }
 
     func previewKeyboardRowHeight(_ value: Double) {
@@ -113,18 +123,37 @@ extension KeyboardViewController {
         layoutKeyboardHeightAdjustmentOverlay()
     }
 
+    /// 第一段：只把面板切成二段确认，不 present 任何控制器，键盘保持当前输入模式。
     @objc func resetKeyboardHeightPreview() {
-        guard var session = keyboardHeightAdjustmentSession else { return }
+        keyboardHeightAdjustmentOverlay?.showResetConfirmation()
+    }
+
+    @objc func dismissKeyboardHeightResetSheet() {
+        keyboardHeightAdjustmentOverlay?.hideResetConfirmation()
+    }
+
+    /// 仅在二段确认里点头后才调用：回到默认行高，并立即把真实键盘改到该高度。
+    /// 整个过程不切输入模式，因此不会掉回系统键盘。
+    @objc func confirmKeyboardHeightReset() {
+        applyKeyboardHeightReset()
+        keyboardHeightAdjustmentOverlay?.hideResetConfirmation()
+    }
+
+    /// 重置只回到默认值并立即生效；保存与否仍由 `确认` 决定。
+    func applyKeyboardHeightReset() {
+        guard var session = keyboardHeightAdjustmentSession,
+            let maximum = keyboardHeightAdjustmentMaximum()
+        else { return }
         session.reset()
+        session.applyPending(maximum: maximum)
         keyboardHeightAdjustmentSession = session
-        updateKeyboardHeightPendingDisplay()
+        synchronizeKeyboardHeightLayout()
+        layoutKeyboardHeightAdjustmentOverlay()
     }
 
     private func updateKeyboardHeightPendingDisplay() {
-        guard let session = keyboardHeightAdjustmentSession,
-            let maximum = session.dragMaximum ?? keyboardHeightAdjustmentMaximum()
-        else { return }
-        keyboardHeightAdjustmentOverlay?.update(rowHeight: session.pendingRowHeight, maximum: maximum)
+        guard let session = keyboardHeightAdjustmentSession else { return }
+        keyboardHeightAdjustmentOverlay?.update(rowHeight: session.pendingRowHeight)
     }
 
     @objc func cancelKeyboardHeightAdjustment() {
@@ -145,11 +174,6 @@ extension KeyboardViewController {
         dismissKeyboard()
     }
 
-    @objc func switchKeyboardDuringHeightAdjustment() {
-        finishKeyboardHeightAdjustment(.keyboardSwitched)
-        advanceToNextInputMode()
-    }
-
     func finishKeyboardHeightAdjustment(_ reason: KeyboardHeightAdjustmentExit) {
         guard let session = keyboardHeightAdjustmentSession else { return }
         keyboardHeightAdjustmentSession = nil
@@ -165,7 +189,14 @@ extension KeyboardViewController {
         keyboardSurfaceView?.isUserInteractionEnabled = true
         keyboardSurfaceView?.accessibilityElementsHidden = false
         synchronizeKeyboardHeightLayout()
+        publishKeyboardHeightExit(reason)
         Logger.shared.debug("keyboardHeightAdjustment: \(reason.rawValue)", category: .display)
+    }
+
+    /// 取消 / 确认都在键盘里结束会话：把终态写进 App Group 并发一次 Darwin 通知，
+    /// 主 App 据此收起键盘并返回上一页（human-verify #6）。
+    private func publishKeyboardHeightExit(_ reason: KeyboardHeightAdjustmentExit) {
+        KeyboardPreviewHeightExit(reason: reason.rawValue).publish(defaults: sharedDefaults)
     }
 
     func layoutKeyboardHeightAdjustmentOverlay() {

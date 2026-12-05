@@ -86,6 +86,16 @@ extension KeyboardViewController {
         // UIKit may report document changes before the visible keyboard hierarchy is installed.
         guard isKeyboardUIInstalled else { return }
 
+        let preview =
+            KeyboardPreviewMarker.parse(
+                before: proxy.documentContextBeforeInput, after: proxy.documentContextAfterInput
+            )?.mode == .stylePreview
+        if preview != isStylePreview {
+            isStylePreview = preview
+            reloadKeyboard()
+        }
+        rootStack.isUserInteractionEnabled = !preview
+
         nextKeyboardButton?.setTitleColor(proxy.keyboardAppearance == .dark ? .white : .black, for: [])
         updateReturnKeyAppearance()
 

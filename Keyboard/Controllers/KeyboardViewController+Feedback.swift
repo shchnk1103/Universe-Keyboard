@@ -1,6 +1,7 @@
 import CoreFoundation
 import Foundation
 import KeyboardCore
+import KeyboardPreviewUI
 import RimeBridge
 import UIKit
 

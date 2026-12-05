@@ -1,76 +1,103 @@
 import KeyboardCore
 import UIKit
 
-/// 覆盖整个输入面，空白处也截获触摸；控件与按键扩大触区没有共享命中路径。
-final class KeyboardHeightAdjustmentSlider: UISlider {
-    var onAccessibilityAdjustment: ((Bool) -> Void)?
-
-    override func accessibilityIncrement() { onAccessibilityAdjustment?(true) }
-    override func accessibilityDecrement() { onAccessibilityAdjustment?(false) }
-}
-
+/// 覆盖整个输入面截获触摸：行高由设置页的窗口层拖动指示器驱动，这里只把
+/// `重置 / 取消 / 确认` 直接渲染在预览键盘上。iOS 26 起用 Liquid Glass，
+/// 更早系统退回 Material 毛玻璃。
+///
+/// 重置的确认在面板内完成，**不**present 任何控制器：从键盘扩展里弹出
+/// `UIAlertController` 会让系统输入会话失活，键盘被切回系统键盘
+/// （human-verify #5）。内置确认既保住当前键盘，也保留不可撤销操作的二段确认。
 final class KeyboardHeightAdjustmentOverlay: UIView {
-    let slider = KeyboardHeightAdjustmentSlider()
-    let valueLabel = UILabel()
     let resetButton = UIButton(type: .system)
     let cancelButton = UIButton(type: .system)
     let confirmButton = UIButton(type: .system)
-    let nextKeyboardButton = UIButton(type: .system)
+    let resetPromptLabel = UILabel()
+    let resetConfirmButton = UIButton(type: .system)
+    let resetCancelButton = UIButton(type: .system)
     var onEscape: (() -> Void)?
+    var onAccessibilityAdjustment: ((Bool) -> Void)?
+
+    private let actionRow = UIStackView()
+    private let resetRow = UIStackView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        backgroundColor = .clear
         accessibilityViewIsModal = true
+        accessibilityLabel = "键盘行高"
+        accessibilityTraits.insert(.adjustable)
+
+        let glass = UIVisualEffectView(effect: Self.panelEffect())
+        glass.layer.cornerRadius = 16
+        glass.clipsToBounds = true
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(glass)
+
         let panel = UIStackView()
         panel.axis = .vertical
         panel.spacing = 8
         panel.isLayoutMarginsRelativeArrangement = true
         panel.directionalLayoutMargins = .init(top: 12, leading: 16, bottom: 12, trailing: 16)
-        panel.backgroundColor = .secondarySystemBackground
-        panel.layer.cornerRadius = 12
         panel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(panel)
+        glass.contentView.addSubview(panel)
 
-        valueLabel.font = .preferredFont(forTextStyle: .headline)
-        valueLabel.textColor = .label
-        valueLabel.textAlignment = .center
-        panel.addArrangedSubview(valueLabel)
-        slider.accessibilityLabel = "键盘行高"
-        slider.accessibilityTraits.insert(.adjustable)
-        slider.accessibilityIdentifier = "keyboardHeightSlider"
-        slider.isContinuous = true
-        slider.tintColor = .label
-        slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        panel.addArrangedSubview(slider)
-
-        let actions = UIStackView()
-        actions.distribution = .fillEqually
-        actions.spacing = 8
+        actionRow.axis = .horizontal
+        actionRow.distribution = .fillEqually
+        actionRow.spacing = 8
         for (button, title, identifier) in [
-            (nextKeyboardButton, "", "keyboardHeightNextKeyboard"),
             (resetButton, "重置", "keyboardHeightReset"),
             (cancelButton, "取消", "keyboardHeightCancel"),
-            (confirmButton, "确定", "keyboardHeightConfirm"),
+            (confirmButton, "确认", "keyboardHeightConfirm"),
         ] {
             button.setTitle(title, for: .normal)
             button.tintColor = .label
             button.accessibilityIdentifier = identifier
             button.titleLabel?.font = .preferredFont(forTextStyle: .body)
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            actions.addArrangedSubview(button)
+            actionRow.addArrangedSubview(button)
         }
-        nextKeyboardButton.setImage(UIImage(systemName: "globe"), for: .normal)
-        nextKeyboardButton.accessibilityLabel = "切换键盘"
-        panel.addArrangedSubview(actions)
-        let preferredWidth = panel.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
+        panel.addArrangedSubview(actionRow)
+
+        resetRow.axis = .vertical
+        resetRow.spacing = 8
+        resetRow.isHidden = true
+        resetPromptLabel.text = "将键盘高度恢复为默认值。"
+        resetPromptLabel.font = .preferredFont(forTextStyle: .footnote)
+        resetPromptLabel.textColor = .secondaryLabel
+        resetPromptLabel.textAlignment = .center
+        resetPromptLabel.adjustsFontForContentSizeCategory = true
+        resetRow.addArrangedSubview(resetPromptLabel)
+        let resetActions = UIStackView()
+        resetActions.axis = .horizontal
+        resetActions.distribution = .fillEqually
+        resetActions.spacing = 8
+        for (button, title, identifier) in [
+            (resetConfirmButton, "确认重置", "keyboardHeightResetConfirm"),
+            (resetCancelButton, "取消", "keyboardHeightResetCancel"),
+        ] {
+            button.setTitle(title, for: .normal)
+            button.tintColor = .label
+            button.accessibilityIdentifier = identifier
+            button.titleLabel?.font = .preferredFont(forTextStyle: .body)
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            resetActions.addArrangedSubview(button)
+        }
+        resetRow.addArrangedSubview(resetActions)
+        panel.addArrangedSubview(resetRow)
+
+        let preferredWidth = glass.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
         preferredWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            panel.centerXAnchor.constraint(equalTo: centerXAnchor),
-            panel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            panel.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
-            panel.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 12),
-            panel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
+            glass.centerXAnchor.constraint(equalTo: centerXAnchor),
+            glass.centerYAnchor.constraint(equalTo: centerYAnchor),
+            glass.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
+            glass.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 12),
+            glass.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
+            panel.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
             preferredWidth,
         ])
     }
@@ -78,16 +105,39 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// 面板材质：iOS 26+ 的 Liquid Glass，更早系统使用系统 Material 毛玻璃。
+    private static func panelEffect() -> UIVisualEffect {
+        if #available(iOS 26.0, *) {
+            return UIGlassEffect(style: .regular)
+        }
+        return UIBlurEffect(style: .systemMaterial)
+    }
+
+    /// 第一段：请求重置，等到用户真的确认才动会话。全程不离开当前键盘。
+    func showResetConfirmation() {
+        actionRow.isHidden = true
+        resetRow.isHidden = false
+        UIAccessibility.post(notification: .screenChanged, argument: resetPromptLabel)
+    }
+
+    func hideResetConfirmation() {
+        resetRow.isHidden = true
+        actionRow.isHidden = false
+    }
+
+    var isConfirmingReset: Bool { !resetRow.isHidden }
+
+    override func accessibilityIncrement() { onAccessibilityAdjustment?(true) }
+
+    override func accessibilityDecrement() { onAccessibilityAdjustment?(false) }
+
     override func accessibilityPerformEscape() -> Bool {
         onEscape?()
         return true
     }
 
-    func update(rowHeight: Int, maximum: Int) {
-        slider.minimumValue = Float(KeyboardHeightSettings.minimumRowHeight)
-        slider.maximumValue = Float(maximum)
-        slider.value = Float(rowHeight)
-        slider.accessibilityValue = "\(rowHeight) 点"
-        valueLabel.text = "键盘行高 · \(rowHeight) 点"
+    /// 可见的数值行已被移除（human-verify #2）；数值只通过辅助功能朗读。
+    func update(rowHeight: Int) {
+        accessibilityValue = "\(rowHeight) 点"
     }
 }

@@ -3,6 +3,24 @@ public struct KeyboardHeightSettings: Equatable, Sendable {
     public static let defaultRowHeight = 45
     public static let minimumRowHeight = 40
 
+    /// Maps the settings preview well to the portrait row-height budget.
+    public static func rowHeight(wellHeight: Double, sceneHeight: Double) throws -> Int {
+        guard wellHeight.isFinite, sceneHeight.isFinite, sceneHeight > 0 else {
+            throw ResolutionError.invalidGeometry
+        }
+        let upper = ((sceneHeight * 0.5 - 108) / 4).rounded(.down)
+        guard upper.isFinite, upper < Double(Int.max) else {
+            throw ResolutionError.invalidGeometry
+        }
+        guard upper >= Double(minimumRowHeight) else {
+            throw ResolutionError.insufficientHeight
+        }
+        let fraction = min(max((wellHeight - 80) / 80, 0), 1)
+        let proposed = Int((Double(minimumRowHeight) + fraction * (upper - Double(minimumRowHeight))).rounded())
+        return try KeyboardHeightSettings(savedRowHeight: proposed).effectiveRowHeight(
+            orientation: .portrait, screenHeight: sceneHeight, fixedHeight: 108)
+    }
+
     public enum Orientation: Sendable {
         case portrait
         case landscape

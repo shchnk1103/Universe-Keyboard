@@ -2,26 +2,26 @@ import KeyboardCore
 import UIKit
 
 @MainActor
-enum CandidateTouchDiagnostics {
+public enum CandidateTouchDiagnostics {
     private static var cachedDisplayEnabled = false
 
-    static var isEnabled: Bool {
+    static public var isEnabled: Bool {
         cachedDisplayEnabled
     }
 
     /// 与其他共享设置一起在键盘启动/重新显示时刷新。
     /// 触控回调只读取内存值，避免在 `pointInside` / `hitTest` 中访问 App Group。
-    static func refreshFromSharedSettings() {
+    static public func refreshFromSharedSettings() {
         cachedDisplayEnabled = Logger.isLiveCategoryEnabled(.display)
     }
-    static let minimumLogInterval: CFTimeInterval = 0.08
+    static public let minimumLogInterval: CFTimeInterval = 0.08
 
-    static func viewName(_ view: UIView?) -> String {
+    static public func viewName(_ view: UIView?) -> String {
         guard let view else { return "nil" }
         return String(describing: type(of: view))
     }
 
-    static func viewPath(_ view: UIView?, limit: Int = 4) -> String {
+    static public func viewPath(_ view: UIView?, limit: Int = 4) -> String {
         guard let view else { return "nil" }
         var parts: [String] = []
         var current: UIView? = view
@@ -34,7 +34,7 @@ enum CandidateTouchDiagnostics {
         return parts.joined(separator: "<")
     }
 
-    static func gestureStateName(_ state: UIGestureRecognizer.State) -> String {
+    static public func gestureStateName(_ state: UIGestureRecognizer.State) -> String {
         switch state {
         case .possible: return "possible"
         case .began: return "began"
@@ -46,32 +46,32 @@ enum CandidateTouchDiagnostics {
         }
     }
 
-    static func pointDescription(_ point: CGPoint) -> String {
+    static public func pointDescription(_ point: CGPoint) -> String {
         "(\(Int(point.x)),\(Int(point.y)))"
     }
 }
 
-final class CandidateCollectionView: UICollectionView {
+final public class CandidateCollectionView: UICollectionView {
     private var lastPointInsideDiagnosticLogTime: CFTimeInterval = 0
     private var lastHitTestDiagnosticLogTime: CFTimeInterval = 0
     private var lastPanDiagnosticLogTime: CFTimeInterval = 0
     private var lastPanDiagnosticState: UIGestureRecognizer.State = .possible
     #if DEBUG
-        var onCandidateGestureTerminal: ((_ didBegin: Bool, _ wasCancelled: Bool) -> Void)?
+        public var onCandidateGestureTerminal: ((_ didBegin: Bool, _ wasCancelled: Bool) -> Void)?
         private var didCurrentPanBegin = false
     #endif
 
-    override init(frame: CGRect, collectionViewLayout layout: UICollectionViewLayout) {
+    override public init(frame: CGRect, collectionViewLayout layout: UICollectionViewLayout) {
         super.init(frame: frame, collectionViewLayout: layout)
         panGestureRecognizer.addTarget(self, action: #selector(logPanState(_:)))
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required public init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let result = super.point(inside: point, with: event)
         logTouch(
             "collection pointInside",
@@ -82,7 +82,7 @@ final class CandidateCollectionView: UICollectionView {
         return result
     }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let result = super.hitTest(point, with: event)
         let indexPath = indexPathForItem(at: point)
         let resolved = resolvedItemHitView(

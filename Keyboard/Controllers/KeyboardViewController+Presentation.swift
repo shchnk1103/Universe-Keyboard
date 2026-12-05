@@ -1,11 +1,11 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
 
 extension KeyboardViewController {
     /// 在系统输入容器中安装内容；所有行与总高使用同一份有效行高。
     func setupRootStack() {
-        keyboardSurfaceView = UIView()
-        keyboardSurfaceView.translatesAutoresizingMaskIntoConstraints = false
+        keyboardSurfaceView = KeyboardSurfaceView(productionHost: ())
 
         keyboardSurfaceMaterialView = UIVisualEffectView(effect: nil)
         keyboardSurfaceMaterialView.translatesAutoresizingMaskIntoConstraints = false
@@ -27,10 +27,12 @@ extension KeyboardViewController {
         applyKeyboardSurfaceStyle()
 
         view.addSubview(keyboardSurfaceView)
-        keyboardSurfaceView.addSubview(keyboardSurfaceMaterialView)
-        keyboardSurfaceView.addSubview(keyboardSurfaceFillView)
-        keyboardSurfaceView.addSubview(keyboardSurfaceHighlightView)
-        keyboardSurfaceView.addSubview(rootStack)
+        keyboardSurfaceView.installProductionChrome(
+            material: keyboardSurfaceMaterialView,
+            fill: keyboardSurfaceFillView,
+            highlight: keyboardSurfaceHighlightView,
+            content: rootStack
+        )
         NSLayoutConstraint.activate([
             keyboardSurfaceView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             keyboardSurfaceView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -102,7 +104,7 @@ extension KeyboardViewController {
         candidateCellSizeCache.removeAll(keepingCapacity: true)
         rootStack.alpha = 1
         rootStack.isHidden = false
-        rootStack.isUserInteractionEnabled = true
+        rootStack.isUserInteractionEnabled = !isStylePreview
         clearAllRows()
         if shouldReserveT9PinyinPathBar {
             let pathBar = makeT9PinyinPathBar()
@@ -216,6 +218,24 @@ extension KeyboardViewController {
         #endif
         candidateExpandedPanel = nil
         expandedPanelScrollView = nil
+        if isStylePreview {
+            let layout = KeyboardLayoutStyle.resolve(
+                sharedDefaults?.string(forKey: KeyboardPreviewNotification.layoutKey))
+            previewedLayoutStyle = layout
+            if layout == .nineKey {
+                for row in makeT9NineKeyChrome() { rootStack.addArrangedSubview(row) }
+            } else {
+                let top = makeLetterRow(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"])
+                let middle = makeLetterRow(["a", "s", "d", "f", "g", "h", "j", "k", "l"], horizontalInset: 18)
+                let third = makeLetterThirdRow()
+                let bottom = makeBottomRow(pageSwitchTitle: pageSwitchTitle, includeDelete: false)
+                KeyboardSurfaceComposer.installTwentySixLetterPage(
+                    into: rootStack, top: top, middle: middle, third: third, bottom: bottom,
+                    groupSpacing: keyboardGroupSpacing)
+            }
+            return
+        }
+        previewedLayoutStyle = nil
         switch state.currentPage {
         case .letters:
             let usesT9Chrome =
@@ -228,14 +248,14 @@ extension KeyboardViewController {
                     rootStack.addArrangedSubview(view)
                 }
             } else {
-                rootStack.addArrangedSubview(makeLetterRow(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]))
-                rootStack.addArrangedSubview(
-                    makeLetterRow(["a", "s", "d", "f", "g", "h", "j", "k", "l"], horizontalInset: 18)
-                )
+                let top = makeLetterRow(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"])
+                let middle = makeLetterRow(["a", "s", "d", "f", "g", "h", "j", "k", "l"], horizontalInset: 18)
                 let thirdRow = makeLetterThirdRow()
-                rootStack.addArrangedSubview(thirdRow)
-                rootStack.setCustomSpacing(keyboardGroupSpacing, after: thirdRow)
-                rootStack.addArrangedSubview(makeBottomRow(pageSwitchTitle: pageSwitchTitle, includeDelete: false))
+                let bottom = makeBottomRow(pageSwitchTitle: pageSwitchTitle, includeDelete: false)
+                KeyboardSurfaceComposer.installTwentySixLetterPage(
+                    into: rootStack, top: top, middle: middle, third: thirdRow, bottom: bottom,
+                    groupSpacing: keyboardGroupSpacing
+                )
             }
         case .numbers:
             if (state.inputMode == .chinese && cachedLayoutStyle == .nineKey && cachedT9ReadinessMatched)

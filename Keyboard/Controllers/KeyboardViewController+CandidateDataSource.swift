@@ -1,12 +1,6 @@
 import KeyboardCore
+import KeyboardPreviewUI
 import UIKit
-
-private enum CandidateSizing {
-    /// 视觉间距并入 cell 尺寸；layout spacing 保持为 0，避免候选之间出现真实触控空洞。
-    static let visualHorizontalGap: CGFloat = 4
-    static let minimumTouchWidth: CGFloat = 44
-    static let correctionHintSpacing: CGFloat = 3
-}
 
 /// 使用结构化键避免每次布局查询都拼接包含候选文本的临时字符串。
 struct CandidateCellSizeCacheKey: Hashable {
@@ -26,6 +20,12 @@ extension KeyboardViewController: UICollectionViewDataSource, UICollectionViewDe
     /// PB-009-SHORTCUT-BAR-REUSE-001：数字页快捷栏激活时覆盖为快捷符号伪候选，
     /// 与正常候选共用同一渲染/点击管线。
     var presentedCandidates: [CandidateItem] {
+        if isStylePreview {
+            // 样式预览（human-verify #3）：候选栏只放候选词。
+            // 「ni hao」是输入框里的拼写，26 键预览不得把它塞进候选栏；
+            // 九键预览的拼写照旧走专用拼音栏（见 refreshStylePreviewT9PinyinPathBar）。
+            return ["你", "好", "你好"].map { CandidateItem(title: $0, kind: .candidate) }
+        }
         if shouldBlockT9RecoveryPresentation { return [] }
         if isT9NumberPadShortcutStripActive { return Self.numberPadShortcutCandidateItems }
         return accumulatedCandidates
@@ -207,32 +207,15 @@ extension KeyboardViewController: UICollectionViewDataSource, UICollectionViewDe
             return cachedSize
         }
 
-        let font = candidateFontSnapshot.titleFont(kind: item.kind, preferred: preferred)
-        let titleInsets: CGFloat = preferred ? 16 : 24
-        let titleWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width + titleInsets)
-        let hintWidth: CGFloat
-        if let correctionHint {
-            let hintFont = candidateFontSnapshot.correctionHintFont
-            hintWidth =
-                CandidateSizing.correctionHintSpacing
-                + ceil((correctionHint as NSString).size(withAttributes: [.font: hintFont]).width)
-        } else {
-            hintWidth = 0
-        }
-        let naturalWidth = max(
-            CandidateSizing.minimumTouchWidth,
-            titleWidth + hintWidth
+        let size = CandidateBarItemSizing.size(
+            title: title,
+            correctionHint: correctionHint,
+            preferred: preferred,
+            expanded: isExpanded,
+            font: candidateFontSnapshot.titleFont(kind: item.kind, preferred: preferred),
+            hintFont: candidateFontSnapshot.correctionHintFont,
+            collectionWidth: collectionView.bounds.width
         )
-        let size: CGSize
-        if collectionView === candidateCollectionView {
-            size = CGSize(width: naturalWidth + CandidateSizing.visualHorizontalGap, height: itemHeight)
-        } else {
-            let maxWidth = max(44, collectionView.bounds.width - 16)
-            size = CGSize(
-                width: min(maxWidth, naturalWidth + CandidateSizing.visualHorizontalGap),
-                height: itemHeight
-            )
-        }
         candidateCellSizeCache[cacheKey] = size
         return size
     }

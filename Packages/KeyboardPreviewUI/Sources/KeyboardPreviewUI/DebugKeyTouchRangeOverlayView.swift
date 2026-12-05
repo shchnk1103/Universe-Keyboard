@@ -3,12 +3,17 @@ import UIKit
 #if DEBUG
     /// In-memory overlay flag. Set only from settings snapshots / visibility.
     /// `hitTest` must never read App Group to decide this.
-    enum DebugHitboxOverlayPresentation {
-        static var isShowing = false
-        static var probeLine = "hit=—"
-        static var refreshProbeLabel: (() -> Void)?
+    ///
+    /// Debug scratch state is only ever touched from UIKit drawing/hit-testing
+    /// code, which is already main-actor isolated; the annotation replaces the
+    /// previous `nonisolated(unsafe)` escape hatch with that real isolation.
+    @MainActor
+    public enum DebugHitboxOverlayPresentation {
+        static public var isShowing = false
+        static public var probeLine = "hit=—"
+        static public var refreshProbeLabel: (() -> Void)?
 
-        static func publishProbeLine(_ line: String) {
+        static public func publishProbeLine(_ line: String) {
             probeLine = line
             refreshProbeLabel?()
         }
@@ -19,13 +24,13 @@ import UIKit
     /// Solid orange traces `touchFrame`. Dashed teal traces `visualFrame`.
     /// Both are shape-layer paths — the view border is not the touch outline,
     /// so a large parent frame cannot fake a single merged key box.
-    final class DebugKeyTouchRangeOverlayView: UIView {
+    final public class DebugKeyTouchRangeOverlayView: UIView {
         private let touchOutline = CAShapeLayer()
         private let slopFill = CAShapeLayer()
         private let visualOutline = CAShapeLayer()
         private let contentOutline = CAShapeLayer()
 
-        override init(frame: CGRect) {
+        override public init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
@@ -52,11 +57,11 @@ import UIKit
             layer.addSublayer(contentOutline)
         }
 
-        required init?(coder: NSCoder) {
+        required public init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
-        func apply(
+        public func apply(
             touchFrame: CGRect,
             visualFrame: CGRect,
             contentFrame: CGRect? = nil,
@@ -103,11 +108,11 @@ import UIKit
 
     /// Paints every key box on the keyboard surface. Must not live inside a
     /// `UIStackView` (unarranged stack children get stretched into columns).
-    final class DebugKeyTouchRangeOverlayCanvas: UIView {
+    final public class DebugKeyTouchRangeOverlayCanvas: UIView {
         private var itemViews: [DebugKeyTouchRangeOverlayView] = []
         private let probeLabel = UILabel()
 
-        override init(frame: CGRect) {
+        override public init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
@@ -120,11 +125,11 @@ import UIKit
             addSubview(probeLabel)
         }
 
-        required init?(coder: NSCoder) {
+        required public init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
-        func render(items: [(touch: CGRect, visual: CGRect)]) {
+        public func render(items: [(touch: CGRect, visual: CGRect)]) {
             while itemViews.count < items.count {
                 let view = DebugKeyTouchRangeOverlayView()
                 addSubview(view)
@@ -143,14 +148,14 @@ import UIKit
             bringSubviewToFront(probeLabel)
         }
 
-        func setProbeDigest(_ text: String) {
+        public func setProbeDigest(_ text: String) {
             probeLabel.text = text
             probeLabel.sizeToFit()
             probeLabel.frame.origin = CGPoint(x: 6, y: 2)
         }
     }
 
-    extension CGRect {
+    public extension CGRect {
         fileprivate func nearlyEqual(to other: CGRect, tolerance: CGFloat = 1) -> Bool {
             abs(minX - other.minX) <= tolerance
                 && abs(minY - other.minY) <= tolerance

@@ -1,3 +1,4 @@
+import KeyboardPreviewUI
 import UIKit
 import XCTest
 
@@ -201,22 +202,33 @@ nonisolated final class T9AdaptiveRowTests: XCTestCase {
         let first = T9PinyinPath(displayText: "m", replacementRawInput: "m")
         // Production binds the model before unhiding the row. Only normal parent
         // layout follows: no test-side collection reload or forced Cell layout.
-        let reloadsBeforeFirstPath = bar.debugPathReloadCount
+        #if DEBUG
+            let reloadsBeforeFirstPath = bar.debugPathReloadCount
+        #endif
         bar.setPaths([first], selected: first, compositionRevision: 1)
-        XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 1)
+        #if DEBUG
+            XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 1)
+        #endif
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
         XCTAssertTrue(collection.visibleCells.isEmpty)
-        XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 1)
+        #if DEBUG
+            XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 1)
+        #endif
         bar.setRowVisible(true)
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
         XCTAssertEqual(bar.bounds.height, 34)
-        XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 2)
+        #if DEBUG
+            XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 2)
+        #endif
         bar.setNeedsLayout()
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
-        XCTAssertEqual(bar.debugPathReloadCount, reloadsBeforeFirstPath + 2, "Ordinary layout must not reload again")
+        #if DEBUG
+            XCTAssertEqual(
+                bar.debugPathReloadCount, reloadsBeforeFirstPath + 2, "Ordinary layout must not reload again")
+        #endif
         let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: 0, section: 0)))
         let label = try XCTUnwrap(descendants(cell).compactMap { $0 as? UILabel }.first { $0.text == "m" })
         XCTAssertFalse(label.isHidden)
@@ -292,13 +304,18 @@ nonisolated final class T9AdaptiveRowTests: XCTestCase {
             bar.setPaths([], selected: nil, compositionRevision: UInt64(3 + cycle * 3), idleHintText: "hint")
             XCTAssertEqual(collection.numberOfItems(inSection: 0), 0)
             XCTAssertTrue(collection.isHidden)
-            let hintReloadCount = bar.debugPathReloadCount
+            #if DEBUG
+                let hintReloadCount = bar.debugPathReloadCount
+            #endif
             collection.collectionViewLayout.invalidateLayout()
             bar.setRowVisible(true)
             host.view.layoutIfNeeded()
             XCTAssertTrue(collection.visibleCells.isEmpty)
             XCTAssertEqual(bar.bounds.height, 34)
-            XCTAssertEqual(bar.debugPathReloadCount, hintReloadCount, "A hidden collection is not a usable viewport")
+            #if DEBUG
+                XCTAssertEqual(
+                    bar.debugPathReloadCount, hintReloadCount, "A hidden collection is not a usable viewport")
+            #endif
 
             // The row is positive-height while the hint hides the collection.
             // A subsequent non-empty publication must restore actual Cell content.
@@ -723,9 +740,11 @@ nonisolated final class T9AdaptiveRowTests: XCTestCase {
         stack.refreshKeyTouchGeometry()
         XCTAssertEqual(jkl.localTouchBounds, trackingBounds)
         XCTAssertTrue(owner.view.hitTest(upperGap, with: nil) === original)
-        stack.setShowsRealTouchRangeOverlay(true)
-        XCTAssertTrue(owner.view.hitTest(upperGap, with: nil) === original)
-        stack.setShowsRealTouchRangeOverlay(false)
+        #if DEBUG
+            stack.setShowsRealTouchRangeOverlay(true)
+            XCTAssertTrue(owner.view.hitTest(upperGap, with: nil) === original)
+            stack.setShowsRealTouchRangeOverlay(false)
+        #endif
         jkl.transform = .identity
         stack.setNeedsLayout()
         stack.layoutIfNeeded()

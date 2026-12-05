@@ -5,6 +5,7 @@ import Foundation
 /// Pure index — navigation is resolved in `SearchTab` via `destination` id.
 nonisolated struct SettingsSearchItem: Identifiable, Equatable, Sendable {
     enum Destination: String, Equatable, Sendable {
+        case typingHabits
         case keyboardLayout
         case candidateFont
         case keyboardHeight
@@ -33,6 +34,7 @@ nonisolated struct SettingsSearchItem: Identifiable, Equatable, Sendable {
     let systemImage: String
     let keywords: [String]
     let destination: Destination
+    var anchor: String? = nil
 
     /// Case- and diacritic-insensitive match against title, subtitle, and keywords.
     func matches(_ query: String) -> Bool {
@@ -49,7 +51,9 @@ nonisolated struct SettingsSearchItem: Identifiable, Equatable, Sendable {
 }
 
 nonisolated enum SettingsSearchCatalog {
-    static let all: [SettingsSearchItem] = [
+    static let all: [SettingsSearchItem] = base + additional
+
+    private static let base: [SettingsSearchItem] = [
         SettingsSearchItem(
             id: "keyboardLayout",
             title: "键盘布局",
@@ -109,7 +113,7 @@ nonisolated enum SettingsSearchCatalog {
         SettingsSearchItem(
             id: "rimeSchemes",
             title: "RIME 方案设置",
-            subtitle: "方案列表、下载与部署",
+            subtitle: "方案列表、部署与输入偏好",
             systemImage: "character.book.closed.zh",
             keywords: ["雾凇", "朙月", "方案", "部署", "rime", "词库", "下载"],
             destination: .rimeSchemes
@@ -149,9 +153,9 @@ nonisolated enum SettingsSearchCatalog {
         SettingsSearchItem(
             id: "appearance",
             title: "显示与外观",
-            subtitle: "深色浅色、键盘高度、候选字大小与字符键样式",
+            subtitle: "浅色、深色与跟随系统",
             systemImage: "circle.lefthalf.filled",
-            keywords: ["深色", "浅色", "外观", "主题", "显示", "高度", "字号", "字符键样式"],
+            keywords: ["深色", "浅色", "外观", "主题", "显示"],
             destination: .appearance
         ),
         SettingsSearchItem(
@@ -165,7 +169,7 @@ nonisolated enum SettingsSearchCatalog {
         SettingsSearchItem(
             id: "about",
             title: "关于",
-            subtitle: "版本、联系我们、隐私与开源",
+            subtitle: "版本、联系、隐私与诊断",
             systemImage: "info.circle",
             keywords: ["关于", "版本", "build", "邮箱", "邮件", "小红书", "联系", "反馈"],
             destination: .about
@@ -199,7 +203,9 @@ nonisolated enum SettingsSearchCatalog {
             title: "诊断",
             subtitle: "本机记录、分类与高级排查",
             systemImage: "waveform.path.ecg.text",
-            keywords: ["诊断", "日志", "卡顿", "debug", "force_gc", "九键", "触摸范围", "hitbox"],
+            keywords: [
+                "诊断", "日志", "卡顿", "debug", "force_gc", "九键", "触摸范围", "hitbox", "性能", "画面", "引擎", "配置", "部署", "通用",
+            ],
             destination: .diagnostics
         ),
         SettingsSearchItem(
@@ -211,6 +217,39 @@ nonisolated enum SettingsSearchCatalog {
             destination: .activationHelp
         ),
     ]
+
+    private static let additional: [SettingsSearchItem] = [
+        item("clipboardPreview", "显示剪贴板预览", .typingHabits, "habits.clipboard"),
+        item("postCommitContinuation", "上屏后联想", .typingHabits, "habits.continuation"),
+        item("mixedScriptSpacing", "中英混排自动加空格", .typingHabits, "habits.mixedSpace"),
+        item("englishAutospace", "英文候选自动补空格", .typingHabits, "habits.englishSpace"),
+        item("pairedSymbols", "成对符号自动匹配", .typingHabits, "habits.paired"),
+        item("t9NumberPad", "九宫格数字键盘", .keyboardLayout, "layout.t9Numbers", ["数字键盘", "26 键"]),
+        item("shuangpinSublegend", "双拼键帽副标", .keyboardLayout, "layout.shuangpin", ["双拼", "键帽"]),
+        item("pageSize", "候选数量", .rimeSchemes, "rime.pageSize", ["候选", "简繁"]),
+        item("simplifiedDefault", "默认简体", .rimeSchemes, "rime.simplified", ["简体", "繁体", "简繁"]),
+        item("keyboardAppearance", "键盘外观", .keyboardHeight, "appearance.height"),
+        item("characterKeyStyle", "字符键样式", .candidateFont, "style.keys"),
+        item("characterKeySize", "字符字号", .candidateFont, "style.size"),
+        item("characterKeyBold", "加粗", .candidateFont, "style.bold"),
+        item("characterKeyCase", "字符键大小写", .candidateFont, "style.case", ["中文 26 键", "中文九宫格", "英文 26 键"]),
+        item("notifyAllow", "允许 App 通知", .notifications, "notify.allow", ["RIME 标准同步", "Universe 设置同步"]),
+        item("notifyStatus", "操作状态提示", .notifications, "notify.status"),
+        item("notifySystemSettings", "前往系统设置", .notifications, "notify.system"),
+        item("insightRecord", "记录本地输入统计", .typingIntelligence, "insight.record", ["统计范围"]),
+        item("insightClear", "清除全部输入洞察", .typingIntelligence, "insight.clear"),
+        item("experimentAudit", "实验开关审计", .diagnostics, "diag.audit"),
+        item("releaseEvidence", "发布证据", .diagnostics, "diag.evidence"),
+    ]
+
+    private static func item(
+        _ id: String, _ title: String, _ destination: SettingsSearchItem.Destination,
+        _ anchor: String, _ keywords: [String] = []
+    ) -> SettingsSearchItem {
+        SettingsSearchItem(
+            id: id, title: title, subtitle: "", systemImage: "slider.horizontal.3",
+            keywords: keywords, destination: destination, anchor: anchor)
+    }
 
     static func matches(query: String) -> [SettingsSearchItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)

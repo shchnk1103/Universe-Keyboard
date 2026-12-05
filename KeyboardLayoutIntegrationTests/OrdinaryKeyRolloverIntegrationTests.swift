@@ -1,3 +1,4 @@
+import KeyboardPreviewUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import XCTest

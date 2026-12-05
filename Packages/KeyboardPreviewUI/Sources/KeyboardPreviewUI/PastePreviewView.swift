@@ -1,15 +1,15 @@
 import UIKit
 
 @MainActor
-final class PastePreviewView: UIControl {
+final public class PastePreviewView: UIControl {
     private let titleLabel = UILabel()
     private let summaryLabel = UILabel()
     private let closeButton = UIButton(type: .system)
-    var onCannotFit: (() -> Void)?
+    public var onCannotFit: (() -> Void)?
     /// PB-013 关闭按钮动作回调：由控制器写入 closed 抑制并收栏（不粘贴）。
-    var onClose: (() -> Void)?
+    public var onClose: (() -> Void)?
 
-    init(summary: String, isLink: Bool) {
+    public init(summary: String, isLink: Bool) {
         super.init(frame: .zero)
         accessibilityIdentifier = "keyboard.paste.preview"
         isAccessibilityElement = true
@@ -71,10 +71,10 @@ final class PastePreviewView: UIControl {
             for: .systemFont(ofSize: 12), compatibleWith: traitCollection)
     }
 
-    var fitsCandidateBar: Bool {
+    public var fitsCandidateBar: Bool {
         titleLabel.font.pointSize <= 18 && titleLabel.font.lineHeight + summaryLabel.font.lineHeight <= 46
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required public init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }

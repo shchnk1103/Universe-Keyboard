@@ -3,6 +3,21 @@ import XCTest
 @testable import KeyboardCore
 
 final class KeyboardHeightSettingsTests: XCTestCase {
+    func testSchematicHeightMappingAndGeometry() throws {
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 80, sceneHeight: 844), 40)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 120, sceneHeight: 844), 59)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 844), 78)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 0, sceneHeight: 844), 40)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 200, sceneHeight: 844), 78)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 160, sceneHeight: 536), 40)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 81, sceneHeight: 844), 40)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 82, sceneHeight: 844), 41)
+        XCTAssertEqual(try KeyboardHeightSettings.rowHeight(wellHeight: 120, sceneHeight: 800), 57)
+        XCTAssertThrowsError(try KeyboardHeightSettings.rowHeight(wellHeight: 120, sceneHeight: 535))
+        XCTAssertThrowsError(try KeyboardHeightSettings.rowHeight(wellHeight: .nan, sceneHeight: 844))
+        XCTAssertThrowsError(try KeyboardHeightSettings.rowHeight(wellHeight: 120, sceneHeight: .infinity))
+    }
+
     func testMissingValueKeepsDefaultGeometry() throws {
         let settings = KeyboardHeightSettings()
         XCTAssertNil(settings.savedRowHeight)
