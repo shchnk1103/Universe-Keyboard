@@ -263,9 +263,14 @@ GIB = 1024 ** 3
 # KOS-PROPOSAL-CROSSDAY-WATCH-001: cross-day proposal watch. Alert-only:
 # the suggestions ledger is read, never written.
 SUGGESTIONS_FILE = os.path.join(KOS_WORK_DIR, "SUGGESTIONS.json")
-# 与 kos_suggest.py 的 CLOSED / HEADING 常量只读对齐（不导入 live 工具，
-# import 侧零副作用）；kos_suggest 变更时这里须同步。
-PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", "关闭")
+# 与 kos_suggest.py 的 CLOSED（中文别名）+ CANON_CLOSED（规范英文）只读对齐
+# （不导入 live 工具，import 侧零副作用）；kos_suggest 变更时这里须同步。
+# KOS-SELF-UPGRADE-TRIGGER-001：补上规范英文 done/rejected——台账自
+# KOS-SUGGESTION-BACKLOG-SPLIT-001 起把状态存成规范值，只认中文别名会让已收尾
+# 的提案继续当开放提案催办。两侧词表逐值比对见
+# tests/test_self_upgrade_trigger_001.py（ClosedVocabularyParityTests）。
+PROPOSAL_CLOSED_STATUSES = ("已拒绝", "不采纳", "已完成", "已关闭", "关闭",
+                            "done", "rejected")
 # KOS-PROPOSAL-HEADING-BILINGUAL-001-REV2：建议段标题词表在 clauses_spec（唯一
 # 一份）。撤回上一轮的说法——这里原先写「与 kos_suggest.py 的 HEADINGS /
 # tools/kos-report-lint.py 同口径（小写 substring）」，实测那几处都是锚定标题行、
@@ -288,6 +293,21 @@ PROPOSAL_SECTION_HEADINGS = SUGGEST_SECTION_HEADINGS
 PROPOSAL_SECTION_HEADING = SUGGEST_SECTION_HEADING
 PROPOSAL_STALE_STATUS = "PROPOSAL-STALE"
 PROPOSAL_UNLINKED = "未挂"
+# KOS-SELF-UPGRADE-TRIGGER-001: early-upgrade escalation (Human 2026-12-05 21:32
+# 「自我升级机制应该更早地提醒我们去进行优化」). Unlinked open proposals that are
+# P0/P1, or already raised >= 2 times, are recurring friction nobody owns — they
+# get a conspicuous block on every status pass instead of waiting for a manual
+# `kos-suggest.py digest`. Same thresholds as kos_suggest.EARLY_ESCALATION_*
+# (each tool implements it separately; the values must stay in sync). Read-only:
+# no ledger write, no link, no synthetic --unacked entries.
+PROPOSAL_EARLY_STATUS = "PROPOSAL-EARLY-UPGRADE"
+PROPOSAL_EARLY_PRIORITIES = ("P0", "P1")
+PROPOSAL_EARLY_REPEAT_MIN = 2
+PROPOSAL_EARLY_MARK = "!!! "
+# 优先级词表与 kos_suggest.PRIORITIES / DEFAULT_PRIORITY 同值。
+PROPOSAL_PRIORITIES = ("P0", "P1", "P2")
+PROPOSAL_DEFAULT_PRIORITY = "P2"
+PROPOSAL_PRIORITY_RANK = {"P0": 0, "P1": 1, "P2": 2}
 # KOS-BADGE-NUDGE-TOOLIZE-001: badge-late escalation tier. Reminder-only:
 # nothing here releases a badge, mutates the board, or touches REPORT_ACK.json.
 BADGE_LATE_STATUS = "BADGE-LATE"
@@ -1032,6 +1052,7 @@ def scan_proposals() -> list[dict]:
             "age_days": age,
             "section": PROPOSAL_SECTION_HEADING,
             "count": rec.get("count"),
+            "priority": proposal_priority(rec),
         }
         if first_source is not None:
             entry["source"] = {
@@ -1039,6 +1060,9 @@ def scan_proposals() -> list[dict]:
                 "report_sha8": str(first_source[1]),
                 "date": str(first_source[3]),
             }
+        reasons = proposal_early_reasons(entry)
+        entry["early_reasons"] = reasons
+        entry["early_upgrade"] = bool(reasons)
         out.append(entry)
     out.sort(key=_proposal_sort_key)
     return out
@@ -1061,6 +1085,64 @@ def proposal_is_stale(entry: dict) -> bool:
 def scan_stale_proposals() -> list[dict]:
     """全部陈旧（age ≥ 1 天）开放提案，age 降序。只读。"""
     return [p for p in scan_proposals() if proposal_is_stale(p)]
+
+
+def proposal_priority(rec: dict) -> str:
+    """提案优先级档位；缺省/非法值按 P2（routine）处理，与 kos_suggest 同口径。"""
+    priority = rec.get("priority")
+    if isinstance(priority, str) and priority in PROPOSAL_PRIORITIES:
+        return priority
+    return PROPOSAL_DEFAULT_PRIORITY
+
+
+def proposal_early_reasons(entry: dict) -> list[str]:
+    """KOS-SELF-UPGRADE-TRIGGER-001：早期升级的触发原因（空列表 = 不升级）。
+
+    只对未挂接（link 为空 ⇒ task=未挂）的开放提案生效：P0/P1（阻塞发布 /
+    与发布相关），或已被独立提出 ≥ PROPOSAL_EARLY_REPEAT_MIN 次。
+    """
+    if entry.get("task") != PROPOSAL_UNLINKED:
+        return []
+    reasons: list[str] = []
+    if entry.get("priority") in PROPOSAL_EARLY_PRIORITIES:
+        reasons.append(f"priority={entry['priority']}")
+    count = entry.get("count")
+    if isinstance(count, int) and count >= PROPOSAL_EARLY_REPEAT_MIN:
+        reasons.append(f"repeat={count}")
+    return reasons
+
+
+def scan_early_escalations() -> list[dict]:
+    """未挂接且（P0/P1 或重复 ≥2 次）的开放提案：priority → count → topic。只读。
+
+    直接在 scan_proposals() 的结果上过滤，不另开读盘路径（口径唯一）。
+    """
+    early = [p for p in scan_proposals() if p.get("early_reasons")]
+    early.sort(key=lambda e: (PROPOSAL_PRIORITY_RANK.get(e.get("priority", ""), 2),
+                              -(e.get("count") or 0), e["topic"]))
+    return early
+
+
+def format_early_escalation_line(entry: dict) -> str:
+    """醒目的单条早期升级行：优先级 + 重复次数 + 既有提案行口径（含 topic key）。"""
+    count = entry.get("count")
+    count_s = f"重复 {count} 次" if isinstance(count, int) else "重复 未知"
+    detail = format_proposal_line(entry)
+    if detail.startswith("- "):
+        detail = detail[2:]
+    return (f"{PROPOSAL_EARLY_MARK}- 早期升级｜"
+            f"{entry.get('priority', PROPOSAL_DEFAULT_PRIORITY)}｜{count_s}｜{detail}")
+
+
+def format_early_escalation_block(entries: list[dict]) -> list[str]:
+    """早期升级块（标题 + 每提案一行）；无条目时返回空列表（完全静默）。"""
+    if not entries:
+        return []
+    head = (f"{PROPOSAL_EARLY_MARK}{PROPOSAL_EARLY_STATUS} 早期升级提醒："
+            f"未挂接的高优/重复开放提案 {len(entries)} 条"
+            f"（P0/P1 或重复 ≥{PROPOSAL_EARLY_REPEAT_MIN} 次；只读，"
+            f"须 PM link 或立项，不自动挂接）")
+    return [head] + [format_early_escalation_line(e) for e in entries]
 
 
 def format_proposal_line(proposal: dict) -> str:
@@ -1512,6 +1594,13 @@ def main() -> int:
                     sug_line = line
         drift_mark = " | HASH-DRIFT" if rel in drift_by_rel else ""
         print(f"- [{ts}] {rel} | {status_line} | {sha_line} | {sug_line}{drift_mark}")
+
+    # KOS-SELF-UPGRADE-TRIGGER-001: early-upgrade escalation, at the top of the
+    # pass so recurring friction is seen before anything else. Unlinked P0/P1 and
+    # unlinked repeats (count >= 2) only; fully silent when nothing fires.
+    # Read-only — no ledger write, no auto-link, no --unacked injection.
+    for line in format_early_escalation_block(scan_early_escalations()):
+        print(line)
 
     if drift_by_rel:
         print()

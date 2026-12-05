@@ -17,11 +17,16 @@ Log   PM-LOG/suggestions-ledger.md  append-only human-readable ledger (one row p
                     (Chinese aliases 新/已采纳/已拒绝/已完成/需 Human 决定 still accepted)
   pending [REPORT]  no arg: list open topics ordered by priority→count→age.
                     with REPORT: exit 1 if the report has unregistered suggestions.
+                    Section headings recognised: 观察与改进意见, Observations,
+                    Observations (non-blocking), Observations & Suggestions, Findings
+                    (a Findings section holding only None / No blocking findings. is
+                    "no suggestions").
   priority TOPIC P  set priority tier: P0 (blocks release) / P1 (release-relevant) / P2 (routine)
   render            regenerate the live ledger from SUGGESTIONS.json (open items only)
   migrate           parse the flat ledger into the data model, archive history, verify
   verify            assert archived-row count == pre-migration row count
-  digest            repeats (count>=2, still open) and adopted topics with no register link
+  digest            early-upgrade block first (unlinked P0/P1 and unlinked repeats),
+                    then repeats (count>=2, still open) with their register link state.
 Statuses that close a topic: rejected, done.
 """
 import argparse
@@ -190,12 +195,26 @@ STATUS_DISPLAY = {
     'rejected': 'rejected', 'needs-Human': 'needs-Human',
 }
 PRIORITY_RANK = {'P0': 0, 'P1': 1, 'P2': 2}
+# KOS-SELF-UPGRADE-TRIGGER-001：早期升级提醒（digest 顶部的醒目块）。
+# 未挂接（link 为空）的开放主题，只要升到 P0/P1（阻塞发布 / 与发布相关）或已被
+# 独立提出 ≥2 次，就是「反复出现、没人认领」的摩擦点，必须在每次 digest 主动
+# 置顶，而不是等第 3 次自动入账才曝光。口径与 kos-pm-poll.py 的
+# PROPOSAL_EARLY_* 保持一致（两侧各自实现，值必须同步）。
+EARLY_ESCALATION_PRIORITIES = ('P0', 'P1')
+EARLY_ESCALATION_REPEAT_MIN = 2
+EARLY_ESCALATION_MARK = '!!! '
 # KOS-ACK-LINT-GATE-001：建议段标题中英双语。中文沿用旧标题，英文模板
 # （tools/kos-report-template.py template_en）用 "Observations & Suggestions"，
 # 大小写不敏感匹配。用 substring 判定，兼容带括号后缀的中文标题。
 # 本行来自 main（#514），落地 KOS-SUGGESTION-BACKLOG-SPLIT-001 时逐字保留。
-HEADINGS = ('观察与改进意见', 'observations & suggestions')
+# KOS-SELF-UPGRADE-TRIGGER-001：英文报告另有两类既有写法——`## Observations`
+# （可带 `(non-blocking)` 后缀）与 `## Findings`，此前都漏检为 MISSING_SECTION。
+# 它们与 `observations & suggestions` 一样按小写 substring 认，不另立匹配规则。
+HEADINGS = ('观察与改进意见', 'observations & suggestions', 'observations', 'findings')
 NONE_WORDS = ('没有', '没有。', '无', '无。', 'None', 'none')
+# KOS-SELF-UPGRADE-TRIGGER-001：英文「无意见」写法（`- None` / `- No blocking
+# findings.`）。比对前统一去尾句点、转小写，所以大小写与句点都不敏感。
+NONE_PHRASES = ('none', 'no blocking findings', 'no findings', 'no suggestions')
 # KOS-LINT-SUGGEST-REGRESSION-FIX-001: 报告纪律 R3 要求终态报告收尾交卸行，该行常落在
 # 观察节之后，不是意见条目。三形态与 tools/kos-report-lint.py 的 BADGE_RELEASE_PATTERNS
 # 保持一致（只读对齐，不改转发器）。
@@ -235,6 +254,17 @@ def queue_item(item_id):
     return None
 
 
+def is_none_item(text):
+    """True for a suggestion line that means "no suggestions" (中/英两种写法).
+
+    `- None` / `- No blocking findings.` 这类占位内容不算意见；比对忽略大小写
+    与尾句点，避免同一句换写法就又变成一条待登记意见。
+    """
+    if text in NONE_WORDS:
+        return True
+    return text.strip().rstrip('.。').strip().lower() in NONE_PHRASES
+
+
 def section_items(path):
     """Return the suggestion lines of every 观察与改进意见 section (empty if none/没有).
 
@@ -270,7 +300,7 @@ def section_items(path):
             if l.strip():
                 body.append(l.strip())
     items = [re.sub(r'^([-*]|\d+[.、)]|O-?\d+[:：]?)\s*', '', l) for l in body]
-    return [i for i in items if i and i not in NONE_WORDS
+    return [i for i in items if i and not is_none_item(i)
             and re.fullmatch(r'(?:没有更多|无其他建议|无其它建议)[。.!！]?', i) is None]
 
 
@@ -286,8 +316,13 @@ def canon_status(status):
 
 
 def is_closed(t):
-    """True if a topic record's status is a closed (done/rejected) canonical status."""
-    return t.get('status') in CANON_CLOSED
+    """True if a topic record's status is a closed (done/rejected) status.
+
+    KOS-SELF-UPGRADE-TRIGGER-001：先规范化再判，词表只有 CANON_CLOSED 一份。
+    旧记录可能还存着中文别名（已完成/已拒绝/…），只看规范值会把它们当开放
+    主题继续催办（与 CLOSED 词表分叉）；records written by `add` are canonical.
+    """
+    return canon_status(t.get('status')) in CANON_CLOSED
 
 
 def validate_status(status, task='', evidence='', reason=''):
@@ -458,7 +493,57 @@ def cmd_check_task(task, db):
     return 1 if pending else 0
 
 
+def early_escalations(db):
+    """Unlinked open topics that must be surfaced early — grouped.
+
+    Returns (high, repeated):
+      high     — unlinked and P0/P1 (blocks release / release-relevant);
+      repeated — unlinked and raised >= EARLY_ESCALATION_REPEAT_MIN times.
+    A topic appears in one group only (`high` wins); its line carries the repeat
+    count either way, so nothing is hidden by the grouping. Both groups keep the
+    digest order: priority → repeat count (desc) → age.
+    """
+    high, repeated = [], []
+    for k, t in _open_topics_sorted(db):
+        if t.get('link'):
+            continue  # 已挂接：有人认领了，不再早期升级
+        if t.get('priority', DEFAULT_PRIORITY) in EARLY_ESCALATION_PRIORITIES:
+            high.append((k, t))
+        elif t.get('count', 1) >= EARLY_ESCALATION_REPEAT_MIN:
+            repeated.append((k, t))
+    return high, repeated
+
+
+def _early_line(key, t):
+    """One eye-catching escalation line: tier | repeat count | key | state."""
+    return (EARLY_ESCALATION_MARK + '  - 早期升级｜'
+            f'{t.get("priority", DEFAULT_PRIORITY)}｜重复 {t.get("count", 1)} 次｜'
+            f'{key}｜{status_of(t)}｜挂 未挂')
+
+
+def early_escalation_lines(db):
+    """The early-upgrade block for digest: [] when nothing needs escalating."""
+    high, repeated = early_escalations(db)
+    total = len(high) + len(repeated)
+    if not total:
+        return []
+    lines = [EARLY_ESCALATION_MARK +
+             f'早期升级提醒：未挂接的高优/重复开放意见 {total} 条'
+             f'（P0/P1 或重复 ≥{EARLY_ESCALATION_REPEAT_MIN} 次；'
+             f'别等自动入账，先 link 或立项）']
+    if high:
+        lines.append(EARLY_ESCALATION_MARK + f'  高优未挂 P0/P1（{len(high)} 条）')
+        lines.extend(_early_line(k, t) for k, t in high)
+    if repeated:
+        lines.append(EARLY_ESCALATION_MARK +
+                     f'  重复未挂 count≥{EARLY_ESCALATION_REPEAT_MIN}（{len(repeated)} 条）')
+        lines.extend(_early_line(k, t) for k, t in repeated)
+    return lines
+
+
 def cmd_digest(db):
+    for line in early_escalation_lines(db):
+        print(line)
     out = []
     for k, t in sorted(db['topics'].items(), key=lambda kv: -kv[1]['count']):
         if is_closed(t):
