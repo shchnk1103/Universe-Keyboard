@@ -2,6 +2,12 @@ import UIKit
 
 /// Key-face and tray colors extracted from `KeyboardViewController+KeyStyle`.
 /// Production and the settings preview both call this type.
+///
+/// The `apply` helpers mutate `UIButton`/`UIView` state, so the type itself is
+/// main-actor isolated for the same reason as `KeyboardKeyFaceFactory`: the
+/// Swift 5 language-mode package does not inherit a default actor isolation
+/// from the app target under the Xcode 26.6 CI toolchain.
+@MainActor
 public enum KeyboardKeyStyler {
     public static var keyboardBackgroundColor: UIColor {
         UIColor { traits in

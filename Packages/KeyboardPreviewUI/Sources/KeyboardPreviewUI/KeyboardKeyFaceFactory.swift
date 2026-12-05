@@ -2,6 +2,12 @@ import UIKit
 
 /// Visual key construction shared by the live keyboard and the settings preview.
 /// Targets, gestures, and input actions stay with the caller.
+///
+/// `UIButton` construction and mutation are main-actor isolated. The annotation
+/// is explicit rather than relying on `SWIFT_DEFAULT_ACTOR_ISOLATION`, which
+/// the Xcode 26.6 CI toolchain does not apply to this Swift 5 language-mode
+/// package; without it every UIKit call here is a Swift 6 isolation error.
+@MainActor
 public enum KeyboardKeyFaceFactory {
     public static let shuangpinSublegendTag = 0x5350_4C47
 
