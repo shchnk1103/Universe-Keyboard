@@ -11,17 +11,17 @@ struct DictionaryOverviewView: View {
             HStack(spacing: 0) {
                 DictionaryMetricView(value: "\(fileCount)", label: "词典文件")
                 Divider().frame(height: 34)
-                DictionaryMetricView(value: formattedEntryCount, label: "词条数量")
+                DictionaryMetricView(value: formattedEntryCount, label: String(localized: "词条数量"))
                 Divider().frame(height: 34)
-                DictionaryMetricView(value: formattedTotalSize, label: "占用空间")
+                DictionaryMetricView(value: formattedTotalSize, label: String(localized: "占用空间"))
             }
             .padding(.vertical, 4)
 
             if isLoading {
-                LoadingStateView(message: "正在读取词典")
+                LoadingStateView(message: String(localized: "正在读取词典"))
             }
         } header: {
-            Text("概览")
+            Text(String(localized: "概览"))
         }
     }
 }

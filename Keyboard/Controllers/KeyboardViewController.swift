@@ -768,7 +768,7 @@ class KeyboardViewController: UIInputViewController {
         #endif
         #if DEBUG
             cancelCandidateVisibilityDiagnostic()
-            recordKeyboardVisualDiagnostic("SUSPEND_BEGIN_\(reason)")
+            recordKeyboardVisualDiagnostic("SUSPEND_BEGIN_((reason)")
         #endif
         cancelRimeFirstFrameGate()
         stopRimeSyncActivityHeartbeat()
@@ -827,7 +827,7 @@ class KeyboardViewController: UIInputViewController {
             syncUI(with: effects)
         }
         #if DEBUG
-            recordKeyboardVisualDiagnostic("SUSPEND_END_\(reason)", effects: effects)
+            recordKeyboardVisualDiagnostic("SUSPEND_END_((reason)", effects: effects)
         #endif
         Logger.shared.debug(
             "\(reason): runtime released before extension suspension, bounds=\(view.bounds)",

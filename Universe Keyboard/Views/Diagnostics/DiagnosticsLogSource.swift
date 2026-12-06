@@ -331,24 +331,24 @@ actor V1DiagnosticsLogSource: DiagnosticsDatedLogSource, DiagnosticsLiveRefreshI
             case .hasMore, .completed:
                 nil
             case .invalidatedByGeneration:
-                "日志已清空，请刷新后查看当前记录。"
+                String(localized: "日志已清空，请刷新后查看当前记录。")
             case .invalidatedByReclaim:
-                "日志已被自动回收，请刷新后继续查看。"
+                String(localized: "日志已被自动回收，请刷新后继续查看。")
             case .cursorUnavailable:
-                "日志分页已失效，请刷新后继续查看。"
+                String(localized: "日志分页已失效，请刷新后继续查看。")
             case .snapshotExceedsReadBudget:
-                "当前日志快照过大，无法在安全读取上限内严格排序；请使用右上角垃圾桶清空后重新记录。"
+                String(localized: "当前日志快照过大，无法在安全读取上限内严格排序；请使用右上角垃圾桶清空后重新记录。")
             case .snapshotExceedsEventBudget:
-                "当前日志快照超过安全事件上限；请使用右上角垃圾桶清空后重新记录。"
+                String(localized: "当前日志快照超过安全事件上限；请使用右上角垃圾桶清空后重新记录。")
             case .partialRecentWindow:
-                "当前日期的完整日志超过安全读取上限，下面仅展示有界最近窗口；较早记录仍保留在设备上。"
+                String(localized: "当前日期的完整日志超过安全读取上限，下面仅展示有界最近窗口；较早记录仍保留在设备上。")
             case .snapshotUnavailable:
-                "日志正在轮转或回收，请刷新后查看当前记录。"
+                String(localized: "日志正在轮转或回收，请刷新后查看当前记录。")
             case .journalUnavailable:
-                "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。"
+                String(localized: "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。")
             }
         guard !queryCompleteness.isComplete else { return statusNotice }
-        let incompleteNotice = "部分诊断记录无法读取；当前显示可能不完整。"
+        let incompleteNotice = String(localized: "部分诊断记录无法读取；当前显示可能不完整。")
         guard let statusNotice else { return incompleteNotice }
         return "\(incompleteNotice) \(statusNotice)"
     }

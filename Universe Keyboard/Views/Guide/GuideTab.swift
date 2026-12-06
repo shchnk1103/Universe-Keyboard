@@ -117,12 +117,12 @@ struct GuideTab: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("启用指南")
+        .navigationTitle(String(localized: "启用指南"))
         .navigationBarTitleDisplayMode(embedsOwnNavigationStack ? .large : .inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let onClose {
-                    Button("完成", action: onClose)
+                    Button(String(localized: "完成"), action: onClose)
                 } else if let onDefer {
                     Button(ActivationCopy.welcomeSkipTitle, action: onDefer)
                         .accessibilityHint(ActivationCopy.guideDeferHint)
@@ -154,7 +154,7 @@ struct GuideTab: View {
                 .frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Universe Keyboard").font(.title3).fontWeight(.semibold)
-                    Text("RIME 中文输入法").font(.subheadline).foregroundStyle(.secondary)
+                    Text(String(localized: "RIME 中文输入法")).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             Text(ActivationCopy.valueLocal)
@@ -163,7 +163,7 @@ struct GuideTab: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if checklist.isFullyActivated {
-                Text("基本启用步骤已确认。完整体验仍取决于系统中的键盘、完全访问与本地资源是否真实可用。")
+                Text(String(localized: "基本启用步骤已确认。完整体验仍取决于系统中的键盘、完全访问与本地资源是否真实可用。"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -176,7 +176,7 @@ struct GuideTab: View {
     }
 
     private var reReadBannerSection: some View {
-        InfoSection(title: "重新走一遍", systemImage: "arrow.trianglehead.counterclockwise") {
+        InfoSection(title: String(localized: "重新走一遍"), systemImage: "arrow.trianglehead.counterclockwise") {
             Text(ActivationCopy.reReadOnlyBanner)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -198,7 +198,7 @@ struct GuideTab: View {
     private var nextStepSection: some View {
         if let step = featuredStep {
             InfoSection(
-                title: isReplayWalkthrough ? "按顺序查看" : "下一步",
+                title: isReplayWalkthrough ? String(localized: "按顺序查看") : String(localized: "下一步"),
                 systemImage: "arrow.right.circle"
             ) {
                 Text(ActivationCopy.title(for: step))
@@ -210,7 +210,7 @@ struct GuideTab: View {
                 stepGuideContent(for: step)
                 if step == .addKeyboard || step == .fullAccess {
                     AppActionButton(
-                        title: "打开设置",
+                        title: String(localized: "打开设置"),
                         systemImage: "gearshape",
                         prominence: .primary
                     ) {
@@ -236,8 +236,8 @@ struct GuideTab: View {
                 }
             }
         } else {
-            InfoSection(title: "启用状态", systemImage: "checkmark.circle") {
-                Text("清单步骤已确认完成")
+            InfoSection(title: String(localized: "启用状态"), systemImage: "checkmark.circle") {
+                Text(String(localized: "清单步骤已确认完成"))
                     .font(.headline)
                 Text(ActivationCopy.liveStateUnknown)
                     .font(.footnote)
@@ -245,7 +245,7 @@ struct GuideTab: View {
                 NavigationLink {
                     PrivacyDataView()
                 } label: {
-                    Label("查看隐私与数据说明", systemImage: "hand.raised")
+                    Label(String(localized: "查看隐私与数据说明"), systemImage: "hand.raised")
                         .font(.subheadline.weight(.semibold))
                 }
             }
@@ -253,7 +253,7 @@ struct GuideTab: View {
     }
 
     private var checklistSection: some View {
-        InfoSection(title: "启用清单", systemImage: "checklist") {
+        InfoSection(title: String(localized: "启用清单"), systemImage: "checklist") {
             ForEach(ActivationChecklistState.Step.allCases, id: \.rawValue) { step in
                 if step != .addKeyboard {
                     Divider()
@@ -292,7 +292,7 @@ struct GuideTab: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(ActivationCopy.title(for: step))，\(checklist.statusTitle(for: step))")
-            .accessibilityHint(isExpanded ? "收起说明" : "展开重看说明，不会清除进度")
+            .accessibilityHint(isExpanded ? String(localized: "收起说明") : String(localized: "展开重看说明，不会清除进度"))
 
             if isExpanded {
                 Text(detail(for: step))
@@ -308,7 +308,7 @@ struct GuideTab: View {
                 } else if showsInstallActions(for: step), step != .prepareResources {
                     if step == .addKeyboard || step == .fullAccess {
                         AppActionButton(
-                            title: "打开设置",
+                            title: String(localized: "打开设置"),
                             systemImage: "gearshape",
                             prominence: .primary
                         ) {
@@ -351,18 +351,18 @@ struct GuideTab: View {
         switch step {
         case .addKeyboard:
             VStack(alignment: .leading, spacing: 8) {
-                NumberedGuideRow(number: 1, text: "打开系统设置")
-                NumberedGuideRow(number: 2, text: "进入 通用 → 键盘 → 键盘")
-                NumberedGuideRow(number: 3, text: "点 添加新键盘")
+                NumberedGuideRow(number: 1, text: String(localized: "打开系统设置"))
+                NumberedGuideRow(number: 2, text: String(localized: "进入 通用 → 键盘 → 键盘"))
+                NumberedGuideRow(number: 3, text: String(localized: "点 添加新键盘"))
                 NumberedGuideRow(number: 4, text: "选择 \(ActivationCopy.keyboardDisplayName)")
-                NumberedGuideRow(number: 5, text: "返回本 App 继续")
+                NumberedGuideRow(number: 5, text: String(localized: "返回本 App 继续"))
             }
         case .fullAccess:
             VStack(alignment: .leading, spacing: 8) {
                 NumberedGuideRow(number: 1, text: "在键盘列表中点 \(ActivationCopy.keyboardDisplayName)")
-                NumberedGuideRow(number: 2, text: "打开「允许完全访问」")
-                NumberedGuideRow(number: 3, text: "在系统提示中确认")
-                NumberedGuideRow(number: 4, text: "返回本 App")
+                NumberedGuideRow(number: 2, text: String(localized: "打开「允许完全访问」"))
+                NumberedGuideRow(number: 3, text: String(localized: "在系统提示中确认"))
+                NumberedGuideRow(number: 4, text: String(localized: "返回本 App"))
                 Text(ActivationCopy.fullAccessPurpose)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -400,7 +400,7 @@ struct GuideTab: View {
         ) {
             advanceReplayWalkthrough()
         }
-        .accessibilityHint("不会清除已确认的启用进度")
+        .accessibilityHint(String(localized: "不会清除已确认的启用进度"))
     }
 
     @ViewBuilder
@@ -408,7 +408,7 @@ struct GuideTab: View {
         switch step {
         case .addKeyboard:
             AppActionButton(
-                title: "我已添加，继续",
+                title: String(localized: "我已添加，继续"),
                 systemImage: "checkmark",
                 prominence: .secondary
             ) {
@@ -416,7 +416,7 @@ struct GuideTab: View {
             }
         case .fullAccess:
             AppActionButton(
-                title: "我已开启，继续",
+                title: String(localized: "我已开启，继续"),
                 systemImage: "checkmark",
                 prominence: .secondary
             ) {
@@ -444,7 +444,7 @@ struct GuideTab: View {
             EmptyView()
         case .firstInput:
             AppActionButton(
-                title: "我已成功输入",
+                title: String(localized: "我已成功输入"),
                 systemImage: "checkmark",
                 prominence: .secondary
             ) {
@@ -460,9 +460,9 @@ struct GuideTab: View {
         case .fullAccess:
             return "\(ActivationCopy.fullAccessPurpose) \(ActivationCopy.fullAccessNotUpload)"
         case .prepareResources:
-            return "在下方选择输入方案并完成安装与部署后，完整候选才可用。"
+            return String(localized: "在下方选择输入方案并完成安装与部署后，完整候选才可用。")
         case .firstInput:
-            return "在下方输入框中切换到本键盘，输入任意内容试用即可。"
+            return String(localized: "在下方输入框中切换到本键盘，输入任意内容试用即可。")
         }
     }
 

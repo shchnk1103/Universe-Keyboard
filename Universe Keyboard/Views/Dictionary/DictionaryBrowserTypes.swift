@@ -7,7 +7,7 @@ nonisolated struct LocalDictionaryFile: Identifiable, Sendable {
     let byteCount: Int64
     let entryCount: Int
 
-    var formattedEntryCount: String { entryCount.formatted() + " 条" }
+    var formattedEntryCount: String { entryCount.formatted() + String(localized: " 条") }
     var formattedSize: String { ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file) }
 }
 

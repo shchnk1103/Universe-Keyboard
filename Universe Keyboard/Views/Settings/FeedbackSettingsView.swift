@@ -22,10 +22,10 @@ struct FeedbackHapticReset {
 
 /// 重置确认弹窗的固定文案与取消/确认分流（PB-001-FEEDBACK-UI-001）。
 enum FeedbackResetConfirmationSheet {
-    static let title = "重置为默认强度？"
-    static let message = "震动强度将恢复为默认值（正常，65%），并预览一次默认强度。"
-    static let confirmTitle = "重置"
-    static let cancelTitle = "取消"
+    static let title = String(localized: "重置为默认强度？")
+    static let message = String(localized: "震动强度将恢复为默认值（正常，65%），并预览一次默认强度。")
+    static let confirmTitle = String(localized: "重置")
+    static let cancelTitle = String(localized: "取消")
 
     static func handle(dismiss: () -> Void, confirm: Bool, action: () -> Void) {
         dismiss()
@@ -61,7 +61,7 @@ enum FeedbackCompletionFeedback {
 /// REL-105-D3 user-facing copy constants for the settings screen (copy
 /// snapshot test anchors; internal identifiers stay untouched).
 enum FeedbackSettingsCopy {
-    static let hapticSectionHeader = "按键震动"
+    static let hapticSectionHeader = String(localized: "按键震动")
 }
 
 /// 键盘反馈设置子页面。
@@ -96,20 +96,20 @@ struct FeedbackSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("按键音", isOn: keyClickBinding)
+                Toggle(String(localized: "按键音"), isOn: keyClickBinding)
                     .toggleStyle(.appSwitch)
             } header: {
-                Text("按键音")
+                Text(String(localized: "按键音"))
             } footer: {
                 Text(keyClickFooter)
             }
 
             // PB-019 PR-2: 按键气泡预览为独立卡片行（纯视觉确认反馈，默认开）。
             Section {
-                Toggle("按键气泡预览", isOn: $keyPopupEnabled)
+                Toggle(String(localized: "按键气泡预览"), isOn: $keyPopupEnabled)
                     .toggleStyle(.appSwitch)
             } header: {
-                Text("按键气泡预览")
+                Text(String(localized: "按键气泡预览"))
             } footer: {
                 Text(keyPopupFooter)
             }
@@ -117,11 +117,11 @@ struct FeedbackSettingsView: View {
             // Always mounted: avoid Form Section insert/remove when haptic toggles (AsyncRenderer).
             // 触感反馈开关与震动强度合并为同一张卡片（PB-001-FEEDBACK-UI-001）。
             Section {
-                Toggle("按键震动", isOn: hapticBinding)
+                Toggle(String(localized: "按键震动"), isOn: hapticBinding)
                     .toggleStyle(.appSwitch)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("强度")
+                        Text(String(localized: "强度"))
                         Spacer()
                         Text(intensityLabel)
                             .foregroundStyle(.secondary)
@@ -145,10 +145,10 @@ struct FeedbackSettingsView: View {
                             #endif
                             commitIntensity(hapticIntensity)
                         },
-                        accessibilityLabel: "强度"
+                        accessibilityLabel: String(localized: "强度")
                     )
                     .disabled(!hapticEnabled)
-                    Text("轻、正常、重只是参考。拖动时按当前强度即时预览。")
+                    Text(String(localized: "轻、正常、重只是参考。拖动时按当前强度即时预览。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -156,7 +156,7 @@ struct FeedbackSettingsView: View {
                 .disabled(!hapticEnabled)
                 .opacity(hapticEnabled ? 1 : 0.48)
                 AppActionButton(
-                    title: "重置为默认强度",
+                    title: String(localized: "重置为默认强度"),
                     systemImage: "arrow.counterclockwise",
                     prominence: .secondary
                 ) {
@@ -170,8 +170,8 @@ struct FeedbackSettingsView: View {
             } footer: {
                 Text(
                     hapticEnabled
-                        ? "震动设置会通过 App Group 同步到键盘，需要在系统键盘设置中开启「允许完全访问」。松手后记住这个强度，并按它预览一次。快速拖动会自动节流。"
-                        : "开启「按键震动」后可拖动强度并预览。"
+                        ? String(localized: "震动设置会通过 App Group 同步到键盘，需要在系统键盘设置中开启「允许完全访问」。松手后记住这个强度，并按它预览一次。快速拖动会自动节流。")
+                        : String(localized: "开启「按键震动」后可拖动强度并预览。")
                 )
             }
         }
@@ -187,16 +187,16 @@ struct FeedbackSettingsView: View {
             )
             .presentationDetents([.medium])
         }
-        .navigationTitle("键盘反馈")
+        .navigationTitle(String(localized: "键盘反馈"))
         .tint(.primary)
         .alert(
-            "需要完全访问",
+            String(localized: "需要完全访问"),
             isPresented: Binding(
                 get: { permissionMessage != nil },
                 set: { if !$0 { permissionMessage = nil } }
             )
         ) {
-            Button("知道了", role: .cancel) { permissionMessage = nil }
+            Button(String(localized: "知道了"), role: .cancel) { permissionMessage = nil }
         } message: {
             Text(permissionMessage ?? "")
         }
@@ -207,14 +207,14 @@ struct FeedbackSettingsView: View {
 
     private var keyClickFooter: String {
         keyClickEnabled
-            ? "真实键盘使用 iOS 系统输入点击音，不会由 Universe Keyboard 激活音频会话。App 内开关需允许完全访问同步，系统键盘反馈中的声音也需开启。"
-            : "开启后使用 iOS 系统输入点击音；声音大小、静音和音频路由由系统管理。"
+            ? String(localized: "真实键盘使用 iOS 系统输入点击音，不会由 Universe Keyboard 激活音频会话。App 内开关需允许完全访问同步，系统键盘反馈中的声音也需开启。")
+            : String(localized: "开启后使用 iOS 系统输入点击音；声音大小、静音和音频路由由系统管理。")
     }
 
     private var keyPopupFooter: String {
         keyPopupEnabled
-            ? "按下字符键时在键位上方显示字符气泡（26 键与九宫格字母键）。开关通过 App Group 同步到键盘，切回键盘后立即生效。"
-            : "关闭后键盘不再显示按键气泡；切回键盘后立即生效。"
+            ? String(localized: "按下字符键时在键位上方显示字符气泡（26 键与九宫格字母键）。开关通过 App Group 同步到键盘，切回键盘后立即生效。")
+            : String(localized: "关闭后键盘不再显示按键气泡；切回键盘后立即生效。")
     }
 
     private var keyClickBinding: Binding<Bool> {
@@ -244,7 +244,7 @@ struct FeedbackSettingsView: View {
 
         guard canAccessSharedFeedbackSettings else {
             keyClickEnabled = false
-            permissionMessage = "按键音需要键盘的「允许完全访问」权限。请在系统设置中开启后再回来打开。"
+            permissionMessage = String(localized: "按键音需要键盘的「允许完全访问」权限。请在系统设置中开启后再回来打开。")
             return
         }
 
@@ -261,7 +261,7 @@ struct FeedbackSettingsView: View {
 
         guard canAccessSharedFeedbackSettings else {
             hapticEnabled = false
-            permissionMessage = "按键震动需要键盘的「允许完全访问」权限。请在系统设置中开启后再回来打开。"
+            permissionMessage = String(localized: "按键震动需要键盘的「允许完全访问」权限。请在系统设置中开启后再回来打开。")
             return
         }
 

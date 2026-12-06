@@ -274,8 +274,13 @@ nonisolated enum QuickMenuRowModelBuilder {
         [
             layoutModel(style: layoutStyle, canPersist: canPersistLayoutChange),
             simplificationModel(simplification),
-            toggleModel(row: .keyClick, state: keyClick, onHint: NSLocalizedString("关闭按键音", comment: "Keyboard extension UI copy"), offHint: NSLocalizedString("打开按键音", comment: "Keyboard extension UI copy")),
-            toggleModel(row: .haptic, state: haptic, onHint: NSLocalizedString("关闭按键震动", comment: "Keyboard extension UI copy"), offHint: NSLocalizedString("打开按键震动", comment: "Keyboard extension UI copy")),
+            toggleModel(
+                row: .keyClick, state: keyClick,
+                onHint: NSLocalizedString("关闭按键音", comment: "Keyboard extension UI copy"),
+                offHint: NSLocalizedString("打开按键音", comment: "Keyboard extension UI copy")),
+            toggleModel(
+                row: .haptic, state: haptic, onHint: NSLocalizedString("关闭按键震动", comment: "Keyboard extension UI copy"),
+                offHint: NSLocalizedString("打开按键震动", comment: "Keyboard extension UI copy")),
         ]
     }
 
@@ -287,12 +292,16 @@ nonisolated enum QuickMenuRowModelBuilder {
         switch style {
         case .nineKey:
             return QuickMenuRowModel(
-                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title, valueText: NSLocalizedString("九宫格", comment: "Keyboard extension UI copy"),
-                isEnabled: true, isSelected: true, accessibilityHint: NSLocalizedString("切换到全键盘", comment: "Keyboard extension UI copy"))
+                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title,
+                valueText: NSLocalizedString("九宫格", comment: "Keyboard extension UI copy"),
+                isEnabled: true, isSelected: true,
+                accessibilityHint: NSLocalizedString("切换到全键盘", comment: "Keyboard extension UI copy"))
         case .twentySixKey:
             return QuickMenuRowModel(
-                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title, valueText: NSLocalizedString("全键盘", comment: "Keyboard extension UI copy"),
-                isEnabled: true, isSelected: true, accessibilityHint: NSLocalizedString("切换到九宫格", comment: "Keyboard extension UI copy"))
+                row: .layoutToggle, title: QuickMenuRow.layoutToggle.title,
+                valueText: NSLocalizedString("全键盘", comment: "Keyboard extension UI copy"),
+                isEnabled: true, isSelected: true,
+                accessibilityHint: NSLocalizedString("切换到九宫格", comment: "Keyboard extension UI copy"))
         }
     }
 
@@ -304,8 +313,12 @@ nonisolated enum QuickMenuRowModelBuilder {
         case .confirmed(let isTraditional):
             return QuickMenuRowModel(
                 row: .simplification, title: QuickMenuRow.simplification.title,
-                valueText: isTraditional ? NSLocalizedString("繁体", comment: "Keyboard extension UI copy") : NSLocalizedString("简体", comment: "Keyboard extension UI copy"), isEnabled: true, isSelected: true,
-                accessibilityHint: isTraditional ? NSLocalizedString("切换到简体", comment: "Keyboard extension UI copy") : NSLocalizedString("切换到繁体", comment: "Keyboard extension UI copy"))
+                valueText: isTraditional
+                    ? NSLocalizedString("繁体", comment: "Keyboard extension UI copy")
+                    : NSLocalizedString("简体", comment: "Keyboard extension UI copy"), isEnabled: true, isSelected: true,
+                accessibilityHint: isTraditional
+                    ? NSLocalizedString("切换到简体", comment: "Keyboard extension UI copy")
+                    : NSLocalizedString("切换到繁体", comment: "Keyboard extension UI copy"))
         }
     }
 
@@ -320,7 +333,10 @@ nonisolated enum QuickMenuRowModelBuilder {
             return QuickMenuRowModel(row: row, title: row.title, valueText: nil, isEnabled: false)
         case .confirmed(let isOn):
             return QuickMenuRowModel(
-                row: row, title: row.title, valueText: isOn ? NSLocalizedString("已开启", comment: "Keyboard extension UI copy") : NSLocalizedString("已关闭", comment: "Keyboard extension UI copy"), isEnabled: true,
+                row: row, title: row.title,
+                valueText: isOn
+                    ? NSLocalizedString("已开启", comment: "Keyboard extension UI copy")
+                    : NSLocalizedString("已关闭", comment: "Keyboard extension UI copy"), isEnabled: true,
                 isSelected: isOn, accessibilityHint: isOn ? onHint : offHint)
         }
     }
@@ -331,7 +347,8 @@ nonisolated enum QuickMenuRowModelBuilder {
 nonisolated enum QuickMenuContainingAppLink {
     static let settingsURLString = "universekeyboard://settings"
     static var settingsURL: URL { URL(string: settingsURLString)! }
-    static let manualInstruction = NSLocalizedString("无法从键盘直接打开设置。请手动打开 Universe Keyboard。", comment: "Keyboard extension UI copy")
+    static let manualInstruction = NSLocalizedString(
+        "无法从键盘直接打开设置。请手动打开 Universe Keyboard。", comment: "Keyboard extension UI copy")
 }
 
 /// Full-surface quick menu: four real tiles and four geometry-only slots,
@@ -343,7 +360,7 @@ final class QuickMenuPanelView: UIView, UIGestureRecognizerDelegate {
     var onDismissRequest: (() -> Void)?
 
     /// Shown on a disabled tile. This is availability, not a fabricated setting.
-    static let unavailableIndication = "不可用"
+    static let unavailableIndication = NSLocalizedString("不可用", comment: "Keyboard UI copy")
 
     private let instructionLabel = UILabel()
     private var instructionZeroHeight: NSLayoutConstraint!

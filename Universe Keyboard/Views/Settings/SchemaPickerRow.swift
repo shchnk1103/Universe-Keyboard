@@ -12,7 +12,7 @@ struct SchemaPickerRow: View {
                 // Schema info
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(schema.name)
+                        Text(schemaDisplayName(schemaID: schema.schemaID, fallback: schema.name))
                             .font(.body)
                             .foregroundStyle(.primary)
                         sourceBadge

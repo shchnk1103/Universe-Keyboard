@@ -19,7 +19,8 @@ extension KeyboardViewController {
     /// 输入模式切换键标题："中" 或 "英"。
     /// 显示当前激活的输入模式，让用户知道按下后会切换到哪种模式。
     var inputModeButtonTitle: String {
-        controller.state.inputMode == .chinese ? "中" : "英"
+        controller.state.inputMode == .chinese
+            ? NSLocalizedString("中", comment: "Keyboard UI copy") : NSLocalizedString("英", comment: "Keyboard UI copy")
     }
 
     /// 是否显示邮箱快捷键（@ 和 .）。
@@ -65,10 +66,10 @@ extension KeyboardViewController {
                 rawInput: state.lastRimeOutput?.rawInput
             )
         {
-            return "选定"
+            return NSLocalizedString("选定", comment: "Keyboard UI copy")
         }
         switch state.inputMode {
-        case .chinese: return "拼音"
+        case .chinese: return NSLocalizedString("拼音", comment: "Keyboard UI copy")
         case .english: return "English"
         }
     }

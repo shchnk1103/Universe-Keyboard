@@ -10,7 +10,7 @@ struct DiagnosticsDayPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.tight) {
-            Label("日志日期", systemImage: "calendar")
+            Label(String(localized: "日志日期"), systemImage: "calendar")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, AppSpacing.screen)
@@ -57,13 +57,13 @@ struct DiagnosticsDayPicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(fullDate(for: day.range.start))
-        .accessibilityValue(isSelected ? "已选择" : "")
+        .accessibilityValue(isSelected ? String(localized: "已选择") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func relativeTitle(for date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "今天" }
-        if Calendar.current.isDateInYesterday(date) { return "昨天" }
+        if Calendar.current.isDateInToday(date) { return String(localized: "今天") }
+        if Calendar.current.isDateInYesterday(date) { return String(localized: "昨天") }
         let formatter = DateFormatter()
         formatter.locale = .current
         formatter.setLocalizedDateFormatFromTemplate("EEE")

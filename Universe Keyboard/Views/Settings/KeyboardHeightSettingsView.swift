@@ -30,7 +30,7 @@ struct KeyboardHeightSettingsView: View {
                         Text(KeyboardHeightSettingsCopy.fullAccessExplanation)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text("若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。")
+                        Text(String(localized: "若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button(KeyboardPreviewCopy.reopenMarker) { previewSession.reopen() }

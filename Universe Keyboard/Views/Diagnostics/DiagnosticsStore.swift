@@ -20,13 +20,13 @@ final class DiagnosticsStore {
     }
 
     let filterOptions: [(String, Logger.Category?)] = [
-        ("全部", nil),
-        ("性能", .performance),
-        ("画面", .display),
-        ("引擎", .engine),
-        ("配置", .config),
-        ("部署", .deployment),
-        ("通用", .general),
+        (String(localized: "全部"), nil),
+        (String(localized: "性能"), .performance),
+        (String(localized: "画面"), .display),
+        (String(localized: "引擎"), .engine),
+        (String(localized: "配置"), .config),
+        (String(localized: "部署"), .deployment),
+        (String(localized: "通用"), .general),
     ]
 
     var lines: [String] = []
@@ -119,11 +119,11 @@ final class DiagnosticsStore {
     var selectionDescription: String {
         switch (selectedSummaryFilter, selectedCategory) {
         case (.all, nil):
-            return "全部日志"
+            return String(localized: "全部日志")
         case (.slowEvents, nil):
-            return "慢事件"
+            return String(localized: "慢事件")
         case (.warnings, nil):
-            return "警告"
+            return String(localized: "警告")
         case (.all, .some(let category)):
             return "\(category.rawValue) 分类"
         case (.slowEvents, .some(let category)):
@@ -154,11 +154,11 @@ final class DiagnosticsStore {
     var exportLimitMessage: String? {
         let records = filteredLines
         guard records.count <= Self.exportMaximumRecordCount else {
-            return "当前结果超过 10,000 条，请缩小筛选范围后复制。"
+            return String(localized: "当前结果超过 10,000 条，请缩小筛选范围后复制。")
         }
         let byteCount = records.reduce(into: 0) { $0 += $1.utf8.count + 1 }
         guard byteCount <= Self.exportMaximumByteCount else {
-            return "当前结果超过 5 MiB，请缩小筛选范围后复制。"
+            return String(localized: "当前结果超过 5 MiB，请缩小筛选范围后复制。")
         }
         return nil
     }
@@ -278,7 +278,7 @@ final class DiagnosticsStore {
                 isFollowingLatestDay = true
                 lastLiveRefreshIdentity = nil
             } else {
-                clearFailureNotice = "未能完整清空诊断日志，请稍后重试。现有记录可能仍然存在。"
+                clearFailureNotice = String(localized: "未能完整清空诊断日志，请稍后重试。现有记录可能仍然存在。")
             }
             isClearing = false
         }
@@ -523,7 +523,7 @@ final class DiagnosticsStore {
                     // 保留当前日期和可见内容；“暂不可读”绝不能变成无范围查询。
                     hasMorePages = false
                     isPartialWindow = false
-                    pagingNotice = "日志正在轮转或回收，请刷新后查看当前记录。"
+                    pagingNotice = String(localized: "日志正在轮转或回收，请刷新后查看当前记录。")
                     return
                 }
             }
@@ -563,8 +563,8 @@ final class DiagnosticsStore {
 
     private static func isRetryableReadFailureNotice(_ notice: String?) -> Bool {
         switch notice {
-        case "日志正在轮转或回收，请刷新后查看当前记录。",
-            "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。":
+        case String(localized: "日志正在轮转或回收，请刷新后查看当前记录。"),
+            String(localized: "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。"):
             return true
         default:
             return false
@@ -591,11 +591,11 @@ final class DiagnosticsStore {
 
     private var searchBudgetAllowsAnotherLine: Bool {
         guard lines.count < searchMaximumRecordCount else {
-            searchLimitNotice = "搜索已达到 10,000 条安全上限；请缩小条件后重新搜索。"
+            searchLimitNotice = String(localized: "搜索已达到 10,000 条安全上限；请缩小条件后重新搜索。")
             return false
         }
         guard currentLineByteCount < searchMaximumByteCount else {
-            searchLimitNotice = "搜索已达到 5 MiB 安全上限；请缩小条件后重新搜索。"
+            searchLimitNotice = String(localized: "搜索已达到 5 MiB 安全上限；请缩小条件后重新搜索。")
             return false
         }
         return true
@@ -613,13 +613,13 @@ final class DiagnosticsStore {
         var reachedBudget = false
         for line in Self.lines(from: text) {
             guard lines.count < searchMaximumRecordCount else {
-                searchLimitNotice = "搜索已达到 10,000 条安全上限；请缩小条件后重新搜索。"
+                searchLimitNotice = String(localized: "搜索已达到 10,000 条安全上限；请缩小条件后重新搜索。")
                 reachedBudget = true
                 break
             }
             let lineByteCount = line.utf8.count + 1
             guard byteCount + lineByteCount <= searchMaximumByteCount else {
-                searchLimitNotice = "搜索已达到 5 MiB 安全上限；请缩小条件后重新搜索。"
+                searchLimitNotice = String(localized: "搜索已达到 5 MiB 安全上限；请缩小条件后重新搜索。")
                 reachedBudget = true
                 break
             }

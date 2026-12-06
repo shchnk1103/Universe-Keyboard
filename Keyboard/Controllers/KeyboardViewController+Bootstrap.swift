@@ -316,7 +316,7 @@ extension KeyboardViewController {
         abandonsComposition: Bool
     ) -> KeyboardEffect {
         #if DEBUG
-            recordKeyboardVisualDiagnostic("CLEANUP_BEGIN_\(reason)")
+            recordKeyboardVisualDiagnostic("CLEANUP_BEGIN_((reason)")
         #endif
         endDeleteGestureSession(restoreAppearance: false, reason: .disappeared)
         dismissVariantPopup(animated: false)
@@ -348,7 +348,7 @@ extension KeyboardViewController {
             category: .display
         )
         #if DEBUG
-            recordKeyboardVisualDiagnostic("CLEANUP_END_\(reason)", effects: effects)
+            recordKeyboardVisualDiagnostic("CLEANUP_END_((reason)", effects: effects)
         #endif
 
         #if DEBUG && T9_P3_D1_LIFECYCLE_HARNESS

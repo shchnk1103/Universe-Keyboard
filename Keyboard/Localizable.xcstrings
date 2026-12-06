@@ -18,6 +18,22 @@
         }
       }
     },
+    "不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用"
+          }
+        }
+      }
+    },
     "中": {
       "comment": "Keyboard UI copy",
       "localizations": {
@@ -120,6 +136,38 @@
         }
       }
     },
+    "你": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你"
+          }
+        }
+      }
+    },
+    "你好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hello"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你好"
+          }
+        }
+      }
+    },
     "全键盘": {
       "comment": "Keyboard extension UI copy",
       "localizations": {
@@ -154,6 +202,38 @@
         }
       }
     },
+    "关闭快捷设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close quick settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭快捷设置"
+          }
+        }
+      }
+    },
+    "关闭拼音路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close pinyin path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭拼音路径"
+          }
+        }
+      }
+    },
     "关闭按键震动": {
       "comment": "Keyboard extension UI copy",
       "localizations": {
@@ -184,6 +264,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭按键音"
+          }
+        }
+      }
+    },
+    "关闭键盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭键盘"
           }
         }
       }
@@ -303,6 +399,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换布局"
+          }
+        }
+      }
+    },
+    "切换未生效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch did not take effect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换未生效"
           }
         }
       }
@@ -443,6 +555,86 @@
         }
       }
     },
+    "双击以关闭快捷设置菜单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-tap to close the quick settings menu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击以关闭快捷设置菜单"
+          }
+        }
+      }
+    },
+    "双击以收起完整候选列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-tap to collapse the full candidate list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击以收起完整候选列表"
+          }
+        }
+      }
+    },
+    "双击以收起键盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-tap to dismiss the keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击以收起键盘"
+          }
+        }
+      }
+    },
+    "双击以查看完整候选列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-tap to view the full candidate list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击以查看完整候选列表"
+          }
+        }
+      }
+    },
+    "双击以返回键盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-tap to return to the keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击以返回键盘"
+          }
+        }
+      }
+    },
     "发送": {
       "comment": "Keyboard UI copy",
       "localizations": {
@@ -528,6 +720,22 @@
         }
       }
     },
+    "好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "good"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
+          }
+        }
+      }
+    },
     "字母键盘": {
       "comment": "Keyboard UI copy",
       "localizations": {
@@ -575,6 +783,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "将键盘高度恢复为默认值。"
+          }
+        }
+      }
+    },
+    "展开更多候选词": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开更多候选词"
           }
         }
       }
@@ -779,6 +1003,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索"
+          }
+        }
+      }
+    },
+    "收起候选词": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起候选词"
+          }
+        }
+      }
+    },
+    "收起候选面板": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse the candidate panel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起候选面板"
           }
         }
       }
@@ -1123,6 +1379,22 @@
         }
       }
     },
+    "请先输入九键拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type nine-key pinyin first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先输入九键拼音"
+          }
+        }
+      }
+    },
     "路线": {
       "comment": "Keyboard UI copy",
       "localizations": {
@@ -1187,6 +1459,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "选定首个候选词"
+          }
+        }
+      }
+    },
+    "选择下一个拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the next pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择下一个拼音"
+          }
+        }
+      }
+    },
+    "选择第一个拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the first pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择第一个拼音"
+          }
+        }
+      }
+    },
+    "选拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选拼音"
           }
         }
       }

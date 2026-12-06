@@ -44,7 +44,7 @@ struct TypingIntelligenceView: View {
                 .padding(.bottom, 78)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("输入洞察")
+            .navigationTitle(String(localized: "输入洞察"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 model.reload()
@@ -56,32 +56,32 @@ struct TypingIntelligenceView: View {
             model.reload()
         }
         .confirmationDialog(
-            "清除全部输入洞察？",
+            String(localized: "清除全部输入洞察？"),
             isPresented: $model.showsClearConfirmation,
             titleVisibility: .visible
         ) {
-            Button("清除全部数据", role: .destructive) {
+            Button(String(localized: "清除全部数据"), role: .destructive) {
                 model.clearStatistics()
             }
-            Button("取消", role: .cancel) {}
+            Button(String(localized: "取消"), role: .cancel) {}
         } message: {
-            Text("此操作会永久删除所有本地聚合统计，无法撤销。")
+            Text(String(localized: "此操作会永久删除所有本地聚合统计，无法撤销。"))
         }
     }
 
     private var controlSection: some View {
-        section(title: "输入洞察") {
+        section(title: String(localized: "输入洞察")) {
             HStack(alignment: .center, spacing: 12) {
                 icon("chart.xyaxis.line", foreground: .white, background: .black)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("记录本地输入统计")
+                    Text(String(localized: "记录本地输入统计"))
                         .font(.body)
                         .lineLimit(1)
                         .minimumScaleFactor(0.9)
                     Text(
                         model.isEnabled
-                            ? "正在本机聚合已提交字符数，不保存输入内容，也不是人工智能分析"
-                            : "关闭时不会产生新的统计；已有计数仍是本机数据，不是人工智能分析"
+                            ? String(localized: "正在本机聚合已提交字符数，不保存输入内容，也不是人工智能分析")
+                            : String(localized: "关闭时不会产生新的统计；已有计数仍是本机数据，不是人工智能分析")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -106,7 +106,7 @@ struct TypingIntelligenceView: View {
     }
 
     private var periodPicker: some View {
-        Picker("统计范围", selection: $model.selectedPeriod) {
+        Picker(String(localized: "统计范围"), selection: $model.selectedPeriod) {
             ForEach(TypingStatisticsPeriod.allCases) { period in
                 Text(period.rawValue).tag(period)
             }
@@ -119,21 +119,21 @@ struct TypingIntelligenceView: View {
             HStack(spacing: 0) {
                 metric(
                     value: model.selectedCounts.committedGraphemeCount.formatted(),
-                    label: "已提交字符"
+                    label: String(localized: "已提交字符")
                 )
                 Divider().frame(height: 44)
-                metric(value: model.currentStreak.formatted(), label: "连续天数")
+                metric(value: model.currentStreak.formatted(), label: String(localized: "连续天数"))
             }
             .padding(.vertical, 16)
         }
     }
 
     private var trendSection: some View {
-        section(title: "输入趋势") {
+        section(title: String(localized: "输入趋势")) {
             Chart(model.chartPoints) { point in
                 BarMark(
-                    x: .value("日期", point.date, unit: .day),
-                    y: .value("字符", point.count)
+                    x: .value(String(localized: "日期"), point.date, unit: .day),
+                    y: .value(String(localized: "字符"), point.count)
                 )
                 .foregroundStyle(Color.primary.opacity(0.82))
                 .cornerRadius(3)
@@ -152,12 +152,12 @@ struct TypingIntelligenceView: View {
             }
             .frame(height: 180)
             .padding(14)
-            .accessibilityLabel("每日输入字符趋势")
+            .accessibilityLabel(String(localized: "每日输入字符趋势"))
         }
     }
 
     private var compositionSection: some View {
-        section(title: "字符构成") {
+        section(title: String(localized: "字符构成")) {
             VStack(spacing: 12) {
                 ForEach(model.categories) { category in
                     HStack(spacing: 10) {
@@ -178,17 +178,17 @@ struct TypingIntelligenceView: View {
     }
 
     private var activitySection: some View {
-        section(title: "活动") {
+        section(title: String(localized: "活动")) {
             VStack(spacing: 0) {
                 KeyValueRow(
-                    title: "有记录的天数",
+                    title: String(localized: "有记录的天数"),
                     value: "\(model.activeDayCount) 天",
                     horizontalPadding: AppSpacing.card,
                     verticalPadding: AppSpacing.card
                 )
                 Divider().padding(.leading, AppSpacing.card)
                 KeyValueRow(
-                    title: "最近更新",
+                    title: String(localized: "最近更新"),
                     value: model.formattedLastUpdate ?? "—",
                     horizontalPadding: AppSpacing.card,
                     verticalPadding: AppSpacing.card
@@ -198,11 +198,11 @@ struct TypingIntelligenceView: View {
     }
 
     private var emptySection: some View {
-        section(title: "等待统计") {
+        section(title: String(localized: "等待统计")) {
             EmptyStateView(
                 systemImage: "keyboard",
-                title: "开始使用 Universe Keyboard",
-                message: "开启完全访问后，键盘会把已提交字符转换为本地聚合统计。输入内容不会被保存。",
+                title: String(localized: "开始使用 Universe Keyboard"),
+                message: String(localized: "开启完全访问后，键盘会把已提交字符转换为本地聚合统计。输入内容不会被保存。"),
                 symbolFont: .system(size: 30, weight: .medium),
                 titleFont: .headline,
                 messageFont: .subheadline,
@@ -213,9 +213,9 @@ struct TypingIntelligenceView: View {
     }
 
     private func storeIssueSection(_ message: String) -> some View {
-        section(title: "统计不可用") {
+        section(title: String(localized: "统计不可用")) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("暂时无法显示输入洞察", systemImage: "exclamationmark.triangle")
+                Label(String(localized: "暂时无法显示输入洞察"), systemImage: "exclamationmark.triangle")
                     .font(.headline)
                 Text(message)
                     .font(.subheadline)
@@ -227,11 +227,11 @@ struct TypingIntelligenceView: View {
     }
 
     private var disabledSection: some View {
-        section(title: "功能已关闭") {
+        section(title: String(localized: "功能已关闭")) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("不会记录新的统计", systemImage: "pause.circle")
+                Label(String(localized: "不会记录新的统计"), systemImage: "pause.circle")
                     .font(.headline)
-                Text("已有统计会保留在设备上。你可以重新开启，或在下方永久清除。")
+                Text(String(localized: "已有统计会保留在设备上。你可以重新开启，或在下方永久清除。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -241,23 +241,23 @@ struct TypingIntelligenceView: View {
     }
 
     private var privacySection: some View {
-        section(title: "隐私") {
+        section(title: String(localized: "隐私")) {
             VStack(alignment: .leading, spacing: 12) {
-                privacyRow("不保存输入内容", icon: "text.badge.xmark")
-                privacyRow("不记录使用的 App", icon: "app.badge.checkmark")
-                privacyRow("不上传或同步", icon: "icloud.slash")
-                privacyRow("只保留不可逆聚合", icon: "lock.shield")
+                privacyRow(String(localized: "不保存输入内容"), icon: "text.badge.xmark")
+                privacyRow(String(localized: "不记录使用的 App"), icon: "app.badge.checkmark")
+                privacyRow(String(localized: "不上传或同步"), icon: "icloud.slash")
+                privacyRow(String(localized: "只保留不可逆聚合"), icon: "lock.shield")
             }
             .padding(14)
         }
     }
 
     private var dataControlSection: some View {
-        section(title: "数据管理") {
+        section(title: String(localized: "数据管理")) {
             Button(role: .destructive) {
                 model.showsClearConfirmation = true
             } label: {
-                Label("清除全部输入洞察", systemImage: "trash")
+                Label(String(localized: "清除全部输入洞察"), systemImage: "trash")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
             }

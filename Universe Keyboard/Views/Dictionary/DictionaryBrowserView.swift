@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 词典文件页标题（与搜索目录「词典文件」一致）。
 enum DictionaryBrowserCopy {
-    static let navigationTitle = "词典文件"
+    static let navigationTitle = String(localized: "词典文件")
 }
 
 struct DictionaryBrowserView: View {
@@ -26,12 +26,12 @@ struct DictionaryBrowserView: View {
                     query: model.query,
                     isLoading: model.isLoading,
                     footerText: model.entriesFooter(searching: !model.query.isEmpty),
-                    previewTitle: "综合预览"
+                    previewTitle: String(localized: "综合预览")
                 )
             }
         }
         .navigationTitle(DictionaryBrowserCopy.navigationTitle)
-        .searchable(text: $model.query, prompt: "搜索词语或编码")
+        .searchable(text: $model.query, prompt: String(localized: "搜索词语或编码"))
         .onChange(of: model.query) { _, query in
             model.scheduleRefresh(query: query)
         }
@@ -42,7 +42,7 @@ struct DictionaryBrowserView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("刷新词典")
+                .accessibilityLabel(String(localized: "刷新词典"))
             }
         }
         .tint(.primary)

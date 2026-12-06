@@ -21,9 +21,9 @@ struct TypoCorrectionBenchmarkModel {
 
     var statusText: String {
         if summary.falsePositiveCount == 0, summary.dangerousCorrectionCount == 0 {
-            return "质量闸门通过"
+            return String(localized: "质量闸门通过")
         }
-        return "需要复核"
+        return String(localized: "需要复核")
     }
 
     var experimentalPassRateText: String {
@@ -31,7 +31,7 @@ struct TypoCorrectionBenchmarkModel {
     }
 
     var experimentalStatusText: String {
-        experimentalSummary.isReadyForDeviceValidation ? "可进入真机验证" : "暂不建议真机验证"
+        experimentalSummary.isReadyForDeviceValidation ? String(localized: "可进入真机验证") : String(localized: "暂不建议真机验证")
     }
 
     var experimentalGateDetails: [String] {
@@ -45,18 +45,18 @@ struct TypoCorrectionBenchmarkModel {
 
     var groupedResults: [TypoCorrectionBenchmarkGroup] {
         [
-            group(title: "当前覆盖", category: .supported),
-            group(title: "正常输入", category: .normalInput),
-            group(title: "已知边界", category: .unsupported),
-            group(title: "危险样例", category: .dangerous),
+            group(title: String(localized: "当前覆盖"), category: .supported),
+            group(title: String(localized: "正常输入"), category: .normalInput),
+            group(title: String(localized: "已知边界"), category: .unsupported),
+            group(title: String(localized: "危险样例"), category: .dangerous),
         ].filter { !$0.results.isEmpty }
     }
 
     var experimentalGroupedResults: [TypoCorrectionBenchmarkGroup] {
         [
-            experimentalGroup(title: "实验目标", category: .supported),
-            experimentalGroup(title: "正常输入回归", category: .normalInput),
-            experimentalGroup(title: "危险样例", category: .dangerous),
+            experimentalGroup(title: String(localized: "实验目标"), category: .supported),
+            experimentalGroup(title: String(localized: "正常输入回归"), category: .normalInput),
+            experimentalGroup(title: String(localized: "危险样例"), category: .dangerous),
         ].filter { !$0.results.isEmpty }
     }
 
@@ -91,7 +91,7 @@ struct TypoCorrectionBenchmarkGroup: Identifiable {
 extension TypoCorrectionBenchmarkResult {
     var displayActual: String {
         guard let actualCandidate, let actualCorrectedInput else {
-            return "未纠错"
+            return String(localized: "未纠错")
         }
         return "\(actualCorrectedInput) -> \(actualCandidate)"
     }
@@ -100,23 +100,23 @@ extension TypoCorrectionBenchmarkResult {
         guard let expectedCandidate = testCase.expectedCandidate,
             let expectedCorrectedInput = testCase.expectedCorrectedInput
         else {
-            return "不应纠错"
+            return String(localized: "不应纠错")
         }
         return "\(expectedCorrectedInput) -> \(expectedCandidate)"
     }
 
     var displayConfidence: String {
         switch assessment?.confidence {
-        case .high: return "高"
-        case .medium: return "中"
-        case .low: return "低"
-        case .rejected: return "拒绝"
-        case nil: return "无"
+        case .high: return String(localized: "高")
+        case .medium: return String(localized: "中")
+        case .low: return String(localized: "低")
+        case .rejected: return String(localized: "拒绝")
+        case nil: return String(localized: "无")
         }
     }
 
     var displayPromotion: String {
-        didPromote ? "可提升" : "不提升"
+        didPromote ? String(localized: "可提升") : String(localized: "不提升")
     }
 
     var displayReason: String {
@@ -133,13 +133,13 @@ extension TypoCorrectionBenchmarkResult {
 private extension TypoCorrectionAssessmentReason {
     var displayText: String {
         switch self {
-        case .finalAdjacentSubstitution: return "末尾邻键替换"
-        case .initialAdjacentSubstitution: return "首字母邻键替换"
-        case .middleSafeSubstitution: return "中间安全邻键替换"
-        case .repeatedFinalDeletion: return "末尾重复字符删除"
-        case .conservativeInsertion: return "保守漏字补全"
-        case .adjacentTransposition: return "相邻字符转置"
-        case .contextualMultiEdit: return "上下文双误触恢复"
+        case .finalAdjacentSubstitution: return String(localized: "末尾邻键替换")
+        case .initialAdjacentSubstitution: return String(localized: "首字母邻键替换")
+        case .middleSafeSubstitution: return String(localized: "中间安全邻键替换")
+        case .repeatedFinalDeletion: return String(localized: "末尾重复字符删除")
+        case .conservativeInsertion: return String(localized: "保守漏字补全")
+        case .adjacentTransposition: return String(localized: "相邻字符转置")
+        case .contextualMultiEdit: return String(localized: "上下文双误触恢复")
         }
     }
 }
@@ -147,12 +147,12 @@ private extension TypoCorrectionAssessmentReason {
 private extension TypoCorrectionRejectReason {
     var displayText: String {
         switch self {
-        case .inputTooShort: return "输入过短"
-        case .unsupportedEdit: return "暂不支持的 edit"
-        case .unsafeReplacement: return "替换风险过高"
-        case .noCorrectedCandidates: return "纠正后无候选"
-        case .normalCandidateAlreadyMatches: return "普通首候选已匹配"
-        case .candidateTextTooLong: return "候选过长"
+        case .inputTooShort: return String(localized: "输入过短")
+        case .unsupportedEdit: return String(localized: "暂不支持的 edit")
+        case .unsafeReplacement: return String(localized: "替换风险过高")
+        case .noCorrectedCandidates: return String(localized: "纠正后无候选")
+        case .normalCandidateAlreadyMatches: return String(localized: "普通首候选已匹配")
+        case .candidateTextTooLong: return String(localized: "候选过长")
         }
     }
 }
