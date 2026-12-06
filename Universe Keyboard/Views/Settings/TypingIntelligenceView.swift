@@ -182,7 +182,7 @@ struct TypingIntelligenceView: View {
             VStack(spacing: 0) {
                 KeyValueRow(
                     title: String(localized: "有记录的天数"),
-                    value: "\(model.activeDayCount) 天",
+                    value: String(localized: "\(model.activeDayCount) 天"),
                     horizontalPadding: AppSpacing.card,
                     verticalPadding: AppSpacing.card
                 )

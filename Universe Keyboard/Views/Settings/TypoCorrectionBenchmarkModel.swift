@@ -36,10 +36,14 @@ struct TypoCorrectionBenchmarkModel {
 
     var experimentalGateDetails: [String] {
         [
-            "目标样例 \(experimentalSummary.targetCorrectionPassedCount)/\(experimentalSummary.targetCorrectionCount)",
-            "正常输入 \(experimentalSummary.normalInputPassedCount)/\(experimentalSummary.normalInputCount)",
-            "误纠错 \(experimentalSummary.falsePositiveCount)",
-            "危险纠错 \(experimentalSummary.dangerousCorrectionCount)",
+            String(
+                localized:
+                    "目标样例 \(experimentalSummary.targetCorrectionPassedCount)/\(experimentalSummary.targetCorrectionCount)"
+            ),
+            String(
+                localized: "正常输入 \(experimentalSummary.normalInputPassedCount)/\(experimentalSummary.normalInputCount)"),
+            String(localized: "误纠错 \(experimentalSummary.falsePositiveCount)"),
+            String(localized: "危险纠错 \(experimentalSummary.dangerousCorrectionCount)"),
         ]
     }
 

@@ -181,7 +181,7 @@ extension KeyboardViewController {
         // Semantic action remains insertReturn; VoiceOver uses returnKeyType labels.
         applyFunctionKeySymbol("return", to: returnButton)
         returnButton.accessibilityLabel = returnKeyAccessibilityLabel(for: returnKeyTitle)
-        returnButton.accessibilityHint = "执行\(returnKeyAccessibilityLabel(for: returnKeyTitle))。"
+        returnButton.accessibilityHint = String(localized: "执行\(returnKeyAccessibilityLabel(for: returnKeyTitle))。")
 
         let rt = textDocumentProxy.returnKeyType
 

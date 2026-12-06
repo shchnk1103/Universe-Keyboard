@@ -80,7 +80,9 @@ struct RimeAdvancedInputSettingsContent: View {
                         Button(String(localized: "好"), role: .cancel) {}
                     } message: {
                         Text(
-                            "当前方案（\(store.settingsCapabilitySchemeDisplayName)）暂不支持该功能。请切换到支持的方案（如雾凇拼音）后再试。"
+                            String(
+                                localized:
+                                    "当前方案（\(store.settingsCapabilitySchemeDisplayName)）暂不支持该功能。请切换到支持的方案（如雾凇拼音）后再试。")
                         )
                     }
             }
@@ -109,7 +111,7 @@ struct RimeAdvancedInputSettingsContent: View {
                 AdvancedInputHelpRow(title: tip.title, examples: tip.examples)
             }
         } header: {
-            Text("怎么使用（\(store.settingsCapabilitySchemeDisplayName)）")
+            Text(String(localized: "怎么使用（\(store.settingsCapabilitySchemeDisplayName)）"))
         } footer: {
             Text(
                 RimeSchemeNativeUsageGuide.advancedInputHelpFooter(

@@ -561,7 +561,7 @@ final class T9PinyinPathCell: UICollectionViewCell {
     func configure(path: T9PinyinPath) {
         self.path = path
         label.text = path.displayText
-        accessibilityLabel = "拼音 \(path.displayText)"
+        accessibilityLabel = String(localized: "拼音 \(path.displayText)")
         accessibilityTraits = .button
     }
 }

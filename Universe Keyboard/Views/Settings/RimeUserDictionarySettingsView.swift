@@ -119,7 +119,7 @@ private struct RimeUserDictionarySchemeDetailView: View {
 
             Section {
                 AppActionButton(
-                    title: "清空\(scheme.title)学习记录",
+                    title: String(localized: "清空\(scheme.title)学习记录"),
                     systemImage: "arrow.counterclockwise",
                     prominence: .destructive,
                     role: .destructive

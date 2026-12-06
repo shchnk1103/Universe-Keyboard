@@ -74,7 +74,7 @@ struct ActivationResourcePreparePanel: View {
                 .foregroundStyle(.secondary)
 
             if orderedSchemas.isEmpty {
-                Text("正在加载方案列表…")
+                Text(String(localized: "正在加载方案列表…"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
@@ -148,21 +148,25 @@ struct ActivationResourcePreparePanel: View {
                             .font(.body.weight(.medium))
                             .foregroundStyle(.primary)
                         if isRecommended {
-                            CapsuleBadge(text: "推荐", color: .primary, style: .tinted)
+                            CapsuleBadge(text: String(localized: "推荐"), color: .primary, style: .tinted)
                         }
                         if schema.source == .downloaded {
-                            CapsuleBadge(text: "开源", color: .orange, style: .tinted)
+                            CapsuleBadge(text: String(localized: "开源"), color: .orange, style: .tinted)
                         } else {
-                            CapsuleBadge(text: "内置", color: .blue, style: .tinted)
+                            CapsuleBadge(text: String(localized: "内置"), color: .blue, style: .tinted)
                         }
                     }
                     Text(schema.description)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
-                    Text(schema.installed ? "已安装" : (schema.isDownloadable ? "需下载" : "未安装"))
-                        .font(.caption2)
-                        .foregroundStyle(schema.installed ? Color.secondary : Color.orange)
+                    Text(
+                        schema.installed
+                            ? String(localized: "已安装")
+                            : (schema.isDownloadable ? String(localized: "需下载") : String(localized: "未安装"))
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(schema.installed ? Color.secondary : Color.orange)
                 }
                 Spacer(minLength: 0)
             }
@@ -177,7 +181,9 @@ struct ActivationResourcePreparePanel: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(schema.name)\(isRecommended ? "，推荐" : "")，\(schema.installed ? "已安装" : "需下载")")
+        .accessibilityLabel(
+            String(localized: "\(schema.name)\(isRecommended ? "，推荐" : "")，\(schema.installed ? "已安装" : "需下载")")
+        )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -186,13 +192,13 @@ struct ActivationResourcePreparePanel: View {
         if schema.isDownloadable, !schema.installed {
             VStack(alignment: .leading, spacing: AppSpacing.group) {
                 if let licenseName = schema.licenseName {
-                    Text("开源许可证：\(licenseName)。下载前请阅读并接受。")
+                    Text(String(localized: "开源许可证：\(licenseName)。下载前请阅读并接受。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 AppActionButton(
                     title: isDownloadBusy
-                        ? "正在处理…"
+                        ? String(localized: "正在处理…")
                         : SchemeLicenseDownloadCopy.viewAndDownload,
                     systemImage: "doc.text.magnifyingglass",
                     prominence: .primary
@@ -212,7 +218,7 @@ struct ActivationResourcePreparePanel: View {
                 }
                 .disabled(isDeployBusy || isDownloadBusy)
             } else {
-                Label("当前方案已安装并部署成功", systemImage: "checkmark.circle.fill")
+                Label(String(localized: "当前方案已安装并部署成功"), systemImage: "checkmark.circle.fill")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
             }
@@ -238,7 +244,7 @@ struct ActivationResourcePreparePanel: View {
         case .idle, .completed:
             EmptyView()
         case .fetchingReleaseInfo:
-            statusLine(systemImage: "arrow.down.circle", text: "正在获取版本信息…", color: .secondary)
+            statusLine(systemImage: "arrow.down.circle", text: String(localized: "正在获取版本信息…"), color: .secondary)
         case .downloading(_, _, let progress):
             statusLine(
                 systemImage: "arrow.down.circle",
@@ -246,9 +252,10 @@ struct ActivationResourcePreparePanel: View {
                 color: .secondary
             )
         case .extracting, .postProcessing:
-            statusLine(systemImage: "archivebox", text: "正在安装…", color: .secondary)
+            statusLine(systemImage: "archivebox", text: String(localized: "正在安装…"), color: .secondary)
         case .deploying:
-            statusLine(systemImage: "arrow.triangle.2.circlepath", text: "下载后正在部署…", color: .secondary)
+            statusLine(
+                systemImage: "arrow.triangle.2.circlepath", text: String(localized: "下载后正在部署…"), color: .secondary)
         case .failed:
             if let failedSchemaID = store.downloadState.failedSchemaID,
                 failedSchemaID == selectedSchemaID,
@@ -257,7 +264,7 @@ struct ActivationResourcePreparePanel: View {
                 VStack(alignment: .leading, spacing: 8) {
                     statusLine(systemImage: "exclamationmark.triangle.fill", text: message, color: .orange)
                     AppActionButton(
-                        title: "重试下载",
+                        title: String(localized: "重试下载"),
                         systemImage: "arrow.clockwise",
                         prominence: .secondary
                     ) {
@@ -289,7 +296,7 @@ struct ActivationResourcePreparePanel: View {
                     color: .orange
                 )
                 AppActionButton(
-                    title: "重试部署",
+                    title: String(localized: "重试部署"),
                     systemImage: "arrow.clockwise",
                     prominence: .secondary
                 ) {
@@ -301,9 +308,9 @@ struct ActivationResourcePreparePanel: View {
 
     private func downloadProgressText(_ progress: Double?) -> String {
         if let progress {
-            return "正在下载… \(Int((progress * 100).rounded()))%"
+            return String(localized: "正在下载… \(Int((progress * 100).rounded()))%")
         }
-        return "正在下载…"
+        return String(localized: "正在下载…")
     }
 
     private func statusLine(systemImage: String, text: String, color: Color) -> some View {

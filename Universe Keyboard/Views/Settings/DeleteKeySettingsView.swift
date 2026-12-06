@@ -15,36 +15,36 @@ struct DeleteKeySettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("长按垃圾桶", isOn: $trashBubbleEnabled)
+                Toggle(String(localized: "长按垃圾桶"), isOn: $trashBubbleEnabled)
                     .toggleStyle(.appSwitch)
             } footer: {
                 Text(
                     trashBubbleEnabled
-                        ? "按住后出现垃圾桶。移进去松手，清空光标前能看见的文字。"
-                        : "按住后不出现垃圾桶。")
+                        ? String(localized: "按住后出现垃圾桶。移进去松手，清空光标前能看见的文字。")
+                        : String(localized: "按住后不出现垃圾桶。"))
             }
 
             Section {
-                Toggle("滑动擦除", isOn: $scrubEnabled)
+                Toggle(String(localized: "滑动擦除"), isOn: $scrubEnabled)
                     .toggleStyle(.appSwitch)
             } footer: {
                 Text(
                     scrubEnabled
-                        ? "按住后向左按距离删除，向右滑回刚删的字。"
-                        : "手指离开删除键就停止这一次删除。")
+                        ? String(localized: "按住后向左按距离删除，向右滑回刚删的字。")
+                        : String(localized: "手指离开删除键就停止这一次删除。"))
             }
 
             Section {
-                Toggle("组字时左滑", isOn: $composingAbandonEnabled)
+                Toggle(String(localized: "组字时左滑"), isOn: $composingAbandonEnabled)
                     .toggleStyle(.appSwitch)
             } footer: {
                 Text(
                     composingAbandonEnabled
-                        ? "正在组字时向左滑，放弃还没上屏的拼音。"
-                        : "正在组字时向左滑，不再放弃剩余拼音。")
+                        ? String(localized: "正在组字时向左滑，放弃还没上屏的拼音。")
+                        : String(localized: "正在组字时向左滑，不再放弃剩余拼音。"))
             }
         }
-        .navigationTitle("删除键")
+        .navigationTitle(String(localized: "删除键"))
         .tint(.primary)
         .onChange(of: trashBubbleEnabled) { _, _ in defaults?.synchronize() }
         .onChange(of: scrubEnabled) { _, _ in defaults?.synchronize() }

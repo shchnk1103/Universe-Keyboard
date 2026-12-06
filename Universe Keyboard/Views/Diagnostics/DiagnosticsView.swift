@@ -52,13 +52,13 @@ struct DiagnosticsView: View {
             )
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("键盘诊断")
+        .navigationTitle(String(localized: "键盘诊断"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
             text: $store.searchQuery,
             isPresented: $isSearchPresented,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "搜索事件、分类或状态"
+            prompt: String(localized: "搜索事件、分类或状态")
         )
         .onChange(of: isSearchPresented, initial: true) { _, presented in
             store.setSearchPresented(presented)
@@ -73,11 +73,11 @@ struct DiagnosticsView: View {
                 onClear: requestClear
             )
         }
-        .alert("确认清空", isPresented: $showClearConfirm) {
-            Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive, action: store.performClear)
+        .alert(String(localized: "确认清空"), isPresented: $showClearConfirm) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "清空"), role: .destructive, action: store.performClear)
         } message: {
-            Text("清空后诊断日志将永久删除，无法恢复。")
+            Text(String(localized: "清空后诊断日志将永久删除，无法恢复。"))
         }
         .onAppear {
             store.loadLog()

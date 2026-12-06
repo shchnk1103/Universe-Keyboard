@@ -199,7 +199,7 @@ struct KeyboardLayoutSettingsView: View {
                     break
                 }
                 pendingNineKeyAfterInstall = false
-                rimeStore.presentLayoutToast("安装失败：\(message)。已保持原布局。", succeeded: false)
+                rimeStore.presentLayoutToast(String(localized: "安装失败：\(message)。已保持原布局。"), succeeded: false)
             default:
                 break
             }

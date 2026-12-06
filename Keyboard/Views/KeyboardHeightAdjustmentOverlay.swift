@@ -73,8 +73,14 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         resetActions.distribution = .fillEqually
         resetActions.spacing = 8
         for (button, title, identifier) in [
-            (resetConfirmButton, NSLocalizedString("确认重置", comment: "Keyboard extension UI copy"), "keyboardHeightResetConfirm"),
-            (resetCancelButton, NSLocalizedString("取消", comment: "Keyboard extension UI copy"), "keyboardHeightResetCancel"),
+            (
+                resetConfirmButton, NSLocalizedString("确认重置", comment: "Keyboard extension UI copy"),
+                "keyboardHeightResetConfirm"
+            ),
+            (
+                resetCancelButton, NSLocalizedString("取消", comment: "Keyboard extension UI copy"),
+                "keyboardHeightResetCancel"
+            ),
         ] {
             button.setTitle(title, for: .normal)
             button.tintColor = .label
@@ -138,6 +144,6 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
 
     /// 可见的数值行已被移除（human-verify #2）；数值只通过辅助功能朗读。
     func update(rowHeight: Int) {
-        accessibilityValue = "\(rowHeight) 点"
+        accessibilityValue = String(localized: "\(rowHeight) 点")
     }
 }

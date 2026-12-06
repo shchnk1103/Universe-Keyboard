@@ -11,7 +11,7 @@ struct CharacterKeyStyleSettingsView: View {
 
     var body: some View {
         Form {
-            Section("预览") {
+            Section(String(localized: "预览")) {
                 HStack {
                     ForEach(["A", "WXYZ", ","], id: \.self) { label in
                         Text(label).font(.system(size: CGFloat(size), weight: bold ? .bold : .regular))
@@ -32,56 +32,57 @@ struct CharacterKeyStyleSettingsView: View {
                         }),
                     in: 13...22,
                     step: 1,
-                    accessibilityLabel: "字符字号")
+                    accessibilityLabel: String(localized: "字符字号"))
                 HStack(spacing: 0) {
-                    Text("小")
+                    Text(String(localized: "小"))
                     Spacer()
-                    Text("大")
+                    Text(String(localized: "大"))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 Toggle(
-                    "加粗",
+                    String(localized: "加粗"),
                     isOn: Binding(
                         get: { bold },
                         set: {
                             bold = $0; defaults?.set($0, forKey: CharacterKeyStyle.boldKey)
                         }))
                 Picker(
-                    "中文 26 键",
+                    String(localized: "中文 26 键"),
                     selection: Binding(
                         get: { chinese26 },
                         set: {
                             chinese26 = $0; defaults?.set($0, forKey: CharacterKeyStyle.chinese26Key)
                         })
                 ) {
-                    Text("大写").tag("upper"); Text("小写").tag("lower")
+                    Text(String(localized: "大写")).tag("upper"); Text(String(localized: "小写")).tag("lower")
                 }
                 Picker(
-                    "中文九宫格",
+                    String(localized: "中文九宫格"),
                     selection: Binding(
                         get: { chinese9 },
                         set: {
                             chinese9 = $0; defaults?.set($0, forKey: CharacterKeyStyle.chinese9Key)
                         })
                 ) {
-                    Text("大写").tag("upper"); Text("小写").tag("lower")
+                    Text(String(localized: "大写")).tag("upper"); Text(String(localized: "小写")).tag("lower")
                 }
                 Picker(
-                    "英文 26 键",
+                    String(localized: "英文 26 键"),
                     selection: Binding(
                         get: { english26 },
                         set: {
                             english26 = $0; defaults?.set($0, forKey: CharacterKeyStyle.english26Key)
                         })
                 ) {
-                    Text("跟随 Shift").tag("followShift"); Text("固定大写").tag("upper"); Text("固定小写").tag("lower")
+                    Text(String(localized: "跟随 Shift")).tag("followShift");
+                    Text(String(localized: "固定大写")).tag("upper"); Text(String(localized: "固定小写")).tag("lower")
                 }
             } footer: {
-                Text("更改在键盘下次出现时生效。未开启完全访问时共享设置可能不可用，键盘使用默认样式。")
+                Text(String(localized: "更改在键盘下次出现时生效。未开启完全访问时共享设置可能不可用，键盘使用默认样式。"))
             }
         }
-        .navigationTitle("字符键样式")
+        .navigationTitle(String(localized: "字符键样式"))
         .onAppear {
             let style = CharacterKeyStyle(defaults: defaults)
             size = style.size; bold = style.bold

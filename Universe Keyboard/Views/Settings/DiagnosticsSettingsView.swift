@@ -295,7 +295,10 @@ struct DiagnosticsSettingsView: View {
                     Text(String(localized: "本地纠错学习"))
                         .font(.subheadline.weight(.medium))
                     Text(
-                        "已记录 \(learnedCorrectionCount) 组、共 \(learnedSelectionCount) 次明确选择，用于 insertion / transposition 排序。"
+                        String(
+                            localized:
+                                "已记录 \(learnedCorrectionCount) 组、共 \(learnedSelectionCount) 次明确选择，用于 insertion / transposition 排序。"
+                        )
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -337,7 +340,7 @@ struct DiagnosticsSettingsView: View {
         Section {
             HStack(spacing: 10) {
                 CapsuleBadge(text: auditModel.experimentalStatusText, color: .purple)
-                CapsuleBadge(text: "通过 \(auditModel.experimentalPassRateText)", color: .blue)
+                CapsuleBadge(text: String(localized: "通过 \(auditModel.experimentalPassRateText)"), color: .blue)
             }
             .id("diag.audit")
 
@@ -464,7 +467,7 @@ struct DiagnosticsSettingsView: View {
             guard let expiration = DiagnosticsHighFidelityConfiguration.expiration(in: defaults) else {
                 return String(localized: "已开启；将在 30 分钟内自动到期")
             }
-            return "已开启；将于 \(expiration.formatted(date: .omitted, time: .shortened)) 自动关闭"
+            return String(localized: "已开启；将于 \(expiration.formatted(date: .omitted, time: .shortened)) 自动关闭")
         }
     #endif
 

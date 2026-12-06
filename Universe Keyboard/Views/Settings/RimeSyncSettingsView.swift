@@ -210,7 +210,10 @@ struct RimeSyncSettingsView: View {
             Text(String(localized: "自动同步"))
         } footer: {
             Text(
-                "\(model.automaticSyncScheduleText) 总开关关闭后，两项都不会自动运行；“立即同步”仍会完整同步两部分。同步间隔表示两次尝试之间至少等待多久，不保证固定时刻。RIME 标准同步会在键盘正在使用时跳过。"
+                String(
+                    localized:
+                        "\(model.automaticSyncScheduleText) 总开关关闭后，两项都不会自动运行；“立即同步”仍会完整同步两部分。同步间隔表示两次尝试之间至少等待多久，不保证固定时刻。RIME 标准同步会在键盘正在使用时跳过。"
+                )
             )
         }
     }
@@ -228,8 +231,14 @@ struct RimeSyncSettingsView: View {
         } footer: {
             Text(
                 notificationSettings.notificationsEnabled
-                    ? "这里与“设置 > 通知与提醒”使用同一个开关。App 在前台且操作状态提示已开启时，系统通知只进入通知中心，避免重复弹出。\(RimeSyncSettingsCopy.notificationCenterHint)"
-                    : "开启同步通知时会同时开启 App 通知总开关，并在需要时请求系统权限。自动同步开关与通知开关互不替代。\(RimeSyncSettingsCopy.notificationCenterHint)"
+                    ? String(
+                        localized:
+                            "这里与“设置 > 通知与提醒”使用同一个开关。App 在前台且操作状态提示已开启时，系统通知只进入通知中心，避免重复弹出。\(RimeSyncSettingsCopy.notificationCenterHint)"
+                    )
+                    : String(
+                        localized:
+                            "开启同步通知时会同时开启 App 通知总开关，并在需要时请求系统权限。自动同步开关与通知开关互不替代。\(RimeSyncSettingsCopy.notificationCenterHint)"
+                    )
             )
         }
     }
@@ -468,7 +477,7 @@ struct RimeSyncSettingsView: View {
 
     private var localFolderTitle: String {
         guard let folderName = model.folderName else { return String(localized: "尚未选择文件夹") }
-        return model.folderSelectionNeedsRepair ? "之前的：\(folderName)" : folderName
+        return model.folderSelectionNeedsRepair ? String(localized: "之前的：\(folderName)") : folderName
     }
 
     private func handleFolderSelection(_ result: Result<[URL], Error>) {

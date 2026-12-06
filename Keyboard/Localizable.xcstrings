@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "%lld 点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld points"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 点"
+          }
+        }
+      }
+    },
+    "••••••（%lld 字）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "•••••• (%lld characters)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "••••••（%lld 字）"
+          }
+        }
+      }
+    },
     "下一项": {
       "comment": "Keyboard UI copy",
       "localizations": {
@@ -19,6 +51,7 @@
       }
     },
     "不可用": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -137,6 +170,7 @@
       }
     },
     "你": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -153,6 +187,7 @@
       }
     },
     "你好": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -203,6 +238,7 @@
       }
     },
     "关闭快捷设置": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -219,6 +255,7 @@
       }
     },
     "关闭拼音路径": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -269,6 +306,7 @@
       }
     },
     "关闭键盘": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -297,6 +335,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换中文与英文输入。"
+          }
+        }
+      }
+    },
+    "切换到%@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到%@。"
           }
         }
       }
@@ -404,6 +458,7 @@
       }
     },
     "切换未生效": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -556,6 +611,7 @@
       }
     },
     "双击以关闭快捷设置菜单": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -572,6 +628,7 @@
       }
     },
     "双击以收起完整候选列表": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -588,6 +645,7 @@
       }
     },
     "双击以收起键盘": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -604,6 +662,7 @@
       }
     },
     "双击以查看完整候选列表": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -620,6 +679,7 @@
       }
     },
     "双击以返回键盘": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -721,6 +781,7 @@
       }
     },
     "好": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -788,6 +849,7 @@
       }
     },
     "展开更多候选词": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -888,6 +950,22 @@
         }
       }
     },
+    "执行%@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perform %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行%@。"
+          }
+        }
+      }
+    },
     "拼音": {
       "comment": "Keyboard UI copy",
       "localizations": {
@@ -901,6 +979,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "拼音"
+          }
+        }
+      }
+    },
+    "拼音 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinyin %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼音 %@"
           }
         }
       }
@@ -1008,6 +1102,7 @@
       }
     },
     "收起候选词": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1024,6 +1119,7 @@
       }
     },
     "收起候选面板": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1380,6 +1476,7 @@
       }
     },
     "请先输入九键拼音": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1464,6 +1561,7 @@
       }
     },
     "选择下一个拼音": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1480,6 +1578,7 @@
       }
     },
     "选择第一个拼音": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1496,6 +1595,7 @@
       }
     },
     "选拼音": {
+      "comment": "Keyboard UI copy",
       "localizations": {
         "en": {
           "stringUnit": {

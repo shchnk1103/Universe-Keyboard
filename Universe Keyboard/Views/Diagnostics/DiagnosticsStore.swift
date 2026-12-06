@@ -125,11 +125,11 @@ final class DiagnosticsStore {
         case (.warnings, nil):
             return String(localized: "警告")
         case (.all, .some(let category)):
-            return "\(category.rawValue) 分类"
+            return String(localized: "\(category.rawValue) 分类")
         case (.slowEvents, .some(let category)):
-            return "慢事件 · \(category.rawValue)"
+            return String(localized: "慢事件 · \(category.rawValue)")
         case (.warnings, .some(let category)):
-            return "警告 · \(category.rawValue)"
+            return String(localized: "警告 · \(category.rawValue)")
         }
     }
 

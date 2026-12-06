@@ -272,7 +272,7 @@ extension KeyboardViewController {
                 let thirdRow = makeChineseNumbersThirdRow()
                 rootStack.addArrangedSubview(thirdRow)
                 rootStack.setCustomSpacing(keyboardGroupSpacing, after: thirdRow)
-                rootStack.addArrangedSubview(makeSymbolicBottomRow(languageTitle: "拼音"))
+                rootStack.addArrangedSubview(makeSymbolicBottomRow(languageTitle: String(localized: "拼音")))
             } else {
                 rootStack.addArrangedSubview(
                     makeTextRow(
@@ -292,7 +292,7 @@ extension KeyboardViewController {
                 let thirdRow = makeChineseSymbolsThirdRow()
                 rootStack.addArrangedSubview(thirdRow)
                 rootStack.setCustomSpacing(keyboardGroupSpacing, after: thirdRow)
-                rootStack.addArrangedSubview(makeSymbolicBottomRow(languageTitle: "拼音"))
+                rootStack.addArrangedSubview(makeSymbolicBottomRow(languageTitle: String(localized: "拼音")))
             } else {
                 rootStack.addArrangedSubview(makeTextRow(["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]))
                 rootStack.addArrangedSubview(makeTextRow(["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"]))

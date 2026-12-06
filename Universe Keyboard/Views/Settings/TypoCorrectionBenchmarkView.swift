@@ -108,7 +108,7 @@ struct TypoCorrectionBenchmarkView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     CapsuleBadge(text: benchmarkModel.statusText, color: .green)
-                    CapsuleBadge(text: "通过 \(benchmarkModel.passRateText)", color: .blue)
+                    CapsuleBadge(text: String(localized: "通过 \(benchmarkModel.passRateText)"), color: .blue)
                 }
 
                 Text(String(localized: "评估只运行内置样例，不读取真实输入、不联网、不上传数据。"))
@@ -238,9 +238,14 @@ private struct TypoCorrectionBenchmarkResultRow: View {
                 Text(result.displayActual)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.primary)
-                Text("预期：\(result.displayExpected) · 置信：\(result.displayConfidence) · \(result.displayPromotion)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    String(
+                        localized:
+                            "预期：\(result.displayExpected) · 置信：\(result.displayConfidence) · \(result.displayPromotion)"
+                    )
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 Text(result.displayReason)
                     .font(.caption)
                     .foregroundStyle(.secondary)

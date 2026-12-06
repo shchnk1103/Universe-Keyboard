@@ -75,7 +75,7 @@ extension AppOperationToastState {
         case .fetchingReleaseInfo(let schemeName):
             self.init(
                 source: .download,
-                message: "正在检查\(schemeName)更新…",
+                message: String(localized: "正在检查\(schemeName)更新…"),
                 systemImage: "arrow.triangle.2.circlepath",
                 tone: .progress,
                 automaticallyDismisses: false
@@ -90,7 +90,7 @@ extension AppOperationToastState {
             }
             self.init(
                 source: .download,
-                message: "正在通过 \(sourceName) 下载\(schemeName)\(progressSuffix)",
+                message: String(localized: "正在通过 \(sourceName) 下载\(schemeName)\(progressSuffix)"),
                 systemImage: "arrow.down.circle",
                 tone: .progress,
                 automaticallyDismisses: false
@@ -98,7 +98,7 @@ extension AppOperationToastState {
         case .extracting(let schemeName):
             self.init(
                 source: .download,
-                message: "正在解压\(schemeName)…",
+                message: String(localized: "正在解压\(schemeName)…"),
                 systemImage: "archivebox",
                 tone: .progress,
                 automaticallyDismisses: false
@@ -106,7 +106,7 @@ extension AppOperationToastState {
         case .postProcessing(let schemeName):
             self.init(
                 source: .download,
-                message: "正在处理\(schemeName)配置…",
+                message: String(localized: "正在处理\(schemeName)配置…"),
                 systemImage: "doc.text",
                 tone: .progress,
                 automaticallyDismisses: false
@@ -114,7 +114,7 @@ extension AppOperationToastState {
         case .deploying(let schemeName):
             self.init(
                 source: .download,
-                message: "正在部署\(schemeName)…",
+                message: String(localized: "正在部署\(schemeName)…"),
                 systemImage: "arrow.triangle.2.circlepath",
                 tone: .progress,
                 automaticallyDismisses: false
@@ -122,7 +122,7 @@ extension AppOperationToastState {
         case .completed(let schemeName):
             self.init(
                 source: .download,
-                message: "\(schemeName)已下载并部署",
+                message: String(localized: "\(schemeName)已下载并部署"),
                 systemImage: "checkmark.circle.fill",
                 tone: .success,
                 automaticallyDismisses: true
@@ -130,7 +130,7 @@ extension AppOperationToastState {
         case .failed(_, let schemeName, _):
             self.init(
                 source: .download,
-                message: "\(schemeName)下载或部署失败",
+                message: String(localized: "\(schemeName)下载或部署失败"),
                 systemImage: "xmark.circle.fill",
                 tone: .failure,
                 automaticallyDismisses: true

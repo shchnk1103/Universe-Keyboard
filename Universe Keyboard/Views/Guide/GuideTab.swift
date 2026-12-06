@@ -354,12 +354,12 @@ struct GuideTab: View {
                 NumberedGuideRow(number: 1, text: String(localized: "打开系统设置"))
                 NumberedGuideRow(number: 2, text: String(localized: "进入 通用 → 键盘 → 键盘"))
                 NumberedGuideRow(number: 3, text: String(localized: "点 添加新键盘"))
-                NumberedGuideRow(number: 4, text: "选择 \(ActivationCopy.keyboardDisplayName)")
+                NumberedGuideRow(number: 4, text: String(localized: "选择 \(ActivationCopy.keyboardDisplayName)"))
                 NumberedGuideRow(number: 5, text: String(localized: "返回本 App 继续"))
             }
         case .fullAccess:
             VStack(alignment: .leading, spacing: 8) {
-                NumberedGuideRow(number: 1, text: "在键盘列表中点 \(ActivationCopy.keyboardDisplayName)")
+                NumberedGuideRow(number: 1, text: String(localized: "在键盘列表中点 \(ActivationCopy.keyboardDisplayName)"))
                 NumberedGuideRow(number: 2, text: String(localized: "打开「允许完全访问」"))
                 NumberedGuideRow(number: 3, text: String(localized: "在系统提示中确认"))
                 NumberedGuideRow(number: 4, text: String(localized: "返回本 App"))
@@ -456,7 +456,7 @@ struct GuideTab: View {
     private func detail(for step: ActivationChecklistState.Step) -> String {
         switch step {
         case .addKeyboard:
-            return "在系统设置中添加 \(ActivationCopy.keyboardDisplayName)，然后返回这里。"
+            return String(localized: "在系统设置中添加 \(ActivationCopy.keyboardDisplayName)，然后返回这里。")
         case .fullAccess:
             return "\(ActivationCopy.fullAccessPurpose) \(ActivationCopy.fullAccessNotUpload)"
         case .prepareResources:
@@ -544,7 +544,7 @@ private struct NumberedGuideRow: View {
             Text(text).font(.body)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("第 \(number) 步，\(text)")
+        .accessibilityLabel(String(localized: "第 \(number) 步，\(text)"))
     }
 }
 

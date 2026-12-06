@@ -57,11 +57,17 @@ struct RimeFuzzyPinyinSettingsContent: View {
                     } message: {
                         if isShuangpinActive {
                             Text(
-                                "双拼方案（\(store.settingsCapabilitySchemeDisplayName)）两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的选择会在切回全拼方案后自动恢复。"
+                                String(
+                                    localized:
+                                        "双拼方案（\(store.settingsCapabilitySchemeDisplayName)）两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的选择会在切回全拼方案后自动恢复。"
+                                )
                             )
                         } else {
                             Text(
-                                "当前方案（\(store.settingsCapabilitySchemeDisplayName)）暂不支持该功能。已保存的选择会在支持的方案下恢复。请切换到支持的方案（如雾凇拼音）后再试。"
+                                String(
+                                    localized:
+                                        "当前方案（\(store.settingsCapabilitySchemeDisplayName)）暂不支持该功能。已保存的选择会在支持的方案下恢复。请切换到支持的方案（如雾凇拼音）后再试。"
+                                )
                             )
                         }
                     }
@@ -133,7 +139,8 @@ struct RimeFuzzyPinyinSettingsContent: View {
             return store.fuzzyPinyinCapabilityStatusText
         }
         return
-            "当前方案（\(store.settingsCapabilitySchemeDisplayName)）为双拼方案：两键一音，模糊音不再适用。你的选择会保留，切换到全拼方案后可再开启。"
+            String(
+                localized: "当前方案（\(store.settingsCapabilitySchemeDisplayName)）为双拼方案：两键一音，模糊音不再适用。你的选择会保留，切换到全拼方案后可再开启。")
     }
 
     /// Live binding only while the current scheme productizes managed fuzzy.

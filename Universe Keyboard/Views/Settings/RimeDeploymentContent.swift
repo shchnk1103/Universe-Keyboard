@@ -43,7 +43,7 @@ struct RimeDeploymentContent: View {
                     }
                     .padding(.top, 4)
                 } label: {
-                    Text("部署日志 (\(deployLog.count) 条)")
+                    Text(String(localized: "部署日志 (\(deployLog.count) 条)"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -87,7 +87,7 @@ struct RimeSettingsView: View {
                     Text(String(localized: "候选数量"))
                         .font(.body)
                     Spacer()
-                    Text("\(Int(store.pageSize)) 个")
+                    Text(String(localized: "\(Int(store.pageSize)) 个"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -101,7 +101,7 @@ struct RimeSettingsView: View {
                         }
                     },
                     accessibilityLabel: String(localized: "候选数量"),
-                    accessibilityValueText: "\(Int(store.pageSize)) 个")
+                    accessibilityValueText: String(localized: "\(Int(store.pageSize)) 个"))
                 Text(String(localized: "每页最多显示的候选词个数。数量越少选词越快，数量越多翻页更少。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -225,7 +225,7 @@ private struct RimeSchemaDetailView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(schema.name)方案信息")
+                .accessibilityLabel(String(localized: "\(schema.name)方案信息"))
                 .accessibilityHint(String(localized: "查看版本与下载来源"))
             } header: {
                 Text(String(localized: "方案信息"))
@@ -281,7 +281,7 @@ private struct RimeSchemaDetailView: View {
             Button(String(localized: "取消"), role: .cancel) {}
             Button(String(localized: "卸载"), role: .destructive) { store.uninstallSchema(schema.schemaID) }
         } message: {
-            Text("卸载\(schema.name)后，将自动切换回朙月拼音。已下载的词库文件将被删除。")
+            Text(String(localized: "卸载\(schema.name)后，将自动切换回朙月拼音。已下载的词库文件将被删除。"))
         }
     }
 
@@ -305,7 +305,7 @@ private struct RimeSchemaDetailView: View {
 
     private var switchConfirmationMessage: String {
         let name = schemaPendingSwitch?.name ?? schema.name
-        return "切换到「\(name)」后，主 App 会自动重新部署 RIME。完成后回到键盘即可使用。"
+        return String(localized: "切换到「\(name)」后，主 App 会自动重新部署 RIME。完成后回到键盘即可使用。")
     }
 
     @ViewBuilder
@@ -370,7 +370,7 @@ private struct RimeSchemaDetailView: View {
             } header: {
                 Text(String(localized: "管理"))
             } footer: {
-                Text("更新、重新下载和卸载只影响\(schema.name)。默认方案会保留。")
+                Text(String(localized: "更新、重新下载和卸载只影响\(schema.name)。默认方案会保留。"))
             }
         }
     }

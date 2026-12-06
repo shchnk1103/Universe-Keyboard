@@ -63,9 +63,9 @@ final class LocalDictionaryModel {
         if searching {
             return entries.count == DictionaryScanner.resultLimit
                 ? String(localized: "最多显示前 120 个搜索结果。")
-                : "共显示 \(entries.count) 个匹配结果。"
+                : String(localized: "共显示 \(entries.count) 个匹配结果。")
         }
-        return "显示前 \(entries.count) 个词条，可使用搜索快速查找本地条目。"
+        return String(localized: "显示前 \(entries.count) 个词条，可使用搜索快速查找本地条目。")
     }
 
     private func apply(_ snapshot: DictionarySnapshot) {
@@ -119,7 +119,7 @@ final class LocalDictionaryPreviewModel {
     func entriesFooter() -> String {
         entries.count == DictionaryScanner.resultLimit
             ? String(localized: "最多显示前 120 个词条。")
-            : "当前显示 \(entries.count) 个词条。"
+            : String(localized: "当前显示 \(entries.count) 个词条。")
     }
 
     private func refresh(query: String, delayed: Bool) {

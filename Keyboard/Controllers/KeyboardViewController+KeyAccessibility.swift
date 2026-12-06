@@ -56,7 +56,7 @@ extension KeyboardViewController {
         case #selector(toggleKeyboardPage(_:)):
             button.accessibilityLabel = NSLocalizedString("键盘页面", comment: "Keyboard UI copy")
             button.accessibilityValue = keyboardPageAccessibilityValue(for: title)
-            button.accessibilityHint = "切换到\(keyboardPageAccessibilityValue(for: title))。"
+            button.accessibilityHint = String(localized: "切换到\(keyboardPageAccessibilityValue(for: title))。")
 
         case #selector(toggleInputMode(_:)):
             button.accessibilityLabel = NSLocalizedString("输入语言", comment: "Keyboard UI copy")
@@ -72,7 +72,7 @@ extension KeyboardViewController {
         case #selector(insertReturn(_:)):
             button.accessibilityIdentifier = "return"
             button.accessibilityLabel = returnKeyAccessibilityLabel(for: title)
-            button.accessibilityHint = "执行\(returnKeyAccessibilityLabel(for: title))。"
+            button.accessibilityHint = String(localized: "执行\(returnKeyAccessibilityLabel(for: title))。")
 
         case #selector(insertKaomoji(_:)), #selector(showKaomojiCandidatesPlaceholder(_:)):
             button.accessibilityLabel = KaomojiChrome.accessibilityLabel

@@ -22,7 +22,7 @@ struct SchemeLicenseView: View {
             Form {
                 LicenseDetailsSections(license: license)
             }
-            .navigationTitle("\(license.projectName)许可证")
+            .navigationTitle(String(localized: "\(license.projectName)许可证"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

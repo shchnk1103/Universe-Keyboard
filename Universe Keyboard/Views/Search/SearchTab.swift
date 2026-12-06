@@ -88,7 +88,7 @@ struct SearchTab: View {
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
 
-            Text("试用键盘时请用地球键切换到 \(ActivationCopy.keyboardDisplayName)。输入任意内容即可；找到设置项可点进对应页面。")
+            Text(String(localized: "试用键盘时请用地球键切换到 \(ActivationCopy.keyboardDisplayName)。输入任意内容即可；找到设置项可点进对应页面。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -107,7 +107,7 @@ struct SearchTab: View {
 
     private var emptyResultsSection: some View {
         InfoSection(title: String(localized: "未找到设置项"), systemImage: "text.magnifyingglass") {
-            Text("没有与「\(trimmedQuery)」匹配的设置。")
+            Text(String(localized: "没有与「\(trimmedQuery)」匹配的设置。"))
                 .font(.subheadline)
             Text(String(localized: "若你在试用 Universe Keyboard，这很正常——任意内容都可以。启用确认请从设置右上角问号打开指南。"))
                 .font(.footnote)

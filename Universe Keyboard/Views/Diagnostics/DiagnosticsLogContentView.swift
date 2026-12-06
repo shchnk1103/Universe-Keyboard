@@ -35,14 +35,14 @@ struct DiagnosticsLogContentView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text("\(selectionDescription) · 最新记录优先")
+                        Text(String(localized: "\(selectionDescription) · 最新记录优先"))
                         Spacer()
                         if showsInlineRefreshProgress {
                             ProgressView()
                                 .controlSize(.small)
                                 .accessibilityLabel(String(localized: "正在更新诊断日志"))
                         }
-                        Text("\(filteredCount)/\(totalCount) 条")
+                        Text(String(localized: "\(filteredCount)/\(totalCount) 条"))
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)

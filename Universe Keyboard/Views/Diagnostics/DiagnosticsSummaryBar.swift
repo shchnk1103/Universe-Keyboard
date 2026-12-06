@@ -15,7 +15,7 @@ struct DiagnosticsSummaryBar: View {
                 valueFont: .headline.monospacedDigit(),
                 isSelected: selectedFilter == .all,
                 accessibilityLabelText: String(localized: "查看全部日志"),
-                accessibilityValueText: "\(recordCount) 条",
+                accessibilityValueText: String(localized: "\(recordCount) 条"),
                 action: { onSelect(.all) }
             )
             Divider().frame(height: 28)
@@ -26,7 +26,7 @@ struct DiagnosticsSummaryBar: View {
                 valueColor: slowEventCount > 0 ? .orange : .secondary,
                 isSelected: selectedFilter == .slowEvents,
                 accessibilityLabelText: String(localized: "查看慢事件日志"),
-                accessibilityValueText: "\(slowEventCount) 条",
+                accessibilityValueText: String(localized: "\(slowEventCount) 条"),
                 action: { onSelect(.slowEvents) }
             )
             Divider().frame(height: 28)
@@ -37,7 +37,7 @@ struct DiagnosticsSummaryBar: View {
                 valueColor: warningCount > 0 ? .red : .secondary,
                 isSelected: selectedFilter == .warnings,
                 accessibilityLabelText: String(localized: "查看警告日志"),
-                accessibilityValueText: "\(warningCount) 条",
+                accessibilityValueText: String(localized: "\(warningCount) 条"),
                 action: { onSelect(.warnings) }
             )
         }
