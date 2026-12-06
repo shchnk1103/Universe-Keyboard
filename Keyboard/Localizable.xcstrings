@@ -1,0 +1,306 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "中/英切换": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中/英切换"
+          }
+        }
+      }
+    },
+    "中/英切换。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中/英切换。"
+          }
+        }
+      }
+    },
+    "九宫格": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "九宫格"
+          }
+        }
+      }
+    },
+    "全键盘": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全键盘"
+          }
+        }
+      }
+    },
+    "关闭按键震动": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭按键震动"
+          }
+        }
+      }
+    },
+    "关闭按键音": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭按键音"
+          }
+        }
+      }
+    },
+    "切换到九宫格": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到九宫格"
+          }
+        }
+      }
+    },
+    "切换到全键盘": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到全键盘"
+          }
+        }
+      }
+    },
+    "切换到简体": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到简体"
+          }
+        }
+      }
+    },
+    "切换到繁体": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到繁体"
+          }
+        }
+      }
+    },
+    "切换布局": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换布局"
+          }
+        }
+      }
+    },
+    "删除光标前文字": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除光标前文字"
+          }
+        }
+      }
+    },
+    "取消": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "将键盘高度恢复为默认值。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将键盘高度恢复为默认值。"
+          }
+        }
+      }
+    },
+    "已关闭": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭"
+          }
+        }
+      }
+    },
+    "已开启": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启"
+          }
+        }
+      }
+    },
+    "打开按键震动": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开按键震动"
+          }
+        }
+      }
+    },
+    "打开按键音": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开按键音"
+          }
+        }
+      }
+    },
+    "按键震动": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按键震动"
+          }
+        }
+      }
+    },
+    "按键音": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按键音"
+          }
+        }
+      }
+    },
+    "无法从键盘直接打开设置。请手动打开 Universe Keyboard。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从键盘直接打开设置。请手动打开 Universe Keyboard。"
+          }
+        }
+      }
+    },
+    "无法粘贴纯文本": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法粘贴纯文本"
+          }
+        }
+      }
+    },
+    "松手清空光标前文字": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松手清空光标前文字"
+          }
+        }
+      }
+    },
+    "确认": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认"
+          }
+        }
+      }
+    },
+    "确认重置": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认重置"
+          }
+        }
+      }
+    },
+    "简体": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简体"
+          }
+        }
+      }
+    },
+    "简繁切换": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简繁切换"
+          }
+        }
+      }
+    },
+    "繁体": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繁体"
+          }
+        }
+      }
+    },
+    "重置": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置"
+          }
+        }
+      }
+    },
+    "键盘行高": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘行高"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
