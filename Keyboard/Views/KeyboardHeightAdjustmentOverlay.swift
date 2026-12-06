@@ -25,7 +25,7 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         super.init(frame: frame)
         backgroundColor = .clear
         accessibilityViewIsModal = true
-        accessibilityLabel = "键盘行高"
+        accessibilityLabel = NSLocalizedString("键盘行高", comment: "Keyboard extension UI copy")
         accessibilityTraits.insert(.adjustable)
 
         let glass = UIVisualEffectView(effect: Self.panelEffect())
@@ -46,9 +46,9 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         actionRow.distribution = .fillEqually
         actionRow.spacing = 8
         for (button, title, identifier) in [
-            (resetButton, "重置", "keyboardHeightReset"),
-            (cancelButton, "取消", "keyboardHeightCancel"),
-            (confirmButton, "确认", "keyboardHeightConfirm"),
+            (resetButton, NSLocalizedString("重置", comment: "Keyboard extension UI copy"), "keyboardHeightReset"),
+            (cancelButton, NSLocalizedString("取消", comment: "Keyboard extension UI copy"), "keyboardHeightCancel"),
+            (confirmButton, NSLocalizedString("确认", comment: "Keyboard extension UI copy"), "keyboardHeightConfirm"),
         ] {
             button.setTitle(title, for: .normal)
             button.tintColor = .label
@@ -62,7 +62,7 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         resetRow.axis = .vertical
         resetRow.spacing = 8
         resetRow.isHidden = true
-        resetPromptLabel.text = "将键盘高度恢复为默认值。"
+        resetPromptLabel.text = NSLocalizedString("将键盘高度恢复为默认值。", comment: "Keyboard extension UI copy")
         resetPromptLabel.font = .preferredFont(forTextStyle: .footnote)
         resetPromptLabel.textColor = .secondaryLabel
         resetPromptLabel.textAlignment = .center
@@ -73,8 +73,8 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         resetActions.distribution = .fillEqually
         resetActions.spacing = 8
         for (button, title, identifier) in [
-            (resetConfirmButton, "确认重置", "keyboardHeightResetConfirm"),
-            (resetCancelButton, "取消", "keyboardHeightResetCancel"),
+            (resetConfirmButton, NSLocalizedString("确认重置", comment: "Keyboard extension UI copy"), "keyboardHeightResetConfirm"),
+            (resetCancelButton, NSLocalizedString("取消", comment: "Keyboard extension UI copy"), "keyboardHeightResetCancel"),
         ] {
             button.setTitle(title, for: .normal)
             button.tintColor = .label

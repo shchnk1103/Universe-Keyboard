@@ -93,8 +93,8 @@ extension KeyboardViewController {
         let toggleButton = makeChromeKeyButton(
             .inputMode(inputModeButtonTitle), action: #selector(toggleInputMode(_:)))
         toggleButton.accessibilityIdentifier = "addressLikeModeToggle"
-        toggleButton.accessibilityLabel = "中/英切换"
-        toggleButton.accessibilityHint = "中/英切换。"
+        toggleButton.accessibilityLabel = NSLocalizedString("中/英切换", comment: "Keyboard extension UI copy")
+        toggleButton.accessibilityHint = NSLocalizedString("中/英切换。", comment: "Keyboard extension UI copy")
         return toggleButton
     }
 
