@@ -3,6 +3,12 @@
   "strings": {
     "%1$@ · %2$@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -13,6 +19,12 @@
     },
     "%1$@%2$@，%3$@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@%2$@, %3$@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -23,6 +35,12 @@
     },
     "%1$@，%2$@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -33,6 +51,12 @@
     },
     "%1$lld/%2$lld 条": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -43,6 +67,12 @@
     },
     "%@ · 最新记录优先": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Newest first"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -53,6 +83,12 @@
     },
     "%@ 总开关关闭后，两项都不会自动运行；“立即同步”仍会完整同步两部分。同步间隔表示两次尝试之间至少等待多久，不保证固定时刻。RIME 标准同步会在键盘正在使用时跳过。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the master switch is off, neither item runs automatically; “Sync now” still syncs both parts completely. The sync interval is the minimum wait between attempts, not a fixed schedule. Standard RIME sync is skipped while the keyboard is in use."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -63,6 +99,12 @@
     },
     "%@方案信息": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ schema info"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -73,6 +115,12 @@
     },
     "%@许可证": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ license"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -83,6 +131,12 @@
     },
     "%lld": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -93,6 +147,12 @@
     },
     "%lld 个": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +163,12 @@
     },
     "App 内提示": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In-app tips"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -113,6 +179,12 @@
     },
     "Beta / 外部候选": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beta / external candidate"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -123,6 +195,12 @@
     },
     "Build": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -133,6 +211,12 @@
     },
     "ICP 备案号": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ICP filing number"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -143,6 +227,12 @@
     },
     "RIME 中文输入法": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME Chinese input method"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -153,6 +243,12 @@
     },
     "RIME 云同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME cloud sync"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -163,6 +259,12 @@
     },
     "RIME 方案设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME schema settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -173,6 +275,12 @@
     },
     "RIME 标准同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard RIME sync"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -183,6 +291,12 @@
     },
     "RIME 标准资料": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard RIME data"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -193,6 +307,12 @@
     },
     "RIME 负责同一个输入码下的候选排序，例如多次选择“你好”后，下一次输入 nihao 时 RIME 会让它更靠前。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME orders candidates for the same input code. For example, after you pick “你好” several times, RIME moves it to the front the next time you type nihao."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -203,6 +323,12 @@
     },
     "Universe Keyboard": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Universe Keyboard"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -213,6 +339,12 @@
     },
     "Universe RIME 设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Universe RIME settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -223,6 +355,12 @@
     },
     "Universe 私密设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Universe private settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -233,6 +371,12 @@
     },
     "Universe 设置同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Universe settings sync"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +387,12 @@
     },
     "ch / c": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ch / c"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -253,6 +403,12 @@
     },
     "https://example.com/dav/user": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://example.com/dav/user"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -263,6 +419,12 @@
     },
     "n / l": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n / l"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -273,6 +435,12 @@
     },
     "sh / s": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sh / s"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -283,6 +451,12 @@
     },
     "zh / z": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zh / z"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -293,6 +467,12 @@
     },
     "·": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "·"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -303,6 +483,12 @@
     },
     "•": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "•"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -313,6 +499,12 @@
     },
     "「显示剪贴板预览」和完全访问都开启时，键盘每次出现最多读取一次剪贴板文字，用于预览和粘贴；内容只在内存里，不保存、不上传，也不进入词库或输入洞察。任一项未开启时不读取，也不显示粘贴条，打字仍可用。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When “Show clipboard preview” and Full Access are both on, the keyboard reads the clipboard at most once per appearance for preview and pasting. The content stays in memory: it is not saved, uploaded, added to the dictionary, or used for typing insights. If either setting is off, the keyboard does not read the clipboard and shows no paste bar; typing still works."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -323,6 +515,12 @@
     },
     "下方样例是 benchmark 代表项，不是固定白名单。真实覆盖由邻键规则、候选验证和评分共同决定。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The samples below are representative benchmark items, not a fixed allowlist. Real coverage is decided by neighbor-key rules, candidate verification, and scoring together."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -333,6 +531,12 @@
     },
     "下载": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -343,6 +547,12 @@
     },
     "下载后可在方案列表中选择切换，随时可卸载恢复默认方案。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After downloading, you can switch to it from the schema list and uninstall it at any time to return to the default schema."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -353,6 +563,12 @@
     },
     "下载失败": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -363,6 +579,12 @@
     },
     "不会清除已确认的启用进度": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed setup progress is not cleared"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -373,6 +595,12 @@
     },
     "不会记录新的统计": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new statistics are recorded"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +611,12 @@
     },
     "中文 26 键": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese 26-key"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -393,6 +627,12 @@
     },
     "中文九宫格": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese nine-key"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -403,6 +643,12 @@
     },
     "主键盘": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main keyboard"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -413,6 +659,12 @@
     },
     "九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese nine-key uses an installed nine-key schema below. If the target is ready, only the nine-key binding switches; otherwise the setup flow runs. On failure the full keyboard stays active."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -423,6 +675,12 @@
     },
     "九键方案尚未安装。请先安装带九键方案的家族；启用时会自动准备并验证。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No nine-key schema is installed yet. Install a family that includes one first; setup prepares and verifies it automatically."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -433,6 +691,12 @@
     },
     "也可在此试用输入法。首次启用请从设置右上角问号打开指南。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also try the input method here. For first-time setup, open the guide from the question mark at the top right of Settings."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -443,6 +707,12 @@
     },
     "仅作用于全键盘中文。切换到九宫格时使用已安装的九键方案，与这里选择的全键盘方案互相独立。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies only to Chinese on the full keyboard. Nine-key uses its own installed schema, independent of the full-keyboard schema chosen here."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -453,6 +723,12 @@
     },
     "仅保存在本机 App Group，不会上传。记录事件时间和操作结果的类别与计数，不含输入文字、拼音、候选或剪贴板。用于排查卡顿与引擎边界。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored only in the local App Group and never uploaded. It records event times and categories/counts of operation results, with no typed text, pinyin, candidates, or clipboard content. Used to diagnose stalls and engine boundaries."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -463,6 +739,12 @@
     },
     "仅在 26 键键盘且已切换为双拼方案时生效，九宫格或全拼下不显示。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies only on the 26-key keyboard with a double-pinyin schema selected; hidden for nine-key or full pinyin."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -473,6 +755,12 @@
     },
     "仅在主 App 中保存本机恢复副本，不影响打字；跨设备合并请使用 RIME 云同步。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps a local recovery copy in the main app only and does not affect typing. Use RIME cloud sync to merge across devices."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -483,6 +771,12 @@
     },
     "仅调整 Universe Keyboard 主 App 的显示模式；键盘会自动匹配当前输入环境的浅色或深色外观。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusts only the Universe Keyboard app's appearance; the keyboard automatically matches the light or dark appearance of the current input environment."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -493,6 +787,12 @@
     },
     "今天尚未输入，连续记录 %lld 天": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No typing today · %lld-day streak"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -503,6 +803,12 @@
     },
     "今日已输入 %lld 个字符": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed %lld characters today"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -513,6 +819,12 @@
     },
     "今日输入": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's input"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -523,6 +835,12 @@
     },
     "以下工具面向九键 Schema 卫生与部署排查，日常使用无需打开。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tools below are for nine-key schema hygiene and deployment troubleshooting; you do not need them for daily use."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -533,6 +851,12 @@
     },
     "任意内容：设置名或试用输入": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything: a setting name or some trial typing"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -543,6 +867,12 @@
     },
     "使用": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -553,6 +883,12 @@
     },
     "修改后如需部署，会在后台安静处理。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If changes need deployment, it happens quietly in the background."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -563,6 +899,12 @@
     },
     "候选学习": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate learning"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -573,6 +915,12 @@
     },
     "候选学习记录": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate learning records"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -583,6 +931,12 @@
     },
     "候选数量": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate count"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -593,6 +947,12 @@
     },
     "候选标识只用于本机记录和导出，不包含用户输入、候选文字或日志正文。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate identifiers are used only for local records and export; they contain no user input, candidate text, or log body."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -603,6 +963,12 @@
     },
     "候选标识（如 Build-56）": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate ID (e.g. Build-56)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -613,6 +979,12 @@
     },
     "允许 App 通知": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow app notifications"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -623,6 +995,12 @@
     },
     "共享文件夹中的资料可被兼容的 RIME 输入法读取。输入洞察、诊断日志、运行数据库和下载资源不会同步。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data in the shared folder can be read by compatible RIME input methods. Typing insights, diagnostics, the runtime database, and downloaded resources are not synced."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -633,6 +1011,12 @@
     },
     "关于": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -643,6 +1027,12 @@
     },
     "关于雾凇拼音": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Rime Ice"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -653,6 +1043,12 @@
     },
     "关闭": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +1059,12 @@
     },
     "关闭后不再写入新记录；已有记录仍可查看。关闭开关后，键盘在察觉到关闭之后不再开始新的写入；察觉之前已经开始写盘的那一批会写完。不承诺具体毫秒数。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning it off stops new records; existing records remain viewable. After the keyboard notices the change it starts no new writes; a batch already writing finishes. Exact milliseconds are not promised."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -673,6 +1075,12 @@
     },
     "关闭时不会产生新的统计；已有计数仍是本机数据，不是人工智能分析": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, no new statistics are produced; existing counts remain local data, not AI analysis"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -683,6 +1091,12 @@
     },
     "关闭某一类可减少噪音；热路径仍应保持克制。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning off a category reduces noise; the hot path should still stay lean."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -693,6 +1107,12 @@
     },
     "关闭调节": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close adjustment"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -703,6 +1123,12 @@
     },
     "切换并部署": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch and deploy"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -713,6 +1139,12 @@
     },
     "切换输入方案？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch input schema?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -723,6 +1155,12 @@
     },
     "删除云端同步数据？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete cloud sync data?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -733,6 +1171,12 @@
     },
     "删除云端数据并断开": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete cloud data and disconnect"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -743,6 +1187,12 @@
     },
     "删除并断开": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete and disconnect"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -753,6 +1203,12 @@
     },
     "删除键": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete key"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -763,6 +1219,12 @@
     },
     "刷新日志": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh logs"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -773,6 +1235,12 @@
     },
     "刷新词典": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh dictionary"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -783,6 +1251,12 @@
     },
     "前往系统设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -793,6 +1267,12 @@
     },
     "加粗": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bold"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -803,6 +1283,12 @@
     },
     "加载中": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -813,6 +1299,12 @@
     },
     "加载更早记录": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load earlier records"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -823,6 +1315,12 @@
     },
     "卸载": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -833,6 +1331,12 @@
     },
     "卸载%@后，将自动切换回朙月拼音。已下载的词库文件将被删除。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstalling %@ switches back to Luna Pinyin automatically. Downloaded dictionary files will be deleted."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -843,6 +1347,12 @@
     },
     "历史会话（最多保留 50 条）": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past sessions (up to 50 kept)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -853,6 +1363,12 @@
     },
     "原始资料": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source data"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -863,6 +1379,12 @@
     },
     "双拼方案两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的偏好会保留，切回全拼方案后自动恢复，无需重新选择。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A double-pinyin schema uses two keys per syllable with fixed initial/final mappings, so fuzzy pinyin does not apply. Saved preferences are kept and restored when you switch back to full pinyin."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -873,6 +1395,12 @@
     },
     "双拼方案（%@）两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的选择会在切回全拼方案后自动恢复。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double pinyin (%@) uses two keys per syllable with fixed initial/final mappings, so fuzzy pinyin does not apply. Saved choices are restored when you switch back to full pinyin."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -883,6 +1411,12 @@
     },
     "双拼键帽": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-pinyin keycaps"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -893,6 +1427,12 @@
     },
     "发布证据": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release evidence"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -903,6 +1443,12 @@
     },
     "发布阶段": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release stage"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -913,6 +1459,12 @@
     },
     "取消": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -923,6 +1475,12 @@
     },
     "可在记录页刷新、筛选、复制或清空；发布证据页只保存有限字段。请勿分享含敏感上下文的日志。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can refresh, filter, copy, or clear records on the records page; the release evidence page keeps only limited fields. Do not share logs that contain sensitive context."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -933,6 +1491,12 @@
     },
     "可用方案": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available schemas"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -943,6 +1507,12 @@
     },
     "可选下载方案": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloadable schemas"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -953,6 +1523,12 @@
     },
     "各项目仍由原作者和贡献者拥有版权。Universe Keyboard 的使用、修改和分发须遵守对应许可证原文。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each project remains copyrighted by its original authors and contributors. Use, modification, and distribution of Universe Keyboard must follow the respective license texts."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -963,6 +1539,12 @@
     },
     "合并常用词和候选学习，并按 RIME 官方规则备份每台设备的配置。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merges frequent words and candidate learning, and backs up each device's configuration following RIME's official rules."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -973,6 +1555,12 @@
     },
     "同步 RIME 数据？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync RIME data?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -983,6 +1571,12 @@
     },
     "同步内容": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What syncs"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -993,6 +1587,12 @@
     },
     "同步方式": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync method"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1003,6 +1603,12 @@
     },
     "同步方案、候选数量、简繁、模糊音等 App 设置，并使用端到端加密。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs app settings such as schemas, candidate count, simplified/traditional, and fuzzy pinyin, end-to-end encrypted."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1013,6 +1619,12 @@
     },
     "同步状态": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync status"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1023,6 +1635,12 @@
     },
     "同步间隔": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync interval"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1033,6 +1651,12 @@
     },
     "启用指南": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup guide"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1043,6 +1667,12 @@
     },
     "启用模糊音": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable fuzzy pinyin"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1053,6 +1683,12 @@
     },
     "启用高级输入功能": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable advanced input features"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1063,6 +1699,12 @@
     },
     "固定大写": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caps lock"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1073,6 +1715,12 @@
     },
     "固定小写": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lowercase"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1083,6 +1731,12 @@
     },
     "在 App 底部显示同步、下载、部署和词典操作的进度与结果。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows progress and results for sync, downloads, deployment, and dictionary operations at the bottom of the app."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1093,6 +1747,12 @@
     },
     "在此词典中搜索": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search this dictionary"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1103,6 +1763,12 @@
     },
     "基于 RIME 官方 Luna Pinyin 方案。更多方案请下载安装。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on the official RIME Luna Pinyin schema. Download and install more schemas as needed."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1113,6 +1779,12 @@
     },
     "基本启用步骤已确认。完整体验仍取决于系统中的键盘、完全访问与本地资源是否真实可用。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The basic setup steps are confirmed. The full experience still depends on the system keyboard, Full Access, and local resources actually being available."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1123,6 +1795,12 @@
     },
     "复制当前日志": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy current log"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1133,6 +1811,12 @@
     },
     "复现卡顿时建议开启，并保留下方「性能」与「引擎」分类。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended when reproducing stalls; keep the “Performance” and “Engine” categories below."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1143,6 +1827,12 @@
     },
     "大": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1153,6 +1843,12 @@
     },
     "大写": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppercase"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1163,6 +1859,12 @@
     },
     "好": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1173,6 +1875,12 @@
     },
     "字符": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Characters"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1183,6 +1891,12 @@
     },
     "字符键样式": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Character key style"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1193,6 +1907,12 @@
     },
     "学习记录遵循 RIME 官方用户词典；选择一个方案进行开关、备份、恢复或清空。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning records follow RIME's official user dictionary; choose a schema to toggle, back up, restore, or clear them."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1203,6 +1923,12 @@
     },
     "完全访问": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Access"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1213,6 +1939,12 @@
     },
     "完全访问用于共享设置、RIME 资源、本地学习和输入洞察，不用于上传按键。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Access is used for shared settings, RIME resources, local learning, and typing insights — not for uploading keystrokes."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1223,6 +1955,12 @@
     },
     "完成": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1233,6 +1971,12 @@
     },
     "实时预览": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live preview"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1243,6 +1987,12 @@
     },
     "密码或应用专用密码": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password or app-specific password"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1253,6 +2003,12 @@
     },
     "导入恢复码": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import recovery code"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1263,6 +2019,12 @@
     },
     "小": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1273,6 +2035,12 @@
     },
     "小写": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lowercase"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1283,6 +2051,12 @@
     },
     "小红书": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xiaohongshu"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1293,6 +2067,12 @@
     },
     "尚无已保存的证据会话。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved evidence sessions yet."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1303,6 +2083,12 @@
     },
     "展开重看说明，不会清除进度": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand to reread the instructions; progress is kept"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1313,6 +2099,12 @@
     },
     "已安装": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1323,6 +2115,12 @@
     },
     "已有统计会保留在设备上。你可以重新开启，或在下方永久清除。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing statistics stay on the device. You can turn them back on or clear them permanently below."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1333,6 +2131,12 @@
     },
     "已选择": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1343,6 +2147,12 @@
     },
     "常用词快照、custom YAML/TXT 和方案选择": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frequent-word snapshot, custom YAML/TXT, and schema choices"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1353,6 +2163,12 @@
     },
     "平翘舌": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flat/retroflex"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1363,6 +2179,12 @@
     },
     "应用九键兼容补丁并复查": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply nine-key compatibility patch and recheck"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1373,6 +2195,12 @@
     },
     "应用显示模式": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App appearance"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1383,6 +2211,12 @@
     },
     "开启": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1393,6 +2227,12 @@
     },
     "开启「按键震动」后可拖动强度并预览。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on “Key haptics” to drag the intensity and preview it."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1403,6 +2243,12 @@
     },
     "开启同步通知时会同时开启 App 通知总开关，并在需要时请求系统权限。自动同步开关与通知开关互不替代。%@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning on sync notifications also turns on the app notification master switch and requests system permission when needed. Auto-sync and notifications do not replace each other. %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1413,6 +2259,12 @@
     },
     "开启后，n/l 可互相匹配。若候选噪声过多，可关闭此项后重新部署。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, n and l match each other. If candidates get noisy, turn this off and redeploy."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1423,6 +2275,12 @@
     },
     "开启后，z/zh、c/ch、s/sh 可互相匹配。候选会变宽，也可能增加近音候选。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, z/zh, c/ch, and s/sh match each other. Candidates widen and near-homophones may increase."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1433,6 +2291,12 @@
     },
     "开启后，键盘会记住你常选的词，下次更容易排在前面。设置会自动应用。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, the keyboard remembers the words you pick often and ranks them higher next time. The setting applies automatically."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1443,6 +2307,12 @@
     },
     "开始同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start sync"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1453,6 +2323,12 @@
     },
     "开源许可证：%@。下载前请阅读并接受。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-source license: %@. Read and accept it before downloading."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1463,6 +2339,12 @@
     },
     "开源软件与内容": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-source software and content"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1473,6 +2355,12 @@
     },
     "强度": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensity"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1483,6 +2371,12 @@
     },
     "强调色": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent color"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1493,6 +2387,12 @@
     },
     "当前不会上传你的输入习惯": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your typing habits are not uploaded"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1503,6 +2403,12 @@
     },
     "当前会话": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current session"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1513,6 +2419,12 @@
     },
     "当前布局绑定的方案不支持 Universe 管理的模糊音。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The schema bound to this layout does not support Universe-managed fuzzy pinyin. Saved preferences are kept and restored when you switch back to a supported schema such as Rime Ice."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1523,6 +2435,12 @@
     },
     "当前布局绑定的方案不支持这些高级输入功能。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The schema bound to this layout does not support these advanced input features. Saved preferences are kept and restored when you switch back to a supported schema such as Rime Ice."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1533,6 +2451,12 @@
     },
     "当前方案": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current schema"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1543,6 +2467,12 @@
     },
     "当前方案已安装并部署成功": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current schema is installed and deployed"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1553,6 +2483,12 @@
     },
     "当前方案（%@）暂不支持该功能。已保存的选择会在支持的方案下恢复。请切换到支持的方案（如雾凇拼音）后再试。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current schema (%@) does not support this feature. Saved choices return with a supported schema. Switch to one such as Rime Ice and try again."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1563,6 +2499,12 @@
     },
     "当前方案（%@）暂不支持该功能。请切换到支持的方案（如雾凇拼音）后再试。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current schema (%@) does not support this feature. Switch to a supported schema such as Rime Ice and try again."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1573,6 +2515,12 @@
     },
     "当前结论": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current result"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1583,6 +2531,12 @@
     },
     "怎么使用（%@）": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to use (%@)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1593,6 +2547,12 @@
     },
     "总开关关闭时分类不可改，且不会写入新事件。开启上方开关后可调整。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the master switch off, categories cannot change and no new events are written. Turn the switch above on to adjust them."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1603,6 +2563,12 @@
     },
     "恢复": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1613,6 +2579,12 @@
     },
     "恢复前会先创建并校验当前学习记录的本机恢复副本，再使用最近一次备份替换它。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before restoring, a verified local recovery copy of the current learning records is created, then the latest backup replaces them."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1623,6 +2595,12 @@
     },
     "恢复学习记录？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore learning records?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1633,6 +2611,12 @@
     },
     "恢复或清空前会先创建并校验当前学习记录的恢复副本；失败时不会继续替换或删除。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before restoring or clearing, a verified recovery copy of the current learning records is created; on failure nothing is replaced or deleted."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1643,6 +2627,12 @@
     },
     "恢复码": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery code"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1653,6 +2643,12 @@
     },
     "恢复码只用于 Universe 加密设置包。它不会加密 RIME 标准同步资料；恢复码丢失后无法读取私密设置包。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recovery code is only for the Universe encrypted settings bundle. It does not encrypt standard RIME sync data; if lost, the private settings bundle cannot be read."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1663,6 +2659,12 @@
     },
     "所有证据项都需要明确标记；外部候选还必须由 Candidate receipt 核对产物身份与证据上下文，待核对状态不会形成通过结论。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every evidence item must be marked explicitly; an external candidate also needs a Candidate receipt checking artifact identity and evidence context. A pending check never becomes a pass."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1673,6 +2675,12 @@
     },
     "手指离开删除键就停止这一次删除。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifting your finger off Delete stops this deletion."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1683,6 +2691,12 @@
     },
     "打开本地输入统计、字符构成与数据管理": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open local typing statistics, character breakdown, and data management"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1693,6 +2707,12 @@
     },
     "按 RIME 官方规则备份到每台设备的目录": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up to each device's folder following RIME's official rules"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1703,6 +2723,12 @@
     },
     "按住后不出现垃圾桶。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trash appears while held."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1713,6 +2739,12 @@
     },
     "按住后出现垃圾桶。移进去松手，清空光标前能看见的文字。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to show the trash. Move into it and release to clear visible text before the cursor."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1723,6 +2755,12 @@
     },
     "按住后向左按距离删除，向右滑回刚删的字。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold and move left to delete by distance; slide right to restore what you just deleted."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1733,6 +2771,12 @@
     },
     "按钮与选中状态采用随外观切换的黑白高对比样式。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons and selection use a high-contrast black-and-white style that follows the appearance."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1743,6 +2787,12 @@
     },
     "按键气泡预览": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key bubble preview"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1753,6 +2803,12 @@
     },
     "按键震动": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key haptics"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1763,6 +2819,12 @@
     },
     "按键音": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key clicks"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1773,6 +2835,12 @@
     },
     "搜索": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1783,6 +2851,12 @@
     },
     "搜索事件、分类或状态": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search events, categories, or states"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1793,6 +2867,12 @@
     },
     "搜索设置，或切换到 Universe Keyboard 试用输入": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search settings, or switch to Universe Keyboard to try typing"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1803,6 +2883,12 @@
     },
     "搜索词语或编码": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search words or codes"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1813,6 +2899,12 @@
     },
     "摘要": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1823,6 +2915,12 @@
     },
     "摘要仅用于帮助理解，不替代许可证原文，也不构成法律意见。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The summary aids understanding only; it does not replace the license text or constitute legal advice."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1833,6 +2931,12 @@
     },
     "操作状态提示": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operation status notifications"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1843,6 +2947,12 @@
     },
     "收起说明": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse instructions"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1853,6 +2963,12 @@
     },
     "断开": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1863,6 +2979,12 @@
     },
     "断开同步？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect sync?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1873,6 +2995,12 @@
     },
     "断开本机同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect this device"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1883,6 +3011,12 @@
     },
     "新建证据会话": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New evidence session"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1893,6 +3027,12 @@
     },
     "方案": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1903,6 +3043,12 @@
     },
     "方案、候选数量、简繁、模糊音和高级输入": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schemas, candidate count, simplified/traditional, fuzzy pinyin, and advanced input"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1913,6 +3059,12 @@
     },
     "方案信息": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema info"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1923,6 +3075,12 @@
     },
     "无法开启": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot enable"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1933,6 +3091,12 @@
     },
     "日常 Beta 的通过证据可以被外部候选引用。只有 Candidate receipt 核对产物身份、行为契约、验证档位、设备/系统、候选绑定和时效后，引用才可视为当前证据；新构建只能作为比较基线，必须刷新当前变更与外部候选专属检查。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evidence from a daily Beta pass can be cited by an external candidate. The citation counts as current evidence only after a Candidate receipt checks artifact identity, behavior contract, verification tier, device/OS, candidate binding, and freshness. A new build is only a comparison baseline and must refresh both the current change and the candidate-specific checks."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1943,6 +3107,12 @@
     },
     "日志日期": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log date"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1953,6 +3123,12 @@
     },
     "日期": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1963,6 +3139,12 @@
     },
     "显示运行时路由的有限字段": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows limited runtime-routing fields"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1973,6 +3155,12 @@
     },
     "智能纠错只判断是否需要从另一个纠正后的输入码生成旁路候选，例如 bihao 是否值得额外展示 nihao 的“你好”。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart correction only decides whether another corrected input code deserves a side candidate — for example, whether bihao should also offer “你好” for nihao."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1983,6 +3171,12 @@
     },
     "智能纠错只在候选栏中追加明确的旁路建议。用户仍然需要手动选择，系统不会自动改写输入。这是本机邻键规则，不是人工智能，也不会联网推断。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart correction only adds explicit side suggestions to the candidate bar. You still choose manually; the system never rewrites input. This is a local neighbor-key rule, not AI, and never infers over the network."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1993,6 +3187,12 @@
     },
     "暂时无法显示输入洞察": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typing insights are unavailable right now"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2003,6 +3203,12 @@
     },
     "更改在键盘下次出现时生效。未开启完全访问时共享设置可能不可用，键盘使用默认样式。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes take effect the next time the keyboard appears. Without Full Access, shared settings may be unavailable and the keyboard uses the default style."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2013,6 +3219,12 @@
     },
     "更新、重新下载和卸载只影响%@。默认方案会保留。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating, re-downloading, and uninstalling affect only %@. The default schema is kept."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2023,6 +3235,12 @@
     },
     "服务器地址": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server address"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2033,6 +3251,12 @@
     },
     "未安装": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not installed"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2043,6 +3267,12 @@
     },
     "未完成": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incomplete"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2053,6 +3283,12 @@
     },
     "未选择": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not selected"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2063,6 +3299,12 @@
     },
     "本地数据": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local data"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2073,6 +3315,12 @@
     },
     "本机保护": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device protection"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2083,6 +3331,12 @@
     },
     "本机存储": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device storage"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2093,6 +3347,12 @@
     },
     "本机将停止 Universe 私密设置同步。已生成的 RIME 标准同步目录和其他设备数据会保留。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device stops syncing Universe private settings. Existing standard RIME sync folders and other devices' data are kept."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2103,6 +3363,12 @@
     },
     "本机记录、分类与高级排查。排查问题时再打开即可。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local records, categories, and advanced troubleshooting. Open only when diagnosing an issue."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2113,6 +3379,12 @@
     },
     "本页面不会替代 CI、独立质量复核、Product Gate、Release Pass 或 App Store Connect 操作。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page does not replace CI, independent quality review, Product Gate, Release Pass, or App Store Connect operations."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2123,6 +3395,12 @@
     },
     "来源与使用方式": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source and usage"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2133,6 +3411,12 @@
     },
     "查看上游项目": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View upstream project"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2143,6 +3427,12 @@
     },
     "查看完整许可证原文": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View full license text"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2153,6 +3443,12 @@
     },
     "查看版本与下载来源": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View version and download source"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2163,6 +3459,12 @@
     },
     "查看隐私与数据说明": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View privacy and data notes"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2173,6 +3475,12 @@
     },
     "查看高级输入设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View advanced input settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2183,6 +3491,12 @@
     },
     "核心承诺": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core promise"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2193,6 +3507,12 @@
     },
     "检查九键 Schema / force_gc": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check nine-key schema / force_gc"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2203,6 +3523,12 @@
     },
     "概览": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overview"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2213,6 +3539,12 @@
     },
     "模糊音设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuzzy pinyin settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2223,6 +3555,12 @@
     },
     "欢迎": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2233,6 +3571,12 @@
     },
     "正在保存到本机 App Group…": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving to the local App Group…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2243,6 +3587,12 @@
     },
     "正在切换": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2253,6 +3603,12 @@
     },
     "正在加载方案列表…": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading schemas…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2263,6 +3619,12 @@
     },
     "正在加载诊断日志": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading diagnostics"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2273,6 +3635,12 @@
     },
     "正在更新诊断日志": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating diagnostics"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2283,6 +3651,12 @@
     },
     "正在本机聚合已提交字符数，不保存输入内容，也不是人工智能分析": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counting committed characters on this device; no input content is saved and no AI analysis is involved"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2293,6 +3667,12 @@
     },
     "正在组字时向左滑，不再放弃剩余拼音。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sliding left while composing no longer abandons the remaining pinyin."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2303,6 +3683,12 @@
     },
     "正在组字时向左滑，放弃还没上屏的拼音。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sliding left while composing abandons pinyin not yet committed."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2313,6 +3699,12 @@
     },
     "正在记录": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2323,6 +3715,12 @@
     },
     "正在读取本地记录，这不是空日志。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading local records; this is not an empty log."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2333,6 +3731,12 @@
     },
     "正在读取本机证据…": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading on-device evidence…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2343,6 +3747,12 @@
     },
     "此开关不需要系统通知权限。关闭后，当前提示会立即消失，之后也不会弹出新的全局提示；各功能页面仍会显示详细状态和错误。重新开启不会重复显示过去的提示。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This switch needs no system notification permission. When off, the current tip disappears at once and no new global tips appear; feature pages still show detailed status and errors. Turning it back on does not replay past tips."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2353,6 +3763,12 @@
     },
     "此操作会永久删除所有本地聚合统计，无法撤销。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This permanently deletes all local aggregate statistics and cannot be undone."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2363,6 +3779,12 @@
     },
     "每日输入字符趋势": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily character trend"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2373,6 +3795,12 @@
     },
     "每页最多显示的候选词个数。数量越少选词越快，数量越多翻页更少。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum candidates per page. Fewer means faster selection; more means less paging."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2383,6 +3811,12 @@
     },
     "没有与「%@」匹配的设置。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No setting matches “%@”."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2393,6 +3827,12 @@
     },
     "清单步骤已确认完成": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checklist step confirmed"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2403,6 +3843,12 @@
     },
     "清空": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2413,6 +3859,12 @@
     },
     "清空前会先创建并校验本机恢复副本。候选会回到默认顺序，再从你的新选择开始学习。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before clearing, a verified local recovery copy is created. Candidates return to the default order and learning restarts from your new choices."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2423,6 +3875,12 @@
     },
     "清空后诊断日志将永久删除，无法恢复。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clearing permanently deletes diagnostics with no recovery."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2433,6 +3891,12 @@
     },
     "清空后，候选会回到默认顺序，再从你的新选择开始学习。词库和键盘设置不会被删除。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After clearing, candidates return to the default order and learning restarts from your new choices. Dictionaries and keyboard settings are not deleted."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2443,6 +3907,12 @@
     },
     "清空学习记录？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear learning records?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2453,6 +3923,12 @@
     },
     "清空日志": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear logs"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2463,6 +3939,12 @@
     },
     "清除": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2473,6 +3955,12 @@
     },
     "清除全部数据": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all data"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2483,6 +3971,12 @@
     },
     "清除全部输入洞察": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all typing insights"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2493,6 +3987,12 @@
     },
     "清除全部输入洞察？": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all typing insights?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2503,6 +4003,12 @@
     },
     "滑动擦除": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slide to erase"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2513,6 +4019,12 @@
     },
     "版本": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2523,6 +4035,12 @@
     },
     "版本：%@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version: %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2533,6 +4051,12 @@
     },
     "状态": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2543,6 +4067,12 @@
     },
     "用户名": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2553,6 +4083,12 @@
     },
     "知道了": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2563,6 +4099,12 @@
     },
     "确认卸载": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm uninstall"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2573,6 +4115,12 @@
     },
     "确认清空": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm clear"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2583,6 +4131,12 @@
     },
     "私密设置同步不包含用户词典、输入洞察、诊断日志或键盘输入。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private settings sync does not include user dictionaries, typing insights, diagnostics, or keyboard input."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2593,6 +4147,12 @@
     },
     "稍后可从设置右上角问号继续，下次启动也会再次出现": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue later from the question mark in Settings; it also reappears next launch"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2603,6 +4163,12 @@
     },
     "端到端加密": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End-to-end encryption"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2613,6 +4179,12 @@
     },
     "第 %1$lld 步，%2$@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld, %2$@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2623,6 +4195,12 @@
     },
     "管理": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2633,6 +4211,12 @@
     },
     "系统通知": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2643,6 +4227,12 @@
     },
     "组字时左滑": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slide left while composing"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2653,6 +4243,12 @@
     },
     "统计范围": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2663,6 +4259,12 @@
     },
     "网络": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2673,6 +4275,12 @@
     },
     "联系我们": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contact us"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2683,6 +4291,12 @@
     },
     "自动同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto sync"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2693,6 +4307,12 @@
     },
     "自动备份": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto backup"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2703,6 +4323,12 @@
     },
     "自动备份学习记录": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-backup learning records"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2713,6 +4339,12 @@
     },
     "自定义配置文件": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom configuration files"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2723,6 +4355,12 @@
     },
     "若你在试用 Universe Keyboard，这很正常——任意内容都可以。启用确认请从设置右上角问号打开指南。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you are trying Universe Keyboard, this is normal — any content works. For setup confirmation, open the guide from the question mark at the top right of Settings."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2733,6 +4371,12 @@
     },
     "若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If Universe Keyboard does not appear, enable it in System Settings first, then switch with the globe key."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2743,6 +4387,12 @@
     },
     "英文 26 键": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English 26-key"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2753,6 +4403,12 @@
     },
     "记录分类": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record categories"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2763,6 +4419,12 @@
     },
     "记录已暂停": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording paused"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2773,6 +4435,12 @@
     },
     "记录控制": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording controls"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2783,6 +4451,12 @@
     },
     "记录本地输入统计": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record local typing statistics"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2793,6 +4467,12 @@
     },
     "记录诊断数据": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record diagnostics"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2803,6 +4483,12 @@
     },
     "许可信息": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License information"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2813,6 +4499,12 @@
     },
     "许可证": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2823,6 +4515,12 @@
     },
     "许可证原文可离线查看；外部链接只由主 App 在你点击时打开，键盘扩展不会访问这些页面。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License texts are viewable offline; external links open only from the main app when you tap them, and the keyboard extension never visits those pages."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2833,6 +4531,12 @@
     },
     "设置": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2843,6 +4547,12 @@
     },
     "证据边界": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evidence boundary"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2853,6 +4563,12 @@
     },
     "评估只运行内置样例，不读取真实输入、不联网、不上传数据。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evaluation runs built-in samples only: no real input is read, no network is used, and nothing is uploaded."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2863,6 +4579,12 @@
     },
     "词典文件": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictionary files"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2873,6 +4595,12 @@
     },
     "试用键盘时请用地球键切换到 %@。输入任意内容即可；找到设置项可点进对应页面。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While trying the keyboard, switch to %@ with the globe key. Type anything; tap a setting to open its page."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2883,6 +4611,12 @@
     },
     "试试：布局、雾凇、模糊、部署、诊断、隐私…": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try: layout, Rime Ice, fuzzy, deployment, diagnostics, privacy…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2893,6 +4627,12 @@
     },
     "请不要在邮件或社区里发送输入内容或完整诊断日志。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please do not send input content or full diagnostics in email or community posts."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2903,6 +4643,12 @@
     },
     "读取源文件与 build/t9.schema.yaml。源干净但编译产物仍含 force_gc 时，应用补丁后请完整部署并重开键盘。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the source files and build/t9.schema.yaml. If the source is clean but the compiled artifact still contains force_gc, apply the patch, redeploy fully, and reopen the keyboard."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2913,6 +4659,12 @@
     },
     "跟随 Shift": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Shift"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2923,6 +4675,12 @@
     },
     "轻、正常、重只是参考。拖动时按当前强度即时预览。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light, normal, and heavy are references only; dragging previews the current intensity immediately."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2933,6 +4691,12 @@
     },
     "轻点词典文件可查看并搜索其中的词条。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a dictionary file to view and search its entries."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2943,6 +4707,12 @@
     },
     "输入另一台设备的恢复码": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the recovery code from another device"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2953,6 +4723,12 @@
     },
     "输入方案": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input schema"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2963,6 +4739,12 @@
     },
     "输入洞察": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typing insights"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2973,6 +4755,12 @@
     },
     "运行时路由": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime routing"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2983,6 +4771,12 @@
     },
     "这些方案只会在你主动操作后由主 App 下载；许可证和来源可在下载前及安装后随时查看。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These schemas are downloaded by the main app only after you act; licenses and sources are viewable before download and after install."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2993,6 +4787,12 @@
     },
     "这些是你的偏好设置。只有当前布局使用的方案支持时，开关才可以调整并在重新部署后生效。切换方案不会清空你已保存的选择。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are your preferences. Switches can change only when the schema used by the current layout supports them, and they take effect after redeployment. Switching schemas never clears saved choices."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3003,6 +4803,12 @@
     },
     "这会先按 RIME 官方规则合并常用词快照、备份可移植 YAML/TXT，再同步 Universe 加密设置。请确认此时没有在使用键盘；标准 RIME 数据不由 Universe 端到端加密。完成后不会替你开启自动同步。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This first merges frequent-word snapshots and backs up portable YAML/TXT per RIME's official rules, then syncs Universe encrypted settings. Make sure the keyboard is not in use; standard RIME data is not end-to-end encrypted by Universe. It will not turn on auto-sync for you."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3013,6 +4819,12 @@
     },
     "这只会删除当前同步位置中的 universe-rime-sync 加密设置包，并清除本机同步密钥。RIME 标准同步目录和其他设备数据不会被删除。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes only the encrypted universe-rime-sync settings bundle at the current sync location and clears this device's sync key. Standard RIME sync folders and other devices' data are not deleted."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3023,6 +4835,12 @@
     },
     "这是 V0.8/V0.9 默认关闭能力的 flag-on 本地审计，只用于判断是否值得进入真机验证，不代表键盘运行时已经启用。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a flag-on local audit of a capability that is off by default in V0.8/V0.9. It only decides whether real-device verification is worthwhile; it does not mean the keyboard runtime enables it."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3033,6 +4851,12 @@
     },
     "这里与“设置 > 通知与提醒”使用同一个开关。App 在前台且操作状态提示已开启时，系统通知只进入通知中心，避免重复弹出。%@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This uses the same switch as Settings > Notifications & Reminders. While the app is in the foreground with operation tips on, system notifications go only to Notification Center to avoid duplicates. %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3043,6 +4867,12 @@
     },
     "这里显示日期、时间、计算器等动态候选的准备状态；具体开关可在高级输入功能设置中调整。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows readiness for dynamic candidates such as date, time, and calculator; adjust the individual switches in Advanced Input Features."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3053,6 +4883,12 @@
     },
     "进入启用清单": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open setup checklist"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3063,6 +4899,12 @@
     },
     "连续记录 %lld 天": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld-day streak"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3073,6 +4915,12 @@
     },
     "选择": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3083,6 +4931,12 @@
     },
     "选择一个方案，查看说明、下载状态、更新和卸载选项。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a schema to see details, download status, update, and uninstall options."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3093,6 +4947,12 @@
     },
     "选择主键盘外形后，下方只显示该布局使用的输入方案。九宫格列出已安装家族的九键方案；启用前会检查安装与部署。全键盘方案与九键方案互相独立。英文与自动英文在九键偏好下仍用 26 键。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After choosing the main keyboard form, only schemas used by that layout are listed. Nine-key lists installed families' nine-key schemas and checks install/deployment before enabling. Full-keyboard and nine-key schemas are independent. English and auto-English still use 26 keys under nine-key preferences."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3103,6 +4963,12 @@
     },
     "选择共享文件夹可启用与其他 RIME 输入法兼容的标准同步；WebDAV 只同步 Universe 私密设置。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a shared folder for standard sync compatible with other RIME input methods; WebDAV syncs only Universe private settings."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3113,6 +4979,12 @@
     },
     "选择共享文件夹后，“立即同步”会先同步常用词，再同步 Universe 私密设置。键盘输入始终保持离线。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a shared folder selected, “Sync now” syncs frequent words first, then Universe private settings. Keyboard input always stays offline."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3123,6 +4995,12 @@
     },
     "选择双拼方案（小鹤双拼 / 自然码双拼）后，键帽下方会显示对应的全拼韵母副标；关闭后仅显示主字符。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a double-pinyin schema (Flypy / Ziranma) selected, keycaps show the matching full-pinyin final sublegend; turn it off to show only the main character."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3133,6 +5011,12 @@
     },
     "通知与提醒": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications & Reminders"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3143,6 +5027,12 @@
     },
     "通过官方常用词快照合并，不复制运行数据库": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merges via the official frequent-word snapshot; does not copy the runtime database"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3153,6 +5043,12 @@
     },
     "邮件": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3163,6 +5059,12 @@
     },
     "部署": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deploy"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3173,6 +5075,12 @@
     },
     "部署日志 (%lld 条)": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deployment log (%lld entries)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3183,6 +5091,12 @@
     },
     "部署进度和结果会显示在底部全局提示中；成功后切换到键盘即可直接使用。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deployment progress and results appear in the global tip at the bottom; once successful, switch to the keyboard and type."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3193,6 +5107,12 @@
     },
     "重新打开预览键盘": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen preview keyboard"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3203,6 +5123,12 @@
     },
     "重新选择": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose again"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3213,6 +5139,12 @@
     },
     "重置学习记录": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset learning records"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3223,6 +5155,12 @@
     },
     "键盘与主 App 可将事件写入本机诊断缓冲": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keyboard and main app can write events to the local diagnostics buffer"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3233,6 +5171,12 @@
     },
     "键盘与方案": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard & schemas"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3243,6 +5187,12 @@
     },
     "键盘反馈": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard feedback"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3253,6 +5203,12 @@
     },
     "键盘布局": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard layout"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3263,6 +5219,12 @@
     },
     "键盘诊断": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard diagnostics"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3273,6 +5235,12 @@
     },
     "长按垃圾桶": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold the trash"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3283,6 +5251,12 @@
     },
     "长按版本或 Build 可复制，方便在反馈里说明当前安装。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-press the version or Build to copy it, so you can identify the current install in feedback."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3293,6 +5267,12 @@
     },
     "随 App 提供的内容与组件": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content and components bundled with the app"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3303,6 +5283,12 @@
     },
     "隐私与数据": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy & Data"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3313,6 +5299,12 @@
     },
     "雾凇拼音 (rime-ice) 是一个开源的简体中文 RIME 配置方案，由社区维护。它包含：": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rime Ice (rime-ice) is an open-source Simplified Chinese RIME configuration maintained by the community. It includes:"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3323,6 +5315,12 @@
     },
     "雾凇拼音管理": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rime Ice management"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3333,6 +5331,12 @@
     },
     "雾凇拼音词库来源于社区维护的 rime-ice 项目，通过 OpenCC 实现简繁转换。部分高级功能（日期输入、计算器等）暂不可用。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Rime Ice dictionary comes from the community rime-ice project, with simplified/traditional conversion via OpenCC. Some advanced features (date input, calculator, etc.) are not available yet."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3343,6 +5347,12 @@
     },
     "需下载": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download required"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3353,6 +5363,12 @@
     },
     "需要完全访问": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires Full Access"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3363,6 +5379,12 @@
     },
     "需要选择 RIME 标准文件夹后才会同步": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync starts after you choose a standard RIME folder"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3373,6 +5395,12 @@
     },
     "震动设置会通过 App Group 同步到键盘，需要在系统键盘设置中开启「允许完全访问」。松手后记住这个强度，并按它预览一次。快速拖动会自动节流。": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haptic settings sync to the keyboard through the App Group and require “Allow Full Access” in the system keyboard settings. The intensity is saved on release and previewed once. Fast dragging is throttled automatically."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3383,6 +5411,12 @@
     },
     "项目": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3393,6 +5427,12 @@
     },
     "预期：%1$@ · 置信：%2$@ · %3$@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected: %1$@ · Confidence: %2$@ · %3$@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3403,6 +5443,12 @@
     },
     "预览": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3413,6 +5459,12 @@
     },
     "首页": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3423,6 +5475,12 @@
     },
     "验证档位": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification tier"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3433,6 +5491,12 @@
     },
     "高级": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3443,6 +5507,12 @@
     },
     "高级输入功能": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced Input Features"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3453,6 +5523,12 @@
     },
     "默认": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -3463,6 +5539,12 @@
     },
     "鼻边音": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nasal/lateral"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
