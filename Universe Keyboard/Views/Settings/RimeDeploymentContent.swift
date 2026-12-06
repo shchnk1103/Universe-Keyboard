@@ -24,12 +24,12 @@ struct RimeDeploymentContent: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                RimeDeploymentStep(number: 1, text: "完成方案与输入设置", done: state != .idle)
+                RimeDeploymentStep(number: 1, text: String(localized: "完成方案与输入设置"), done: state != .idle)
                 RimeDeploymentStep(
-                    number: 2, text: "点击下方部署按钮",
+                    number: 2, text: String(localized: "点击下方部署按钮"),
                     done: state == .triggered || state == .deploying || state == .deployed)
-                RimeDeploymentStep(number: 3, text: "等待底部提示显示完成", done: state == .deployed)
-                RimeDeploymentStep(number: 4, text: "切换到键盘直接输入", done: state == .deployed)
+                RimeDeploymentStep(number: 3, text: String(localized: "等待底部提示显示完成"), done: state == .deployed)
+                RimeDeploymentStep(number: 4, text: String(localized: "切换到键盘直接输入"), done: state == .deployed)
             }
 
             if !deployLog.isEmpty {
@@ -51,7 +51,7 @@ struct RimeDeploymentContent: View {
 
             HStack(spacing: 12) {
                 AppActionButton(
-                    title: state == .deployed ? "重新部署" : "应用并重新部署",
+                    title: state == .deployed ? String(localized: "重新部署") : String(localized: "应用并重新部署"),
                     systemImage: "arrow.triangle.2.circlepath",
                     prominence: .primary,
                     action: onTriggerDeploy
@@ -60,7 +60,7 @@ struct RimeDeploymentContent: View {
 
                 if state.allowsCancel {
                     AppActionButton(
-                        title: "取消",
+                        title: String(localized: "取消"),
                         systemImage: "xmark",
                         action: onCancel
                     )
@@ -70,7 +70,7 @@ struct RimeDeploymentContent: View {
 
                 if !deployLog.isEmpty {
                     AppActionButton(
-                        title: "重置",
+                        title: String(localized: "重置"),
                         systemImage: "arrow.counterclockwise",
                         minHeight: 30,
                         action: onReset

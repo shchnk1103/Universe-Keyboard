@@ -35,12 +35,12 @@ extension KeyboardViewController {
         switch action {
         case #selector(deleteKeyTouchUpInside(_:forEvent:)):
             button.accessibilityIdentifier = "delete"
-            button.accessibilityLabel = "删除"
-            button.accessibilityHint = "删除光标前的字符。轻点删除一个；按住可连续删除。"
+            button.accessibilityLabel = NSLocalizedString("删除", comment: "Keyboard UI copy")
+            button.accessibilityHint = NSLocalizedString("删除光标前的字符。轻点删除一个；按住可连续删除。", comment: "Keyboard UI copy")
 
         case #selector(toggleShift(_:)):
-            button.accessibilityLabel = "大写"
-            button.accessibilityHint = "切换单次大写或大写锁定。"
+            button.accessibilityLabel = NSLocalizedString("大写", comment: "Keyboard UI copy")
+            button.accessibilityHint = NSLocalizedString("切换单次大写或大写锁定。", comment: "Keyboard UI copy")
             button.accessibilityValue = shiftAccessibilityValue
             button.addTarget(
                 self,
@@ -50,24 +50,24 @@ extension KeyboardViewController {
 
         case #selector(handleInputModeList(from:with:)):
             button.accessibilityIdentifier = "nextKeyboard"
-            button.accessibilityLabel = "切换键盘"
-            button.accessibilityHint = "按住以选择其他键盘。"
+            button.accessibilityLabel = NSLocalizedString("切换键盘", comment: "Keyboard UI copy")
+            button.accessibilityHint = NSLocalizedString("按住以选择其他键盘。", comment: "Keyboard UI copy")
 
         case #selector(toggleKeyboardPage(_:)):
-            button.accessibilityLabel = "键盘页面"
+            button.accessibilityLabel = NSLocalizedString("键盘页面", comment: "Keyboard UI copy")
             button.accessibilityValue = keyboardPageAccessibilityValue(for: title)
             button.accessibilityHint = "切换到\(keyboardPageAccessibilityValue(for: title))。"
 
         case #selector(toggleInputMode(_:)):
-            button.accessibilityLabel = "输入语言"
+            button.accessibilityLabel = NSLocalizedString("输入语言", comment: "Keyboard UI copy")
             button.accessibilityValue = inputModeAccessibilityValue(for: title)
-            button.accessibilityHint = "切换中文与英文输入。"
+            button.accessibilityHint = NSLocalizedString("切换中文与英文输入。", comment: "Keyboard UI copy")
 
         case #selector(insertSpace(_:)):
             button.accessibilityIdentifier = "space"
-            button.accessibilityLabel = "空格"
+            button.accessibilityLabel = NSLocalizedString("空格", comment: "Keyboard UI copy")
             button.accessibilityValue = spaceAccessibilityValue(for: title)
-            button.accessibilityHint = "插入空格。左右滑动可移动光标。"
+            button.accessibilityHint = NSLocalizedString("插入空格。左右滑动可移动光标。", comment: "Keyboard UI copy")
 
         case #selector(insertReturn(_:)):
             button.accessibilityIdentifier = "return"
@@ -90,24 +90,24 @@ extension KeyboardViewController {
     private var shiftAccessibilityValue: String {
         switch controller.state.shiftState {
         case .off:
-            return "关闭"
+            return NSLocalizedString("关闭", comment: "Keyboard UI copy")
         case .singleUse:
-            return "单次大写"
+            return NSLocalizedString("单次大写", comment: "Keyboard UI copy")
         case .capsLock:
-            return "大写锁定"
+            return NSLocalizedString("大写锁定", comment: "Keyboard UI copy")
         }
     }
 
     private func keyboardPageAccessibilityValue(for title: String) -> String {
         switch title {
         case "123":
-            return "数字键盘"
+            return NSLocalizedString("数字键盘", comment: "Keyboard UI copy")
         case "#+=":
-            return "符号键盘"
+            return NSLocalizedString("符号键盘", comment: "Keyboard UI copy")
         case "😊":
-            return "表情键盘"
+            return NSLocalizedString("表情键盘", comment: "Keyboard UI copy")
         case "ABC":
-            return "字母键盘"
+            return NSLocalizedString("字母键盘", comment: "Keyboard UI copy")
         default:
             return title
         }
@@ -115,10 +115,10 @@ extension KeyboardViewController {
 
     private func inputModeAccessibilityValue(for title: String) -> String {
         switch title {
-        case "中":
-            return "中文"
-        case "英":
-            return "英文"
+        case NSLocalizedString("中", comment: "Keyboard UI copy"):
+            return NSLocalizedString("中文", comment: "Keyboard UI copy")
+        case NSLocalizedString("英", comment: "Keyboard UI copy"):
+            return NSLocalizedString("英文", comment: "Keyboard UI copy")
         default:
             return title
         }
@@ -126,12 +126,12 @@ extension KeyboardViewController {
 
     private func spaceAccessibilityValue(for title: String) -> String? {
         switch title {
-        case "拼音":
-            return "拼音输入"
+        case NSLocalizedString("拼音", comment: "Keyboard UI copy"):
+            return NSLocalizedString("拼音输入", comment: "Keyboard UI copy")
         case "English":
-            return "英文输入"
-        case "选定":
-            return "选定首个候选词"
+            return NSLocalizedString("英文输入", comment: "Keyboard UI copy")
+        case NSLocalizedString("选定", comment: "Keyboard UI copy"):
+            return NSLocalizedString("选定首个候选词", comment: "Keyboard UI copy")
         default:
             return nil
         }
@@ -140,27 +140,27 @@ extension KeyboardViewController {
     func returnKeyAccessibilityLabel(for title: String) -> String {
         switch title {
         case "go":
-            return "前往"
+            return NSLocalizedString("前往", comment: "Keyboard UI copy")
         case "google", "search":
-            return "搜索"
+            return NSLocalizedString("搜索", comment: "Keyboard UI copy")
         case "join":
-            return "加入"
+            return NSLocalizedString("加入", comment: "Keyboard UI copy")
         case "next":
-            return "下一项"
+            return NSLocalizedString("下一项", comment: "Keyboard UI copy")
         case "route":
-            return "路线"
+            return NSLocalizedString("路线", comment: "Keyboard UI copy")
         case "send":
-            return "发送"
+            return NSLocalizedString("发送", comment: "Keyboard UI copy")
         case "yahoo":
-            return "雅虎搜索"
+            return NSLocalizedString("雅虎搜索", comment: "Keyboard UI copy")
         case "done":
-            return "完成"
+            return NSLocalizedString("完成", comment: "Keyboard UI copy")
         case "SOS":
-            return "紧急呼叫"
+            return NSLocalizedString("紧急呼叫", comment: "Keyboard UI copy")
         case "continue":
-            return "继续"
+            return NSLocalizedString("继续", comment: "Keyboard UI copy")
         default:
-            return "回车"
+            return NSLocalizedString("回车", comment: "Keyboard UI copy")
         }
     }
 }

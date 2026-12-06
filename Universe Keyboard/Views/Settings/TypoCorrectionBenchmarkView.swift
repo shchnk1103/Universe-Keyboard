@@ -6,22 +6,22 @@ import SwiftUI
 /// 实验开关审计（Release 可见）与内部实验开关（DEBUG）已迁到诊断页，
 /// 本页只保留用户功能上下文，其中 `rimeBoundarySection` 必须留在本页。
 enum TypoCorrectionBenchmarkCopy {
-    static let navigationTitle = "智能纠错"
+    static let navigationTitle = String(localized: "智能纠错")
 
     /// 留在本页的区块标题。
     static let retainedSectionTitles = [
-        "当前状态",
-        "评分原则",
-        "本地评估",
-        "当前覆盖",
-        "已知边界",
-        "与 RIME 权重的关系",
+        String(localized: "当前状态"),
+        String(localized: "评分原则"),
+        String(localized: "本地评估"),
+        String(localized: "当前覆盖"),
+        String(localized: "已知边界"),
+        String(localized: "与 RIME 权重的关系"),
     ]
 
     /// 迁到诊断页的区块标题（不在本页出现）。
     static let relocatedSectionTitles = [
-        "实验开关审计",
-        "内部实验开关",
+        String(localized: "实验开关审计"),
+        String(localized: "内部实验开关"),
     ]
 }
 
@@ -29,17 +29,31 @@ struct TypoCorrectionBenchmarkView: View {
     private let benchmarkModel = TypoCorrectionBenchmarkModel()
 
     private let supportedExamples = [
-        TypoCorrectionExample(input: "nihap", correction: "nihao -> 你好", badge: "高置信", color: .green),
-        TypoCorrectionExample(input: "bihao", correction: "nihao -> 你好", badge: "前排展示", color: .blue),
-        TypoCorrectionExample(input: "nigao", correction: "nihao -> 你好", badge: "前排展示", color: .blue),
-        TypoCorrectionExample(input: "zhonghuo", correction: "zhongguo -> 中国", badge: "长拼音覆盖", color: .blue),
-        TypoCorrectionExample(input: "nihaoo", correction: "nihao -> 你好", badge: "保守展示", color: .orange),
+        TypoCorrectionExample(
+            input: "nihap", correction: String(localized: "nihao -> 你好"), badge: String(localized: "高置信"), color: .green
+        ),
+        TypoCorrectionExample(
+            input: "bihao", correction: String(localized: "nihao -> 你好"), badge: String(localized: "前排展示"), color: .blue
+        ),
+        TypoCorrectionExample(
+            input: "nigao", correction: String(localized: "nihao -> 你好"), badge: String(localized: "前排展示"), color: .blue
+        ),
+        TypoCorrectionExample(
+            input: "zhonghuo", correction: String(localized: "zhongguo -> 中国"), badge: String(localized: "长拼音覆盖"),
+            color: .blue),
+        TypoCorrectionExample(
+            input: "nihaoo", correction: String(localized: "nihao -> 你好"), badge: String(localized: "保守展示"),
+            color: .orange),
     ]
 
     private let unsupportedExamples = [
-        TypoCorrectionExample(input: "niho", correction: "漏字暂不支持", badge: "不纠错", color: .secondary),
-        TypoCorrectionExample(input: "nihoa", correction: "转置暂不支持", badge: "不纠错", color: .secondary),
-        TypoCorrectionExample(input: "nihso", correction: "中间跨类替换风险高", badge: "不纠错", color: .secondary),
+        TypoCorrectionExample(
+            input: "niho", correction: String(localized: "漏字暂不支持"), badge: String(localized: "不纠错"), color: .secondary),
+        TypoCorrectionExample(
+            input: "nihoa", correction: String(localized: "转置暂不支持"), badge: String(localized: "不纠错"), color: .secondary),
+        TypoCorrectionExample(
+            input: "nihso", correction: String(localized: "中间跨类替换风险高"), badge: String(localized: "不纠错"),
+            color: .secondary),
     ]
 
     var body: some View {
@@ -48,8 +62,8 @@ struct TypoCorrectionBenchmarkView: View {
                 statusSection
                 scoringSection
                 localEvaluationSection
-                benchmarkSection(title: "当前覆盖", examples: supportedExamples)
-                benchmarkSection(title: "已知边界", examples: unsupportedExamples)
+                benchmarkSection(title: String(localized: "当前覆盖"), examples: supportedExamples)
+                benchmarkSection(title: String(localized: "已知边界"), examples: unsupportedExamples)
                 rimeBoundarySection
             }
             .padding(.horizontal, 16)
@@ -60,18 +74,18 @@ struct TypoCorrectionBenchmarkView: View {
     }
 
     private var statusSection: some View {
-        InfoSection(title: "当前状态", systemImage: "wand.and.stars") {
+        InfoSection(title: String(localized: "当前状态"), systemImage: "wand.and.stars") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    CapsuleBadge(text: "本地判断", color: .blue)
-                    CapsuleBadge(text: "可选候选", color: .green)
-                    CapsuleBadge(text: "不自动替换", color: .orange)
+                    CapsuleBadge(text: String(localized: "本地判断"), color: .blue)
+                    CapsuleBadge(text: String(localized: "可选候选"), color: .green)
+                    CapsuleBadge(text: String(localized: "不自动替换"), color: .orange)
                 }
 
-                Text("智能纠错只在候选栏中追加明确的旁路建议。用户仍然需要手动选择，系统不会自动改写输入。这是本机邻键规则，不是人工智能，也不会联网推断。")
+                Text(String(localized: "智能纠错只在候选栏中追加明确的旁路建议。用户仍然需要手动选择，系统不会自动改写输入。这是本机邻键规则，不是人工智能，也不会联网推断。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("下方样例是 benchmark 代表项，不是固定白名单。真实覆盖由邻键规则、候选验证和评分共同决定。")
+                Text(String(localized: "下方样例是 benchmark 代表项，不是固定白名单。真实覆盖由邻键规则、候选验证和评分共同决定。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -79,25 +93,25 @@ struct TypoCorrectionBenchmarkView: View {
     }
 
     private var scoringSection: some View {
-        InfoSection(title: "评分原则", systemImage: "checklist") {
+        InfoSection(title: String(localized: "评分原则"), systemImage: "checklist") {
             VStack(alignment: .leading, spacing: 8) {
-                TypoCorrectionRuleRow(text: "优先保证高精度，误纠错比漏纠错更糟。")
-                TypoCorrectionRuleRow(text: "纠错必须先通过 RIME 候选验证，不能只靠字符串猜测。")
-                TypoCorrectionRuleRow(text: "末尾邻键替换可以更靠前，首字母和中间替换保持前排但不抢首位。")
-                TypoCorrectionRuleRow(text: "重复末尾字符删除保持保守，不激进提升。")
+                TypoCorrectionRuleRow(text: String(localized: "优先保证高精度，误纠错比漏纠错更糟。"))
+                TypoCorrectionRuleRow(text: String(localized: "纠错必须先通过 RIME 候选验证，不能只靠字符串猜测。"))
+                TypoCorrectionRuleRow(text: String(localized: "末尾邻键替换可以更靠前，首字母和中间替换保持前排但不抢首位。"))
+                TypoCorrectionRuleRow(text: String(localized: "重复末尾字符删除保持保守，不激进提升。"))
             }
         }
     }
 
     private var localEvaluationSection: some View {
-        InfoSection(title: "本地评估", systemImage: "checkmark.seal") {
+        InfoSection(title: String(localized: "本地评估"), systemImage: "checkmark.seal") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     CapsuleBadge(text: benchmarkModel.statusText, color: .green)
                     CapsuleBadge(text: "通过 \(benchmarkModel.passRateText)", color: .blue)
                 }
 
-                Text("评估只运行内置样例，不读取真实输入、不联网、不上传数据。")
+                Text(String(localized: "评估只运行内置样例，不读取真实输入、不联网、不上传数据。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -122,12 +136,12 @@ struct TypoCorrectionBenchmarkView: View {
     }
 
     private var rimeBoundarySection: some View {
-        InfoSection(title: "与 RIME 权重的关系", systemImage: "slider.horizontal.3") {
+        InfoSection(title: String(localized: "与 RIME 权重的关系"), systemImage: "slider.horizontal.3") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("RIME 负责同一个输入码下的候选排序，例如多次选择“你好”后，下一次输入 nihao 时 RIME 会让它更靠前。")
+                Text(String(localized: "RIME 负责同一个输入码下的候选排序，例如多次选择“你好”后，下一次输入 nihao 时 RIME 会让它更靠前。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("智能纠错只判断是否需要从另一个纠正后的输入码生成旁路候选，例如 bihao 是否值得额外展示 nihao 的“你好”。")
+                Text(String(localized: "智能纠错只判断是否需要从另一个纠正后的输入码生成旁路候选，例如 bihao 是否值得额外展示 nihao 的“你好”。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

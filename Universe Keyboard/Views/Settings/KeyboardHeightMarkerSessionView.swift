@@ -30,7 +30,7 @@ struct KeyboardHeightMarkerSessionView: View {
                 Text(KeyboardHeightSettingsCopy.keyboardHint)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                AppActionButton(title: "重新打开调节键盘", systemImage: "keyboard", prominence: .secondary) {
+                AppActionButton(title: String(localized: "重新打开调节键盘"), systemImage: "keyboard", prominence: .secondary) {
                     session.reopen()
                 }
                 .accessibilityIdentifier("reopenKeyboardHeightAdjustment")
@@ -42,7 +42,7 @@ struct KeyboardHeightMarkerSessionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("关闭调节") {
+                Button(String(localized: "关闭调节")) {
                     session.end()
                     dismiss()
                 }

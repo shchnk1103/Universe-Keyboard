@@ -11,7 +11,7 @@ struct SchemaDownloadCardView: View {
                     HStack(spacing: 6) {
                         Text(schema.name)
                             .font(.body.bold())
-                        CapsuleBadge(text: "需要下载", color: .orange, style: .tinted)
+                        CapsuleBadge(text: String(localized: "需要下载"), color: .orange, style: .tinted)
                     }
                     Text(schema.description)
                         .font(.caption)
@@ -53,18 +53,18 @@ struct SchemaDownloadCardView: View {
 struct RimeIceInfoContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("关于雾凇拼音", systemImage: "info.circle")
+            Label(String(localized: "关于雾凇拼音"), systemImage: "info.circle")
                 .font(.headline)
-            Text("雾凇拼音 (rime-ice) 是一个开源的简体中文 RIME 配置方案，由社区维护。它包含：")
+            Text(String(localized: "雾凇拼音 (rime-ice) 是一个开源的简体中文 RIME 配置方案，由社区维护。它包含："))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
-                BulletRow(text: "完整 cn_dicts 词库（8105 + base + ext + tencent），大幅提高候选准确率", style: .dot)
-                BulletRow(text: "支持简繁转换", style: .dot)
-                BulletRow(text: "支持 emoji 候选", style: .dot)
-                BulletRow(text: "部分高级功能（如日期输入、计算器）当前暂不可用", style: .dot)
+                BulletRow(text: String(localized: "完整 cn_dicts 词库（8105 + base + ext + tencent），大幅提高候选准确率"), style: .dot)
+                BulletRow(text: String(localized: "支持简繁转换"), style: .dot)
+                BulletRow(text: String(localized: "支持 emoji 候选"), style: .dot)
+                BulletRow(text: String(localized: "部分高级功能（如日期输入、计算器）当前暂不可用"), style: .dot)
             }
-            Text("下载后可在方案列表中选择切换，随时可卸载恢复默认方案。")
+            Text(String(localized: "下载后可在方案列表中选择切换，随时可卸载恢复默认方案。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -84,7 +84,7 @@ struct RimeDownloadErrorContent: View {
                 .foregroundStyle(.red)
             Spacer()
             AppActionButton(
-                title: "重试",
+                title: String(localized: "重试"),
                 systemImage: "arrow.clockwise",
                 minHeight: 30,
                 action: onRetry
@@ -110,7 +110,7 @@ struct SchemaManageContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("版本：\(version ?? "未知")", systemImage: "tag")
+                Label("版本：\(version ?? String(localized: "未知"))", systemImage: "tag")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -118,24 +118,24 @@ struct SchemaManageContent: View {
 
             LazyVGrid(columns: columns, spacing: 10) {
                 AppActionButton(
-                    title: "检查更新",
+                    title: String(localized: "检查更新"),
                     systemImage: "arrow.triangle.2.circlepath",
                     action: onCheckForUpdate
                 )
                 AppActionButton(
-                    title: "重新下载",
+                    title: String(localized: "重新下载"),
                     systemImage: "arrow.down.circle",
                     action: onRedownload
                 )
                 AppActionButton(
-                    title: "卸载",
+                    title: String(localized: "卸载"),
                     systemImage: "trash",
                     prominence: .destructive,
                     role: .destructive,
                     action: onUninstall
                 )
                 AppActionButton(
-                    title: "许可证",
+                    title: String(localized: "许可证"),
                     systemImage: "doc.text",
                     action: onShowLicense
                 )

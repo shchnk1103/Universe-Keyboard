@@ -20,7 +20,7 @@ struct NotificationSettingsView: View {
                 systemNotificationsSection
                 operationToastSection
             }
-            .navigationTitle("通知与提醒")
+            .navigationTitle(String(localized: "通知与提醒"))
             .navigationBarTitleDisplayMode(.inline)
             .tint(.primary)
             .onAppear {
@@ -37,7 +37,7 @@ struct NotificationSettingsView: View {
     private var systemNotificationsSection: some View {
         Section {
             Toggle(
-                "允许 App 通知",
+                String(localized: "允许 App 通知"),
                 isOn: Binding(
                     get: { model.notificationsEnabled },
                     set: { enabled in
@@ -51,10 +51,10 @@ struct NotificationSettingsView: View {
             // Always mounted + disabled when master off or sync method unset (no Form remount).
             RimeSyncNotificationControls(
                 model: model,
-                title: "RIME 云同步",
+                title: String(localized: "RIME 云同步"),
                 detail: isRimeSyncMethodConfigured
-                    ? "选择手动或自动同步时需要提醒你的内容。"
-                    : "请先在「RIME 云同步」中选择同步方式后，再开启此类通知。",
+                    ? String(localized: "选择手动或自动同步时需要提醒你的内容。")
+                    : String(localized: "请先在「RIME 云同步」中选择同步方式后，再开启此类通知。"),
                 isSyncMethodConfigured: isRimeSyncMethodConfigured
             )
             .disabled(!rimeSyncNotificationsAvailable)
@@ -77,7 +77,7 @@ struct NotificationSettingsView: View {
             // Only mounted when authorization is denied — the single state in which the
             // deep link is actionable, so `notify.system` resolves exactly when it exists.
             if model.authorizationStatus == .denied {
-                Button("前往系统设置", systemImage: "gearshape") {
+                Button(String(localized: "前往系统设置"), systemImage: "gearshape") {
                     guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else {
                         return
                     }
@@ -86,7 +86,7 @@ struct NotificationSettingsView: View {
                 .id("notify.system")
             }
         } header: {
-            Text("系统通知")
+            Text(String(localized: "系统通知"))
         } footer: {
             Text(systemNotificationsFooter)
         }
@@ -94,9 +94,9 @@ struct NotificationSettingsView: View {
 
     private var systemNotificationsFooter: String {
         var parts = [model.permissionSummary]
-        parts.append("关闭总开关会暂停所有系统通知，但会保留你选择的通知类别；重新开启后继续使用原来的选择。")
+        parts.append(String(localized: "关闭总开关会暂停所有系统通知，但会保留你选择的通知类别；重新开启后继续使用原来的选择。"))
         if !isRimeSyncMethodConfigured {
-            parts.append("RIME 云同步相关通知需先在设置中配置同步方式后才可开启。")
+            parts.append(String(localized: "RIME 云同步相关通知需先在设置中配置同步方式后才可开启。"))
         }
         return parts.joined(separator: " ")
     }
@@ -110,8 +110,8 @@ struct NotificationSettingsView: View {
                 )
             ) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("操作状态提示")
-                    Text("在 App 底部显示同步、下载、部署和词典操作的进度与结果。")
+                    Text(String(localized: "操作状态提示"))
+                    Text(String(localized: "在 App 底部显示同步、下载、部署和词典操作的进度与结果。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -119,9 +119,9 @@ struct NotificationSettingsView: View {
             .toggleStyle(.appSwitch)
             .id("notify.status")
         } header: {
-            Text("App 内提示")
+            Text(String(localized: "App 内提示"))
         } footer: {
-            Text("此开关不需要系统通知权限。关闭后，当前提示会立即消失，之后也不会弹出新的全局提示；各功能页面仍会显示详细状态和错误。重新开启不会重复显示过去的提示。")
+            Text(String(localized: "此开关不需要系统通知权限。关闭后，当前提示会立即消失，之后也不会弹出新的全局提示；各功能页面仍会显示详细状态和错误。重新开启不会重复显示过去的提示。"))
         }
     }
 
@@ -151,8 +151,8 @@ struct NotificationSettingsView: View {
                 )
             ) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("首屏高保真诊断结束")
-                    Text("仅 Debug；30 分钟短时采样结束后提醒你。")
+                    Text(String(localized: "首屏高保真诊断结束"))
+                    Text(String(localized: "仅 Debug；30 分钟短时采样结束后提醒你。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -9,7 +9,7 @@ struct RimeFuzzyPinyinSettingsView: View {
         Form {
             RimeFuzzyPinyinSettingsContent(store: store)
         }
-        .navigationTitle("模糊音设置")
+        .navigationTitle(String(localized: "模糊音设置"))
         .tint(.primary)
         .onAppear { store.load() }
         .onDisappear {
@@ -44,16 +44,16 @@ struct RimeFuzzyPinyinSettingsContent: View {
             // When unsupported, use a constant binding so SwiftUI never writes
             // "display off" into stored preferences (TD-010 preference preserve).
             if store.supportsManagedFuzzyPinyin {
-                Toggle("启用模糊音", isOn: liveMasterBinding)
+                Toggle(String(localized: "启用模糊音"), isOn: liveMasterBinding)
                     .toggleStyle(.appSwitch)
             } else {
-                Toggle("启用模糊音", isOn: .constant(false))
+                Toggle(String(localized: "启用模糊音"), isOn: .constant(false))
                     .toggleStyle(.appSwitch)
                     .disabled(true)
                     .contentShape(Rectangle())
                     .onTapGesture { showUnsupportedAlert = true }
-                    .alert("无法开启", isPresented: $showUnsupportedAlert) {
-                        Button("好", role: .cancel) {}
+                    .alert(String(localized: "无法开启"), isPresented: $showUnsupportedAlert) {
+                        Button(String(localized: "好"), role: .cancel) {}
                     } message: {
                         if isShuangpinActive {
                             Text(
@@ -71,14 +71,14 @@ struct RimeFuzzyPinyinSettingsContent: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
-            Text("当前方案")
+            Text(String(localized: "当前方案"))
         } footer: {
             if store.supportsManagedFuzzyPinyin {
-                Text("这些是你的偏好设置。只有当前布局使用的方案支持时，开关才可以调整并在重新部署后生效。切换方案不会清空你已保存的选择。")
+                Text(String(localized: "这些是你的偏好设置。只有当前布局使用的方案支持时，开关才可以调整并在重新部署后生效。切换方案不会清空你已保存的选择。"))
             } else if isShuangpinActive {
-                Text("双拼方案两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的偏好会保留，切回全拼方案后自动恢复，无需重新选择。")
+                Text(String(localized: "双拼方案两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的偏好会保留，切回全拼方案后自动恢复，无需重新选择。"))
             } else {
-                Text("当前布局绑定的方案不支持 Universe 管理的模糊音。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。")
+                Text(String(localized: "当前布局绑定的方案不支持 Universe 管理的模糊音。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。"))
             }
         }
     }
@@ -98,9 +98,9 @@ struct RimeFuzzyPinyinSettingsContent: View {
                 Toggle("sh / s", isOn: .constant(false)).toggleStyle(.appSwitch).disabled(true)
             }
         } header: {
-            Text("平翘舌")
+            Text(String(localized: "平翘舌"))
         } footer: {
-            Text("开启后，z/zh、c/ch、s/sh 可互相匹配。候选会变宽，也可能增加近音候选。")
+            Text(String(localized: "开启后，z/zh、c/ch、s/sh 可互相匹配。候选会变宽，也可能增加近音候选。"))
         }
         .disabled(!store.supportsManagedFuzzyPinyin || !store.fuzzyEnabled)
         .foregroundStyle(
@@ -117,9 +117,9 @@ struct RimeFuzzyPinyinSettingsContent: View {
                 Toggle("n / l", isOn: .constant(false)).toggleStyle(.appSwitch).disabled(true)
             }
         } header: {
-            Text("鼻边音")
+            Text(String(localized: "鼻边音"))
         } footer: {
-            Text("开启后，n/l 可互相匹配。若候选噪声过多，可关闭此项后重新部署。")
+            Text(String(localized: "开启后，n/l 可互相匹配。若候选噪声过多，可关闭此项后重新部署。"))
         }
         .disabled(!store.supportsManagedFuzzyPinyin || !store.fuzzyEnabled)
         .foregroundStyle(

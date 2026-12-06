@@ -2,30 +2,30 @@ import SwiftUI
 
 /// 用户词典页标题（与搜索目录「用户词典」一致）。
 enum RimeUserDictionarySettingsCopy {
-    static let navigationTitle = "用户词典"
+    static let navigationTitle = String(localized: "用户词典")
 }
 
 struct RimeUserDictionarySettingsView: View {
     @Bindable var store: RimeSettingsStore
 
     private let schemes: [UserDictionaryScheme] = [
-        .init(id: "luna_pinyin", title: "朙月拼音", requiresInstall: false),
-        .init(id: "rime_ice", title: "雾凇拼音", requiresInstall: true),
+        .init(id: "luna_pinyin", title: String(localized: "朙月拼音"), requiresInstall: false),
+        .init(id: "rime_ice", title: String(localized: "雾凇拼音"), requiresInstall: true),
     ]
 
     var body: some View {
         Form {
             Section {
-                Toggle("自动备份学习记录", isOn: $store.userDictionaryAutoBackupEnabled)
+                Toggle(String(localized: "自动备份学习记录"), isOn: $store.userDictionaryAutoBackupEnabled)
                     .toggleStyle(.appSwitch)
                     .onChange(of: store.userDictionaryAutoBackupEnabled) { _, _ in
                         store.saveUserDictionaryAutoBackupSetting()
                         store.runAutomaticUserDictionaryBackupIfNeeded()
                     }
             } header: {
-                Text("自动备份")
+                Text(String(localized: "自动备份"))
             } footer: {
-                Text("仅在主 App 中保存本机恢复副本，不影响打字；跨设备合并请使用 RIME 云同步。")
+                Text(String(localized: "仅在主 App 中保存本机恢复副本，不影响打字；跨设备合并请使用 RIME 云同步。"))
             }
 
             Section {
@@ -43,9 +43,9 @@ struct RimeUserDictionarySettingsView: View {
                     .disabled(scheme.requiresInstall && !store.isRimeIceInstalled)
                 }
             } header: {
-                Text("方案")
+                Text(String(localized: "方案"))
             } footer: {
-                Text("学习记录遵循 RIME 官方用户词典；选择一个方案进行开关、备份、恢复或清空。")
+                Text(String(localized: "学习记录遵循 RIME 官方用户词典；选择一个方案进行开关、备份、恢复或清空。"))
             }
         }
         .navigationTitle(RimeUserDictionarySettingsCopy.navigationTitle)
@@ -78,9 +78,9 @@ private struct RimeUserDictionarySchemeDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("候选学习")
+                Text(String(localized: "候选学习"))
             } footer: {
-                Text("开启后，键盘会记住你常选的词，下次更容易排在前面。设置会自动应用。")
+                Text(String(localized: "开启后，键盘会记住你常选的词，下次更容易排在前面。设置会自动应用。"))
             }
 
             Section {
@@ -91,7 +91,7 @@ private struct RimeUserDictionarySchemeDetailView: View {
 
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) {
                         AppActionButton(
-                            title: "备份",
+                            title: String(localized: "备份"),
                             systemImage: "tray.and.arrow.down",
                             prominence: .secondary
                         ) {
@@ -101,7 +101,7 @@ private struct RimeUserDictionarySchemeDetailView: View {
                         .opacity(store.userDictionaryCanBackup(for: scheme.id) ? 1 : 0.45)
 
                         AppActionButton(
-                            title: "恢复",
+                            title: String(localized: "恢复"),
                             systemImage: "clock.arrow.circlepath",
                             prominence: .secondary
                         ) {
@@ -112,9 +112,9 @@ private struct RimeUserDictionarySchemeDetailView: View {
                     }
                 }
             } header: {
-                Text("本机保护")
+                Text(String(localized: "本机保护"))
             } footer: {
-                Text("恢复或清空前会先创建并校验当前学习记录的恢复副本；失败时不会继续替换或删除。")
+                Text(String(localized: "恢复或清空前会先创建并校验当前学习记录的恢复副本；失败时不会继续替换或删除。"))
             }
 
             Section {
@@ -127,28 +127,28 @@ private struct RimeUserDictionarySchemeDetailView: View {
                     showResetAlert = true
                 }
             } header: {
-                Text("重置学习记录")
+                Text(String(localized: "重置学习记录"))
             } footer: {
-                Text("清空后，候选会回到默认顺序，再从你的新选择开始学习。词库和键盘设置不会被删除。")
+                Text(String(localized: "清空后，候选会回到默认顺序，再从你的新选择开始学习。词库和键盘设置不会被删除。"))
             }
         }
         .navigationTitle(scheme.title)
         .tint(.primary)
-        .alert("恢复学习记录？", isPresented: $showRestoreAlert) {
-            Button("取消", role: .cancel) {}
-            Button("恢复") {
+        .alert(String(localized: "恢复学习记录？"), isPresented: $showRestoreAlert) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "恢复")) {
                 store.restoreLatestUserDictionaryBackup(for: scheme.id)
             }
         } message: {
-            Text("恢复前会先创建并校验当前学习记录的本机恢复副本，再使用最近一次备份替换它。")
+            Text(String(localized: "恢复前会先创建并校验当前学习记录的本机恢复副本，再使用最近一次备份替换它。"))
         }
-        .alert("清空学习记录？", isPresented: $showResetAlert) {
-            Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive) {
+        .alert(String(localized: "清空学习记录？"), isPresented: $showResetAlert) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "清空"), role: .destructive) {
                 store.resetUserDictionary(for: scheme.id)
             }
         } message: {
-            Text("清空前会先创建并校验本机恢复副本。候选会回到默认顺序，再从你的新选择开始学习。")
+            Text(String(localized: "清空前会先创建并校验本机恢复副本。候选会回到默认顺序，再从你的新选择开始学习。"))
         }
     }
 

@@ -2,6 +2,7 @@
   "sourceLanguage": "zh-Hans",
   "strings": {
     "%1$@ · %2$@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -18,6 +19,7 @@
       }
     },
     "%1$@%2$@，%3$@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -34,6 +36,7 @@
       }
     },
     "%1$@，%2$@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -50,6 +53,7 @@
       }
     },
     "%1$lld/%2$lld 条": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -61,6 +65,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld/%2$lld 条"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
           }
         }
       }
@@ -97,6 +117,22 @@
         }
       }
     },
+    "%@%@，%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%@, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%@，%@"
+          }
+        }
+      }
+    },
     "%@方案信息": {
       "localizations": {
         "en": {
@@ -129,6 +165,22 @@
         }
       }
     },
+    "%@，%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，%@"
+          }
+        }
+      }
+    },
     "%lld": {
       "localizations": {
         "en": {
@@ -157,6 +209,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个"
+          }
+        }
+      }
+    },
+    "%lld/%lld 条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld 条"
+          }
+        }
+      }
+    },
+    "26 键使用九宫格数字键盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "26-key layout with a nine-key number pad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "26 键使用九宫格数字键盘"
+          }
+        }
+      }
+    },
+    "26键": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "26-key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "26键"
+          }
+        }
+      }
+    },
+    "26键 / 9键": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "26-key / 9-key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "26键 / 9键"
+          }
+        }
+      }
+    },
+    "9键": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9-key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9键"
+          }
+        }
+      }
+    },
+    "App Group 不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Group unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Group 不可用"
           }
         }
       }
@@ -257,6 +405,54 @@
         }
       }
     },
+    "RIME 云同步相关通知需先在设置中配置同步方式后才可开启。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME cloud sync notifications require a sync method configured in Settings first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME 云同步相关通知需先在设置中配置同步方式后才可开启。"
+          }
+        }
+      }
+    },
+    "RIME 处理、候选生成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME processing, candidate generation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME 处理、候选生成"
+          }
+        }
+      }
+    },
+    "RIME 官方基础拼音方案": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official RIME base Pinyin schema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME 官方基础拼音方案"
+          }
+        }
+      }
+    },
     "RIME 方案设置": {
       "localizations": {
         "en": {
@@ -305,6 +501,22 @@
         }
       }
     },
+    "RIME 设置已生效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME settings applied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME 设置已生效"
+          }
+        }
+      }
+    },
     "RIME 负责同一个输入码下的候选排序，例如多次选择“你好”后，下一次输入 nihao 时 RIME 会让它更靠前。": {
       "localizations": {
         "en": {
@@ -317,6 +529,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "RIME 负责同一个输入码下的候选排序，例如多次选择“你好”后，下一次输入 nihao 时 RIME 会让它更靠前。"
+          }
+        }
+      }
+    },
+    "RIME 部署失败，请进入 RIME 方案设置重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME deployment failed. Open RIME Schema Settings and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIME 部署失败，请进入 RIME 方案设置重试"
           }
         }
       }
@@ -385,6 +613,54 @@
         }
       }
     },
+    "WebDAV 同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV 同步"
+          }
+        }
+      }
+    },
+    "WebDAV 认证失败，请检查账号和权限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV authentication failed. Check the account and permissions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV 认证失败，请检查账号和权限。"
+          }
+        }
+      }
+    },
+    "YAML 生成、OpenCC": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YAML generation, OpenCC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YAML 生成、OpenCC"
+          }
+        }
+      }
+    },
     "ch / c": {
       "localizations": {
         "en": {
@@ -433,6 +709,22 @@
         }
       }
     },
+    "nihao -> 你好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nihao -> hello"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nihao -> 你好"
+          }
+        }
+      }
+    },
     "sh / s": {
       "localizations": {
         "en": {
@@ -461,6 +753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "zh / z"
+          }
+        }
+      }
+    },
+    "zhongguo -> 中国": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zhongguo -> China"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zhongguo -> 中国"
           }
         }
       }
@@ -509,6 +817,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "「显示剪贴板预览」和完全访问都开启时，键盘每次出现最多读取一次剪贴板文字，用于预览和粘贴；内容只在内存里，不保存、不上传，也不进入词库或输入洞察。任一项未开启时不读取，也不显示粘贴条，打字仍可用。"
+          }
+        }
+      }
+    },
+    "上屏后不显示接续建议": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No continuation suggestions after commit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上屏后不显示接续建议"
+          }
+        }
+      }
+    },
+    "上屏后联想": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuation suggestions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上屏后联想"
           }
         }
       }
@@ -609,6 +949,70 @@
         }
       }
     },
+    "不纠错": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No correction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不纠错"
+          }
+        }
+      }
+    },
+    "不自动替换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No automatic replacement"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不自动替换"
+          }
+        }
+      }
+    },
+    "不记录键值、候选文字、拼音、宿主文字或 App 身份。结束提醒受「通知与提醒 > 允许 App 通知」控制。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records no key values, candidate text, pinyin, host text, or app identity. The completion reminder follows Notifications & Reminders > Allow app notifications."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不记录键值、候选文字、拼音、宿主文字或 App 身份。结束提醒受「通知与提醒 > 允许 App 通知」控制。"
+          }
+        }
+      }
+    },
+    "与 RIME 权重的关系": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relation to RIME weights"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 RIME 权重的关系"
+          }
+        }
+      }
+    },
     "中文 26 键": {
       "localizations": {
         "en": {
@@ -625,6 +1029,38 @@
         }
       }
     },
+    "中文与英文、数字之间不自动插入空格": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No automatic spaces between Chinese, English, and numbers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文与英文、数字之间不自动插入空格"
+          }
+        }
+      }
+    },
+    "中文与英文、数字之间自动插入一个空格；英文与数字之间不加。需要键盘开启完全访问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert one space between Chinese and English/numbers; none between English and numbers. Requires Full Access."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文与英文、数字之间自动插入一个空格；英文与数字之间不加。需要键盘开启完全访问"
+          }
+        }
+      }
+    },
     "中文九宫格": {
       "localizations": {
         "en": {
@@ -637,6 +1073,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "中文九宫格"
+          }
+        }
+      }
+    },
+    "中文使用九键，英文仍使用全键盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese uses nine-key; English still uses the full keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文使用九键，英文仍使用全键盘"
+          }
+        }
+      }
+    },
+    "中文日期：二〇二六年六月十九日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese date: June 19, 2026 (in Chinese numerals)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文日期：二〇二六年六月十九日"
+          }
+        }
+      }
+    },
+    "中英混排自动加空格": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto space for mixed Chinese/English"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中英混排自动加空格"
+          }
+        }
+      }
+    },
+    "中间跨类替换风险高": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mid-word cross-class substitutions are risky"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中间跨类替换风险高"
           }
         }
       }
@@ -673,6 +1173,38 @@
         }
       }
     },
+    "九宫格拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nine-key pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "九宫格拼音"
+          }
+        }
+      }
+    },
+    "九宫格拼音已启用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nine-key pinyin enabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "九宫格拼音已启用"
+          }
+        }
+      }
+    },
     "九键方案尚未安装。请先安装带九键方案的家族；启用时会自动准备并验证。": {
       "localizations": {
         "en": {
@@ -701,6 +1233,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "也可在此试用输入法。首次启用请从设置右上角问号打开指南。"
+          }
+        }
+      }
+    },
+    "仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shown and active only in Debug builds for on-device verification. Release builds ignore these switches, so users and testers are unaffected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。"
+          }
+        }
+      }
+    },
+    "仅 Debug。橙色实线是实际命中区（按键、候选、Path），虚线是外观，不是另画的点击区。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug only. The solid orange line is the real hit area (keys, candidates, path); dashed lines are appearance, not a separate tap target."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 Debug。橙色实线是实际命中区（按键、候选、Path），虚线是外观，不是另画的点击区。"
+          }
+        }
+      }
+    },
+    "仅 Debug；30 分钟短时采样结束后提醒你。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug only; a local reminder is sent when the 30-minute sample ends."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 Debug；30 分钟短时采样结束后提醒你。"
+          }
+        }
+      }
+    },
+    "仅 Debug；记录触摸终端、候选可见状态与生命周期计数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug only; records touch endings, candidate visibility, and lifecycle counts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 Debug；记录触摸终端、候选可见状态与生命周期计数"
           }
         }
       }
@@ -801,6 +1397,22 @@
         }
       }
     },
+    "今日农历：类似「丙午马年正月初一」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's lunar date, e.g. the first day of the first lunar month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日农历：类似「丙午马年正月初一」"
+          }
+        }
+      }
+    },
     "今日已输入 %lld 个字符": {
       "localizations": {
         "en": {
@@ -829,6 +1441,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日输入"
+          }
+        }
+      }
+    },
+    "仍注册": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still registered"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍注册"
           }
         }
       }
@@ -865,6 +1493,38 @@
         }
       }
     },
+    "优先保证高精度，误纠错比漏纠错更糟。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precision first: a wrong correction is worse than a missed one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优先保证高精度，误纠错比漏纠错更糟。"
+          }
+        }
+      }
+    },
+    "优化较长词语的候选表现。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Improves candidates for longer words."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优化较长词语的候选表现。"
+          }
+        }
+      }
+    },
     "使用": {
       "localizations": {
         "en": {
@@ -881,6 +1541,86 @@
         }
       }
     },
+    "使用已有恢复码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an existing recovery code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已有恢复码"
+          }
+        }
+      }
+    },
+    "使用帮助与启用指南": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help & setup guide"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用帮助与启用指南"
+          }
+        }
+      }
+    },
+    "保存 WebDAV 设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save WebDAV settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存 WebDAV 设置"
+          }
+        }
+      }
+    },
+    "保存恢复码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save recovery code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存恢复码"
+          }
+        }
+      }
+    },
+    "保守展示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conservative display"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保守展示"
+          }
+        }
+      }
+    },
     "修改后如需部署，会在后台安静处理。": {
       "localizations": {
         "en": {
@@ -893,6 +1633,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "修改后如需部署，会在后台安静处理。"
+          }
+        }
+      }
+    },
+    "候选优化": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate optimization"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候选优化"
+          }
+        }
+      }
+    },
+    "候选字大小": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate text size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候选字大小"
           }
         }
       }
@@ -993,6 +1765,22 @@
         }
       }
     },
+    "全键盘拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full-keyboard pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全键盘拼音"
+          }
+        }
+      }
+    },
     "共享文件夹中的资料可被兼容的 RIME 输入法读取。输入洞察、诊断日志、运行数据库和下载资源不会同步。": {
       "localizations": {
         "en": {
@@ -1073,6 +1861,38 @@
         }
       }
     },
+    "关闭后保留词典原始字形。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, the dictionary's original character forms are kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后保留词典原始字形。"
+          }
+        }
+      }
+    },
+    "关闭总开关会暂停所有系统通知，但会保留你选择的通知类别；重新开启后继续使用原来的选择。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning the master switch off pauses all system notifications but keeps your selected categories; turning it back on resumes them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭总开关会暂停所有系统通知，但会保留你选择的通知类别；重新开启后继续使用原来的选择。"
+          }
+        }
+      }
+    },
     "关闭时不会产生新的统计；已有计数仍是本机数据，不是人工智能分析": {
       "localizations": {
         "en": {
@@ -1085,6 +1905,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭时不会产生新的统计；已有计数仍是本机数据，不是人工智能分析"
+          }
+        }
+      }
+    },
+    "关闭时不读取，也不触发系统弹窗，键盘上不显示粘贴条，也不能从键盘粘贴。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, the clipboard is not read and no system prompt appears; the keyboard shows no paste bar and cannot paste."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭时不读取，也不触发系统弹窗，键盘上不显示粘贴条，也不能从键盘粘贴。"
           }
         }
       }
@@ -1117,6 +1953,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭调节"
+          }
+        }
+      }
+    },
+    "内置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置"
+          }
+        }
+      }
+    },
+    "内部实验开关": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internal experiment switches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内部实验开关"
+          }
+        }
+      }
+    },
+    "写入关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入关闭"
+          }
+        }
+      }
+    },
+    "写入开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入开启"
+          }
+        }
+      }
+    },
+    "农历": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunar calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "农历"
+          }
+        }
+      }
+    },
+    "减少不需要的拼音相关候选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduces unneeded pinyin-related candidates."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "减少不需要的拼音相关候选。"
+          }
+        }
+      }
+    },
+    "切换到键盘直接输入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to the keyboard to type directly"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到键盘直接输入"
           }
         }
       }
@@ -1265,6 +2213,38 @@
         }
       }
     },
+    "前排展示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in front row"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前排展示"
+          }
+        }
+      }
+    },
+    "剪贴板、联想与符号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clipboard, suggestions & symbols"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪贴板、联想与符号"
+          }
+        }
+      }
+    },
     "加粗": {
       "localizations": {
         "en": {
@@ -1377,6 +2357,22 @@
         }
       }
     },
+    "双拼方案下在键帽下方显示对应的全拼韵母副标，帮助熟悉双拼键位映射。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a double-pinyin schema, show the matching full-pinyin final sublegend under each keycap to learn the mapping."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双拼方案下在键帽下方显示对应的全拼韵母副标，帮助熟悉双拼键位映射。"
+          }
+        }
+      }
+    },
     "双拼方案两键一音，声母和韵母由固定键位映射决定，模糊音不再适用。已保存的偏好会保留，切回全拼方案后自动恢复，无需重新选择。": {
       "localizations": {
         "en": {
@@ -1473,6 +2469,38 @@
         }
       }
     },
+    "只保存在内存里，不上传。未开启时键盘不显示粘贴条，打字不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept in memory only, never uploaded. When off, the keyboard shows no paste bar; typing is unaffected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只保存在内存里，不上传。未开启时键盘不显示粘贴条，打字不受影响。"
+          }
+        }
+      }
+    },
+    "可下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available to download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可下载"
+          }
+        }
+      }
+    },
     "可在记录页刷新、筛选、复制或清空；发布证据页只保存有限字段。请勿分享含敏感上下文的日志。": {
       "localizations": {
         "en": {
@@ -1517,6 +2545,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "可选下载方案"
+          }
+        }
+      }
+    },
+    "可选候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选候选"
           }
         }
       }
@@ -1585,6 +2629,54 @@
         }
       }
     },
+    "同步失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步失败"
+          }
+        }
+      }
+    },
+    "同步完成时提醒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify when sync completes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步完成时提醒"
+          }
+        }
+      }
+    },
+    "同步已配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync configured"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步已配置"
+          }
+        }
+      }
+    },
     "同步方式": {
       "localizations": {
         "en": {
@@ -1613,6 +2705,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "同步方案、候选数量、简繁、模糊音等 App 设置，并使用端到端加密。"
+          }
+        }
+      }
+    },
+    "同步正常": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync healthy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步正常"
           }
         }
       }
@@ -1745,6 +2853,22 @@
         }
       }
     },
+    "在全键盘中使用九宫格数字键盘。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a nine-key number pad on the full keyboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在全键盘中使用九宫格数字键盘。"
+          }
+        }
+      }
+    },
     "在此词典中搜索": {
       "localizations": {
         "en": {
@@ -1757,6 +2881,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "在此词典中搜索"
+          }
+        }
+      }
+    },
+    "在键盘内调节与保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust and save inside the keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在键盘内调节与保存"
+          }
+        }
+      }
+    },
+    "垃圾桶、滑动擦除、组字左滑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash, slide to erase, slide left while composing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶、滑动擦除、组字左滑"
           }
         }
       }
@@ -1789,6 +2945,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "基本启用步骤已确认。完整体验仍取决于系统中的键盘、完全访问与本地资源是否真实可用。"
+          }
+        }
+      }
+    },
+    "备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份"
+          }
+        }
+      }
+    },
+    "备份 / 恢复 / 清空学习记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up / restore / clear learning records"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份 / 恢复 / 清空学习记录"
           }
         }
       }
@@ -1857,6 +3045,38 @@
         }
       }
     },
+    "大小写辅助：在英文输入场景中辅助大小写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Case helper: assists capitalization in English input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大小写辅助：在英文输入场景中辅助大小写"
+          }
+        }
+      }
+    },
+    "失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败"
+          }
+        }
+      }
+    },
     "好": {
       "localizations": {
         "en": {
@@ -1889,6 +3109,22 @@
         }
       }
     },
+    "字符字号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Character font size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字符字号"
+          }
+        }
+      }
+    },
     "字符键样式": {
       "localizations": {
         "en": {
@@ -1917,6 +3153,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "学习记录遵循 RIME 官方用户词典；选择一个方案进行开关、备份、恢复或清空。"
+          }
+        }
+      }
+    },
+    "安全漏字纠错实验": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe missing-letter correction experiment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全漏字纠错实验"
           }
         }
       }
@@ -1969,6 +3221,38 @@
         }
       }
     },
+    "完成方案与输入设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish schema and input settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成方案与输入设置"
+          }
+        }
+      }
+    },
+    "完整 cn_dicts 词库（8105 + base + ext + tencent），大幅提高候选准确率": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full cn_dicts dictionaries (8105 + base + ext + tencent) for noticeably better candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整 cn_dicts 词库（8105 + base + ext + tencent），大幅提高候选准确率"
+          }
+        }
+      }
+    },
     "实时预览": {
       "localizations": {
         "en": {
@@ -1981,6 +3265,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "实时预览"
+          }
+        }
+      }
+    },
+    "实验开关审计": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiment switch audit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验开关审计"
+          }
+        }
+      }
+    },
+    "实验性 Liquid Glass 材质": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental Liquid Glass material"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验性 Liquid Glass 材质"
           }
         }
       }
@@ -2081,6 +3397,22 @@
         }
       }
     },
+    "尚未选择文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder selected yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未选择文件夹"
+          }
+        }
+      }
+    },
     "展开重看说明，不会清除进度": {
       "localizations": {
         "en": {
@@ -2093,6 +3425,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "展开重看说明，不会清除进度"
+          }
+        }
+      }
+    },
+    "已下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下载"
+          }
+        }
+      }
+    },
+    "已切换为": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已切换为"
+          }
+        }
+      }
+    },
+    "已切换为全键盘拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to full-keyboard pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已切换为全键盘拼音"
+          }
+        }
+      }
+    },
+    "已启用九宫格拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nine-key pinyin enabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用九宫格拼音"
           }
         }
       }
@@ -2113,6 +3509,22 @@
         }
       }
     },
+    "已开启；将在 30 分钟内自动到期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On; expires automatically within 30 minutes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启；将在 30 分钟内自动到期"
+          }
+        }
+      }
+    },
     "已有统计会保留在设备上。你可以重新开启，或在下方永久清除。": {
       "localizations": {
         "en": {
@@ -2129,6 +3541,22 @@
         }
       }
     },
+    "已知边界": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known limits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已知边界"
+          }
+        }
+      }
+    },
     "已选择": {
       "localizations": {
         "en": {
@@ -2141,6 +3569,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "已选择"
+          }
+        }
+      }
+    },
+    "已阅读并检查更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read and checked for updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阅读并检查更新"
+          }
+        }
+      }
+    },
+    "已阅读并重新下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read and re-downloaded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阅读并重新下载"
+          }
+        }
+      }
+    },
+    "布局、反馈、删除和外观都只改本机打字，可随时改回。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout, feedback, deletion, and appearance only affect typing on this device and can be changed back anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "布局、反馈、删除和外观都只改本机打字，可随时改回。"
+          }
+        }
+      }
+    },
+    "布局、反馈、删除键和纠错都只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout, feedback, the delete key, and correction only affect local typing habits and can be changed back. These are not AI features."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "布局、反馈、删除键和纠错都只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。"
+          }
+        }
+      }
+    },
+    "布局尺寸、淡入动画、候选栏刷新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout sizes, fade-in animation, candidate bar refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "布局尺寸、淡入动画、候选栏刷新"
           }
         }
       }
@@ -2177,6 +3685,22 @@
         }
       }
     },
+    "平翘舌、鼻边音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flat/retroflex, nasal/lateral"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平翘舌、鼻边音"
+          }
+        }
+      }
+    },
     "应用九键兼容补丁并复查": {
       "localizations": {
         "en": {
@@ -2189,6 +3713,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "应用九键兼容补丁并复查"
+          }
+        }
+      }
+    },
+    "应用并重新部署": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply and redeploy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用并重新部署"
           }
         }
       }
@@ -2257,6 +3797,38 @@
         }
       }
     },
+    "开启后使用 OpenCC 将结果转为简体中文输出。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, results are converted to Simplified Chinese with OpenCC."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后使用 OpenCC 将结果转为简体中文输出。"
+          }
+        }
+      }
+    },
+    "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, the keyboard extension tries the public system material layer; if readability or performance is unstable, turn it off to return to the uniform tint surface."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。"
+          }
+        }
+      }
+    },
     "开启后，n/l 可互相匹配。若候选噪声过多，可关闭此项后重新部署。": {
       "localizations": {
         "en": {
@@ -2321,6 +3893,22 @@
         }
       }
     },
+    "开源方案": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-source schemas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开源方案"
+          }
+        }
+      }
+    },
     "开源许可证：%@。下载前请阅读并接受。": {
       "localizations": {
         "en": {
@@ -2349,6 +3937,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "开源软件与内容"
+          }
+        }
+      }
+    },
+    "引擎": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎"
           }
         }
       }
@@ -2417,6 +4021,22 @@
         }
       }
     },
+    "当前使用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前使用"
+          }
+        }
+      }
+    },
     "当前布局绑定的方案不支持 Universe 管理的模糊音。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。": {
       "localizations": {
         "en": {
@@ -2481,6 +4101,22 @@
         }
       }
     },
+    "当前方案暂不支持。你的选择会保留，切换到支持的方案后可用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current schema does not support this. Your choice is saved and becomes available with a supported schema."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前方案暂不支持。你的选择会保留，切换到支持的方案后可用。"
+          }
+        }
+      }
+    },
     "当前方案（%@）暂不支持该功能。已保存的选择会在支持的方案下恢复。请切换到支持的方案（如雾凇拼音）后再试。": {
       "localizations": {
         "en": {
@@ -2513,6 +4149,38 @@
         }
       }
     },
+    "当前没有数据离开设备。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data leaves the device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有数据离开设备。"
+          }
+        }
+      }
+    },
+    "当前状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前状态"
+          }
+        }
+      }
+    },
     "当前结论": {
       "localizations": {
         "en": {
@@ -2529,6 +4197,38 @@
         }
       }
     },
+    "当前覆盖": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current coverage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前覆盖"
+          }
+        }
+      }
+    },
+    "快速生成随机编号。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quickly generates a random identifier."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速生成随机编号。"
+          }
+        }
+      }
+    },
     "怎么使用（%@）": {
       "localizations": {
         "en": {
@@ -2541,6 +4241,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "怎么使用（%@）"
+          }
+        }
+      }
+    },
+    "性能": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "性能"
+          }
+        }
+      }
+    },
+    "总开关关闭后，这项暂时不会生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the master switch off, this has no effect for now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总开关关闭后，这项暂时不会生效。"
           }
         }
       }
@@ -2657,6 +4389,38 @@
         }
       }
     },
+    "成对符号自动匹配": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-pair brackets and quotes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成对符号自动匹配"
+          }
+        }
+      }
+    },
+    "我已阅读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have read this"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已阅读"
+          }
+        }
+      }
+    },
     "所有证据项都需要明确标记；外部候选还必须由 Candidate receipt 核对产物身份与证据上下文，待核对状态不会形成通过结论。": {
       "localizations": {
         "en": {
@@ -2669,6 +4433,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有证据项都需要明确标记；外部候选还必须由 Candidate receipt 核对产物身份与证据上下文，待核对状态不会形成通过结论。"
+          }
+        }
+      }
+    },
+    "所选文件夹就是 RIME 的共享资料夹。请在其他设备的 RIME 中配置同一路径；里面的标准 RIME 资料不由 Universe 加密。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected folder is RIME's shared folder. Configure the same path in RIME on your other devices; the standard RIME data inside is not encrypted by Universe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选文件夹就是 RIME 的共享资料夹。请在其他设备的 RIME 中配置同一路径；里面的标准 RIME 资料不由 Universe 加密。"
           }
         }
       }
@@ -2689,6 +4469,38 @@
         }
       }
     },
+    "打字习惯": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typing habits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字习惯"
+          }
+        }
+      }
+    },
+    "打开后再唤出键盘：橙色实线是可点范围，青色虚线是按键外观，空格和回车也有。不影响输入；Release 构建没有此开关。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After enabling, bring up the keyboard: solid orange marks the tappable area and dashed cyan the key appearance, including space and return. Typing is unaffected; Release builds have no such switch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开后再唤出键盘：橙色实线是可点范围，青色虚线是按键外观，空格和回车也有。不影响输入；Release 构建没有此开关。"
+          }
+        }
+      }
+    },
     "打开本地输入统计、字符构成与数据管理": {
       "localizations": {
         "en": {
@@ -2701,6 +4513,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开本地输入统计、字符构成与数据管理"
+          }
+        }
+      }
+    },
+    "把数字转换成中文大写或金额格式。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converts numbers to Chinese uppercase or amount formats."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把数字转换成中文大写或金额格式。"
+          }
+        }
+      }
+    },
+    "拼音候选优化": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinyin candidate optimization"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼音候选优化"
+          }
+        }
+      }
+    },
+    "拼音降噪：减少不需要的拼音类候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinyin noise reduction: fewer unneeded pinyin candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼音降噪：减少不需要的拼音类候选"
+          }
+        }
+      }
+    },
+    "指定日期转农历：格式为 N + 年月日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert a date to lunar: N + year/month/day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定日期转农历：格式为 N + 年月日"
           }
         }
       }
@@ -2785,6 +4661,38 @@
         }
       }
     },
+    "按键延迟、渲染耗时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key latency, render time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按键延迟、渲染耗时"
+          }
+        }
+      }
+    },
+    "按键检查": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key check"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按键检查"
+          }
+        }
+      }
+    },
     "按键气泡预览": {
       "localizations": {
         "en": {
@@ -2829,6 +4737,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "按键音"
+          }
+        }
+      }
+    },
+    "按键音、触感震动、按键气泡预览": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key clicks, haptics, key bubble preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按键音、触感震动、按键气泡预览"
+          }
+        }
+      }
+    },
+    "推荐使用 HTTPS。WebDAV 仅存放加密的 Universe 私密设置，不能直接供其他 RIME 输入法作为 sync_dir 使用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS is recommended. WebDAV stores only the encrypted Universe private settings and cannot be used directly as another RIME input method's sync_dir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐使用 HTTPS。WebDAV 仅存放加密的 Universe 私密设置，不能直接供其他 RIME 输入法作为 sync_dir 使用。"
+          }
+        }
+      }
+    },
+    "提供按字选择的辅助候选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provides helper candidates for character-by-character selection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提供按字选择的辅助候选。"
+          }
+        }
+      }
+    },
+    "提供辅助查询类候选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provides helper lookup candidates."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提供辅助查询类候选。"
+          }
+        }
+      }
+    },
+    "提示可能的输入问题，帮助减少错选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flags likely input problems to reduce mis-selection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示可能的输入问题，帮助减少错选。"
           }
         }
       }
@@ -2945,6 +4933,38 @@
         }
       }
     },
+    "支持 emoji 候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports emoji candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持 emoji 候选"
+          }
+        }
+      }
+    },
+    "支持简繁转换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports Simplified/Traditional conversion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持简繁转换"
+          }
+        }
+      }
+    },
     "收起说明": {
       "localizations": {
         "en": {
@@ -2957,6 +4977,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "收起说明"
+          }
+        }
+      }
+    },
+    "数字/金额大写：人民币大写等格式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number/amount uppercase: RMB uppercase and similar formats"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字/金额大写：人民币大写等格式"
+          }
+        }
+      }
+    },
+    "数字大写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number uppercase"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字大写"
+          }
+        }
+      }
+    },
+    "数据与工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data & Tools"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据与工具"
           }
         }
       }
@@ -3025,6 +5093,22 @@
         }
       }
     },
+    "新选择未生效；同步已暂停，请重新选择一个可写文件夹。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new choice is not active; sync is paused. Choose a writable folder again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新选择未生效；同步已暂停，请重新选择一个可写文件夹。"
+          }
+        }
+      }
+    },
     "方案": {
       "localizations": {
         "en": {
@@ -3057,6 +5141,22 @@
         }
       }
     },
+    "方案与候选偏好在 RIME 方案设置页，含高级输入、模糊音、候选数量与简繁。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema and candidate preferences live in RIME Schema Settings, including advanced input, fuzzy pinyin, candidate count, and Simplified/Traditional."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案与候选偏好在 RIME 方案设置页，含高级输入、模糊音、候选数量与简繁。"
+          }
+        }
+      }
+    },
     "方案信息": {
       "localizations": {
         "en": {
@@ -3069,6 +5169,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "方案信息"
+          }
+        }
+      }
+    },
+    "方案列表、部署与输入偏好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema list, deployment, and input preferences"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案列表、部署与输入偏好"
           }
         }
       }
@@ -3137,6 +5253,198 @@
         }
       }
     },
+    "日期、计算器、数字转换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date, calculator, number conversion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日期、计算器、数字转换"
+          }
+        }
+      }
+    },
+    "日期与时间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date & Time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日期与时间"
+          }
+        }
+      }
+    },
+    "日期时间：ISO 格式、普通日期时间、紧凑格式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date/time: ISO, plain date-time, compact"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日期时间：ISO 格式、普通日期时间、紧凑格式"
+          }
+        }
+      }
+    },
+    "日期：2026-06-19、2026/06/19、2026年6月19日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date: 2026-06-19, 2026/06/19, June 19, 2026"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日期：2026-06-19、2026/06/19、2026年6月19日"
+          }
+        }
+      }
+    },
+    "时间戳：10 位 Unix 时间戳": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timestamp: 10-digit Unix time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间戳：10 位 Unix 时间戳"
+          }
+        }
+      }
+    },
+    "时间：15:xx、15:xx:xx、下午 03:xx": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time: 15:xx, 15:xx:xx, 3:xx PM"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间：15:xx、15:xx:xx、下午 03:xx"
+          }
+        }
+      }
+    },
+    "星期：星期五、礼拜五、周五": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekday: Friday variants"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星期：星期五、礼拜五、周五"
+          }
+        }
+      }
+    },
+    "显示与外观": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display & Appearance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示与外观"
+          }
+        }
+      }
+    },
+    "显示农历日期相关候选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows lunar-date candidates."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示农历日期相关候选。"
+          }
+        }
+      }
+    },
+    "显示剪贴板预览": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show clipboard preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示剪贴板预览"
+          }
+        }
+      }
+    },
+    "显示双拼键帽副标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show double-pinyin keycap sublegends"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示双拼键帽副标"
+          }
+        }
+      }
+    },
+    "显示按键触摸范围": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show key touch areas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示按键触摸范围"
+          }
+        }
+      }
+    },
     "显示运行时路由的有限字段": {
       "localizations": {
         "en": {
@@ -3149,6 +5457,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示运行时路由的有限字段"
+          }
+        }
+      }
+    },
+    "智能纠错": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart correction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能纠错"
           }
         }
       }
@@ -3201,6 +5525,38 @@
         }
       }
     },
+    "更多符号入口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More symbols entry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多符号入口"
+          }
+        }
+      }
+    },
+    "更多符号：按方案内置前缀显示符号和特殊内容": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More symbols: show symbols and special content via schema prefixes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多符号：按方案内置前缀显示符号和特殊内容"
+          }
+        }
+      }
+    },
     "更改在键盘下次出现时生效。未开启完全访问时共享设置可能不可用，键盘使用默认样式。": {
       "localizations": {
         "en": {
@@ -3249,6 +5605,38 @@
         }
       }
     },
+    "朙月拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luna Pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "朙月拼音"
+          }
+        }
+      }
+    },
+    "未命名方案": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unnamed schema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名方案"
+          }
+        }
+      }
+    },
     "未安装": {
       "localizations": {
         "en": {
@@ -3281,6 +5669,38 @@
         }
       }
     },
+    "未找到 t9.schema.yaml": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "t9.schema.yaml not found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到 t9.schema.yaml"
+          }
+        }
+      }
+    },
+    "未知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知"
+          }
+        }
+      }
+    },
     "未选择": {
       "localizations": {
         "en": {
@@ -3293,6 +5713,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "未选择"
+          }
+        }
+      }
+    },
+    "未配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not configured"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置"
+          }
+        }
+      }
+    },
+    "末尾邻键替换可以更靠前，首字母和中间替换保持前排但不抢首位。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trailing neighbor substitutions may rank higher; initial and middle substitutions stay in front but not first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "末尾邻键替换可以更靠前，首字母和中间替换保持前排但不抢首位。"
+          }
+        }
+      }
+    },
+    "本地判断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device decision"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地判断"
+          }
+        }
+      }
+    },
+    "本地处理与完全访问说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local processing and Full Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地处理与完全访问说明"
           }
         }
       }
@@ -3313,6 +5797,54 @@
         }
       }
     },
+    "本地纠错学习": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device correction learning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地纠错学习"
+          }
+        }
+      }
+    },
+    "本地评估": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device evaluation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地评估"
+          }
+        }
+      }
+    },
+    "本地邻键旁路建议，不自动改写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local neighbor-key side suggestions; never rewrites input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地邻键旁路建议，不自动改写"
+          }
+        }
+      }
+    },
     "本机保护": {
       "localizations": {
         "en": {
@@ -3325,6 +5857,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本机保护"
+          }
+        }
+      }
+    },
+    "本机字符计数，不是人工智能": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device character count, not AI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机字符计数，不是人工智能"
           }
         }
       }
@@ -3357,6 +5905,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本机将停止 Universe 私密设置同步。已生成的 RIME 标准同步目录和其他设备数据会保留。"
+          }
+        }
+      }
+    },
+    "本机记录、分类与高级排查": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local records, categories, and advanced troubleshooting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机记录、分类与高级排查"
           }
         }
       }
@@ -3425,6 +5989,22 @@
         }
       }
     },
+    "查看与管理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View and manage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看与管理"
+          }
+        }
+      }
+    },
     "查看完整许可证原文": {
       "localizations": {
         "en": {
@@ -3453,6 +6033,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看版本与下载来源"
+          }
+        }
+      }
+    },
+    "查看记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View records"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看记录"
           }
         }
       }
@@ -3489,6 +6085,22 @@
         }
       }
     },
+    "标准 26 键全键盘布局": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard 26-key full keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准 26 键全键盘布局"
+          }
+        }
+      }
+    },
     "核心承诺": {
       "localizations": {
         "en": {
@@ -3517,6 +6129,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查九键 Schema / force_gc"
+          }
+        }
+      }
+    },
+    "检查更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新"
           }
         }
       }
@@ -3569,6 +6197,22 @@
         }
       }
     },
+    "正在下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载"
+          }
+        }
+      }
+    },
     "正在保存到本机 App Group…": {
       "localizations": {
         "en": {
@@ -3601,6 +6245,22 @@
         }
       }
     },
+    "正在切换…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在切换…"
+          }
+        }
+      }
+    },
     "正在加载方案列表…": {
       "localizations": {
         "en": {
@@ -3629,6 +6289,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载诊断日志"
+          }
+        }
+      }
+    },
+    "正在同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在同步"
+          }
+        }
+      }
+    },
+    "正在处理…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理…"
+          }
+        }
+      }
+    },
+    "正在应用 RIME 设置…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying RIME settings…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在应用 RIME 设置…"
           }
         }
       }
@@ -3825,6 +6533,70 @@
         }
       }
     },
+    "浅色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色"
+          }
+        }
+      }
+    },
+    "浅色、深色与跟随系统": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light, Dark, and System"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色、深色与跟随系统"
+          }
+        }
+      }
+    },
+    "浏览与搜索词典文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse and search dictionary files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览与搜索词典文件"
+          }
+        }
+      }
+    },
+    "深色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色"
+          }
+        }
+      }
+    },
     "清单步骤已确认完成": {
       "localizations": {
         "en": {
@@ -4001,6 +6773,70 @@
         }
       }
     },
+    "源与编译产物均无 force_gc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neither source nor build artifact contains force_gc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源与编译产物均无 force_gc"
+          }
+        }
+      }
+    },
+    "源已干净，但编译产物仍含 force_gc — 请完整部署": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source is clean but the build artifact still contains force_gc — deploy fully"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源已干净，但编译产物仍含 force_gc — 请完整部署"
+          }
+        }
+      }
+    },
+    "源文件仍注册 force_gc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source still registers force_gc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件仍注册 force_gc"
+          }
+        }
+      }
+    },
+    "源文件未注册 force_gc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source does not register force_gc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件未注册 force_gc"
+          }
+        }
+      }
+    },
     "滑动擦除": {
       "localizations": {
         "en": {
@@ -4013,6 +6849,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "滑动擦除"
+          }
+        }
+      }
+    },
+    "漏字暂不支持": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing-letter correction is not supported yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漏字暂不支持"
+          }
+        }
+      }
+    },
+    "点击下方部署按钮": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the deploy button below"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击下方部署按钮"
+          }
+        }
+      }
+    },
+    "点选英文候选词后不自动加空格": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No automatic space after picking an English candidate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点选英文候选词后不自动加空格"
+          }
+        }
+      }
+    },
+    "点选英文候选词后自动加一个空格；网址、邮箱和搜索框不补。需要键盘开启完全访问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add one space after picking an English candidate; not for URLs, email, or search fields. Requires Full Access."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点选英文候选词后自动加一个空格；网址、邮箱和搜索框不补。需要键盘开启完全访问"
           }
         }
       }
@@ -4033,6 +6933,22 @@
         }
       }
     },
+    "版本、联系、隐私与诊断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version, contact, privacy, and diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本、联系、隐私与诊断"
+          }
+        }
+      }
+    },
     "版本：%@": {
       "localizations": {
         "en": {
@@ -4045,6 +6961,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "版本：%@"
+          }
+        }
+      }
+    },
+    "特殊字符": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Special characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特殊字符"
+          }
+        }
+      }
+    },
+    "特殊字符：得到「拼」，并给出相邻编码候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Special characters: yields the character and adjacent-code candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特殊字符：得到「拼」，并给出相邻编码候选"
           }
         }
       }
@@ -4065,6 +7013,134 @@
         }
       }
     },
+    "生命周期、状态切换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifecycle, state transitions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生命周期、状态切换"
+          }
+        }
+      }
+    },
+    "用于优化候选质量，减少不需要的候选或提示可能的输入问题。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to improve candidate quality, reduce unneeded candidates, or flag likely input problems."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于优化候选质量，减少不需要的候选或提示可能的输入问题。"
+          }
+        }
+      }
+    },
+    "用于审计 nihoa -> nihao 这类 transposition 候选；当前不进入前排展示。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audits transposition candidates such as nihoa -> nihao; not shown in the front row yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于审计 nihoa -> nihao 这类 transposition 候选；当前不进入前排展示。"
+          }
+        }
+      }
+    },
+    "用于快速输入日期、时间、星期和农历信息。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For quickly entering date, time, weekday, and lunar information."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于快速输入日期、时间、星期和农历信息。"
+          }
+        }
+      }
+    },
+    "用于简单计算、数字大写和金额格式转换。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For simple calculations, number uppercase, and amount formatting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于简单计算、数字大写和金额格式转换。"
+          }
+        }
+      }
+    },
+    "用于输入特殊编码、编号和辅助查询内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For special codes, identifiers, and helper lookups."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于输入特殊编码、编号和辅助查询内容。"
+          }
+        }
+      }
+    },
+    "用于选字和英文大小写相关辅助。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assists character selection and English capitalization."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于选字和英文大小写相关辅助。"
+          }
+        }
+      }
+    },
+    "用于验证 niho -> nihao 这类保守 insertion 候选的展示价值。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validates the value of conservative insertion candidates such as niho -> nihao."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于验证 niho -> nihao 这类保守 insertion 候选的展示价值。"
+          }
+        }
+      }
+    },
     "用户名": {
       "localizations": {
         "en": {
@@ -4081,6 +7157,54 @@
         }
       }
     },
+    "用户词典": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User dictionary"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户词典"
+          }
+        }
+      }
+    },
+    "画面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面"
+          }
+        }
+      }
+    },
+    "相邻转置纠错实验": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjacent transposition correction experiment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相邻转置纠错实验"
+          }
+        }
+      }
+    },
     "知道了": {
       "localizations": {
         "en": {
@@ -4093,6 +7217,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "知道了"
+          }
+        }
+      }
+    },
+    "短时采样": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short sampling"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短时采样"
           }
         }
       }
@@ -4129,6 +7269,22 @@
         }
       }
     },
+    "社区维护的高质量简体词库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Community-maintained high-quality Simplified Chinese dictionaries"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "社区维护的高质量简体词库"
+          }
+        }
+      }
+    },
     "私密设置同步不包含用户词典、输入洞察、诊断日志或键盘输入。": {
       "localizations": {
         "en": {
@@ -4161,6 +7317,22 @@
         }
       }
     },
+    "立即同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即同步"
+          }
+        }
+      }
+    },
     "端到端加密": {
       "localizations": {
         "en": {
@@ -4178,6 +7350,7 @@
       }
     },
     "第 %1$lld 步，%2$@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4189,6 +7362,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %1$lld 步，%2$@"
+          }
+        }
+      }
+    },
+    "第 %lld 步，%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %lld, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 步，%@"
+          }
+        }
+      }
+    },
+    "等待底部提示显示完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the bottom tip to finish"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待底部提示显示完成"
           }
         }
       }
@@ -4209,6 +7414,54 @@
         }
       }
     },
+    "管理所有通知与 App 内提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage all notifications and in-app tips"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理所有通知与 App 内提示"
+          }
+        }
+      }
+    },
+    "管理通知和操作状态提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage notifications and operation tips"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理通知和操作状态提示"
+          }
+        }
+      }
+    },
+    "粘贴需要系统完全访问。开关和完全访问都开启时，键盘会读取剪贴板文字用于预览，": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasting requires Full Access. With this switch and Full Access on, the keyboard reads clipboard text for preview,"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴需要系统完全访问。开关和完全访问都开启时，键盘会读取剪贴板文字用于预览，"
+          }
+        }
+      }
+    },
     "系统通知": {
       "localizations": {
         "en": {
@@ -4221,6 +7474,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统通知"
+          }
+        }
+      }
+    },
+    "纠错必须先通过 RIME 候选验证，不能只靠字符串猜测。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A correction must pass RIME candidate verification; string guessing is not enough."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纠错必须先通过 RIME 候选验证，不能只靠字符串猜测。"
+          }
+        }
+      }
+    },
+    "约 60 MB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About 60 MB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 60 MB"
           }
         }
       }
@@ -4241,6 +7526,22 @@
         }
       }
     },
+    "结束时通知我": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify me when finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束时通知我"
+          }
+        }
+      }
+    },
     "统计范围": {
       "localizations": {
         "en": {
@@ -4253,6 +7554,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "统计范围"
+          }
+        }
+      }
+    },
+    "编码与工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codes & Tools"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编码与工具"
           }
         }
       }
@@ -4285,6 +7602,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "联系我们"
+          }
+        }
+      }
+    },
+    "自动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
           }
         }
       }
@@ -4385,6 +7718,22 @@
         }
       }
     },
+    "英文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文"
+          }
+        }
+      }
+    },
     "英文 26 键": {
       "localizations": {
         "en": {
@@ -4397,6 +7746,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "英文 26 键"
+          }
+        }
+      }
+    },
+    "英文候选自动补空格": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto space after English candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文候选自动补空格"
+          }
+        }
+      }
+    },
+    "英文候选降噪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English candidate noise reduction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文候选降噪"
+          }
+        }
+      }
+    },
+    "英文大小写辅助": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English case helper"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文大小写辅助"
+          }
+        }
+      }
+    },
+    "英文日期：19 June 2026、June 19, 2026": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English date: 19 June 2026, June 19, 2026"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文日期：19 June 2026、June 19, 2026"
+          }
+        }
+      }
+    },
+    "英文降噪：降低英文候选对中文输入的干扰": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English noise reduction: less interference from English candidates during Chinese input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文降噪：降低英文候选对中文输入的干扰"
+          }
+        }
+      }
+    },
+    "计算与数字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculator & Numbers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算与数字"
+          }
+        }
+      }
+    },
+    "计算器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculator"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算器"
+          }
+        }
+      }
+    },
+    "计算结果：7，也会显示原算式结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculation result: 7, also shows the original expression"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算结果：7，也会显示原算式结果"
           }
         }
       }
@@ -4513,6 +7990,22 @@
         }
       }
     },
+    "许可证、来源与修改说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licenses, sources, and modification notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "许可证、来源与修改说明"
+          }
+        }
+      }
+    },
     "许可证原文可离线查看；外部链接只由主 App 在你点击时打开，键盘扩展不会访问这些页面。": {
       "localizations": {
         "en": {
@@ -4541,6 +8034,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置"
+          }
+        }
+      }
+    },
+    "设置云同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up cloud sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置云同步"
           }
         }
       }
@@ -4577,6 +8086,54 @@
         }
       }
     },
+    "评分原则": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoring principle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分原则"
+          }
+        }
+      }
+    },
+    "诊断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断"
+          }
+        }
+      }
+    },
+    "词典、同步和本机计数都在这组。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictionaries, sync, and local counts are all in this group."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词典、同步和本机计数都在这组。"
+          }
+        }
+      }
+    },
     "词典文件": {
       "localizations": {
         "en": {
@@ -4589,6 +8146,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "词典文件"
+          }
+        }
+      }
+    },
+    "词库编译、配置部署": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictionary compilation, config deployment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词库编译、配置部署"
           }
         }
       }
@@ -4641,6 +8214,38 @@
         }
       }
     },
+    "请先在「RIME 云同步」中选择同步方式后，再开启此类通知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure a sync method in RIME Cloud Sync before enabling these notifications."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在「RIME 云同步」中选择同步方式后，再开启此类通知。"
+          }
+        }
+      }
+    },
+    "请完整部署": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deploy fully"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请完整部署"
+          }
+        }
+      }
+    },
     "读取源文件与 build/t9.schema.yaml。源干净但编译产物仍含 force_gc 时，应用补丁后请完整部署并重开键盘。": {
       "localizations": {
         "en": {
@@ -4657,6 +8262,22 @@
         }
       }
     },
+    "调整键盘候选词的字号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust the candidate text size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整键盘候选词的字号"
+          }
+        }
+      }
+    },
     "跟随 Shift": {
       "localizations": {
         "en": {
@@ -4669,6 +8290,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "跟随 Shift"
+          }
+        }
+      }
+    },
+    "转置暂不支持": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transposition is not supported yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转置暂不支持"
           }
         }
       }
@@ -4705,6 +8342,118 @@
         }
       }
     },
+    "较大": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Larger"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较大"
+          }
+        }
+      }
+    },
+    "较小": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaller"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较小"
+          }
+        }
+      }
+    },
+    "辅助查询": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helper lookup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助查询"
+          }
+        }
+      }
+    },
+    "辅助查询：在候选栏补充相关查询类结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helper lookup: add related lookup results to the candidate bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助查询：在候选栏补充相关查询类结果"
+          }
+        }
+      }
+    },
+    "辅助英文大小写相关输入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assists English capitalization input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助英文大小写相关输入。"
+          }
+        }
+      }
+    },
+    "辅助输入不常用符号或编码内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assists entering uncommon symbols or codes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助输入不常用符号或编码内容。"
+          }
+        }
+      }
+    },
+    "输入偏好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input preferences"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入偏好"
+          }
+        }
+      }
+    },
     "输入另一台设备的恢复码": {
       "localizations": {
         "en": {
@@ -4717,6 +8466,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "输入另一台设备的恢复码"
+          }
+        }
+      }
+    },
+    "输入字词后，在候选栏显示本地常用接续建议": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show local common continuation suggestions after typing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入字词后，在候选栏显示本地常用接续建议"
+          }
+        }
+      }
+    },
+    "输入左侧符号时只插入当前符号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert only the current symbol when typing a left symbol"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入左侧符号时只插入当前符号"
+          }
+        }
+      }
+    },
+    "输入左括号、书名号等符号时自动补全右侧符号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-close brackets and quotes when typing the left symbol"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入左括号、书名号等符号时自动补全右侧符号"
+          }
+        }
+      }
+    },
+    "输入提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input hints"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入提示"
+          }
+        }
+      }
+    },
+    "输入提示：发现可能输错时给出提示候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input hints: offer hint candidates when a typo is likely"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入提示：发现可能输错时给出提示候选"
           }
         }
       }
@@ -4749,6 +8578,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "输入洞察"
+          }
+        }
+      }
+    },
+    "输入特定前缀时显示更多符号和特殊内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows more symbols and special content for specific prefixes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入特定前缀时显示更多符号和特殊内容。"
+          }
+        }
+      }
+    },
+    "输入简单算式时显示计算结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows calculation results as you type simple expressions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入简单算式时显示计算结果。"
+          }
+        }
+      }
+    },
+    "输入简短触发词时显示当前日期、时间、星期等候选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows date, time, weekday, and similar candidates for short trigger words."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入简短触发词时显示当前日期、时间、星期等候选。"
+          }
+        }
+      }
+    },
+    "输入辅助": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input helpers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入辅助"
           }
         }
       }
@@ -4865,6 +8758,22 @@
         }
       }
     },
+    "这里只改主 App 的显示和通知。诊断在关于页。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This changes only the main app's display and notifications. Diagnostics are on the About page."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里只改主 App 的显示和通知。诊断在关于页。"
+          }
+        }
+      }
+    },
     "这里显示日期、时间、计算器等动态候选的准备状态；具体开关可在高级输入功能设置中调整。": {
       "localizations": {
         "en": {
@@ -4909,6 +8818,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "连续记录 %lld 天"
+          }
+        }
+      }
+    },
+    "选字辅助": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Character selection helper"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选字辅助"
+          }
+        }
+      }
+    },
+    "选字辅助：需要逐字选择时显示辅助候选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Character selection helper: show helper candidates when choosing character by character"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选字辅助：需要逐字选择时显示辅助候选"
           }
         }
       }
@@ -5009,6 +8950,38 @@
         }
       }
     },
+    "选择手动或自动同步时需要提醒你的内容。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what to be reminded about for manual or automatic sync."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择手动或自动同步时需要提醒你的内容。"
+          }
+        }
+      }
+    },
+    "通用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
     "通知与提醒": {
       "localizations": {
         "en": {
@@ -5021,6 +8994,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "通知与提醒"
+          }
+        }
+      }
+    },
+    "通知已关闭，可单独保留操作状态提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off; operation tips can stay on separately"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知已关闭，可单独保留操作状态提示"
+          }
+        }
+      }
+    },
+    "通知总开关在 通用 → 通知与提醒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notification master switch is in General > Notifications & Reminders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知总开关在 通用 → 通知与提醒。"
           }
         }
       }
@@ -5053,6 +9058,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "邮件"
+          }
+        }
+      }
+    },
+    "部分高级功能（如日期输入、计算器）当前暂不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some advanced features (date input, calculator) are unavailable right now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分高级功能（如日期输入、计算器）当前暂不可用"
           }
         }
       }
@@ -5105,6 +9126,70 @@
         }
       }
     },
+    "配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置"
+          }
+        }
+      }
+    },
+    "重复末尾字符删除保持保守，不激进提升。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated trailing-character deletion stays conservative and is not promoted aggressively."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重复末尾字符删除保持保守，不激进提升。"
+          }
+        }
+      }
+    },
+    "重新下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新下载"
+          }
+        }
+      }
+    },
+    "重新打开调节键盘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen the adjustment keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开调节键盘"
+          }
+        }
+      }
+    },
     "重新打开预览键盘": {
       "localizations": {
         "en": {
@@ -5137,6 +9222,70 @@
         }
       }
     },
+    "重新选择同步文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the sync folder again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新选择同步文件夹"
+          }
+        }
+      }
+    },
+    "重新部署": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redeploy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新部署"
+          }
+        }
+      }
+    },
+    "重看启用步骤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review setup steps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重看启用步骤"
+          }
+        }
+      }
+    },
+    "重置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置"
+          }
+        }
+      }
+    },
     "重置学习记录": {
       "localizations": {
         "en": {
@@ -5149,6 +9298,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "重置学习记录"
+          }
+        }
+      }
+    },
+    "重置实验学习记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset experiment learning records"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置实验学习记录"
+          }
+        }
+      }
+    },
+    "重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
           }
         }
       }
@@ -5201,6 +9382,22 @@
         }
       }
     },
+    "键盘外观": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard appearance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘外观"
+          }
+        }
+      }
+    },
     "键盘布局": {
       "localizations": {
         "en": {
@@ -5229,6 +9426,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "键盘诊断"
+          }
+        }
+      }
+    },
+    "键盘高度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard height"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘高度"
+          }
+        }
+      }
+    },
+    "长拼音覆盖": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-pinyin coverage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长拼音覆盖"
           }
         }
       }
@@ -5265,6 +9494,54 @@
         }
       }
     },
+    "长词优化：输入较长拼音时改善候选表现": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-word optimization: better candidates for long pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长词优化：输入较长拼音时改善候选表现"
+          }
+        }
+      }
+    },
+    "长词候选优化": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-word candidate optimization"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长词候选优化"
+          }
+        }
+      }
+    },
+    "降低英文候选对中文输入的干扰。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduces interference from English candidates during Chinese input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "降低英文候选对中文输入的干扰。"
+          }
+        }
+      }
+    },
     "随 App 提供的内容与组件": {
       "localizations": {
         "en": {
@@ -5281,6 +9558,38 @@
         }
       }
     },
+    "随机编号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Random identifier"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随机编号"
+          }
+        }
+      }
+    },
+    "随机编号：生成一个 UUID v4": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Random identifier: generate a UUID v4"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随机编号：生成一个 UUID v4"
+          }
+        }
+      }
+    },
     "隐私与数据": {
       "localizations": {
         "en": {
@@ -5293,6 +9602,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐私与数据"
+          }
+        }
+      }
+    },
+    "雾凇拼音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rime Ice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雾凇拼音"
           }
         }
       }
@@ -5357,6 +9682,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "需下载"
+          }
+        }
+      }
+    },
+    "需要下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download required"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要下载"
+          }
+        }
+      }
+    },
+    "需要处理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs attention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要处理"
           }
         }
       }
@@ -5426,6 +9783,7 @@
       }
     },
     "预期：%1$@ · 置信：%2$@ · %3$@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5437,6 +9795,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "预期：%1$@ · 置信：%2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "预期：%@ · 置信：%@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected: %@ · Confidence: %@ · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预期：%@ · 置信：%@ · %@"
           }
         }
       }
@@ -5453,6 +9827,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "预览"
+          }
+        }
+      }
+    },
+    "预览、联想、空格与成对符号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview, suggestions, spacing, and paired symbols"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览、联想、空格与成对符号"
+          }
+        }
+      }
+    },
+    "首屏高保真诊断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First-screen high-fidelity diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首屏高保真诊断"
+          }
+        }
+      }
+    },
+    "首屏高保真诊断结束": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First-screen high-fidelity diagnostics finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首屏高保真诊断结束"
           }
         }
       }
@@ -5489,6 +9911,22 @@
         }
       }
     },
+    "高度、候选字与字符键": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Height, candidate text, and character keys"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高度、候选字与字符键"
+          }
+        }
+      }
+    },
     "高级": {
       "localizations": {
         "en": {
@@ -5501,6 +9939,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "高级"
+          }
+        }
+      }
+    },
+    "高级输入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级输入"
           }
         }
       }
@@ -5521,6 +9975,22 @@
         }
       }
     },
+    "高置信": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High confidence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高置信"
+          }
+        }
+      }
+    },
     "默认": {
       "localizations": {
         "en": {
@@ -5533,6 +10003,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "默认"
+          }
+        }
+      }
+    },
+    "默认关闭；短时采样自动结束后发送一次本地提醒。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default; one local reminder is sent when the short sample ends automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认关闭；短时采样自动结束后发送一次本地提醒。"
+          }
+        }
+      }
+    },
+    "默认简体": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simplified by default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认简体"
           }
         }
       }

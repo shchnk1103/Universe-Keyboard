@@ -3,7 +3,7 @@ import SwiftUI
 
 enum KeyboardLayoutSettingsCopy {
     static func schemeSubtitle(name: String) -> String {
-        name.isEmpty ? "未命名方案" : name
+        name.isEmpty ? String(localized: "未命名方案") : name
     }
 }
 
@@ -17,8 +17,8 @@ struct TwentySixKeyNumberPadSettingsRow: View {
 
     var body: some View {
         ToggleRow(
-            title: "26 键使用九宫格数字键盘",
-            description: "在全键盘中使用九宫格数字键盘。",
+            title: String(localized: "26 键使用九宫格数字键盘"),
+            description: String(localized: "在全键盘中使用九宫格数字键盘。"),
             isOn: $enabled
         )
     }
@@ -37,13 +37,13 @@ struct ShuangpinSublegendSettingsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ToggleRow(
-                title: "显示双拼键帽副标",
-                description: "双拼方案下在键帽下方显示对应的全拼韵母副标，帮助熟悉双拼键位映射。",
+                title: String(localized: "显示双拼键帽副标"),
+                description: String(localized: "双拼方案下在键帽下方显示对应的全拼韵母副标，帮助熟悉双拼键位映射。"),
                 isOn: $enabled
             )
             // PB-017-SHUANGPIN-INPUT-FIX-001：该开关仅影响键帽显示，不切换输入方案
             // （实际方案切换在 26 键方案槽），补充生效范围说明避免误读。
-            Text("仅在 26 键键盘且已切换为双拼方案时生效，九宫格或全拼下不显示。")
+            Text(String(localized: "仅在 26 键键盘且已切换为双拼方案时生效，九宫格或全拼下不显示。"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -76,9 +76,13 @@ struct KeyboardLayoutSettingsView: View {
                 Section {
                     mainKeyboardChooser
                 } header: {
-                    Text("主键盘")
+                    Text(String(localized: "主键盘"))
                 } footer: {
-                    Text("选择主键盘外形后，下方只显示该布局使用的输入方案。九宫格列出已安装家族的九键方案；启用前会检查安装与部署。全键盘方案与九键方案互相独立。英文与自动英文在九键偏好下仍用 26 键。")
+                    Text(
+                        String(
+                            localized:
+                                "选择主键盘外形后，下方只显示该布局使用的输入方案。九宫格列出已安装家族的九键方案；启用前会检查安装与部署。全键盘方案与九键方案互相独立。英文与自动英文在九键偏好下仍用 26 键。"
+                        ))
                 }
 
                 Section {
@@ -90,9 +94,9 @@ struct KeyboardLayoutSettingsView: View {
                     ShuangpinSublegendSettingsRow()
                         .id("layout.shuangpin")
                 } header: {
-                    Text("双拼键帽")
+                    Text(String(localized: "双拼键帽"))
                 } footer: {
-                    Text("选择双拼方案（小鹤双拼 / 自然码双拼）后，键帽下方会显示对应的全拼韵母副标；关闭后仅显示主字符。")
+                    Text(String(localized: "选择双拼方案（小鹤双拼 / 自然码双拼）后，键帽下方会显示对应的全拼韵母副标；关闭后仅显示主字符。"))
                 }
 
                 // PB-015 PR-4（M2）：键盘高度 / 候选字大小 Entry 已迁入「显示与外观」页；
@@ -115,14 +119,14 @@ struct KeyboardLayoutSettingsView: View {
                             }
                         }
                     } header: {
-                        Text("输入方案")
+                        Text(String(localized: "输入方案"))
                     } footer: {
-                        Text("仅作用于全键盘中文。切换到九宫格时使用已安装的九键方案，与这里选择的全键盘方案互相独立。")
+                        Text(String(localized: "仅作用于全键盘中文。切换到九宫格时使用已安装的九键方案，与这里选择的全键盘方案互相独立。"))
                     }
                 } else {
                     Section {
                         if rimeStore.nineKeySchemeChoices.isEmpty {
-                            Text("九键方案尚未安装。请先安装带九键方案的家族；启用时会自动准备并验证。")
+                            Text(String(localized: "九键方案尚未安装。请先安装带九键方案的家族；启用时会自动准备并验证。"))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         } else {
@@ -138,19 +142,19 @@ struct KeyboardLayoutSettingsView: View {
                             }
                         }
                     } header: {
-                        Text("输入方案")
+                        Text(String(localized: "输入方案"))
                     } footer: {
-                        Text("九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。")
+                        Text(String(localized: "九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。"))
                     }
                 }
 
                 if isBusy {
                     Section {
-                        LoadingStateView(message: "正在处理…", font: .body)
+                        LoadingStateView(message: String(localized: "正在处理…"), font: .body)
                     }
                 }
             }
-            .navigationTitle("键盘布局")
+            .navigationTitle(String(localized: "键盘布局"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 reload()
@@ -207,8 +211,8 @@ struct KeyboardLayoutSettingsView: View {
         HStack(alignment: .top, spacing: 14) {
             layoutOption(
                 style: .twentySixKey,
-                title: "全键盘拼音",
-                accessibilityHint: "标准 26 键全键盘布局"
+                title: String(localized: "全键盘拼音"),
+                accessibilityHint: String(localized: "标准 26 键全键盘布局")
             ) {
                 TwentySixKeyThumbnail(isSelected: selectedLayout == .twentySixKey)
                     .frame(width: previewSize.width, height: previewSize.height)
@@ -216,8 +220,8 @@ struct KeyboardLayoutSettingsView: View {
 
             layoutOption(
                 style: .nineKey,
-                title: "九宫格拼音",
-                accessibilityHint: "中文使用九键，英文仍使用全键盘"
+                title: String(localized: "九宫格拼音"),
+                accessibilityHint: String(localized: "中文使用九键，英文仍使用全键盘")
             ) {
                 NineKeyThumbnail(isSelected: selectedLayout == .nineKey)
                     .frame(width: previewSize.width, height: previewSize.height)
@@ -262,7 +266,7 @@ struct KeyboardLayoutSettingsView: View {
         .disabled(switchingSchemeID != nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(isSelected ? "已选择" : "未选择")
+        .accessibilityValue(isSelected ? String(localized: "已选择") : String(localized: "未选择"))
         .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
     }
@@ -281,7 +285,7 @@ struct KeyboardLayoutSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .foregroundStyle(.primary)
-                    Text(isSwitching ? "正在切换…" : subtitle)
+                    Text(isSwitching ? String(localized: "正在切换…") : subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -302,7 +306,7 @@ struct KeyboardLayoutSettingsView: View {
         )
         .accessibilityLabel(title)
         .accessibilityValue(
-            isSwitching ? "正在切换" : (isSelected ? "已选择" : "未选择")
+            isSwitching ? String(localized: "正在切换") : (isSelected ? String(localized: "已选择") : String(localized: "未选择"))
         )
     }
 
@@ -332,7 +336,7 @@ struct KeyboardLayoutSettingsView: View {
         if let failure {
             rimeStore.presentLayoutToast(failure, succeeded: false)
         } else {
-            rimeStore.presentLayoutToast("已切换为" + name, succeeded: true)
+            rimeStore.presentLayoutToast(String(localized: "已切换为") + name, succeeded: true)
         }
     }
 
@@ -342,7 +346,7 @@ struct KeyboardLayoutSettingsView: View {
         case .twentySixKey:
             rimeStore.selectTwentySixKeyLayout()
             reload()
-            rimeStore.presentLayoutToast("已切换为全键盘拼音", succeeded: true)
+            rimeStore.presentLayoutToast(String(localized: "已切换为全键盘拼音"), succeeded: true)
         case .nineKey:
             await enableNineKey()
         }
@@ -354,7 +358,7 @@ struct KeyboardLayoutSettingsView: View {
         case .persistLayoutKeepingBinding:
             rimeStore.persistNineKeyLayoutKeepingBinding()
             reload()
-            rimeStore.presentLayoutToast("已启用九宫格拼音", succeeded: true)
+            rimeStore.presentLayoutToast(String(localized: "已启用九宫格拼音"), succeeded: true)
             return
         case .enableInstalledScheme(let schemeID):
             isBusy = true
@@ -364,7 +368,7 @@ struct KeyboardLayoutSettingsView: View {
             if let failure {
                 rimeStore.presentLayoutToast(failure, succeeded: false)
             } else {
-                rimeStore.presentLayoutToast("九宫格拼音已启用", succeeded: true)
+                rimeStore.presentLayoutToast(String(localized: "九宫格拼音已启用"), succeeded: true)
             }
             return
         case .existingFogFlow:
@@ -380,7 +384,7 @@ struct KeyboardLayoutSettingsView: View {
         if route == .alreadyReady {
             rimeStore.persistNineKeyLayoutWhenReady()
             reload()
-            rimeStore.presentLayoutToast("已启用九宫格拼音", succeeded: true)
+            rimeStore.presentLayoutToast(String(localized: "已启用九宫格拼音"), succeeded: true)
             return
         }
 
@@ -410,7 +414,7 @@ struct KeyboardLayoutSettingsView: View {
         if let failure {
             rimeStore.presentLayoutToast(failure, succeeded: false)
         } else {
-            rimeStore.presentLayoutToast("九宫格拼音已启用", succeeded: true)
+            rimeStore.presentLayoutToast(String(localized: "九宫格拼音已启用"), succeeded: true)
         }
     }
 }

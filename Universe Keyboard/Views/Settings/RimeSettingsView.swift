@@ -5,7 +5,7 @@ import SwiftUI
 /// PB-015 PR-4（M3–M5）：RIME 方案页并入区块的文案锚点（与
 /// `AppPR4StructuralConsolidationTests` 共同回归）。
 enum RimeSettingsPageCopy {
-    static let preferenceSectionHeader = "输入偏好"
+    static let preferenceSectionHeader = String(localized: "输入偏好")
 }
 
 /// PB-015 PR-4（M3，设计 r2 §4 冻结）：候选数量 / 默认简体变更的触发链。
@@ -57,9 +57,9 @@ struct RimeSettingsView: View {
                     }
                 }
             } header: {
-                Text("输入方案")
+                Text(String(localized: "输入方案"))
             } footer: {
-                Text("选择一个方案，查看说明、下载状态、更新和卸载选项。")
+                Text(String(localized: "选择一个方案，查看说明、下载状态、更新和卸载选项。"))
             }
 
             RimeDeploymentStatusSection(store: store, logExpanded: $logExpanded)
@@ -75,7 +75,7 @@ struct RimeSettingsView: View {
 
             candidatePreferenceSection
         }
-        .navigationTitle("RIME 方案设置")
+        .navigationTitle(String(localized: "RIME 方案设置"))
         .tint(.primary)
     }
 
@@ -84,7 +84,7 @@ struct RimeSettingsView: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("候选数量")
+                    Text(String(localized: "候选数量"))
                         .font(.body)
                     Spacer()
                     Text("\(Int(store.pageSize)) 个")
@@ -100,9 +100,9 @@ struct RimeSettingsView: View {
                             commitRimeCandidatePreference(store)
                         }
                     },
-                    accessibilityLabel: "候选数量",
+                    accessibilityLabel: String(localized: "候选数量"),
                     accessibilityValueText: "\(Int(store.pageSize)) 个")
-                Text("每页最多显示的候选词个数。数量越少选词越快，数量越多翻页更少。")
+                Text(String(localized: "每页最多显示的候选词个数。数量越少选词越快，数量越多翻页更少。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -110,17 +110,17 @@ struct RimeSettingsView: View {
             .id("rime.pageSize")
 
             ToggleRow(
-                title: "默认简体",
+                title: String(localized: "默认简体"),
                 description: store.simplified
-                    ? "开启后使用 OpenCC 将结果转为简体中文输出。"
-                    : "关闭后保留词典原始字形。",
+                    ? String(localized: "开启后使用 OpenCC 将结果转为简体中文输出。")
+                    : String(localized: "关闭后保留词典原始字形。"),
                 isOn: $store.simplified
             )
             .id("rime.simplified")
         } header: {
             Text(RimeSettingsPageCopy.preferenceSectionHeader)
         } footer: {
-            Text("修改后如需部署，会在后台安静处理。")
+            Text(String(localized: "修改后如需部署，会在后台安静处理。"))
         }
         .onChange(of: store.simplified) { _, _ in
             commitRimeCandidatePreference(store)
@@ -129,18 +129,19 @@ struct RimeSettingsView: View {
 
     private func schemaStatusText(for schema: SchemaMetadata) -> String {
         if schema.schemaID == store.activeSchemaID {
-            return "当前使用"
+            return String(localized: "当前使用")
         }
         if schema.installed {
-            return "已安装"
+            return String(localized: "已安装")
         }
         switch store.downloadState {
         case .fetchingReleaseInfo, .downloading, .extracting, .postProcessing, .deploying:
-            return RimeSchemeCapabilityMatrix.isDistributionDownloadSubject(schema.schemaID) ? "正在下载" : "未安装"
+            return RimeSchemeCapabilityMatrix.isDistributionDownloadSubject(schema.schemaID)
+                ? String(localized: "正在下载") : String(localized: "未安装")
         case .failed(let failedSchemaID, _, _) where failedSchemaID == schema.schemaID:
-            return "下载失败"
+            return String(localized: "下载失败")
         default:
-            return "可下载"
+            return String(localized: "可下载")
         }
     }
 
@@ -185,7 +186,7 @@ private struct RimeSchemaDetailView: View {
                                     .foregroundStyle(.primary)
                                 CapsuleBadge(text: sourceText, color: sourceColor, style: .tinted)
                                 if schema.schemaID == store.activeSchemaID {
-                                    CapsuleBadge(text: "当前使用", color: .green, style: .tinted)
+                                    CapsuleBadge(text: String(localized: "当前使用"), color: .green, style: .tinted)
                                 }
                             }
 
@@ -200,7 +201,7 @@ private struct RimeSchemaDetailView: View {
                                 RimeSchemaMetricLabel(
                                     systemImage: schema.installed
                                         ? "checkmark.circle" : "arrow.down.circle",
-                                    text: schema.installed ? "已安装" : "可下载"
+                                    text: schema.installed ? String(localized: "已安装") : String(localized: "可下载")
                                 )
                                 RimeSchemaMetricLabel(
                                     systemImage: "internaldrive",
@@ -210,7 +211,7 @@ private struct RimeSchemaDetailView: View {
                                     RimeSchemaMetricLabel(systemImage: "tag", text: version)
                                 }
                                 if schema.requiresLua {
-                                    RimeSchemaMetricLabel(systemImage: "sparkles", text: "高级输入")
+                                    RimeSchemaMetricLabel(systemImage: "sparkles", text: String(localized: "高级输入"))
                                 }
                             }
                         }
@@ -225,9 +226,9 @@ private struct RimeSchemaDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(schema.name)方案信息")
-                .accessibilityHint("查看版本与下载来源")
+                .accessibilityHint(String(localized: "查看版本与下载来源"))
             } header: {
-                Text("方案信息")
+                Text(String(localized: "方案信息"))
             }
 
             schemaActionSections
@@ -241,7 +242,7 @@ private struct RimeSchemaDetailView: View {
                         schemaPendingSwitch = schema
                         showSchemaSwitchAlert = true
                     } label: {
-                        Label("使用", systemImage: "keyboard")
+                        Label(String(localized: "使用"), systemImage: "keyboard")
                     }
                     .disabled(store.deploymentState == .triggered || store.deploymentState == .deploying)
                 }
@@ -264,21 +265,21 @@ private struct RimeSchemaDetailView: View {
                 performLicenseAction(presentation.action, schemaID: presentation.schemaID)
             }
         }
-        .alert("切换输入方案？", isPresented: $showSchemaSwitchAlert) {
-            Button("切换并部署") {
+        .alert(String(localized: "切换输入方案？"), isPresented: $showSchemaSwitchAlert) {
+            Button(String(localized: "切换并部署")) {
                 guard let selectedSchema = schemaPendingSwitch else { return }
                 schemaPendingSwitch = nil
                 Task { await store.switchToSchema(selectedSchema.schemaID) }
             }
-            Button("取消", role: .cancel) {
+            Button(String(localized: "取消"), role: .cancel) {
                 schemaPendingSwitch = nil
             }
         } message: {
             Text(switchConfirmationMessage)
         }
-        .alert("确认卸载", isPresented: $showUninstallAlert) {
-            Button("取消", role: .cancel) {}
-            Button("卸载", role: .destructive) { store.uninstallSchema(schema.schemaID) }
+        .alert(String(localized: "确认卸载"), isPresented: $showUninstallAlert) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "卸载"), role: .destructive) { store.uninstallSchema(schema.schemaID) }
         } message: {
             Text("卸载\(schema.name)后，将自动切换回朙月拼音。已下载的词库文件将被删除。")
         }
@@ -318,9 +319,9 @@ private struct RimeSchemaDetailView: View {
                     }
                 )
             } header: {
-                Text("高级输入功能")
+                Text(String(localized: "高级输入功能"))
             } footer: {
-                Text("这里显示日期、时间、计算器等动态候选的准备状态；具体开关可在高级输入功能设置中调整。")
+                Text(String(localized: "这里显示日期、时间、计算器等动态候选的准备状态；具体开关可在高级输入功能设置中调整。"))
             }
         }
 
@@ -338,7 +339,7 @@ private struct RimeSchemaDetailView: View {
                     onShowLicense: { presentLicense(.download, schema: schema) }
                 )
             } header: {
-                Text("下载")
+                Text(String(localized: "下载"))
             }
         }
 
@@ -352,7 +353,7 @@ private struct RimeSchemaDetailView: View {
                     onRetry: { store.startDownload(schemaID: failedSchemaID) }
                 )
             } header: {
-                Text("下载失败")
+                Text(String(localized: "下载失败"))
             }
         }
 
@@ -367,7 +368,7 @@ private struct RimeSchemaDetailView: View {
                     onShowLicense: { presentLicense(.review, schema: schema) }
                 )
             } header: {
-                Text("管理")
+                Text(String(localized: "管理"))
             } footer: {
                 Text("更新、重新下载和卸载只影响\(schema.name)。默认方案会保留。")
             }
@@ -376,8 +377,8 @@ private struct RimeSchemaDetailView: View {
 
     private var sourceText: String {
         switch schema.source {
-        case .builtin: return "内置"
-        case .downloaded: return "开源方案"
+        case .builtin: return String(localized: "内置")
+        case .downloaded: return String(localized: "开源方案")
         }
     }
 
@@ -461,10 +462,10 @@ private struct SchemeLicensePresentation: Identifiable {
 
         var buttonTitle: String {
             switch self {
-            case .review: return "我已阅读"
+            case .review: return String(localized: "我已阅读")
             case .download: return SchemeLicenseDownloadCopy.agreeAndDownload
-            case .redownload: return "已阅读并重新下载"
-            case .checkForUpdate: return "已阅读并检查更新"
+            case .redownload: return String(localized: "已阅读并重新下载")
+            case .checkForUpdate: return String(localized: "已阅读并检查更新")
             }
         }
 
@@ -521,7 +522,7 @@ private struct RimeAdvancedInputStatusContent: View {
             }
 
             NavigationLink(destination: RimeAdvancedInputSettingsView(store: store)) {
-                Label("查看高级输入设置", systemImage: "slider.horizontal.3")
+                Label(String(localized: "查看高级输入设置"), systemImage: "slider.horizontal.3")
             }
             .font(.subheadline)
 

@@ -23,12 +23,12 @@ struct SchemaSelectionSection: View {
                 }
             }
         } header: {
-            Text("输入方案")
+            Text(String(localized: "输入方案"))
         } footer: {
             if store.activeSchemaID == "rime_ice" {
-                Text("雾凇拼音词库来源于社区维护的 rime-ice 项目，通过 OpenCC 实现简繁转换。部分高级功能（日期输入、计算器等）暂不可用。")
+                Text(String(localized: "雾凇拼音词库来源于社区维护的 rime-ice 项目，通过 OpenCC 实现简繁转换。部分高级功能（日期输入、计算器等）暂不可用。"))
             } else {
-                Text("基于 RIME 官方 Luna Pinyin 方案。更多方案请下载安装。")
+                Text(String(localized: "基于 RIME 官方 Luna Pinyin 方案。更多方案请下载安装。"))
             }
         }
     }

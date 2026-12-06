@@ -1,7 +1,42 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "下一项": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next item"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一项"
+          }
+        }
+      }
+    },
+    "中": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中"
+          }
+        }
+      }
+    },
     "中/英切换": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -18,6 +53,7 @@
       }
     },
     "中/英切换。": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -33,7 +69,25 @@
         }
       }
     },
+    "中文": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文"
+          }
+        }
+      }
+    },
     "九宫格": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -49,7 +103,25 @@
         }
       }
     },
+    "交通": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交通"
+          }
+        }
+      }
+    },
     "全键盘": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -65,7 +137,25 @@
         }
       }
     },
+    "关闭": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
     "关闭按键震动": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -82,6 +172,7 @@
       }
     },
     "关闭按键音": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -97,7 +188,25 @@
         }
       }
     },
+    "切换中文与英文输入。": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch between Chinese and English input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换中文与英文输入。"
+          }
+        }
+      }
+    },
     "切换到九宫格": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -114,6 +223,7 @@
       }
     },
     "切换到全键盘": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -130,6 +240,7 @@
       }
     },
     "切换到简体": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -146,6 +257,7 @@
       }
     },
     "切换到繁体": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -161,7 +273,25 @@
         }
       }
     },
+    "切换单次大写或大写锁定。": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle one-shot caps or caps lock."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换单次大写或大写锁定。"
+          }
+        }
+      }
+    },
     "切换布局": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -177,7 +307,42 @@
         }
       }
     },
+    "切换键盘": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换键盘"
+          }
+        }
+      }
+    },
+    "删除": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除"
+          }
+        }
+      }
+    },
     "删除光标前文字": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -193,7 +358,110 @@
         }
       }
     },
+    "删除光标前的字符。轻点删除一个；按住可连续删除。": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete characters before the cursor. Tap once to delete one; hold to keep deleting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除光标前的字符。轻点删除一个；按住可连续删除。"
+          }
+        }
+      }
+    },
+    "前往": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往"
+          }
+        }
+      }
+    },
+    "加入": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入"
+          }
+        }
+      }
+    },
+    "动物": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动物"
+          }
+        }
+      }
+    },
+    "单次大写": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-shot caps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单次大写"
+          }
+        }
+      }
+    },
+    "发送": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送"
+          }
+        }
+      }
+    },
     "取消": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -209,7 +477,93 @@
         }
       }
     },
+    "回车": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回车"
+          }
+        }
+      }
+    },
+    "大写": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppercase"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大写"
+          }
+        }
+      }
+    },
+    "大写锁定": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caps lock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大写锁定"
+          }
+        }
+      }
+    },
+    "字母键盘": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letters keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字母键盘"
+          }
+        }
+      }
+    },
+    "完成": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
     "将键盘高度恢复为默认值。": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -226,6 +580,7 @@
       }
     },
     "已关闭": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -242,6 +597,7 @@
       }
     },
     "已开启": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -257,7 +613,25 @@
         }
       }
     },
+    "手势": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestures"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手势"
+          }
+        }
+      }
+    },
     "打开按键震动": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -274,6 +648,7 @@
       }
     },
     "打开按键音": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -289,7 +664,59 @@
         }
       }
     },
+    "拼音": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼音"
+          }
+        }
+      }
+    },
+    "拼音输入": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinyin input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拼音输入"
+          }
+        }
+      }
+    },
+    "按住以选择其他键盘。": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to choose another keyboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住以选择其他键盘。"
+          }
+        }
+      }
+    },
     "按键震动": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -306,6 +733,7 @@
       }
     },
     "按键音": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -321,7 +749,59 @@
         }
       }
     },
+    "插入空格。左右滑动可移动光标。": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert a space. Slide left or right to move the cursor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插入空格。左右滑动可移动光标。"
+          }
+        }
+      }
+    },
+    "搜索": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索"
+          }
+        }
+      }
+    },
+    "数字键盘": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number pad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字键盘"
+          }
+        }
+      }
+    },
     "无法从键盘直接打开设置。请手动打开 Universe Keyboard。": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -338,6 +818,7 @@
       }
     },
     "无法粘贴纯文本": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -354,6 +835,7 @@
       }
     },
     "松手清空光标前文字": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -369,7 +851,25 @@
         }
       }
     },
+    "活动": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动"
+          }
+        }
+      }
+    },
     "确认": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -386,6 +886,7 @@
       }
     },
     "确认重置": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -401,7 +902,59 @@
         }
       }
     },
+    "空格": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空格"
+          }
+        }
+      }
+    },
+    "符号": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbols"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符号"
+          }
+        }
+      }
+    },
+    "符号键盘": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbols keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "符号键盘"
+          }
+        }
+      }
+    },
     "简体": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -418,6 +971,7 @@
       }
     },
     "简繁切换": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -433,7 +987,25 @@
         }
       }
     },
+    "紧急呼叫": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency call"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紧急呼叫"
+          }
+        }
+      }
+    },
     "繁体": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -449,7 +1021,178 @@
         }
       }
     },
+    "继续": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        }
+      }
+    },
+    "英": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英"
+          }
+        }
+      }
+    },
+    "英文": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文"
+          }
+        }
+      }
+    },
+    "英文输入": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文输入"
+          }
+        }
+      }
+    },
+    "表情": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emoji"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表情"
+          }
+        }
+      }
+    },
+    "表情键盘": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emoji keyboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表情键盘"
+          }
+        }
+      }
+    },
+    "路线": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路线"
+          }
+        }
+      }
+    },
+    "输入语言": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input language"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入语言"
+          }
+        }
+      }
+    },
+    "选定": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选定"
+          }
+        }
+      }
+    },
+    "选定首个候选词": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the first candidate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选定首个候选词"
+          }
+        }
+      }
+    },
     "重置": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -466,6 +1209,7 @@
       }
     },
     "键盘行高": {
+      "comment": "Keyboard extension UI copy",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -477,6 +1221,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "键盘行高"
+          }
+        }
+      }
+    },
+    "键盘页面": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘页面"
+          }
+        }
+      }
+    },
+    "雅虎搜索": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yahoo search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅虎搜索"
+          }
+        }
+      }
+    },
+    "食物": {
+      "comment": "Keyboard UI copy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "食物"
           }
         }
       }

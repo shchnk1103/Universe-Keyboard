@@ -7,16 +7,16 @@ import UniformTypeIdentifiers
 /// 导航入口（避免同一处通知设置出现两个入口）。
 enum RimeSyncSettingsCopy {
     /// 同步提醒开关标题（保留同步 Picker）。
-    static let reminderTitle = "同步完成时提醒"
+    static let reminderTitle = String(localized: "同步完成时提醒")
 
     /// 提醒区段标题。
-    static let reminderSectionTitle = "通知与提醒"
+    static let reminderSectionTitle = String(localized: "通知与提醒")
 
     /// 页脚里指向通知总开关位置的说明。
-    static let notificationCenterHint = "通知总开关在 通用 → 通知与提醒。"
+    static let notificationCenterHint = String(localized: "通知总开关在 通用 → 通知与提醒。")
 
     /// 云同步页不提供的通知中心导航入口标题（迁移后不应出现）。
-    static let removedNotificationCenterEntryTitle = "管理所有通知与 App 内提示"
+    static let removedNotificationCenterEntryTitle = String(localized: "管理所有通知与 App 内提示")
 }
 
 struct RimeSyncSettingsView: View {
@@ -45,7 +45,7 @@ struct RimeSyncSettingsView: View {
             }
         }
         .disabled(isSynchronizing)
-        .navigationTitle("RIME 云同步")
+        .navigationTitle(String(localized: "RIME 云同步"))
         .tint(.primary)
         .task {
             await notificationSettings.refreshAuthorizationStatus()
@@ -60,31 +60,34 @@ struct RimeSyncSettingsView: View {
             allowsMultipleSelection: false,
             onCompletion: handleFolderSelection
         )
-        .alert("同步 RIME 数据？", isPresented: $showStandardRimeSyncConfirmation) {
-            Button("取消", role: .cancel) {}
-            Button("开始同步") {
+        .alert(String(localized: "同步 RIME 数据？"), isPresented: $showStandardRimeSyncConfirmation) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "开始同步")) {
                 Task { await model.synchronizeAllNow() }
             }
         } message: {
             Text(
-                "这会先按 RIME 官方规则合并常用词快照、备份可移植 YAML/TXT，再同步 Universe 加密设置。请确认此时没有在使用键盘；标准 RIME 数据不由 Universe 端到端加密。完成后不会替你开启自动同步。"
+                String(
+                    localized:
+                        "这会先按 RIME 官方规则合并常用词快照、备份可移植 YAML/TXT，再同步 Universe 加密设置。请确认此时没有在使用键盘；标准 RIME 数据不由 Universe 端到端加密。完成后不会替你开启自动同步。"
+                )
             )
         }
-        .alert("断开同步？", isPresented: $showDisconnectConfirmation) {
-            Button("取消", role: .cancel) {}
-            Button("断开", role: .destructive) {
+        .alert(String(localized: "断开同步？"), isPresented: $showDisconnectConfirmation) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "断开"), role: .destructive) {
                 Task { await model.disconnect(deleteRemoteData: false) }
             }
         } message: {
-            Text("本机将停止 Universe 私密设置同步。已生成的 RIME 标准同步目录和其他设备数据会保留。")
+            Text(String(localized: "本机将停止 Universe 私密设置同步。已生成的 RIME 标准同步目录和其他设备数据会保留。"))
         }
-        .alert("删除云端同步数据？", isPresented: $showRemoteDeletionConfirmation) {
-            Button("取消", role: .cancel) {}
-            Button("删除并断开", role: .destructive) {
+        .alert(String(localized: "删除云端同步数据？"), isPresented: $showRemoteDeletionConfirmation) {
+            Button(String(localized: "取消"), role: .cancel) {}
+            Button(String(localized: "删除并断开"), role: .destructive) {
                 Task { await model.disconnect(deleteRemoteData: true) }
             }
         } message: {
-            Text("这只会删除当前同步位置中的 universe-rime-sync 加密设置包，并清除本机同步密钥。RIME 标准同步目录和其他设备数据不会被删除。")
+            Text(String(localized: "这只会删除当前同步位置中的 universe-rime-sync 加密设置包，并清除本机同步密钥。RIME 标准同步目录和其他设备数据不会被删除。"))
         }
     }
 
@@ -112,7 +115,7 @@ struct RimeSyncSettingsView: View {
 
             if model.isConfigured {
                 AppActionButton(
-                    title: "立即同步",
+                    title: String(localized: "立即同步"),
                     systemImage: "arrow.triangle.2.circlepath",
                     prominence: .primary
                 ) {
@@ -125,7 +128,7 @@ struct RimeSyncSettingsView: View {
                 .disabled(isSynchronizing)
             } else if model.folderSelectionNeedsRepair {
                 AppActionButton(
-                    title: "重新选择同步文件夹",
+                    title: String(localized: "重新选择同步文件夹"),
                     systemImage: "folder.badge.questionmark",
                     prominence: .primary
                 ) {
@@ -133,16 +136,16 @@ struct RimeSyncSettingsView: View {
                 }
             }
         } header: {
-            Text("同步状态")
+            Text(String(localized: "同步状态"))
         } footer: {
-            Text("选择共享文件夹后，“立即同步”会先同步常用词，再同步 Universe 私密设置。键盘输入始终保持离线。")
+            Text(String(localized: "选择共享文件夹后，“立即同步”会先同步常用词，再同步 Universe 私密设置。键盘输入始终保持离线。"))
         }
     }
 
     private var automaticSyncSection: some View {
         Section {
             Toggle(
-                "自动同步",
+                String(localized: "自动同步"),
                 isOn: Binding(
                     get: { model.automaticSyncEnabled },
                     set: { model.setAutomaticSyncEnabled($0) }
@@ -160,8 +163,8 @@ struct RimeSyncSettingsView: View {
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("RIME 标准同步")
-                        Text("合并常用词和候选学习，并按 RIME 官方规则备份每台设备的配置。")
+                        Text(String(localized: "RIME 标准同步"))
+                        Text(String(localized: "合并常用词和候选学习，并按 RIME 官方规则备份每台设备的配置。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -175,8 +178,8 @@ struct RimeSyncSettingsView: View {
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Universe 设置同步")
-                        Text("同步方案、候选数量、简繁、模糊音等 App 设置，并使用端到端加密。")
+                        Text(String(localized: "Universe 设置同步"))
+                        Text(String(localized: "同步方案、候选数量、简繁、模糊音等 App 设置，并使用端到端加密。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -184,7 +187,7 @@ struct RimeSyncSettingsView: View {
                 .toggleStyle(.appSwitch)
 
                 Picker(
-                    "同步间隔",
+                    String(localized: "同步间隔"),
                     selection: Binding(
                         get: { model.automaticSyncCadence },
                         set: { model.setAutomaticSyncCadence($0) }
@@ -204,7 +207,7 @@ struct RimeSyncSettingsView: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("自动同步")
+            Text(String(localized: "自动同步"))
         } footer: {
             Text(
                 "\(model.automaticSyncScheduleText) 总开关关闭后，两项都不会自动运行；“立即同步”仍会完整同步两部分。同步间隔表示两次尝试之间至少等待多久，不保证固定时刻。RIME 标准同步会在键盘正在使用时跳过。"
@@ -217,7 +220,7 @@ struct RimeSyncSettingsView: View {
             RimeSyncNotificationControls(
                 model: notificationSettings,
                 title: RimeSyncSettingsCopy.reminderTitle,
-                detail: "选择手动或自动同步时需要提醒你的内容。",
+                detail: String(localized: "选择手动或自动同步时需要提醒你的内容。"),
                 isSyncMethodConfigured: model.provider != .none
             )
         } header: {
@@ -233,7 +236,7 @@ struct RimeSyncSettingsView: View {
 
     private var providerSection: some View {
         Section {
-            Picker("同步方式", selection: providerBinding) {
+            Picker(String(localized: "同步方式"), selection: providerBinding) {
                 ForEach(RimeSyncProvider.allCases) { provider in
                     Text(provider.title).tag(provider)
                 }
@@ -241,14 +244,14 @@ struct RimeSyncSettingsView: View {
 
             switch model.provider {
             case .none:
-                Text("选择共享文件夹可启用与其他 RIME 输入法兼容的标准同步；WebDAV 只同步 Universe 私密设置。")
+                Text(String(localized: "选择共享文件夹可启用与其他 RIME 输入法兼容的标准同步；WebDAV 只同步 Universe 私密设置。"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             case .localFolder:
                 HStack {
                     Label(localFolderTitle, systemImage: "folder.badge.gearshape")
                     Spacer()
-                    Button(model.folderName == nil ? "选择" : "重新选择") {
+                    Button(model.folderName == nil ? String(localized: "选择") : String(localized: "重新选择")) {
                         showFolderPicker = true
                     }
                 }
@@ -258,21 +261,23 @@ struct RimeSyncSettingsView: View {
                         .foregroundStyle(.orange)
                 }
             case .webDAV:
-                TextField("服务器地址", text: $model.webDAVURL, prompt: Text("https://example.com/dav/user"))
-                    .keyboardType(.URL)
+                TextField(
+                    String(localized: "服务器地址"), text: $model.webDAVURL, prompt: Text("https://example.com/dav/user")
+                )
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                TextField(String(localized: "用户名"), text: $model.webDAVUsername)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("用户名", text: $model.webDAVUsername)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("密码或应用专用密码", text: $model.webDAVPassword)
+                SecureField(String(localized: "密码或应用专用密码"), text: $model.webDAVPassword)
                     .textContentType(.password)
-                AppActionButton(title: "保存 WebDAV 设置", systemImage: "checkmark") {
+                AppActionButton(title: String(localized: "保存 WebDAV 设置"), systemImage: "checkmark") {
                     Task { await model.saveWebDAVConfiguration() }
                 }
             }
         } header: {
-            Text("同步方式")
+            Text(String(localized: "同步方式"))
         } footer: {
             Text(providerFooter)
         }
@@ -282,11 +287,13 @@ struct RimeSyncSettingsView: View {
         Section {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.canSynchronizeStandardRimeData ? "RIME 标准资料" : "Universe RIME 设置")
                     Text(
                         model.canSynchronizeStandardRimeData
-                            ? "常用词快照、custom YAML/TXT 和方案选择"
-                            : "方案、候选数量、简繁、模糊音和高级输入"
+                            ? String(localized: "RIME 标准资料") : String(localized: "Universe RIME 设置"))
+                    Text(
+                        model.canSynchronizeStandardRimeData
+                            ? String(localized: "常用词快照、custom YAML/TXT 和方案选择")
+                            : String(localized: "方案、候选数量、简繁、模糊音和高级输入")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -298,11 +305,11 @@ struct RimeSyncSettingsView: View {
 
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("自定义配置文件")
+                    Text(String(localized: "自定义配置文件"))
                     Text(
                         model.canSynchronizeStandardRimeData
-                            ? "按 RIME 官方规则备份到每台设备的目录"
-                            : "需要选择 RIME 标准文件夹后才会同步"
+                            ? String(localized: "按 RIME 官方规则备份到每台设备的目录")
+                            : String(localized: "需要选择 RIME 标准文件夹后才会同步")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -314,11 +321,11 @@ struct RimeSyncSettingsView: View {
 
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("候选学习记录")
+                    Text(String(localized: "候选学习记录"))
                     Text(
                         model.canSynchronizeStandardRimeData
-                            ? "通过官方常用词快照合并，不复制运行数据库"
-                            : "当前不会上传你的输入习惯"
+                            ? String(localized: "通过官方常用词快照合并，不复制运行数据库")
+                            : String(localized: "当前不会上传你的输入习惯")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -328,23 +335,23 @@ struct RimeSyncSettingsView: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("同步内容")
+            Text(String(localized: "同步内容"))
         } footer: {
             Text(
                 model.canSynchronizeStandardRimeData
-                    ? "共享文件夹中的资料可被兼容的 RIME 输入法读取。输入洞察、诊断日志、运行数据库和下载资源不会同步。"
-                    : "私密设置同步不包含用户词典、输入洞察、诊断日志或键盘输入。")
+                    ? String(localized: "共享文件夹中的资料可被兼容的 RIME 输入法读取。输入洞察、诊断日志、运行数据库和下载资源不会同步。")
+                    : String(localized: "私密设置同步不包含用户词典、输入洞察、诊断日志或键盘输入。"))
         }
     }
 
     private var securitySection: some View {
         Section {
-            Label("端到端加密", systemImage: "lock.shield.fill")
+            Label(String(localized: "端到端加密"), systemImage: "lock.shield.fill")
                 .foregroundStyle(model.recoveryCode.isEmpty ? .secondary : .primary)
 
             if !model.recoveryCode.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("恢复码")
+                    Text(String(localized: "恢复码"))
                         .font(.subheadline.weight(.medium))
                     Text(model.recoveryCode)
                         .font(.caption.monospaced())
@@ -352,14 +359,14 @@ struct RimeSyncSettingsView: View {
                         .foregroundStyle(.secondary)
 
                     AppActionButton(
-                        title: "保存恢复码",
+                        title: String(localized: "保存恢复码"),
                         systemImage: "square.and.arrow.up",
                         prominence: .primary,
                         shareText: model.recoveryCode
                     )
 
                     AppActionButton(
-                        title: "使用已有恢复码",
+                        title: String(localized: "使用已有恢复码"),
                         systemImage: "key.fill"
                     ) {
                         showRecoveryCodeImport.toggle()
@@ -374,18 +381,18 @@ struct RimeSyncSettingsView: View {
                 recoveryCodeImportFields
             }
         } header: {
-            Text("Universe 私密设置")
+            Text(String(localized: "Universe 私密设置"))
         } footer: {
-            Text("恢复码只用于 Universe 加密设置包。它不会加密 RIME 标准同步资料；恢复码丢失后无法读取私密设置包。")
+            Text(String(localized: "恢复码只用于 Universe 加密设置包。它不会加密 RIME 标准同步资料；恢复码丢失后无法读取私密设置包。"))
         }
     }
 
     private var recoveryCodeImportFields: some View {
         Group {
-            SecureField("输入另一台设备的恢复码", text: $model.recoveryCodeInput)
+            SecureField(String(localized: "输入另一台设备的恢复码"), text: $model.recoveryCodeInput)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("导入恢复码") {
+            Button(String(localized: "导入恢复码")) {
                 Task {
                     await model.importRecoveryCode()
                     if model.recoveryCodeInput.isEmpty {
@@ -399,16 +406,16 @@ struct RimeSyncSettingsView: View {
 
     private var managementSection: some View {
         Section {
-            Button("断开本机同步", role: .destructive) {
+            Button(String(localized: "断开本机同步"), role: .destructive) {
                 showDisconnectConfirmation = true
             }
             .disabled(isSynchronizing)
-            Button("删除云端数据并断开", role: .destructive) {
+            Button(String(localized: "删除云端数据并断开"), role: .destructive) {
                 showRemoteDeletionConfirmation = true
             }
             .disabled(isSynchronizing)
         } header: {
-            Text("管理")
+            Text(String(localized: "管理"))
         }
     }
 
@@ -425,10 +432,10 @@ struct RimeSyncSettingsView: View {
 
     private var statusTitle: String {
         switch model.status {
-        case .syncing(_): return "正在同步"
-        case .succeeded(_, _): return "同步正常"
-        case .failed: return "需要处理"
-        case .idle, .notConfigured: return model.isConfigured ? "同步已配置" : "设置云同步"
+        case .syncing(_): return String(localized: "正在同步")
+        case .succeeded(_, _): return String(localized: "同步正常")
+        case .failed: return String(localized: "需要处理")
+        case .idle, .notConfigured: return model.isConfigured ? String(localized: "同步已配置") : String(localized: "设置云同步")
         }
     }
 
@@ -448,19 +455,19 @@ struct RimeSyncSettingsView: View {
     private var providerFooter: String {
         switch model.provider {
         case .none:
-            return "当前没有数据离开设备。"
+            return String(localized: "当前没有数据离开设备。")
         case .localFolder:
             if model.folderSelectionNeedsRepair {
-                return "新选择未生效；同步已暂停，请重新选择一个可写文件夹。"
+                return String(localized: "新选择未生效；同步已暂停，请重新选择一个可写文件夹。")
             }
-            return "所选文件夹就是 RIME 的共享资料夹。请在其他设备的 RIME 中配置同一路径；里面的标准 RIME 资料不由 Universe 加密。"
+            return String(localized: "所选文件夹就是 RIME 的共享资料夹。请在其他设备的 RIME 中配置同一路径；里面的标准 RIME 资料不由 Universe 加密。")
         case .webDAV:
-            return "推荐使用 HTTPS。WebDAV 仅存放加密的 Universe 私密设置，不能直接供其他 RIME 输入法作为 sync_dir 使用。"
+            return String(localized: "推荐使用 HTTPS。WebDAV 仅存放加密的 Universe 私密设置，不能直接供其他 RIME 输入法作为 sync_dir 使用。")
         }
     }
 
     private var localFolderTitle: String {
-        guard let folderName = model.folderName else { return "尚未选择文件夹" }
+        guard let folderName = model.folderName else { return String(localized: "尚未选择文件夹") }
         return model.folderSelectionNeedsRepair ? "之前的：\(folderName)" : folderName
     }
 
@@ -529,7 +536,7 @@ private final class PreviewNotificationClient: AppNotificationClient {
     func cancelPendingNotification(identifier: String) async {}
 }
 
-#Preview("未配置") {
+#Preview(String(localized: "未配置")) {
     NavigationStack {
         RimeSyncSettingsView(
             model: previewSyncModel(),
@@ -538,19 +545,19 @@ private final class PreviewNotificationClient: AppNotificationClient {
     }
 }
 
-#Preview("同步失败") {
+#Preview(String(localized: "同步失败")) {
     NavigationStack {
         RimeSyncSettingsView(
             model: previewSyncModel(
                 provider: .webDAV,
-                status: .failed("WebDAV 认证失败，请检查账号和权限。")
+                status: .failed(String(localized: "WebDAV 认证失败，请检查账号和权限。"))
             ),
             notificationSettings: previewNotificationSettings()
         )
     }
 }
 
-#Preview("RIME 标准同步") {
+#Preview(String(localized: "RIME 标准同步")) {
     NavigationStack {
         RimeSyncSettingsView(
             model: previewSyncModel(provider: .localFolder, status: .idle),

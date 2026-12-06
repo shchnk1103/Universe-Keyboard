@@ -44,7 +44,7 @@ extension AppOperationToastState {
         case .triggered, .deploying:
             self.init(
                 source: .deployment,
-                message: "正在应用 RIME 设置…",
+                message: String(localized: "正在应用 RIME 设置…"),
                 systemImage: "arrow.triangle.2.circlepath",
                 tone: .progress,
                 automaticallyDismisses: false
@@ -52,7 +52,7 @@ extension AppOperationToastState {
         case .deployed:
             self.init(
                 source: .deployment,
-                message: "RIME 设置已生效",
+                message: String(localized: "RIME 设置已生效"),
                 systemImage: "checkmark.circle.fill",
                 tone: .success,
                 automaticallyDismisses: true
@@ -60,7 +60,7 @@ extension AppOperationToastState {
         case .failed:
             self.init(
                 source: .deployment,
-                message: "RIME 部署失败，请进入 RIME 方案设置重试",
+                message: String(localized: "RIME 部署失败，请进入 RIME 方案设置重试"),
                 systemImage: "xmark.circle.fill",
                 tone: .failure,
                 automaticallyDismisses: false
@@ -155,7 +155,7 @@ extension AppOperationToastState {
             source: .layout,
             message: message,
             systemImage: succeeded ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
-            tone: succeeded ? .success : (message.contains("失败") ? .failure : .info),
+            tone: succeeded ? .success : (message.contains(String(localized: "失败")) ? .failure : .info),
             automaticallyDismisses: true
         )
     }
