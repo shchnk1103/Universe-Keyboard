@@ -27,6 +27,14 @@ Log   PM-LOG/suggestions-ledger.md  append-only human-readable ledger (one row p
   verify            assert archived-row count == pre-migration row count
   digest            early-upgrade block first (unlinked P0/P1 and unlinked repeats),
                     then repeats (count>=2, still open) with their register link state.
+  verify-report REPORT  read-only: print every suggestion of one report as
+                    SUGGEST-REGISTERED / SUGGEST-MISSING / SUGGEST-UNPARSED;
+                    exit 1 when anything is missing/unparsed, else 0. Never writes.
+  register_report(REPORT, TASK)  library entry (KOS-SUGGEST-AUTOREG-001): register
+                    every suggestion of a returned report through the same code
+                    path as `add` (same [task, report-sha8, text] idempotency key).
+                    Called by kos-pm-poll.py `ack`; creates `auto-<hash8>` topics,
+                    never auto-links, never changes priority.
 Statuses that close a topic: rejected, done.
 """
 import argparse
@@ -350,59 +358,83 @@ def validate_status(status, task='', evidence='', reason=''):
         die('已采纳需要挂接任务 ID')
 
 
-def cmd_add(a, db):
-    # KOS-SUGGESTION-BACKLOG-SPLIT-001: accept canonical English statuses and
-    # Chinese aliases; store the canonical form in the record.
-    raw_status = a.status
-    if raw_status not in STATUSES and canon_status(raw_status) not in CANON_STATUSES:
-        die('status 只能是：' + ' / '.join(STATUSES) + ' / ' + ' / '.join(CANON_STATUSES))
-    canon = canon_status(raw_status)
-    # Pass the RAW status (not canon) so the 已采纳-needs-task-id guard in
-    # validate_status sees the original Chinese alias and can enforce it.
-    validate_status(raw_status, a.target_task or a.link, ' '.join((a.evidence, a.note)), a.reason)
-    reg = a.register or REGISTER
-    if a.link and not link_ok(a.link, reg):
-        die(f'登记簿里没有 {a.link}（kos-q 或 KOS-IMPROVEMENT-REGISTER.md 的 Oxx 编号）；先登记再 --link')
-    if not os.path.exists(a.report):
-        die(f'报告不存在：{a.report}')
-    rsha = sha8(a.report)
-    t = db['topics'].setdefault(a.topic, {'count': 0, 'status': canon, 'link': '', 'layer': a.layer,
-                                          'priority': DEFAULT_PRIORITY, 'first': TODAY, 'sources': []})
+def log_ledger(topic, t, text, task, rsha, layer):
+    """Append one row to the human-readable, append-only ledger."""
+    row = (f'| {TODAY} | {task} | {rsha} | {text.replace("|", "／")} | {layer} | '
+           f'{t["status"]}｜主题 {topic} 第 {t["count"]} 次｜挂 {t["link"] or "未挂"} |\n')
+    with open(LEDGER, 'a', encoding='utf-8') as f:
+        f.write(row)
+
+
+def apply_mention(db, topic, text, task, rsha, status='open', layer='KOS 流程',
+                  report='', register='', evidence='', reason='', link='', note='',
+                  auto_promote=True):
+    """Record one mention of *text* under *topic* — the single mutation path.
+
+    Shared by `add` (auto_promote=True, its historical behaviour) and by
+    `register_report` (KOS-SUGGEST-AUTOREG-001, auto_promote=False). Keeping one
+    implementation is what makes the idempotency key `[task, rsha, text]`, the
+    `count` rule and the closed→open notice identical on both paths.
+
+    Never persists anything itself: the caller owns save()/log_ledger(), so a
+    duplicate mention leaves SUGGESTIONS.json byte-identical.
+
+    Returns a dict:
+      duplicate   True when this [task, rsha, text] source is already recorded
+      grew        True when this is a new independent mention (count +1)
+      count       the topic's repeat count after the call
+      reopened    True when a closed topic was reopened by a new mention
+      known       True when the topic already existed before this call
+      promoted    the new Oxx register id when the count>=3 auto-promote ran
+      lint        lint-blocked / lint-unverifiable when auto-approval was withheld
+      lint_rules  failing report-lint rule names for lint-blocked
+    """
+    out = {'duplicate': False, 'grew': False, 'count': 0, 'reopened': False,
+           'known': topic in db['topics'], 'promoted': None,
+           'lint': None, 'lint_rules': []}
+    t = db['topics'].setdefault(topic, {'count': 0, 'status': canon_status(status), 'link': '',
+                                        'layer': layer, 'priority': DEFAULT_PRIORITY,
+                                        'first': TODAY, 'sources': []})
     # Migrate old Chinese-status records to canonical on touch.
     if t['status'] not in CANON_STATUSES:
         t['status'] = canon_status(t['status'])
     if 'priority' not in t:
         t['priority'] = DEFAULT_PRIORITY
-    key = [a.task, rsha, a.text]
+    key = [task, rsha, text]
     if any(s[:3] == key for s in t['sources']):
-        die(f'已登记过（同一报告同一句）：{a.topic}', 0)
-    grew = independent(t, a.task, rsha)
+        out['duplicate'] = True
+        out['count'] = t['count']
+        return out
+    grew = independent(t, task, rsha)
+    out['grew'] = grew
     if grew:
         t['count'] += 1
     t['last'] = TODAY
     t['sources'].append(key + [TODAY])
-    if a.evidence:
-        t['evidence'] = a.evidence
-    if a.reason:
-        t['reason'] = a.reason
-    if a.target_task or a.link:
-        t['link'] = a.target_task or a.link
-    if a.note:
-        t['note'] = a.note
+    if evidence:
+        t['evidence'] = evidence
+    if reason:
+        t['reason'] = reason
+    if link:
+        t['link'] = link
+    if note:
+        t['note'] = note
     if grew and t['count'] > 1 and is_closed(t):
-        print(f'注意：主题 {a.topic} 原状态为「{t["status"]}」却再次被提出，已改回 open')
+        print(f'注意：主题 {topic} 原状态为「{t["status"]}」却再次被提出，已改回 open')
         t['status'] = 'open'
+        out['reopened'] = True
     elif grew and t['count'] == 1:
-        t['status'] = canon
-    if t['count'] >= 3 and not t['link']:
+        t['status'] = canon_status(status)
+    if t['count'] >= 3 and not t['link'] and auto_promote:
         # KOS-LINT-PRECHECK-001: 自动批准授予前先对关联报告跑 report-lint 预检
         # （fail-closed）。lint 失败/无法核验 → 扣留批准，条目记 lint-blocked /
         # lint-unverifiable（lint_rules 记失败规则名）；不删除任何条目、不自动
         # 合并；lint 干净 → 行为不变（照旧自动入账）。
-        state, rules = lint_precheck(a.report)
+        state, rules = lint_precheck(report)
         if state == LINT_BLOCKED:
             t['lint'] = LINT_BLOCKED
             t['lint_rules'] = rules
+            out['lint'], out['lint_rules'] = LINT_BLOCKED, rules
             print('自动批准扣留（lint-blocked）：关联报告未通过 report-lint，不自动入账')
             for r in rules:
                 print('  lint 失败规则：' + r)
@@ -410,21 +442,48 @@ def cmd_add(a, db):
         elif state == LINT_UNVERIFIABLE:
             t['lint'] = LINT_UNVERIFIABLE
             t.pop('lint_rules', None)
+            out['lint'] = LINT_UNVERIFIABLE
             print('自动批准扣留（lint-unverifiable）：关联报告无法核验 lint，不自动入账、不静默批准')
         else:
             t.pop('lint_rules', None)
             t.pop('lint', None)
             # KOS-SUGGEST-AUTO-PROMOTE-001: auto-register one new Oxx row (待Human拍板)
             # and bind it; never auto-立项为 待实施, never change any priority/rank.
-            new_id = auto_register(reg, a.topic, a.text, a.task, rsha, t['count'])
+            new_id = auto_register(register, topic, text, task, rsha, t['count'])
             if new_id:
                 t['link'] = new_id
-                print(f'自动入账：主题「{a.topic}」第 {t["count"]} 次独立提及，已在登记簿追加 {new_id}（{AUTO_STATUS}）并自动挂接')
+                out['promoted'] = new_id
+                print(f'自动入账：主题「{topic}」第 {t["count"]} 次独立提及，已在登记簿追加 {new_id}（{AUTO_STATUS}）并自动挂接')
+    out['count'] = t['count']
+    return out
+
+
+def cmd_add(a, db):
+    # KOS-SUGGESTION-BACKLOG-SPLIT-001: accept canonical English statuses and
+    # Chinese aliases; store the canonical form in the record.
+    raw_status = a.status
+    if raw_status not in STATUSES and canon_status(raw_status) not in CANON_STATUSES:
+        die('status 只能是：' + ' / '.join(STATUSES) + ' / ' + ' / '.join(CANON_STATUSES))
+    # Pass the RAW status (not canon) so the 已采纳-needs-task-id guard in
+    # validate_status sees the original Chinese alias and can enforce it.
+    # （规范值由 apply_mention 内部换算，与旧路径同一处代码。）
+    validate_status(raw_status, a.target_task or a.link, ' '.join((a.evidence, a.note)), a.reason)
+    reg = a.register or REGISTER
+    if a.link and not link_ok(a.link, reg):
+        die(f'登记簿里没有 {a.link}（kos-q 或 KOS-IMPROVEMENT-REGISTER.md 的 Oxx 编号）；先登记再 --link')
+    if not os.path.exists(a.report):
+        die(f'报告不存在：{a.report}')
+    rsha = sha8(a.report)
+    res = apply_mention(db, a.topic, a.text, a.task, rsha, status=a.status,
+                        layer=a.layer, report=a.report, register=reg,
+                        evidence=a.evidence, reason=a.reason,
+                        link=a.target_task or a.link, note=a.note)
+    if res['duplicate']:
+        die(f'已登记过（同一报告同一句）：{a.topic}', 0)
     save(db)
-    text = a.text.replace('|', '／')
-    with open(LEDGER, 'a', encoding='utf-8') as f:
-        f.write(f'| {TODAY} | {a.task} | {rsha} | {text} | {a.layer} | {t["status"]}｜主题 {a.topic} 第 {t["count"]} 次｜挂 {t["link"] or "未挂"} |\n')
-    if grew:
+    t = db['topics'][a.topic]
+    log_ledger(a.topic, t, a.text, a.task, rsha, a.layer)
+    if res['grew']:
         print(f'已登记：{a.topic} 第 {t["count"]} 次（状态 {t["status"]}，挂 {t["link"] or "未挂"}）')
     else:
         print(f'已记录转述：{a.topic}（同任务/同报告重复，不重复计数，仍第 {t["count"]} 次；挂 {t["link"] or "未挂"}）')
@@ -433,12 +492,153 @@ def cmd_add(a, db):
               + ('' if t['link'] else '，尚未挂登记簿，先 kos-suggest.py link 再处理'))
 
 
+def registered_texts(db, rsha):
+    """Normalized texts already recorded for one report (any task).
+
+    This is the one "已登记?" rule: `pending`/`check-task`/`verify-report` and
+    `register_report` all read it, so a report's suggestions cannot be pending on
+    one surface and registered on another.
+    """
+    return {normalize(s[2]) for t in db['topics'].values()
+            for s in t.get('sources', []) if len(s) > 2 and s[1] == rsha}
+
+
 def pending_items(report, db, items):
-    rsha = sha8(report)
-    done = {normalize(s[2]) for t in db['topics'].values() for s in t['sources'] if s[1] == rsha}
+    done = registered_texts(db, sha8(report))
     items = list({normalize(i): i for i in items}.values())
     matched = {i for i in items if normalize(i) in done}
     return items, matched
+
+
+# KOS-SUGGEST-AUTOREG-001：员工返报告后自动、幂等地登记「观察与改进意见」。
+# 复用本文件既有的解析（section_items / is_none_item / normalize）、独立的判定
+# （independent）与 add 的同一条写入路径（apply_mention），不建第二套台账。
+AUTO_TOPIC_PREFIX = 'auto-'
+AUTOREG_LAYER = 'KOS 流程'
+SUGGEST_REGISTERED = 'SUGGEST-REGISTERED'
+SUGGEST_MISSING = 'SUGGEST-MISSING'
+SUGGEST_UNPARSED = 'SUGGEST-UNPARSED'
+SUGGEST_NO_SECTION = 'SUGGEST-NO-SECTION'
+UNPARSED_REASON = 'normalize() 后为空：整条只有标点/空白，无可登记内容'
+
+
+def auto_topic_key(text):
+    """Deterministic topic key for a brand-new suggestion: auto-<sha256(norm)[:8]>."""
+    return AUTO_TOPIC_PREFIX + hashlib.sha256(
+        normalize(text).encode('utf-8')).hexdigest()[:8]
+
+
+def topic_for_text(db, text):
+    """Reuse an existing topic whose stored text normalizes identically.
+
+    Never invents a semantic mapping: identical normalized text → that topic,
+    otherwise the deterministic auto-key.
+    """
+    n = normalize(text)
+    if not n:
+        return None
+    for k in sorted(db['topics']):
+        for s in db['topics'][k].get('sources', []):
+            if len(s) > 2 and normalize(s[2]) == n:
+                return k
+    return auto_topic_key(text)
+
+
+def classify_report(report, db):
+    """Read-only per-item classification of one report's suggestions.
+
+    Returns dict(section, registered, missing, unparsed). `section` is False when
+    the report has no 观察与改进意见/Findings heading at all.
+    """
+    items = section_items(report) if os.path.isfile(report) else None
+    out = {'section': items is not None, 'registered': [], 'missing': [], 'unparsed': []}
+    items = items or []
+    done = registered_texts(db, sha8(report)) if items else set()
+    for text in items:
+        n = normalize(text)
+        if not n:
+            out['unparsed'].append(text)
+        elif n in done:
+            out['registered'].append(text)
+        else:
+            out['missing'].append(text)
+    return out
+
+
+def register_report(report, task='', db=None, layer=AUTOREG_LAYER, ledger=True):
+    """Register every suggestion of a returned report — idempotent, never raises on data.
+
+    Called by `kos-pm-poll.py ack` (KOS-SUGGEST-AUTOREG-001). Empty sections and
+    "no suggestions" sentinels register nothing (section_items/is_none_item decide
+    that); items already recorded for this very report sha are skipped, so
+    re-running on the same report rewrites nothing. New topics are `open`,
+    layer `KOS 流程`, unlinked, P2 — same as `add` — and the count>=3 auto-promote
+    into KOS-IMPROVEMENT-REGISTER.md stays an `add`-only behaviour: automatic
+    registration records evidence, it never links or approves on the Human's behalf.
+
+    Returns dict(section, registered=[(topic, text)], duplicate=[(topic, text)],
+    unparsed=[text], wrote=bool); nothing is written when nothing changed.
+    """
+    if db is None:
+        db = load()
+    out = {'section': False, 'registered': [], 'duplicate': [], 'unparsed': [], 'wrote': False}
+    items = section_items(report) if os.path.isfile(report) else None
+    out['section'] = items is not None
+    if not items:
+        return out
+    rsha = sha8(report)
+    changed = False
+    for text in items:
+        if not normalize(text):
+            out['unparsed'].append(text)
+            print(f'{SUGGEST_UNPARSED} {text} ｜ reason={UNPARSED_REASON}')
+            continue
+        topic = topic_for_text(db, text)
+        if normalize(text) in registered_texts(db, rsha):
+            out['duplicate'].append((topic, text))
+            continue
+        res = apply_mention(db, topic, text, task, rsha, status='open', layer=layer,
+                            evidence=f'{report} sha256={_sha256_file(report)}',
+                            auto_promote=False)
+        if res['duplicate']:
+            out['duplicate'].append((topic, text))
+            continue
+        changed = True
+        out['registered'].append((topic, text))
+        if ledger and os.path.isdir(os.path.dirname(LEDGER)):
+            try:
+                log_ledger(topic, db['topics'][topic], text, task, rsha, layer)
+            except OSError as exc:
+                print(f'警告：台账追加失败（不影响登记）：{LEDGER}: {exc}')
+        print(f'{SUGGEST_REGISTERED} {topic} ｜ {"旧主题" if res["known"] else "新主题"}'
+              f' 第 {res["count"]} 次 ｜ {text[:160]}')
+    if changed:
+        save(db)
+        out['wrote'] = True
+    return out
+
+
+def cmd_verify_report(a, db):
+    """Read-only: print each suggestion of one report as registered/missing/unparsed.
+
+    Exit 1 when anything is missing or unparsed, else 0. Never writes (no
+    SUGGESTIONS.json load/save side effect, no ledger row, no REPORT_ACK touch).
+    """
+    if not os.path.isfile(a.report):
+        die(f'报告不存在：{a.report}')
+    res = classify_report(a.report, db)
+    if not res['section']:
+        print(f'{SUGGEST_NO_SECTION} {a.report}')
+    for text in res['registered']:
+        print(f'{SUGGEST_REGISTERED} {text[:200]}')
+    for text in res['missing']:
+        print(f'{SUGGEST_MISSING} {text[:200]}')
+    for text in res['unparsed']:
+        print(f'{SUGGEST_UNPARSED} {text[:200]} ｜ reason={UNPARSED_REASON}')
+    print(f'SUGGEST-VERIFY section={"yes" if res["section"] else "no"} '
+          f'registered={len(res["registered"])} missing={len(res["missing"])} '
+          f'unparsed={len(res["unparsed"])}')
+    return 1 if (res['missing'] or res['unparsed']) else 0
 
 
 def _open_topics_sorted(db):
@@ -922,6 +1122,8 @@ def main():
     a.add_argument('--task', default=''); a.add_argument('--target-task', default=''); a.add_argument('--evidence', default=''); a.add_argument('--note', default=''); a.add_argument('--reason', default='')
     a = s.add_parser('pending'); a.add_argument('report', nargs='?', default='')
     a = s.add_parser('check-task'); a.add_argument('task_dir')
+    a = s.add_parser('verify-report')
+    a.add_argument('report', help='报告路径（只读：逐条打印 registered / missing / unparsed）')
     s.add_parser('digest')
     a = s.add_parser('priority'); a.add_argument('topic'); a.add_argument('priority')
     s.add_parser('render')
@@ -981,6 +1183,8 @@ def main():
         sys.exit(cmd_pending(a, db))
     elif a.cmd == 'check-task':
         sys.exit(cmd_check_task(a.task_dir, db))
+    elif a.cmd == 'verify-report':
+        sys.exit(cmd_verify_report(a, db))
     elif a.cmd == 'digest':
         cmd_digest(db)
     elif a.cmd == 'priority':
