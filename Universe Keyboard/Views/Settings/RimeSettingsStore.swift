@@ -59,12 +59,12 @@ enum RimeDeploymentState {
 
     var label: String {
         switch self {
-        case .idle: return "未部署"
-        case .needsDeploy: return "需重新部署"
-        case .triggered: return "准备部署…"
-        case .deploying: return "正在部署…"
-        case .deployed: return "已部署"
-        case .failed: return "部署失败"
+        case .idle: return String(localized: "未部署")
+        case .needsDeploy: return String(localized: "需重新部署")
+        case .triggered: return String(localized: "准备部署…")
+        case .deploying: return String(localized: "正在部署…")
+        case .deployed: return String(localized: "已部署")
+        case .failed: return String(localized: "部署失败")
         }
     }
 }
@@ -86,9 +86,9 @@ enum RimeAdvancedInputRecoveryAction: Equatable {
 
     var title: String {
         switch self {
-        case .setCurrentSchema: return "设为当前方案"
-        case .applySettings: return "重新部署"
-        case .redownloadSchema: return "重新下载雾凇拼音"
+        case .setCurrentSchema: return String(localized: "设为当前方案")
+        case .applySettings: return String(localized: "重新部署")
+        case .redownloadSchema: return String(localized: "重新下载雾凇拼音")
         }
     }
 
@@ -195,12 +195,12 @@ final class RimeSettingsStore {
 
     var deploymentStatusHint: String {
         switch deploymentState {
-        case .idle: return "修改设置后需重新部署方可生效"
-        case .needsDeploy: return "设置已修改，请点击「应用并重新部署」"
-        case .triggered: return "主 App 正在准备配置文件…"
-        case .deploying: return "主 App 正在编译配置和词库…"
-        case .deployed: return "配置已生效 ✓"
-        case .failed: return "部署失败，请留在主 App 中重试"
+        case .idle: return String(localized: "修改设置后需重新部署方可生效")
+        case .needsDeploy: return String(localized: "设置已修改，请点击「应用并重新部署」")
+        case .triggered: return String(localized: "主 App 正在准备配置文件…")
+        case .deploying: return String(localized: "主 App 正在编译配置和词库…")
+        case .deployed: return String(localized: "配置已生效 ✓")
+        case .failed: return String(localized: "部署失败，请留在主 App 中重试")
         }
     }
 
@@ -1198,9 +1198,9 @@ final class RimeSettingsStore {
             return named
         }
         switch id {
-        case "rime_ice": return "雾凇拼音"
-        case "wanxiang": return "万象拼音"
-        case "luna_pinyin": return "朙月拼音"
+        case "rime_ice": return String(localized: "雾凇拼音")
+        case "wanxiang": return String(localized: "万象拼音")
+        case "luna_pinyin": return String(localized: "朙月拼音")
         default: return id
         }
     }

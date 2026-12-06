@@ -1273,7 +1273,6 @@
       }
     },
     "万象拼音": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1835,7 +1834,6 @@
       }
     },
     "主 App 正在准备配置文件…": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1852,7 +1850,6 @@
       }
     },
     "主 App 正在编译配置和词库…": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2529,7 +2526,6 @@
       }
     },
     "修改设置后需重新部署方可生效": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3106,7 +3102,6 @@
       }
     },
     "准备部署…": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5446,7 +5441,6 @@
       }
     },
     "已部署": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8971,7 +8965,6 @@
       }
     },
     "未部署": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10079,7 +10072,6 @@
       }
     },
     "正在部署…": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12106,7 +12098,6 @@
       }
     },
     "设为当前方案": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12171,7 +12162,6 @@
       }
     },
     "设置已修改，请点击「应用并重新部署」": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13564,7 +13554,6 @@
       }
     },
     "部署失败": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13581,7 +13570,6 @@
       }
     },
     "部署失败，请留在主 App 中重试": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13646,7 +13634,6 @@
       }
     },
     "配置已生效 ✓": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13695,7 +13682,6 @@
       }
     },
     "重新下载雾凇拼音": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14514,7 +14500,6 @@
       }
     },
     "需重新部署": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

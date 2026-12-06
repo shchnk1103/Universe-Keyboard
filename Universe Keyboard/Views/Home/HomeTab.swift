@@ -368,8 +368,8 @@ struct HomeTab: View {
 
     private var layoutTitle: String {
         switch resolvedLayout {
-        case .twentySixKey: return "全键盘拼音"
-        case .nineKey: return "九宫格拼音"
+        case .twentySixKey: return String(localized: "全键盘拼音")
+        case .nineKey: return String(localized: "九宫格拼音")
         }
     }
 
@@ -386,8 +386,8 @@ struct HomeTab: View {
             return name
         }
         switch id {
-        case "rime_ice": return "雾凇拼音"
-        case "luna_pinyin": return "朙月拼音"
+        case "rime_ice": return String(localized: "雾凇拼音")
+        case "luna_pinyin": return String(localized: "朙月拼音")
         default: return id
         }
     }
