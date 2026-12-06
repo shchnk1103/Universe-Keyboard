@@ -188,9 +188,25 @@ class PlanGuardTests(SafeRetireFixture):
         self.assertEqual(row["status"], "KEEP")
         self.assertTrue(any("branch metadata" in reason for reason in row["reasons"]))
 
+    def test_absent_branch_ref_is_unprovable_and_blocks(self):
+        self.make_task("KOS-GONE-REF-001", branch="deleted/feature")
+        row = self.row(self.plan(), "KOS-GONE-REF-001")
+        self.assertEqual(row["status"], "KEEP")
+        self.assertTrue(any("branch ref absent" in reason for reason in row["reasons"]))
+
     def test_derived_without_parent_blocks(self):
         self.make_task("KOS-DERIVED-001-QC")
         row = self.row(self.plan(), "KOS-DERIVED-001-QC")
+        self.assertEqual(row["status"], "KEEP")
+        self.assertTrue(any("derived" in reason for reason in row["reasons"]))
+
+    def test_fake_parent_receipt_cannot_unblock_derived_task(self):
+        self.make_task("KOS-FAKE-RECEIPT-001-QC")
+        parent = self.kos / "KOS-FAKE-RECEIPT-001"
+        parent.mkdir()
+        (parent / "RECEIPT.json").write_text("{}", encoding="utf-8")
+        row = self.row(self.plan("--task", "KOS-FAKE-RECEIPT-001-QC"),
+                       "KOS-FAKE-RECEIPT-001-QC")
         self.assertEqual(row["status"], "KEEP")
         self.assertTrue(any("derived" in reason for reason in row["reasons"]))
 
@@ -272,6 +288,27 @@ class StageRoundTripTests(SafeRetireFixture):
         result = run_tool("verify", "KOS-RICH-001", "--archive-dir", str(self.archive))
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("VERIFIED", result.stdout)
+
+    def test_verify_rejects_tampered_receipt_fields(self):
+        self._rich_task()
+        staged = run_tool("--root", str(self.kos), "--repo", str(self.repo),
+                          "stage", "KOS-RICH-001", "--archive-dir", str(self.archive))
+        self.assertEqual(staged.returncode, 0, staged.stdout + staged.stderr)
+        receipt = self.archive / "KOS-RICH-001" / "receipt.jsonl"
+        original = json.loads(receipt.read_text(encoding="utf-8").splitlines()[-1])
+        mutations = {
+            "task": "KOS-OTHER-001",
+            "archive_sha256": "0" * 64,
+            "manifest_sha256": "1" * 64,
+            "entry_count": original["entry_count"] + 1,
+        }
+        for field, value in mutations.items():
+            with self.subTest(field=field):
+                receipt.write_text(json.dumps({**original, field: value}) + "\n", encoding="utf-8")
+                result = run_tool("verify", "KOS-RICH-001", "--archive-dir", str(self.archive))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("VERIFIED", result.stdout)
+        receipt.write_text(json.dumps(original) + "\n", encoding="utf-8")
 
     def test_stage_refuses_a_guarded_task(self):
         self.make_task("KOS-GUARDED-002", report_text="BLOCKED\nworker\n")

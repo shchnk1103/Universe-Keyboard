@@ -14,7 +14,8 @@ This tool therefore never deletes. It offers three read-mostly verbs:
       ``STAGE`` or ``KEEP:<reason>``. Also pairs derived task directories
       (``<parent>-QC``, ``-REV2``, ``-QUALITY``, ``-DEPLOY``,
       ``-IMPLEMENTATION``) with their parent so a derived directory is only
-      staged when its parent is staged or already retired.
+      staged when its parent is STAGE in the same plan invocation. An
+      unrelated or empty receipt file cannot authorize a derived directory.
 
   ``stage TASK --archive-dir DIR``
       Copy the task directory into the archive area, write a per-file manifest
@@ -201,7 +202,7 @@ def branch_unmerged(repo: Path, branch: str):
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "refs/heads/" + branch],
         capture_output=True, text=True)
     if exists.returncode == 1:
-        return False, None
+        return False, "branch ref absent: merge unprovable"
     if exists.returncode != 0:
         return False, "git query failed"
     ancestor = subprocess.run(
@@ -290,10 +291,8 @@ def evaluate(task_dir: Path, acks, occupied, repo: Path, staged_parents: set) ->
                     reasons.append("unmerged branch: %s" % branch)
 
     parent = parent_of(name)
-    if parent is not None:
-        parent_dir = task_dir.parent / parent
-        if parent not in staged_parents and not (parent_dir / "RECEIPT.json").is_file():
-            reasons.append("derived directory without a staged parent: %s" % parent)
+    if parent is not None and parent not in staged_parents:
+        reasons.append("derived directory without a staged parent: %s" % parent)
 
     return {"task": name, "status": "KEEP" if reasons else "STAGE",
             "reasons": reasons, "derived_parent": parent}
@@ -464,6 +463,7 @@ def stage(task: str, root: Path, archive_dir: Path, repo: Path) -> int:
 
 
 def verify(task: str, archive_dir: Path) -> int:
+    """Verify the archive, canonical manifest and latest durable receipt."""
     target = archive_dir / task
     receipt_file = target / RECEIPT_JSONL
     manifest_file = target / MANIFEST_NAME
@@ -471,13 +471,43 @@ def verify(task: str, archive_dir: Path) -> int:
     if not receipt_file.is_file() or not manifest_file.is_file() or not archive.is_file():
         print("FAIL: incomplete archive area for %s" % task, file=sys.stderr)
         return 2
-    payload = json.loads(manifest_file.read_text(encoding="utf-8"))
-    manifest = payload["entries"]
-    expected_manifest_sha = payload.get("manifest_sha256")
-    actual_manifest_sha = sha256_bytes(json.dumps(manifest, sort_keys=True).encode("utf-8"))
+
     problems = []
-    if expected_manifest_sha != actual_manifest_sha:
-        problems.append("manifest hash mismatch")
+    try:
+        manifest_payload = json.loads(manifest_file.read_text(encoding="utf-8"))
+        manifest = manifest_payload["entries"]
+        if not isinstance(manifest, list) or any(not isinstance(entry, dict) for entry in manifest):
+            raise ValueError("manifest entries are malformed")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print("FAIL: manifest is unreadable or malformed: %s" % exc, file=sys.stderr)
+        return 1
+
+    try:
+        receipt_lines = [line for line in receipt_file.read_text(encoding="utf-8").splitlines()
+                         if line.strip()]
+        if not receipt_lines:
+            raise ValueError("receipt has no records")
+        receipt = json.loads(receipt_lines[-1])
+        if not isinstance(receipt, dict):
+            raise ValueError("latest receipt is not an object")
+    except (OSError, ValueError, TypeError) as exc:
+        print("FAIL: latest receipt is unreadable or malformed: %s" % exc, file=sys.stderr)
+        return 1
+
+    manifest_sha = sha256_bytes(json.dumps(manifest, sort_keys=True).encode("utf-8"))
+    expected_manifest_sha = manifest_payload.get("manifest_sha256")
+    archive_sha = sha256_file(archive)
+    if receipt.get("task") != task:
+        problems.append("receipt task does not match requested task")
+    if receipt.get("archive_sha256") != archive_sha:
+        problems.append("archive hash does not match latest receipt")
+    if receipt.get("manifest_sha256") != manifest_sha:
+        problems.append("canonical manifest hash does not match latest receipt")
+    if receipt.get("manifest_sha256") != expected_manifest_sha:
+        problems.append("receipt manifest hash does not match manifest self-hash")
+    if receipt.get("entry_count") != len(manifest):
+        problems.append("manifest entry count does not match latest receipt")
+
     scratch = Path(tempfile.mkdtemp(prefix="retire-safe-verify-"))
     try:
         problems.extend(extract_and_compare(archive, manifest, scratch / "restore"))
