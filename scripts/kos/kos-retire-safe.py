@@ -343,7 +343,11 @@ def evaluate_purge(task_dir: Path, occupied, repo: Path) -> dict:
     if error is None:
         names, branch_error = branches_of(payload)
         if branch_error is not None:
-            reasons.append(branch_error)
+            # No declared branch means no merge proof is owed (r1 semantics).
+            # A malformed branch value is a declaration we cannot read, so it
+            # stays fail-closed.
+            if branch_error != "branch metadata missing: no branch field":
+                reasons.append(branch_error)
         else:
             for branch in names:
                 unmerged, git_error = branch_unmerged(repo, branch)

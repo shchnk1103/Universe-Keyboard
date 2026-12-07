@@ -175,6 +175,31 @@ class CleanupAutoFixture(unittest.TestCase):
                 for reason in row["reasons"]),
             row["reasons"])
 
+
+    def test_purge_allows_readable_current_json_without_branch_field(self):
+        """No branch declaration means no merge proof is owed.
+
+        quality-r3 F1: a readable CURRENT.json that simply has no branch key
+        must not be treated like an unprovable branch.
+        """
+        task = self.legacy("NO-BRANCH-FIELD-001")
+        (task / "CURRENT.json").write_text(
+            json.dumps({"task_id": "NO-BRANCH-FIELD-001", "state": "DONE"}), encoding="utf-8")
+        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = {r["task"]: r for r in json.loads(result.stdout)["tasks"]}["NO-BRANCH-FIELD-001"]
+        self.assertEqual(row["status"], "PURGE_READY", row)
+
+    def test_purge_keeps_malformed_branch_metadata(self):
+        """A branch key with a malformed value is still unprovable -> KEEP."""
+        task = self.legacy("MALFORMED-BRANCH-001")
+        (task / "CURRENT.json").write_text(
+            json.dumps({"branch": ["ok", 7]}), encoding="utf-8")
+        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = {r["task"]: r for r in json.loads(result.stdout)["tasks"]}["MALFORMED-BRANCH-001"]
+        self.assertEqual(row["status"], "KEEP", row)
+
     def test_purge_dry_run_deletes_nothing_and_apply_deletes_only_ready(self):
         self.legacy("READY-ONE-001")
         self.legacy("READY-TWO-001")
