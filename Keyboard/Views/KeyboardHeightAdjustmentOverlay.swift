@@ -26,7 +26,7 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
     var onAccessibilityAdjustment: ((Bool) -> Void)?
     var onDragBegan: (() -> Void)?
     var onDragChanged: ((CGFloat) -> Void)?
-    var onDragEnded: ((CGFloat) -> Void)?
+    var onDragEnded: ((Int) -> Void)?
     var onDragCancelled: (() -> Void)?
 
     private(set) var lineY: CGFloat = 0
@@ -39,6 +39,11 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
     /// 位移吞掉——真机上表现为「必须离开一段距离虚线和把手才动」。
     private weak var activeTouch: UITouch?
     private var touchStartY: CGFloat = 0
+    /// 微信同款当前高度模式：从 pending 行高出发，按手指位移连续换算目标行高。
+    private var pendingRowHeight = KeyboardHeightSettings.defaultRowHeight
+    private var maximumRowHeight = KeyboardHeightSettings.defaultRowHeight
+    private var overlayHeight: CGFloat = 0
+    private let dimView = UIView()
     /// Emitted once per drag so device testing can read the first real displacement.
     private var hasLoggedInitialMove = false
 
@@ -73,6 +78,12 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         handleView.isUserInteractionEnabled = false
         handleView.accessibilityIdentifier = "keyboardHeightDragHandle"
         addSubview(handleView)
+
+        // 下拖时顶部半透明遮罩，视觉裁在 [0, lineY]，绝不画出扩展顶边。
+        dimView.backgroundColor = UIColor.black.withAlphaComponent(0.12)
+        dimView.isUserInteractionEnabled = false
+        dimView.isHidden = true
+        addSubview(dimView)
 
         glass.layer.cornerRadius = 16
         glass.clipsToBounds = true
@@ -163,6 +174,28 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         setGuideLineY(lineY)
     }
 
+    /// 当前高度模式：进入时 lineY = 0（真实键盘顶），下拖范围由 pending 与
+    /// 最小行高决定；向上拖越界只影响内部目标行高，不影响视觉。
+    func configureCurrentHeightDrag(
+        overlayHeight: CGFloat,
+        pendingRowHeight: Int,
+        maximumRowHeight: Int
+    ) {
+        self.overlayHeight = overlayHeight
+        self.pendingRowHeight = pendingRowHeight
+        self.maximumRowHeight = max(pendingRowHeight, maximumRowHeight)
+        minLineY = 0
+        maxLineY = min(
+            max(0, overlayHeight),
+            4 * CGFloat(max(0, pendingRowHeight - KeyboardHeightSettings.minimumRowHeight)))
+        setGuideLineY(0)
+    }
+
+    private func targetRowHeight(forDelta delta: CGFloat) -> Int {
+        let proposed = pendingRowHeight - Int((delta / 4).rounded())
+        return min(max(proposed, KeyboardHeightSettings.minimumRowHeight), maximumRowHeight)
+    }
+
     func setGuideLineY(_ value: CGFloat) {
         let clamped = min(max(value, minLineY), maxLineY)
         lineY = clamped
@@ -187,6 +220,8 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         let minHandleCenterY = Self.handleHeight / 2 + 1
         let handleCenterY = max(minHandleCenterY, lineY - Self.handleGap - Self.handleHeight / 2)
         handleView.center = CGPoint(x: width / 2, y: handleCenterY)
+        dimView.frame = CGRect(x: 0, y: 0, width: width, height: max(0, lineY))
+        dimView.isHidden = lineY <= 0
         CATransaction.commit()
     }
 
@@ -238,9 +273,7 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
             super.touchesEnded(touches, with: event)
             return
         }
-        applyDragMoved(toY: active.location(in: self).y)
-        isDragging = false
-        onDragEnded?(lineY)
+        applyDragEnded(atY: active.location(in: self).y)
         super.touchesEnded(touches, with: event)
     }
 
@@ -274,17 +307,19 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
             KeyboardHeightDragDiagnostics.trace(
                 "firstMove dy=\(y - self.touchStartY) startLineY=\(self.dragStartLineY)")
         }
-        let nextY = min(max(dragStartLineY + (y - touchStartY), minLineY), maxLineY)
-        setGuideLineY(nextY)
-        onDragChanged?(nextY)
+        // y < 0 表示手指已越过键盘顶边：视觉裁在 0，目标行高继续增长。
+        let delta = y - touchStartY
+        setGuideLineY(min(max(delta, 0), maxLineY))
+        onDragChanged?(lineY)
     }
 
     /// Mirrors `touchesEnded`: commits the final Y once.
     func applyDragEnded(atY y: CGFloat) {
         guard isDragging else { return }
-        applyDragMoved(toY: y)
+        let target = targetRowHeight(forDelta: y - touchStartY)
         isDragging = false
-        onDragEnded?(lineY)
+        onDragEnded?(target)
+        setGuideLineY(0)
     }
 
     @available(*, unavailable)

@@ -142,13 +142,7 @@ extension KeyboardViewController {
             observeKeyboardHostHeight()
         }
         guard resolveKeyboardRowHeight(pathHeight: presentedT9PinyinPathBarHeight) else { return }
-        if keyboardHeightAdjustmentSession != nil {
-            // 调节会话保持外层最大表面高度，松手不重撑；退出后恢复首选高度。
-            pinKeyboardSurfaceForHeightAdjustment()
-        } else {
-            restoreKeyboardSurfaceAfterHeightAdjustment()
-            installPreferredKeyboardHeight()
-        }
+        installPreferredKeyboardHeight()
         installKeyboardUIIfNeeded()
         if isKeyboardUIInstalled { view.alpha = 1 }
         reportKeyboardHeightToSettingsPage()
