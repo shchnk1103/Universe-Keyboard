@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import KeyboardCore
 
@@ -8,67 +9,56 @@ import XCTest
 @MainActor
 final class ThreadAffineFirstKeyTimingTests: XCTestCase {
 
-    /// Test engine that forwards RimeEngine to the shared fake and supplies
-    /// deterministic first-key timing values.
-    private final class TimingProbeEngine: RimeEngine, FirstKeyRimeTimingProviding, @unchecked Sendable {
-        private let delegate = FakeRimeEngine()
-        var startupDurations: FirstKeyStartupPhaseDurations? = FirstKeyStartupPhaseDurations(
+    /// Test engine with immutable timing values. It conforms to Sendable
+    /// without an unchecked Sendable escape hatch (the ratchet forbids it).
+    private final class TimingProbeEngine: RimeEngine, FirstKeyRimeTimingProviding, Sendable {
+        let startupDurations: FirstKeyStartupPhaseDurations? = FirstKeyStartupPhaseDurations(
             setupMs: 4,
             initializeMs: 7,
             sessionMs: 9,
             schemaMs: 2
         )
-        var stages: FirstKeyProcessKeyStages? = FirstKeyProcessKeyStages(
+        let stages: FirstKeyProcessKeyStages? = FirstKeyProcessKeyStages(
             processKeyMs: 11,
             outputCollectMs: 3
         )
-        private(set) var armCount = 0
+        private let armCounter = OSAllocatedUnfairLock(initialState: 0)
+
+        var armCount: Int { armCounter.withLock { $0 } }
 
         var firstKeyStartupPhaseDurations: FirstKeyStartupPhaseDurations? { startupDurations }
 
         func armFirstKeyProcessKeyStageCapture() {
-            armCount += 1
+            armCounter.withLock { $0 += 1 }
         }
 
-        func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages? {
-            let current = stages
-            stages = nil
-            return current
-        }
+        func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages? { stages }
 
-        func processKey(_ key: String) -> RimeOutput { delegate.processKey(key) }
-        func selectCandidate(at index: Int) -> RimeOutput { delegate.selectCandidate(at: index) }
-        func selectCandidate(globalIndex index: Int) -> RimeOutput {
-            delegate.selectCandidate(globalIndex: index)
-        }
+        func processKey(_ key: String) -> RimeOutput { RimeOutput() }
+        func selectCandidate(at index: Int) -> RimeOutput { RimeOutput() }
+        func selectCandidate(globalIndex index: Int) -> RimeOutput { RimeOutput() }
         func candidateWindow(from globalIndex: Int, limit: Int) -> RimeCandidateWindow {
-            delegate.candidateWindow(from: globalIndex, limit: limit)
+            RimeCandidateWindow(candidates: [], startIndex: 0, nextIndex: 0, hasMoreCandidates: false)
         }
-        func deleteBackward() -> RimeOutput { delegate.deleteBackward() }
-        func replaceInput(_ input: String) -> RimeOutput { delegate.replaceInput(input) }
-        func selectSchema(_ schemaID: String) -> Bool { delegate.selectSchema(schemaID) }
-        func setOption(_ name: String, value: Bool) -> RimeOptionResult {
-            delegate.setOption(name, value: value)
-        }
-        func getOption(_ name: String) -> RimeOptionResult { delegate.getOption(name) }
-        func resetSession() { delegate.resetSession() }
-        func recoverSession() { delegate.recoverSession() }
-        func suspendForVisibilityChange() { delegate.suspendForVisibilityChange() }
-        func resumeAfterVisibilityChange() { delegate.resumeAfterVisibilityChange() }
-        var runtimeSelection: RimeRuntimeSelection? { delegate.runtimeSelection }
-        var realizedSchemaMismatchSummary: RimeSchemaMismatch? {
-            delegate.realizedSchemaMismatchSummary
-        }
-        var diagnosticSessionSnapshot: RimeSessionDiagnosticSnapshot? {
-            delegate.diagnosticSessionSnapshot
-        }
+        func deleteBackward() -> RimeOutput { RimeOutput() }
+        func replaceInput(_ input: String) -> RimeOutput { RimeOutput() }
+        func selectSchema(_ schemaID: String) -> Bool { false }
+        func setOption(_ name: String, value: Bool) -> RimeOptionResult { .confirmed(value) }
+        func getOption(_ name: String) -> RimeOptionResult { .confirmed(false) }
+        func resetSession() {}
+        func recoverSession() {}
+        func suspendForVisibilityChange() {}
+        func resumeAfterVisibilityChange() {}
+        var runtimeSelection: RimeRuntimeSelection? { nil }
+        var realizedSchemaMismatchSummary: RimeSchemaMismatch? { nil }
+        var diagnosticSessionSnapshot: RimeSessionDiagnosticSnapshot? { nil }
         var onRuntimeSelectionChanged: ((RimeRuntimeSelection) -> Void)? {
-            get { delegate.onRuntimeSelectionChanged }
-            set { delegate.onRuntimeSelectionChanged = newValue }
+            get { nil }
+            set { _ = newValue }
         }
-        func isComposing() -> Bool { delegate.isComposing() }
-        func pageUp() -> RimeOutput { delegate.pageUp() }
-        func pageDown() -> RimeOutput { delegate.pageDown() }
+        func isComposing() -> Bool { false }
+        func pageUp() -> RimeOutput { RimeOutput() }
+        func pageDown() -> RimeOutput { RimeOutput() }
     }
 
     private struct ProbeFactory: ThreadAffineRimeEngineBootstrap {
