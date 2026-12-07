@@ -47,6 +47,16 @@ struct CandidateBarDataSource {
         }
         guard state.inputMode == .chinese else { return [] }
 
+        // PB-007-CAPSLOCK-EN-FIX-001: Chinese 26-key Caps Lock offers the
+        // English passthrough suggestions before any Chinese continuation.
+        if state.currentPage == .letters, state.shiftState == .capsLock,
+            !state.englishCandidate.suggestions.isEmpty
+        {
+            return state.englishCandidate.suggestions.map {
+                CandidateItem(title: $0, kind: .englishCandidate)
+            }
+        }
+
         if state.pendingPunctuation != nil {
             return controller.pendingPunctuationCandidateItems(expanded: false)
         }

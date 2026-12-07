@@ -1,5 +1,10 @@
 extension KeyboardController {
     func handleInsertKey(_ key: String) -> KeyboardEffect {
+        // PB-007-CAPSLOCK-EN-FIX-001: any non-letter key ends the Caps Lock
+        // English word, whichever path handles it (punctuation, digits, space).
+        if isEnglishPassthrough, !Self.isSingleASCIILetter(key) {
+            _ = clearEnglishCandidates()
+        }
         // EN-AUTOSPACE-IMMEDIATE-001：附着标点智能回删仅适用于 `.insertKey`
         // 命中冻结附着标点集合（r3 §2.3）；旧「待补空格」延迟语义废除，
         // 直接透传原键。其余任何输入一律先撤销回删资格（清态）。
@@ -43,13 +48,17 @@ extension KeyboardController {
                 || rimeEngine?.isComposing() == true
             finishActiveCompositionAsDisplayText()
             insertText(key.uppercased(), source: .key)
-            guard hasActiveComposition else { return [] }
+            // Feed the existing English prefix buffer with the letter that was
+            // actually inserted, so suggestions align with the visible text.
+            var effects = noteEnglishKeyInput(key.uppercased())
+            guard hasActiveComposition else { return effects }
             // On-device follow-up (ZH26-CAPSLOCK-RESET-FIX-001): finalization only
             // clears controller state; the librime session is still composing the
             // old pinyin. Without an explicit reset the stale raw input resurfaces
             // after Caps Lock is released ("nihao" + "a" revives as "nihaoa").
             rimeEngine?.resetSession()
-            return .compositionChanged
+            effects.insert(.compositionChanged)
+            return effects
         }
         let rimeKey = rimeInputKey(for: key)
         guard let engine = rimeEngine else {
