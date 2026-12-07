@@ -227,6 +227,19 @@ enum ThirdPartyLicenseCatalog {
             documents: [document("MIT 许可证原文", "YAML-CPP-MIT")]
         ),
         component(
+            id: "rime-double-pinyin",
+            name: "双拼方案模板（rime-double-pinyin）",
+            license: "GPL-3.0",
+            source: "https://github.com/rime/rime-double-pinyin",
+            licenseURL: "https://github.com/rime/rime-double-pinyin/blob/master/LICENSE",
+            usage:
+                "上游的 speller/algebra 规则链被原样收录进 KeyboardCore 的 RimeBaseSchemaTemplates.upstreamAlgebra，用于小鹤、自然码等双拼方案模板。",
+            documents: [
+                document("GPL-3.0 许可证原文", "RIME-DOUBLE-PINYIN-GPL-3.0"),
+                document("上游作者与贡献者", "RIME-DOUBLE-PINYIN-AUTHORS"),
+            ]
+        ),
+        component(
             id: "english-wordlist-scowl",
             name: "SCOWL（Spell Checker Oriented Word Lists）",
             license: "MIT-class",
