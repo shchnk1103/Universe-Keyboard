@@ -139,6 +139,8 @@ class KeyboardViewController: UIInputViewController {
             partialAfter: controller.state.partialCommit != nil)
     }
     var diagnosticsAppearanceID: UUID?
+    /// PREDICT-PHASE2-001: retains the predict/JSON continuation graph.
+    var predictContinuationComposition: PredictContinuationComposition?
     // MARK: - REL-106 first-key latency (Tier A, release path)
 
     /// Per-appearance caps: <=1 appeared, <=1 engine-ready, <=1 input.action,

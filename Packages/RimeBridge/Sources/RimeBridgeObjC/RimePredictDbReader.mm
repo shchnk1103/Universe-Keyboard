@@ -1,8 +1,10 @@
 #import "RimePredictDbReader.h"
 
 #include <algorithm>
+#include <fcntl.h>
 #include <os/lock.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 // The vendored `librime.xcframework` ships its own Boost-flavoured
 // `rime/common.h`; the private set below is the modified shim from the
@@ -60,12 +62,21 @@
         return NO;
     }
 
-    auto candidate = std::make_shared<rime::PredictDb>(rime::path(cPath));
-    // Load outside the lock: mmap setup may touch the file system, while the
-    // current snapshot must remain readable by other threads meanwhile.
-    const BOOL opened = candidate->Load() ? YES : NO;
+    // PREDICT-PHASE2-001: no C++ exception may cross the ObjC boundary.
+    // Construction and Load run outside the lock; a failure leaves the current
+    // snapshot exactly as it was.
+    std::shared_ptr<rime::PredictDb> candidate;
+    BOOL opened = NO;
+    try {
+        candidate = std::make_shared<rime::PredictDb>(rime::path(cPath));
+        opened = candidate->Load() ? YES : NO;
+    } catch (const std::exception &) {
+        return NO;
+    } catch (...) {
+        return NO;
+    }
     if (!opened) {
-        return NO;  // previous snapshot stays exactly as it was
+        return NO;
     }
 
     os_unfair_lock_lock(&_lock);
@@ -81,17 +92,24 @@
 /// Reads the format marker without ever mapping a whole file into memory.
 - (BOOL)fileHasPredictFormatAtPath:(NSString *)path {
     static const char prefix[] = "Rime::Predict/";
-    static const NSUInteger prefixLength = sizeof(prefix) - 1;
-    NSFileHandle *handle = [NSFileHandle fileHandleForReadingAtPath:path];
-    if (handle == nil) {
+    static const size_t prefixLength = sizeof(prefix) - 1;
+    // POSIX probe: NSFileHandle raises ObjC exceptions on I/O errors, which
+    // would escape the boundary. read(2) cannot throw.
+    const char *cPath = path.fileSystemRepresentation;
+    if (cPath == nullptr) {
         return NO;
     }
-    NSData *head = [handle readDataOfLength:prefixLength];
-    [handle closeFile];
-    if (head.length < prefixLength) {
+    const int fd = open(cPath, O_RDONLY);
+    if (fd < 0) {
         return NO;
     }
-    return memcmp(head.bytes, prefix, prefixLength) == 0;
+    char head[prefixLength];
+    const ssize_t got = read(fd, head, prefixLength);
+    close(fd);
+    if (got < static_cast<ssize_t>(prefixLength)) {
+        return NO;
+    }
+    return memcmp(head, prefix, prefixLength) == 0;
 }
 
 - (void)close {
@@ -142,29 +160,35 @@
     if (query.empty()) {
         return @[];
     }
-    rime::predict::Candidates *found = snapshot->Lookup(query);
-    if (found == nullptr) {
+    // PREDICT-PHASE2-001: Lookup/GetEntryText may throw on a corrupt database.
+    // Catch everything and return an empty page; the snapshot stays loaded.
+    try {
+        rime::predict::Candidates *found = snapshot->Lookup(query);
+        if (found == nullptr) {
+            return @[];
+        }
+
+        // `rime::Array<table::Entry>` stores `size` as a plain field; iterate
+        // begin()/end(), preserving database order and any stored duplicates.
+        const auto total = static_cast<std::size_t>(found->size);
+        const auto count = std::min<std::size_t>(total, static_cast<std::size_t>(limit));
+        NSMutableArray<NSString *> *result = [NSMutableArray arrayWithCapacity:count];
+        for (auto it = found->begin(); it != found->end() && result.count < count; ++it) {
+            const std::string text = snapshot->GetEntryText(*it);
+            if (text.empty()) {
+                continue;
+            }
+            NSString *candidate = [NSString stringWithUTF8String:text.c_str()];
+            if (candidate != nil) {
+                [result addObject:candidate];
+            }
+        }
+        return result;
+    } catch (const std::exception &) {
+        return @[];
+    } catch (...) {
         return @[];
     }
-
-    // `rime::Array<table::Entry>` stores `size` as a plain field; iterate the
-    // begin()/end() members, preserving database order and any duplicates.
-    const auto total = static_cast<std::size_t>(found->size);
-    const auto count = std::min<std::size_t>(total, static_cast<std::size_t>(limit));
-    NSMutableArray<NSString *> *result = [NSMutableArray arrayWithCapacity:count];
-    // `Candidates` is rime::Array<table::Entry>: iterate begin()/end(),
-    // preserving database order and any duplicates the database stores.
-    for (auto it = found->begin(); it != found->end() && result.count < count; ++it) {
-        const std::string text = snapshot->GetEntryText(*it);
-        if (text.empty()) {
-            continue;
-        }
-        NSString *candidate = [NSString stringWithUTF8String:text.c_str()];
-        if (candidate != nil) {
-            [result addObject:candidate];
-        }
-    }
-    return result;
 #else
     return @[];
 #endif
