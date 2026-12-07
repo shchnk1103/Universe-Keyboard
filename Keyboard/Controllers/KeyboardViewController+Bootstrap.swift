@@ -549,7 +549,7 @@ extension KeyboardViewController {
         controller.rebuildResponsiveRimeCoordinatorIfNeeded()
         applyRealizedRuntimeSelection(from: engine)
         hasActivatedVisibleRimeRuntime = true
-        if let durations = engine.startupPhaseDurations {
+        if let durations = (engine as FirstKeyRimeTimingProviding).firstKeyStartupPhaseDurations {
             recordFirstKeyEngineReady(durations)
         }
         #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
@@ -633,6 +633,9 @@ extension KeyboardViewController {
                 controller.threadAffineRimeCoordinator != nil
                 && controller.rimeEngine is ThreadAffineRimeEngineBridge
             let ownerReady = controller.threadAffineRimeCoordinator?.isOwnerReady == true
+            // REL-106: emit the engine-ready anchor on the default Release
+            // dual-gate path too, not only on the synchronous fallback.
+            emitThreadAffineFirstKeyEngineReadyWhenReady()
             recordResponsivePreflightMarker(
                 ResponsiveRimePreflight.pathMarkerLine(
                     path: active ? .threadAffine : .fallbackMissingRuntime,
@@ -1412,7 +1415,7 @@ extension KeyboardViewController {
     /// Tier A #2 (<=1 per appearance): the engine-ready anchor carrying the four
     /// `RimeEngineImpl` startup phases. `dictionary_load_ms` stays unavailable
     /// because librime owns that work and exposes no timer.
-    func recordFirstKeyEngineReady(_ durations: RimeEngineImpl.StartupPhaseDurations) {
+    func recordFirstKeyEngineReady(_ durations: FirstKeyStartupPhaseDurations) {
         guard firstKeyEmissionBudget.take(.engineReady) else { return }
         var fields: [DiagnosticEvent.Field] = [
             .count(.appearanceOrdinal, firstKeyAppearanceOrdinal)
@@ -1445,7 +1448,7 @@ extension KeyboardViewController {
     func beginFirstKeyMeasurement() -> Bool {
         guard firstKeyEmissionBudget.take(.inputAction) else { return false }
         FirstKeyCommitObservation.arm()
-        (controller.rimeEngine as? RimeEngineImpl)?.armProcessKeyStageCapture()
+        (controller.rimeEngine as? FirstKeyRimeTimingProviding)?.armFirstKeyProcessKeyStageCapture()
         return true
     }
 
@@ -1455,7 +1458,7 @@ extension KeyboardViewController {
     func finishFirstKeyMeasurement(
         keyTotalSeconds: CFTimeInterval,
         uiApplySeconds: CFTimeInterval,
-        engine: RimeEngineImpl?,
+        engine: FirstKeyRimeTimingProviding?,
         actionSequence: UInt64?
     ) {
         var fields: [DiagnosticEvent.Field] = [
@@ -1464,7 +1467,7 @@ extension KeyboardViewController {
         if let total = DiagnosticEvent.firstKeyMilliseconds(fromSeconds: keyTotalSeconds) {
             fields.append(.duration(.firstKeyTotal, total))
         }
-        if let engine, let stages = engine.takeProcessKeyStageTiming() {
+        if let engine, let stages = engine.takeFirstKeyProcessKeyStages() {
             if let processKey = DiagnosticEvent.firstKeyMilliseconds(
                 fromSeconds: stages.processKeyMs / 1_000
             ) {
@@ -1542,6 +1545,25 @@ extension KeyboardViewController {
         firstKeyCommitFrameTarget = nil
         pendingFirstKeyCommitReturnTime = nil
     }
+
+    /// REL-106: on the default Release dual-gate path the owner thread builds
+    /// the live engine asynchronously. Wait a bounded amount at the appearance
+    /// boundary, then give up (field unavailable, never zero).
+    private func emitThreadAffineFirstKeyEngineReadyWhenReady(attempt: Int = 0) {
+        if let durations = (controller.rimeEngine as? FirstKeyRimeTimingProviding)?
+            .firstKeyStartupPhaseDurations
+        {
+            recordFirstKeyEngineReady(durations)
+            return
+        }
+        guard attempt < 20 else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            self.emitThreadAffineFirstKeyEngineReadyWhenReady(attempt: attempt + 1)
+        }
+    }
+
 }
 
 /// REL-106: the only place that reads `sysctl`. Called once from

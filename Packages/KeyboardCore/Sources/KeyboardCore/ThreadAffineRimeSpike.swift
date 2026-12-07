@@ -599,6 +599,9 @@ public final class ThreadAffineRimeSpikeOwner: Sendable {
         var visibilityAbandonmentReceipts: [ThreadAffineRimeVisibilityAbandonmentReceipt] = []
         var diagnosticSessionSnapshot: RimeSessionDiagnosticSnapshot?
         var runtimeSelection: RimeRuntimeSelection?
+        /// REL-106: captured once on the owner thread, never shared engine state.
+        var startupPhaseDurations: FirstKeyStartupPhaseDurations?
+        var processKeyStages: FirstKeyProcessKeyStages?
     }
 
     /// Owner-loop counters shared without moving a lock parameter across the owner boundary.
@@ -956,6 +959,16 @@ public final class ThreadAffineRimeSpikeOwner: Sendable {
         )
     }
 
+    /// REL-106: the startup phases captured at engine construction.
+    public var firstKeyStartupPhaseDurations: FirstKeyStartupPhaseDurations? {
+        counters.withAcceptance { $0.startupPhaseDurations }
+    }
+
+    /// REL-106: the stage durations captured for the first processed key.
+    public func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages? {
+        counters.withAcceptance { $0.processKeyStages }
+    }
+
     private func requestStop() {
         let shouldStop = counters.withAcceptance { state in
             guard !state.stopped else { return false }
@@ -1041,6 +1054,13 @@ public final class ThreadAffineRimeSpikeOwner: Sendable {
             $0.runtimeSelection = initialRuntimeSelection
             $0.isReady = true
         }
+        // REL-106: the startup phases and the capture arm happen on the owner
+        // thread, before the first key can be processed.
+        if let timingEngine = engine as? FirstKeyRimeTimingProviding {
+            let startupDurations = timingEngine.firstKeyStartupPhaseDurations
+            counters.withAcceptance { $0.startupPhaseDurations = startupDurations }
+            timingEngine.armFirstKeyProcessKeyStageCapture()
+        }
 
         while true {
             switch mailbox.next() {
@@ -1080,6 +1100,13 @@ public final class ThreadAffineRimeSpikeOwner: Sendable {
                     counters.withAcceptance { $0.skippedStaleEpochCount &+= 1 }
                     markSettled(envelope, counters: counters, settledSignal: settledSignal)
                     continue
+                }
+                // REL-106: keep the stage durations of the first key that ran.
+                if case .processKey = envelope.work, let timingEngine = engine as? FirstKeyRimeTimingProviding {
+                    let stages = timingEngine.takeFirstKeyProcessKeyStages()
+                    if stages != nil {
+                        counters.withAcceptance { $0.processKeyStages = stages }
+                    }
                 }
                 let advancesEpoch = advancesSessionEpoch(after: envelope.work) && schemaSelectionSucceeded != false
                 lastOutput = output

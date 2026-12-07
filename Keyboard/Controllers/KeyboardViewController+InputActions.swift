@@ -149,7 +149,7 @@ extension KeyboardViewController {
             finishFirstKeyMeasurement(
                 keyTotalSeconds: endTime - startTime,
                 uiApplySeconds: endTime - uiStartTime,
-                engine: controller.rimeEngine as? RimeEngineImpl,
+                engine: controller.rimeEngine as? FirstKeyRimeTimingProviding,
                 actionSequence: UInt64(eventID)
             )
         }

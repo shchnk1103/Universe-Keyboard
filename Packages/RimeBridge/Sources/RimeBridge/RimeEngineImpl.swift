@@ -553,3 +553,31 @@ public final class RimeEngineImpl: RimeEngine {
         bridge.availableSchemas()
     }
 }
+
+// MARK: - REL-106 first-key timing conformance
+
+extension RimeEngineImpl: FirstKeyRimeTimingProviding {
+    /// Maps the bridge-owned value types to the KeyboardCore protocol types so
+    /// the thread-affine bridge can forward them without a type dependency.
+    public var firstKeyStartupPhaseDurations: FirstKeyStartupPhaseDurations? {
+        guard let startupPhaseDurations else { return nil }
+        return FirstKeyStartupPhaseDurations(
+            setupMs: startupPhaseDurations.setupMs,
+            initializeMs: startupPhaseDurations.initializeMs,
+            sessionMs: startupPhaseDurations.sessionMs,
+            schemaMs: startupPhaseDurations.schemaMs
+        )
+    }
+
+    public func armFirstKeyProcessKeyStageCapture() {
+        armProcessKeyStageCapture()
+    }
+
+    public func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages? {
+        guard let timing = takeProcessKeyStageTiming() else { return nil }
+        return FirstKeyProcessKeyStages(
+            processKeyMs: timing.processKeyMs,
+            outputCollectMs: timing.outputCollectMs
+        )
+    }
+}
