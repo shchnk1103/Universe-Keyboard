@@ -334,19 +334,23 @@ def evaluate_purge(task_dir: Path, occupied, repo: Path) -> dict:
     if collisions:
         reasons.append("case collision: %s" % collisions[0])
 
-    # Branch metadata is optional for legacy directories. When it is readable
-    # and names branches, an unmerged branch still blocks deletion. An absent
-    # ref or unreadable metadata is acceptable in purge mode.
+    # Branch metadata is optional for legacy directories: no CURRENT.json means
+    # no branch claim to disprove. But when metadata *does* name a branch, the
+    # merge state must be proven. Any git uncertainty (unusable repo, absent
+    # ref, query failure, failed merge check) keeps the directory — fail closed,
+    # never open.
     payload, error = current_json(task_dir)
     if error is None:
         names, branch_error = branches_of(payload)
-        if branch_error is None:
+        if branch_error is not None:
+            reasons.append(branch_error)
+        else:
             for branch in names:
                 unmerged, git_error = branch_unmerged(repo, branch)
-                if unmerged:
+                if git_error is not None:
+                    reasons.append("branch state unprovable: %s (%s)" % (branch, git_error))
+                elif unmerged:
                     reasons.append("unmerged branch: %s" % branch)
-                # Any other outcome (absent ref, git error) stays allowed here:
-                # legacy tasks commonly lost their branch refs after merge.
 
     return {"task": name, "status": "KEEP" if reasons else "PURGE_READY",
             "reasons": reasons}

@@ -96,8 +96,14 @@ class CleanupAutoFixture(unittest.TestCase):
         task = self.legacy("UNMERGED-BRANCH-001")
         (task / "CURRENT.json").write_text(
             json.dumps({"branch": "feat/unmerged"}), encoding="utf-8")
-        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge")
-        self.assertIn("unmerged branch", result.stdout)
+        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = {r["task"]: r for r in json.loads(result.stdout)["tasks"]}["UNMERGED-BRANCH-001"]
+        self.assertEqual(row["status"], "KEEP", row)
+        self.assertTrue(
+            any("unmerged branch" in reason or "branch state unprovable" in reason
+                for reason in row["reasons"]),
+            row["reasons"])
 
     def test_purge_skips_protected_names_and_prefixes(self):
         for name in ("_cache", ".rime-vendor-cache", "tools", "preserve-old",
@@ -143,6 +149,31 @@ class CleanupAutoFixture(unittest.TestCase):
         rows = {row["task"]: row["status"] for row in json.loads(result.stdout)["tasks"]}
         self.assertEqual(rows["STATUS-READY-001"], "PURGE_READY")
         self.assertEqual(rows["STATUS-KEEP-001"], "KEEP")
+
+
+    def test_purge_keeps_git_uncertainty_instead_of_failing_open(self):
+        """A named branch whose merge state cannot be proven must KEEP.
+
+        This is the CI failure class: `branch_unmerged` can return an error on
+        a platform-specific git version, and purge must not read that as
+        "safe to delete".
+        """
+        task = self.legacy("GIT-UNPROVABLE-001")
+        (task / "CURRENT.json").write_text(
+            json.dumps({"branch": "feat/unprovable"}), encoding="utf-8")
+        # Point --repo at a directory that is not a git repository: every git
+        # query fails, so the branch state is unprovable on every platform.
+        not_a_repo = Path(self._tmp.name) / "not-a-repo"
+        not_a_repo.mkdir()
+        result = run_tool("--root", str(self.kos), "--repo", str(not_a_repo),
+                          "purge", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = {r["task"]: r for r in json.loads(result.stdout)["tasks"]}["GIT-UNPROVABLE-001"]
+        self.assertEqual(row["status"], "KEEP", row)
+        self.assertTrue(
+            any("branch state unprovable" in reason or "unmerged branch" in reason
+                for reason in row["reasons"]),
+            row["reasons"])
 
     def test_purge_dry_run_deletes_nothing_and_apply_deletes_only_ready(self):
         self.legacy("READY-ONE-001")
