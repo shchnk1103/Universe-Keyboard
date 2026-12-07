@@ -1,4 +1,5 @@
 import Foundation
+import os
 import RimeBridge
 @preconcurrency import RimeBridgeObjC
 import XCTest
@@ -266,10 +267,13 @@ final class RimePredictCapabilityTests: XCTestCase {
         let rejected = try Fixture.path(Fixture.wrongFormat)
         let iterations = 400
         let expected = ["手机", "电脑"]
-        // Each worker owns a distinct slot, so the writes are disjoint and the
-        // post-`concurrentPerform` read is ordered by the queue barrier — no
-        // shared mutable state, no lock, no `@unchecked Sendable`.
-        var tornReads = [[String]?](repeating: nil, count: iterations)
+        // Swift 6 strict concurrency rejects mutating a captured `var` array
+        // inside `concurrentPerform`. Recording through a lock-protected box
+        // keeps the test free of `@unchecked Sendable` (the lightweight checks
+        // ratchet that annotation to zero) while preserving the semantics:
+        // every worker appends its own observation, and nothing is read until
+        // `concurrentPerform` has returned.
+        let tornReads = OSAllocatedUnfairLock(initialState: [[String]]())
 
         DispatchQueue.concurrentPerform(iterations: iterations) { index in
             if index % 40 == 0 {
@@ -282,13 +286,13 @@ final class RimePredictCapabilityTests: XCTestCase {
                 // Only two states are legal: the full snapshot, or the empty
                 // array a concurrent `close()` leaves behind.
                 if candidates != expected && !candidates.isEmpty {
-                    tornReads[index] = candidates
+                    tornReads.withLock { $0.append(candidates) }
                 }
             }
         }
 
         XCTAssertEqual(
-            tornReads.compactMap { $0 }, [],
+            tornReads.withLock { $0 }, [],
             "concurrent lookups must never observe a torn snapshot")
 
         XCTAssertTrue(reader.loadFile(atPath: good))
