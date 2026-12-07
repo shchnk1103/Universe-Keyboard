@@ -41,6 +41,27 @@ worktree 与分支清完之后，任务目录本身是最后一步。用 `python
 - [ ] Retire the task directory only after the hygiene receipt is clean and the dry-run plan shows the task as RETIRE with no guards.
 - [ ] 退役动作记录进收据/日志；被拒绝的目录原样保留，留给 PM 裁量。
 
+### 合并后/历史目录直接退役（KOS-CLEANUP-AUTO-001）
+
+代码已经在 `main` 上时，"code on main is the evidence"：不再要求无损归档、
+不再要求 `CURRENT.json`、终态通过报告或 ack 收据。用
+`python3 scripts/kos/kos-retire-safe.py purge --root ~/.kos-work/Universe-Keyboard --repo <仓库>`
+先做 dry-run；确认列表后加 `--apply` 删除。
+
+`purge` 仍然失败即保留所有硬守卫：看板非空闲 claim、仍存在 live `worktree/`、
+目录含嵌套 `.git`、符号链接、大小写冲突、受保护名称（`_cache`、
+`.rime-vendor-cache`、`tools`、`KOS-ROLES-001` 等）与 `preserve`/`backup`/
+`local`/`release` 前缀。`CURRENT.json` 存在且能读出分支时，本地分支未并入
+`origin/main` 仍会阻止删除；元数据缺失或分支 ref 不存在则按历史任务放行。
+`--apply` 在删除每个目录前立即重跑同一套守卫。
+
+PF-023 收尾顺序：worktree/分支清理 → **删除该任务 `scratch/` 下的编译缓存**
+（`rm -rf <task>/scratch`，任务仍在进行时只删其中的 DD/构建产物）→ 合并后用
+`purge --apply` 退役整个任务目录。目录退役只允许作用于 KOS 根下的真实子目录，
+绝不跟随链接。
+
+- [ ] 合并后已删除任务 `scratch/` 构建缓存，并用 `purge` 退役任务目录；被拒绝的目录保留并记录原因。
+
 ## 主检出快进
 
 在该任务合并清理包明确授权下，由合并清理 Executor 执行。合并并 fetch 后，若主检出在 `main`、没有本地改动或未跟踪文件、且 `HEAD` 是已 fetch 的 `origin/main` 的祖先，执行 `git merge --ff-only origin/main` 并报告新旧 SHA；任一条件不满足则不动主检出，并告诉 Human。真机装机前的 HEAD 核对见 [github-publish.md](github-publish.md)（O122-D）。

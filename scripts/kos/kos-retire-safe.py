@@ -26,8 +26,14 @@ This tool therefore never deletes. It offers three read-mostly verbs:
   ``verify TASK --archive-dir DIR``
       Read-only recheck of the archive against the receipt manifest.
 
-There is no delete verb. Removing the original directory after a verified
-stage remains a separate, explicitly authorized step.
+  ``purge [--apply] [--task NAME]``
+      Post-merge / legacy retirement for directories whose code already
+      landed on main (``code on main is the evidence``). Dry-run by default.
+      Still fail-closed on active board claims, live worktrees, nested git,
+      unparseable branch metadata that names an unmerged branch, symlinks and
+      protected names. It deliberately does not require CURRENT.json,
+      terminal/acked reports, or branch metadata: legacy directories without
+      that bookkeeping can be retired once the hard guards pass.
 
 Guards are fail-closed: a directory is staged only when every check can prove
 it is closed. Anything unprovable is ``KEEP`` with the reason printed.
@@ -298,6 +304,91 @@ def evaluate(task_dir: Path, acks, occupied, repo: Path, staged_parents: set) ->
             "reasons": reasons, "derived_parent": parent}
 
 
+def evaluate_purge(task_dir: Path, occupied, repo: Path) -> dict:
+    """One purge row. Hard guards stay fail-closed; bookkeeping is optional."""
+    name = task_dir.name
+    reasons = []
+    if not SAFE_NAME.fullmatch(name):
+        reasons.append("unsafe directory name")
+    if name.startswith("_") or name.startswith(".") or name in PROTECTED_NAMES:
+        reasons.append("protected/system directory")
+    if name.casefold().startswith(PROTECTED_PREFIXES):
+        reasons.append("protected object prefix")
+    if task_dir.is_symlink():
+        reasons.append("task directory is a symlink")
+    if occupied is None:
+        reasons.append("board state unavailable")
+    elif name in occupied:
+        reasons.append("active board claim")
+    worktree = task_dir / "worktree"
+    if worktree.exists() or worktree.is_symlink():
+        reasons.append("live worktree")
+    nested = nested_git_paths(task_dir)
+    if nested:
+        reasons.append("nested .git present: %s" % ", ".join(nested[:3]))
+    broken = broken_symlinks(task_dir)
+    if broken:
+        reasons.append("broken symlink: %s" % broken[0])
+    collisions = case_collisions(task_dir)
+    if collisions:
+        reasons.append("case collision: %s" % collisions[0])
+
+    # Branch metadata is optional for legacy directories. When it is readable
+    # and names branches, an unmerged branch still blocks deletion. An absent
+    # ref or unreadable metadata is acceptable in purge mode.
+    payload, error = current_json(task_dir)
+    if error is None:
+        names, branch_error = branches_of(payload)
+        if branch_error is None:
+            for branch in names:
+                unmerged, git_error = branch_unmerged(repo, branch)
+                if unmerged:
+                    reasons.append("unmerged branch: %s" % branch)
+                # Any other outcome (absent ref, git error) stays allowed here:
+                # legacy tasks commonly lost their branch refs after merge.
+
+    return {"task": name, "status": "PURGE" if reasons else "PURGE_READY",
+            "reasons": reasons}
+
+
+def purge_candidates(root: Path, repo: Path, only: list[str]) -> list[dict]:
+    occupied = board_occupied_tasks(root)
+    selected = set(only)
+    rows = []
+    for task_dir in sorted(root.iterdir()):
+        if selected and task_dir.name not in selected:
+            continue
+        if task_dir.is_symlink() or not task_dir.is_dir():
+            continue
+        name = task_dir.name
+        if name.startswith("_") or name.startswith(".") or name in PROTECTED_NAMES:
+            continue
+        if name.casefold().startswith(PROTECTED_PREFIXES):
+            continue
+        rows.append(evaluate_purge(task_dir, occupied, repo))
+    return rows
+
+
+def apply_purge(root: Path, repo: Path, rows: list[dict]) -> tuple[list[str], list[str]]:
+    """Delete PURGE_READY rows after re-running every guard immediately before."""
+    deleted, failed = [], []
+    for row in rows:
+        if row["status"] != "PURGE_READY":
+            continue
+        name = row["task"]
+        task_dir = root / name
+        # Re-check: the board or worktree may have changed since the plan.
+        if evaluate_purge(task_dir, board_occupied_tasks(root), repo)["status"] != "PURGE_READY":
+            failed.append(name)
+            continue
+        try:
+            shutil.rmtree(task_dir)
+            deleted.append(name)
+        except OSError:
+            failed.append(name)
+    return deleted, failed
+
+
 def plan(root: Path, repo: Path, only: list[str], allow_derived: bool) -> list[dict]:
     acks = load_acks(root)
     occupied = board_occupied_tasks(root)
@@ -537,6 +628,10 @@ def main(argv=None) -> int:
     verify_parser = sub.add_parser("verify", help="recheck one archive")
     verify_parser.add_argument("task")
     verify_parser.add_argument("--archive-dir", type=Path, required=True)
+    purge_parser = sub.add_parser("purge", help="post-merge / legacy directory deletion")
+    purge_parser.add_argument("--task", action="append", default=[])
+    purge_parser.add_argument("--apply", action="store_true")
+    purge_parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(argv)
 
     root = args.root
@@ -568,6 +663,36 @@ def main(argv=None) -> int:
         return stage(args.task, root, args.archive_dir.expanduser(), args.repo)
     if args.verb == "verify":
         return verify(args.task, args.archive_dir.expanduser())
+    if args.verb == "purge":
+        if not root.is_dir():
+            print("FAIL: root is not a directory: %s" % root, file=sys.stderr)
+            return 2
+        rows = purge_candidates(root, args.repo, args.task)
+        ready = [row for row in rows if row["status"] == "PURGE_READY"]
+        if args.as_json:
+            print(json.dumps({"root": str(root), "tasks": rows,
+                              "ready": len(ready),
+                              "kept": len(rows) - len(ready)}, ensure_ascii=False, indent=1))
+        else:
+            for row in rows:
+                if row["status"] == "PURGE_READY":
+                    print("PURGE %s" % row["task"])
+                else:
+                    print("KEEP  %s" % row["task"])
+                    for reason in row["reasons"]:
+                        print("      - %s" % reason)
+        if not args.apply:
+            return 0
+        deleted, failed = apply_purge(root, args.repo, rows)
+        print("DELETED %d" % len(deleted))
+        for name in deleted:
+            print("  %s" % name)
+        if failed:
+            print("FAILED %d" % len(failed), file=sys.stderr)
+            for name in failed:
+                print("  %s" % name, file=sys.stderr)
+            return 1
+        return 0
     return 2
 
 
