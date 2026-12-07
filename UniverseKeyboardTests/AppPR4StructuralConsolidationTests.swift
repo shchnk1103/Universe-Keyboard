@@ -82,8 +82,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     func testAppearanceCatalogEntryMatchesRenamedDisplayAppearancePage() throws {
         let item = try catalogItem(id: "appearance")
         XCTAssertEqual(item.destination, .appearance)
-        XCTAssertEqual(item.title, "显示与外观")
-        XCTAssertEqual(item.subtitle, "浅色、深色与跟随系统")
+        XCTAssertEqual(item.title, DisplayAppearanceCopy.navigationTitle)
+        XCTAssertEqual(item.subtitle, String(localized: "浅色、深色与跟随系统"))
         XCTAssertFalse(item.keywords.contains("字符键样式"))
         XCTAssertEqual(try catalogItem(id: "characterKeyStyle").destination, .candidateFont)
     }
@@ -107,7 +107,10 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     func testRootLayoutHasExactlyFourGroupsInFrozenOrder() {
         XCTAssertEqual(
             SettingsRootLayout.groupTitles,
-            ["打字习惯", "输入方案", "数据与工具", "通用"],
+            [
+                String(localized: "打字习惯"), String(localized: "输入方案"),
+                String(localized: "数据与工具"), String(localized: "通用"),
+            ],
             "根页信息架构定为 4 组（设计 r1 §1.1）"
         )
     }
@@ -118,13 +121,17 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             SettingsRootLayout.groups.flatMap(\.navigationTitles),
             [
                 // 打字习惯
-                "剪贴板、联想与符号", "键盘布局", "键盘反馈", "删除键", "键盘外观",
+                String(localized: "剪贴板、联想与符号"), String(localized: "键盘布局"),
+                String(localized: "键盘反馈"), String(localized: "删除键"),
+                String(localized: "键盘外观"),
                 // 输入方案
-                "RIME 方案设置",
+                String(localized: "RIME 方案设置"),
                 // 数据与工具
-                "用户词典", "词典文件", "RIME 云同步", "输入洞察",
+                String(localized: "用户词典"), String(localized: "词典文件"),
+                String(localized: "RIME 云同步"), String(localized: "输入洞察"),
                 // 通用
-                "显示与外观", "通知与提醒", "关于",
+                String(localized: "显示与外观"), String(localized: "通知与提醒"),
+                String(localized: "关于"),
             ],
             "根页 13 条 Nav 行按 4 组固定顺序排列；打字习惯开关卡并入子页（SETTINGS-POLISH §2）"
         )
@@ -134,7 +141,10 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             "根页不再保留内联开关卡：5 张打字习惯开关卡全部迁入「打字习惯」子页"
         )
         XCTAssertEqual(SettingsRootLayout.groups[0].navigationTitles.count, 5)
-        XCTAssertFalse(SettingsRootLayout.groups.flatMap(\.navigationTitles).contains("智能纠错"))
+        XCTAssertFalse(
+            SettingsRootLayout.groups.flatMap(\.navigationTitles)
+                .contains(DiagnosticsSettingsCopy.benchmarkRowTitle)
+        )
     }
 
     func testTypingHabitsSubpageDeclaresFiveTogglesWithIcons() {
@@ -142,8 +152,9 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
         XCTAssertEqual(
             toggles.map(\.title),
             [
-                "显示剪贴板预览", "上屏后联想", "中英混排自动加空格",
-                "英文候选自动补空格", "成对符号自动匹配",
+                String(localized: "显示剪贴板预览"), String(localized: "上屏后联想"),
+                String(localized: "中英混排自动加空格"),
+                String(localized: "英文候选自动补空格"), String(localized: "成对符号自动匹配"),
             ],
             "「打字习惯」子页钉住原根页 5 张开关卡的标题与顺序"
         )
@@ -158,7 +169,7 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
             ],
             "子页开关的搜索锚点与顺序一并钉住"
         )
-        let mixedSpacing = toggles.first { $0.title == "中英混排自动加空格" }
+        let mixedSpacing = toggles.first { $0.title == String(localized: "中英混排自动加空格") }
         XCTAssertNotNil(mixedSpacing, "中英混排自动加空格必须出现在「打字习惯」子页清单中")
         XCTAssertEqual(mixedSpacing?.systemImage, "textformat.space", "中英混排自动加空格使用空格类 SF Symbol 图标")
     }
@@ -179,13 +190,14 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     }
 
     func testRelocatedSettingsAreSignpostedInGroupFooters() {
-        XCTAssertTrue(
-            SettingsRootLayout.groups[1].footer.contains("高级输入"),
+        XCTAssertEqual(
+            SettingsRootLayout.groups[1].footer,
+            String(localized: "方案与候选偏好在 RIME 方案设置页，含高级输入、模糊音、候选数量与简繁。"),
             "输入方案组页脚应指引高级输入功能并入方案设置页"
         )
-        XCTAssertTrue(SettingsRootLayout.groups[1].footer.contains("模糊音"))
-        XCTAssertTrue(
-            SettingsRootLayout.groups[3].footer.contains("诊断"),
+        XCTAssertEqual(
+            SettingsRootLayout.groups[3].footer,
+            String(localized: "这里只改主 App 的显示和通知。诊断在关于页。"),
             "通用组页脚应指引诊断入口在关于页"
         )
     }
@@ -193,7 +205,7 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     // MARK: - 「显示与外观」page (M2)
 
     func testDisplayAppearancePageDeclaresRelocatedEntries() {
-        XCTAssertEqual(DisplayAppearanceCopy.navigationTitle, "显示与外观")
+        XCTAssertEqual(DisplayAppearanceCopy.navigationTitle, String(localized: "显示与外观"))
         XCTAssertEqual(
             DisplayAppearanceCopy.relocatedEntryTitles,
             [],
@@ -204,8 +216,8 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     // MARK: - Diagnostics entry inside About (M6)
 
     func testAboutPageDeclaresDiagnosticsEntry() {
-        XCTAssertEqual(AboutSettingsCopy.diagnosticsEntryTitle, "诊断")
-        XCTAssertEqual(AboutSettingsCopy.diagnosticsSectionHeader, "诊断")
+        XCTAssertEqual(AboutSettingsCopy.diagnosticsEntryTitle, String(localized: "诊断"))
+        XCTAssertEqual(AboutSettingsCopy.diagnosticsSectionHeader, String(localized: "诊断"))
     }
 
     // MARK: - Trigger-chain invariants (M3, design r2 §4 frozen)
@@ -271,7 +283,7 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     // MARK: - RIME settings page hosts merged sections (M3/M4/M5)
 
     func testRimeSettingsPageDeclaresMergedPreferenceSection() {
-        XCTAssertEqual(RimeSettingsPageCopy.preferenceSectionHeader, "输入偏好")
+        XCTAssertEqual(RimeSettingsPageCopy.preferenceSectionHeader, String(localized: "输入偏好"))
     }
 
     // MARK: - Search anchors reach their pages (code-r2 required change 1)
@@ -407,11 +419,13 @@ final class AppPR4StructuralConsolidationTests: XCTestCase {
     /// search route that opens the benchmark page are both real API, so this pins the
     /// destination instead of grepping the diagnostics view.
     func testBenchmarkRowSitsInTheDiagnosticsPageNotTheRoot() {
-        XCTAssertEqual(DiagnosticsSettingsCopy.benchmarkRowTitle, "智能纠错")
+        XCTAssertEqual(DiagnosticsSettingsCopy.benchmarkRowTitle, String(localized: "智能纠错"))
+        XCTAssertEqual(TypoCorrectionBenchmarkCopy.navigationTitle, DiagnosticsSettingsCopy.benchmarkRowTitle)
         XCTAssertEqual(
             DiagnosticsSettingsCopy.reviewRowTitles,
             [
-                DiagnosticsSettingsCopy.recordsRowTitle, "智能纠错",
+                DiagnosticsSettingsCopy.recordsRowTitle,
+                TypoCorrectionBenchmarkCopy.navigationTitle,
                 DiagnosticsSettingsCopy.releaseEvidenceRowTitle,
             ],
             "「查看与管理」区块的行清单必须包含智能纠错行"

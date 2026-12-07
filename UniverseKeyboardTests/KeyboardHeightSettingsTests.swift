@@ -233,12 +233,12 @@ nonisolated final class KeyboardHeightSettingsTests: XCTestCase {
         let item = try XCTUnwrap(entries.first)
         XCTAssertEqual(item.destination, .keyboardHeight)
         XCTAssertEqual(item.id, "keyboardHeight")
-        XCTAssertEqual(item.title, "键盘高度")
+        XCTAssertEqual(item.title, String(localized: "键盘高度"))
         XCTAssertEqual(KeyboardHeightSettingsCopy.title, item.title)
         XCTAssertEqual(
             KeyboardHeightSettingsCopy.fullAccessExplanation,
             "开启完全访问可让设置更可靠；未开启也能调节并保存。")
-        for query in ["键盘高度", "行高", "height"] {
+        for query in [String(localized: "键盘高度"), "行高", "height"] {
             XCTAssertTrue(SettingsSearchCatalog.matches(query: query).contains(item))
         }
         XCTAssertEqual(Set(SettingsSearchCatalog.all.map(\.id)).count, SettingsSearchCatalog.all.count)

@@ -35,13 +35,13 @@ final class SchemeProvenancePresentationTests: XCTestCase {
         )
         let values = Self.valueMap(presentation)
 
-        XCTAssertEqual(values["版本"], "随 App 内置")
-        XCTAssertEqual(values["下载来源"], "随 App 内置")
-        XCTAssertEqual(values["下载地址"], "不适用")
-        XCTAssertEqual(values["上游版本"], "不适用")
-        XCTAssertEqual(values["归档大小"], "不适用")
-        XCTAssertEqual(values["归档 SHA-256"], "不适用")
-        XCTAssertEqual(values["完整性"], "不适用")
+        XCTAssertEqual(values[SchemeProvenancePresentation.versionTitle], String(localized: "随 App 内置"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.sourceTitle], String(localized: "随 App 内置"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.urlTitle], String(localized: "不适用"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.upstreamTitle], String(localized: "不适用"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.archiveSizeTitle], String(localized: "不适用"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.archiveSHATitle], String(localized: "不适用"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.integrityTitle], String(localized: "不适用"))
         XCTAssertTrue(presentation.rows.allSatisfy { $0.style == .plain })
     }
 
@@ -53,7 +53,7 @@ final class SchemeProvenancePresentationTests: XCTestCase {
             source: nil,
             hasVerifiedReceipt: false
         )
-        XCTAssertEqual(Self.valueMap(presentation)["版本"], "0.99")
+        XCTAssertEqual(Self.valueMap(presentation)[SchemeProvenancePresentation.versionTitle], "0.99")
     }
 
     func testDistributionUnresolvedPlaceholdersDoNotDependOnSchemaID() {
@@ -66,13 +66,13 @@ final class SchemeProvenancePresentationTests: XCTestCase {
         )
         let values = Self.valueMap(presentation)
 
-        XCTAssertEqual(values["版本"], "未知")
-        XCTAssertEqual(values["下载来源"], "下载时自动选择")
-        XCTAssertEqual(values["下载地址"], "下载完成后显示")
-        XCTAssertEqual(values["上游版本"], "下载完成后显示")
-        XCTAssertEqual(values["归档大小"], "下载完成后显示")
-        XCTAssertEqual(values["归档 SHA-256"], "下载完成后显示")
-        XCTAssertEqual(values["完整性"], "下载后验证")
+        XCTAssertEqual(values[SchemeProvenancePresentation.versionTitle], String(localized: "未知"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.sourceTitle], String(localized: "下载时自动选择"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.urlTitle], String(localized: "下载完成后显示"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.upstreamTitle], String(localized: "下载完成后显示"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.archiveSizeTitle], String(localized: "下载完成后显示"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.archiveSHATitle], String(localized: "下载完成后显示"))
+        XCTAssertEqual(values[SchemeProvenancePresentation.integrityTitle], String(localized: "下载后验证"))
     }
 
     func testDistributionVerifiedReceiptUsesSourceFields() {
@@ -90,16 +90,19 @@ final class SchemeProvenancePresentationTests: XCTestCase {
             countStyle: .file
         )
 
-        XCTAssertEqual(values["版本"], "2024.12")
-        XCTAssertEqual(values["下载来源"], "GitHub")
-        XCTAssertEqual(values["下载地址"], source.downloadURL.absoluteString)
-        XCTAssertEqual(values["上游版本"], "abc123def")
-        XCTAssertEqual(values["归档大小"], expectedSize)
-        XCTAssertEqual(values["归档 SHA-256"], source.archiveSHA256)
-        XCTAssertEqual(values["完整性"], "SHA-256 已验证")
-        XCTAssertEqual(presentation.row("下载地址")?.style, .monospacedSelectable)
-        XCTAssertEqual(presentation.row("上游版本")?.style, .monospacedSelectable)
-        XCTAssertEqual(presentation.row("归档 SHA-256")?.style, .monospacedSelectable)
+        XCTAssertEqual(values[SchemeProvenancePresentation.versionTitle], "2024.12")
+        XCTAssertEqual(values[SchemeProvenancePresentation.sourceTitle], "GitHub")
+        XCTAssertEqual(values[SchemeProvenancePresentation.urlTitle], source.downloadURL.absoluteString)
+        XCTAssertEqual(values[SchemeProvenancePresentation.upstreamTitle], "abc123def")
+        XCTAssertEqual(values[SchemeProvenancePresentation.archiveSizeTitle], expectedSize)
+        XCTAssertEqual(values[SchemeProvenancePresentation.archiveSHATitle], source.archiveSHA256)
+        XCTAssertEqual(values[SchemeProvenancePresentation.integrityTitle], String(localized: "SHA-256 已验证"))
+        XCTAssertEqual(presentation.row(SchemeProvenancePresentation.urlTitle)?.style, .monospacedSelectable)
+        XCTAssertEqual(presentation.row(SchemeProvenancePresentation.upstreamTitle)?.style, .monospacedSelectable)
+        XCTAssertEqual(
+            presentation.row(SchemeProvenancePresentation.archiveSHATitle)?.style,
+            .monospacedSelectable
+        )
     }
 
     func testFutureCatalogSchemeInheritsDistributionFillWithoutSchemaIDBranch() {
@@ -111,18 +114,24 @@ final class SchemeProvenancePresentationTests: XCTestCase {
             hasVerifiedReceipt: false
         )
         XCTAssertEqual(presentation.rows.count, 7)
-        XCTAssertEqual(presentation.row("版本")?.value, "1.0.0")
-        XCTAssertEqual(presentation.row("完整性")?.value, "下载后验证")
+        XCTAssertEqual(
+            presentation.row(SchemeProvenancePresentation.versionTitle)?.value,
+            "1.0.0"
+        )
+        XCTAssertEqual(
+            presentation.row(SchemeProvenancePresentation.integrityTitle)?.value,
+            String(localized: "下载后验证")
+        )
     }
 
     private static let expectedTitles = [
-        "版本",
-        "下载来源",
-        "下载地址",
-        "上游版本",
-        "归档大小",
-        "归档 SHA-256",
-        "完整性",
+        SchemeProvenancePresentation.versionTitle,
+        SchemeProvenancePresentation.sourceTitle,
+        SchemeProvenancePresentation.urlTitle,
+        SchemeProvenancePresentation.upstreamTitle,
+        SchemeProvenancePresentation.archiveSizeTitle,
+        SchemeProvenancePresentation.archiveSHATitle,
+        SchemeProvenancePresentation.integrityTitle,
     ]
 
     private static let sampleSource = RimeSchemeSourceVariant(

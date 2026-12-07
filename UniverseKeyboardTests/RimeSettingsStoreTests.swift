@@ -11,7 +11,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         let scheme = NineKeyScheme(
             schemaID: "luna_pinyin_t9", familyID: "luna_pinyin",
             markerKey: "uk.luna.marker", compatibilityVersion: "1")
-        XCTAssertEqual(RimeSettingsStore.nineKeySchemeTitle(scheme), "朙月九键")
+        XCTAssertEqual(RimeSettingsStore.nineKeySchemeTitle(scheme), String(localized: "朙月九键"))
     }
 
     func testLunaPinyinFilesExistAndFamilyInstalledFailClosed() throws {
@@ -323,7 +323,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.deploymentState, .idle)
     }
 
-    func testAdvancedInputUnsupportedSchemeKeepsSettingsButDisablesCapability() {
+    func testAdvancedInputUnsupportedSchemeKeepsSettingsButDisablesCapability() throws {
         let settings = StoreSharedSettingsStore(values: [
             "rime_active_schema": "luna_pinyin",
             KeyboardLayoutSettingsKey.schemeBinding26: "luna_pinyin",
@@ -334,9 +334,17 @@ final class RimeSettingsStoreTests: XCTestCase {
         XCTAssertFalse(store.activeSchemaSupportsAdvancedInput)
         XCTAssertFalse(store.supportsProductAdvancedInput)
         XCTAssertFalse(store.advancedInputFeatureIsSupported(.dateTime))
-        // TD-011 A: luna uses native status note (not the generic「暂不支持」line).
-        XCTAssertTrue(store.activeSchemaAdvancedInputStatusText.contains("朙月"))
-        XCTAssertTrue(store.activeSchemaAdvancedInputStatusText.contains("选择会保留"))
+        // TD-011 A: luna uses the native status note (not the generic「暂不支持」line),
+        // followed by the line promising the saved preferences are kept.
+        let nativeNote = try XCTUnwrap(
+            RimeSchemeNativeUsageGuide.advancedInputStatusNote(for: "luna_pinyin")
+        )
+        XCTAssertTrue(store.activeSchemaAdvancedInputStatusText.hasPrefix(nativeNote))
+        XCTAssertTrue(
+            store.activeSchemaAdvancedInputStatusText.contains(
+                String(localized: " 雾凇产品化开关的选择会保留，切回支持的方案后仍可用。")
+            )
+        )
     }
 
     func testAdvancedInputSupportedSchemeReportsAvailablePreferences() {
@@ -356,7 +364,11 @@ final class RimeSettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.activeSchemaSupportsAdvancedInput)
         XCTAssertTrue(store.supportsProductAdvancedInput)
         XCTAssertTrue(store.advancedInputFeatureIsSupported(RimeAdvancedInputFeature.calculator))
-        XCTAssertTrue(store.activeSchemaAdvancedInputStatusText.contains("支持这些高级输入功能"))
+        let schemaName = store.settingsCapabilitySchemeDisplayName
+        XCTAssertEqual(
+            store.activeSchemaAdvancedInputStatusText,
+            String(localized: "\(schemaName) 支持这些高级输入功能（触发以本页「怎么使用」为准）。")
+        )
     }
 
     func testWanxiangLayoutBindingGatesFuzzyAndAdvancedWithoutClearingPreferences() {
@@ -384,8 +396,14 @@ final class RimeSettingsStoreTests: XCTestCase {
         XCTAssertFalse(store.supportsProductAdvancedInput)
         XCTAssertTrue(store.fuzzyEnabled, "stored preference must remain")
         XCTAssertTrue(store.advancedInputMasterEnabled, "stored preference must remain")
-        XCTAssertTrue(store.fuzzyPinyinCapabilityStatusText.contains("万象"))
-        XCTAssertTrue(store.fuzzyPinyinCapabilityStatusText.contains("暂不支持"))
+        let schemaName = store.settingsCapabilitySchemeDisplayName
+        XCTAssertEqual(
+            store.fuzzyPinyinCapabilityStatusText,
+            String(
+                localized:
+                    "当前方案（\(schemaName)）暂不支持该功能。你的选择会保留，切换到支持的方案（如雾凇拼音）后可再开启。"
+            )
+        )
         XCTAssertTrue(
             store.activeSchemaAdvancedInputStatusText.contains("/rq")
                 || store.activeSchemaAdvancedInputStatusText.contains("orq"),
@@ -763,7 +781,7 @@ final class RimeSettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(
             store.userDictionaryLearningStatusText(for: "luna_pinyin"),
-            "已开启：键盘会记住你常选的词。"
+            String(localized: "已开启：键盘会记住你常选的词。")
         )
     }
 
@@ -781,7 +799,7 @@ final class RimeSettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(
             store.userDictionaryBackupStatusText(for: "luna_pinyin"),
-            "有新的学习记录，可以更新备份。"
+            String(localized: "有新的学习记录，可以更新备份。")
         )
         XCTAssertTrue(store.userDictionaryCanBackup(for: "luna_pinyin"))
     }
@@ -799,10 +817,13 @@ final class RimeSettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(
             store.userDictionaryBackupStatusText(for: "luna_pinyin"),
-            "已备份，暂无新的学习记录。"
+            String(localized: "已备份，暂无新的学习记录。")
         )
         XCTAssertFalse(store.userDictionaryCanBackup(for: "luna_pinyin"))
-        XCTAssertEqual(store.userDictionaryListStatusText(for: "luna_pinyin"), "已开启 · 已备份")
+        XCTAssertEqual(
+            store.userDictionaryListStatusText(for: "luna_pinyin"),
+            String(localized: "已开启 · 已备份")
+        )
         XCTAssertEqual(store.userDictionaryStatusSymbol(for: "luna_pinyin"), .upToDate)
     }
 
@@ -819,7 +840,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         XCTAssertNil(store.userDictionaryMessage)
     }
 
-    func testAutoBackupRunsForChangedLearningDataWhenEnabled() {
+    func testAutoBackupRunsForChangedLearningDataWhenEnabled() throws {
         let persistence = StubRimeSettingsPersistence(
             values: ["rime_user_dict_auto_backup_enabled": true]
         )
@@ -838,7 +859,13 @@ final class RimeSettingsStoreTests: XCTestCase {
         store.runAutomaticUserDictionaryBackupIfNeeded()
 
         XCTAssertEqual(backupService.backupRequests, ["luna_pinyin"])
-        XCTAssertEqual(store.userDictionaryMessage, "已自动备份 朙月拼音 的学习记录。")
+        // 自动备份提示必须点名刚备份的方案。方案名以实际传给备份服务的名字为准，
+        // 这样断言跟随生产侧取名逻辑，也不会因界面语言而变。
+        let backedUpName = try XCTUnwrap(backupService.backupDisplayNames.first)
+        XCTAssertEqual(
+            store.userDictionaryMessage,
+            String(localized: "已自动备份 \(backedUpName) 的学习记录。")
+        )
         XCTAssertNotNil(persistence.value(forKey: "rime_user_dict_auto_backup_last_run_luna_pinyin"))
     }
 
@@ -890,7 +917,9 @@ final class RimeSettingsStoreTests: XCTestCase {
             return XCTFail("The main app must own full deployment.")
         }
         XCTAssertEqual(store.deploymentState, .deployed)
-        XCTAssertTrue(store.deploymentLog.contains { $0.contains("键盘可直接使用") })
+        XCTAssertTrue(
+            store.deploymentLog.contains { $0.contains(String(localized: "✓ 部署成功，键盘可直接使用")) }
+        )
     }
 
     func testCheckForUpdateReportsAlreadyCurrentWithoutStartingDownload() async {
@@ -908,7 +937,7 @@ final class RimeSettingsStoreTests: XCTestCase {
 
         await store.checkForUpdateAndDownload()
 
-        XCTAssertEqual(store.updateStatusMessage, "已是最新版本")
+        XCTAssertEqual(store.updateStatusMessage, String(localized: "已是最新版本"))
         XCTAssertEqual(store.downloadState, .idle)
     }
 
@@ -966,8 +995,11 @@ final class RimeSettingsStoreTests: XCTestCase {
         let store = makeIsolatedStore()
         let diagnostic = makeAdvancedInputDiagnostic(status: .available)
 
-        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), "基础检查通过")
-        XCTAssertTrue(store.advancedInputStatusDetail(for: diagnostic).contains("高级输入可以使用"))
+        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), String(localized: "基础检查通过"))
+        XCTAssertEqual(
+            store.advancedInputStatusDetail(for: diagnostic),
+            String(localized: "文件、部署和基础动态候选检查正常；日期、时间等高级输入可以使用。")
+        )
         XCTAssertNil(store.advancedInputRecoveryAction(for: diagnostic))
     }
 
@@ -975,7 +1007,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         let store = makeIsolatedStore()
         let diagnostic = makeAdvancedInputDiagnostic(status: .needsDeploy)
 
-        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), "需要重新部署")
+        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), String(localized: "需要重新部署"))
         XCTAssertEqual(store.advancedInputRecoveryAction(for: diagnostic), .applySettings)
     }
 
@@ -1004,7 +1036,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         )
 
         XCTAssertEqual(diagnostic.status, .needsDeploy)
-        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), "需要重新部署")
+        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), String(localized: "需要重新部署"))
     }
 
     func testAdvancedInputStatusOffersRedownloadForStrippedOrMissingLuaFiles() {
@@ -1024,7 +1056,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         let store = makeIsolatedStore()
         let diagnostic = makeAdvancedInputDiagnostic(status: .inactiveSchema)
 
-        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), "未使用")
+        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), String(localized: "未使用"))
         XCTAssertEqual(store.advancedInputRecoveryAction(for: diagnostic), .setCurrentSchema)
     }
 
@@ -1032,8 +1064,11 @@ final class RimeSettingsStoreTests: XCTestCase {
         let store = makeIsolatedStore()
         let diagnostic = makeAdvancedInputDiagnostic(status: .runtimeModuleMissing)
 
-        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), "暂不可用")
-        XCTAssertTrue(store.advancedInputStatusDetail(for: diagnostic).contains("没有加载高级输入能力"))
+        XCTAssertEqual(store.advancedInputStatusText(for: diagnostic), String(localized: "暂不可用"))
+        XCTAssertEqual(
+            store.advancedInputStatusDetail(for: diagnostic),
+            String(localized: "当前键盘没有加载高级输入能力，日期、时间等动态候选不会出现。请重新部署后检查诊断日志。")
+        )
         XCTAssertNil(store.advancedInputRecoveryAction(for: diagnostic))
     }
 
@@ -1101,7 +1136,7 @@ final class RimeSettingsStoreTests: XCTestCase {
         XCTAssertTrue(ids.contains("t9"))
         XCTAssertEqual(
             store.nineKeySchemeChoices.map(\.name).sorted(),
-            ["万象九键", "雾凇九键"]
+            [String(localized: "万象九键"), String(localized: "雾凇九键")].sorted()
         )
     }
 
@@ -1375,10 +1410,14 @@ final class RimeUserDictionaryBackupServiceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let service = AppGroupRimeUserDictionaryBackupService(containerURL: root)
-        let result = service.backup(schemaID: "luna_pinyin", displayName: "朙月拼音")
+        let displayName = "朙月拼音"
+        let result = service.backup(schemaID: "luna_pinyin", displayName: displayName)
 
         XCTAssertFalse(result.succeeded)
-        XCTAssertEqual(result.message, "朙月拼音 还没有可备份的学习记录。")
+        XCTAssertEqual(
+            result.message,
+            String(localized: "\(displayName) 还没有可备份的学习记录。")
+        )
     }
 
     func testBackupDetectsNewLearningDataAfterManifestChanges() throws {
@@ -1428,6 +1467,8 @@ private final class StoreUserDictionaryBackupService: RimeUserDictionaryBackingU
     var resetResult: RimeUserDictionaryOperationResult
     var resetRequests: [String] = []
     var backupRequests: [String] = []
+    /// 记录调用方实际传入的方案显示名，供「提示文案点名方案」类断言使用。
+    var backupDisplayNames: [String] = []
 
     init(
         status: RimeUserDictionaryBackupStatus = .init(
@@ -1448,6 +1489,7 @@ private final class StoreUserDictionaryBackupService: RimeUserDictionaryBackingU
     func status(for schemaID: String) -> RimeUserDictionaryBackupStatus { status }
     func backup(schemaID: String, displayName: String) -> RimeUserDictionaryOperationResult {
         backupRequests.append(schemaID)
+        backupDisplayNames.append(displayName)
         return backupResult
     }
     func restoreLatest(schemaID: String, displayName: String) -> RimeUserDictionaryOperationResult { restoreResult }
