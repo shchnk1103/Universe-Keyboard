@@ -1083,6 +1083,39 @@ nonisolated extension KeyboardHeightAdjustmentTests {
     }
 }
 
+nonisolated extension KeyboardHeightAdjustmentTests {
+    /// r3 方案 1：进入调节时扩展真正撑高，可见键盘贴底，
+    /// 虚线恰好落在可见键盘真实顶边，上方区域透明。
+    @MainActor
+    func testVisibleKeyboardTopAlignsWithGuideLineAndUpperZoneIsClear() throws {
+        let owner = makeOwner(saved: 60)
+        let window = attach(owner)
+        defer { window.isHidden = true }
+        _ = enter(owner)
+        layout(owner)
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+        let surface = try XCTUnwrap(owner.keyboardSurfaceView)
+
+        // 模拟 iOS 真的按 required 高度约束撑开扩展；夹具默认把 frame 写死成
+        // 首选高度，会盖住这次撑开，无法验证贴底布局。
+        let maxSurface = try XCTUnwrap(owner.keyboardHeightAdjustmentMaxSurfaceHeight())
+        owner.view.frame = CGRect(x: 0, y: 0, width: 390, height: maxSurface)
+        owner.view.setNeedsLayout()
+        owner.view.layoutIfNeeded()
+        overlay.frame = owner.view.bounds
+        overlay.layoutIfNeeded()
+        let visibleTopInView = surface.convert(surface.bounds, to: owner.view).minY
+        XCTAssertEqual(
+            overlay.lineY, visibleTopInView, accuracy: 1.0,
+            "虚线必须落在可见键盘真实顶边，而不是埋在按键行里")
+        XCTAssertGreaterThan(visibleTopInView, 0, "上方必须留出可拖入的透明预览区")
+
+        let background = owner.view.backgroundColor
+        let isClear = background == nil || background == .clear
+        XCTAssertTrue(isClear, "上方预览区必须透明，不能铺上键盘材质")
+    }
+}
+
 @MainActor
 private enum HeightAdjustmentTestTokens {
     static var consumed: Set<UUID> = []

@@ -87,15 +87,68 @@ extension KeyboardViewController {
 
     func pinKeyboardSurfaceForHeightAdjustment() {
         guard let surface = keyboardHeightAdjustmentMaxSurfaceHeight() else { return }
+        // 方案 1：会话期间把扩展真正撑到最大表面高度。defaultHigh 请求会被
+        // 宿主压回当前高度（真机表现：扩展没撑高，虚线落在按键行里），
+        // 因此会话内提升为 required，退出时恢复 defaultHigh。
         if let constraint = keyboardHeightConstraint {
+            constraint.priority = .required
             constraint.constant = surface
             constraint.isActive = true
-            return
+        } else {
+            let constraint = view.heightAnchor.constraint(equalToConstant: surface)
+            constraint.priority = .required
+            constraint.isActive = true
+            keyboardHeightConstraint = constraint
         }
-        let constraint = view.heightAnchor.constraint(equalToConstant: surface)
-        constraint.priority = .defaultHigh
-        constraint.isActive = true
-        keyboardHeightConstraint = constraint
+        // 可见键盘贴底：表面视图顶边不再钉在 view 顶，上方预览区保持透明。
+        view.backgroundColor = .clear
+        pinVisibleKeyboardToBottomForHeightAdjustment()
+    }
+
+    private static let heightAdjustmentSurfaceTopID = "heightAdjustmentSurfaceTop"
+
+    /// 把可见键盘（表面 + 材质 + 按键）锚到 view 底部 pending 行高对应的高度，
+    /// 让 [0, lineY] 区间空出来给虚线与把手拖动。
+    private func pinVisibleKeyboardToBottomForHeightAdjustment() {
+        guard let surfaceView = keyboardSurfaceView,
+            let session = keyboardHeightAdjustmentSession
+        else { return }
+        let visible =
+            KeyboardSurfaceBudget.surfaceHeight(
+                rowHeight: Double(session.pendingRowHeight),
+                verticalSpacing: keySpacing,
+                groupSpacing: keyboardGroupSpacing,
+                includesPathBar: false) + presentedT9PinyinPathBarHeight
+        // 移除上一次会话约束；原有 top 约束停用后由恢复逻辑重建。
+        let sessionConstraints = view.constraints.filter { $0.identifier == Self.heightAdjustmentSurfaceTopID }
+        view.removeConstraints(sessionConstraints)
+        for constraint in view.constraints
+        where
+            constraint.firstItem as? UIView === surfaceView
+            && constraint.firstAttribute == .top
+            && constraint.secondItem as? UIView === view
+        {
+            constraint.isActive = false
+        }
+        let top = surfaceView.topAnchor.constraint(equalTo: view.bottomAnchor, constant: -visible)
+        top.identifier = Self.heightAdjustmentSurfaceTopID
+        top.isActive = true
+    }
+
+    /// 退出调节：恢复表面视图钉在 view 顶，高度请求回到 defaultHigh。
+    func restoreKeyboardSurfaceAfterHeightAdjustment() {
+        if let constraint = keyboardHeightConstraint, constraint.priority != .defaultHigh {
+            constraint.priority = .defaultHigh
+        }
+        guard let surfaceView = keyboardSurfaceView else { return }
+        let sessionConstraints = view.constraints.filter { $0.identifier == Self.heightAdjustmentSurfaceTopID }
+        view.removeConstraints(sessionConstraints)
+        let alreadyPinned = view.constraints.contains {
+            $0.firstItem as? UIView === surfaceView && $0.firstAttribute == .top && $0.isActive
+        }
+        if !alreadyPinned {
+            surfaceView.topAnchor.constraint(equalTo: view.topAnchor).isActive = true
+        }
     }
 
     /// 直接单指拖动：`.began` 不改变外层高度，`.changed` 只移动虚线，
@@ -109,20 +162,22 @@ extension KeyboardViewController {
         else { return }
         // chrome 是固定的非键盘行部分（含拼音路径条），与当前 pending 行高无关。
         // 由 surface = chrome + 4 * maximum 反解；用 pending 会把 lineY 算成恒 0。
-        let chrome = surface - 4 * CGFloat(maximum)
+        // iOS 可能压低扩展高度；用真实布局高度做锚，避免虚线埋进按键里。
+        let actualSurface = view.bounds.height > 0 ? view.bounds.height : surface
+        let chrome = actualSurface - 4 * CGFloat(maximum)
         let currentPreview = chrome + 4 * CGFloat(session.pendingRowHeight)
         let minimumPreview = chrome + 4 * CGFloat(KeyboardHeightSettings.minimumRowHeight)
         overlay.configureGuide(
             // pending < maximum 时，lineY = 4 * (maximum - pending)：留在真实键盘顶。
-            lineY: surface - currentPreview,
+            lineY: actualSurface - currentPreview,
             minLineY: 0,
             // 下拖夹在最矮键盘顶，绝不越过最小行高。
-            maxLineY: max(0, surface - minimumPreview)
+            maxLineY: max(0, actualSurface - minimumPreview)
         )
         overlay.onDragCancelled = { [weak self] in self?.cancelKeyboardHeightDrag() }
         overlay.onDragEnded = { [weak self] finalLineY in
             guard let self else { return }
-            let preview = surface - finalLineY
+            let preview = actualSurface - finalLineY
             let rowHeight = Int(((preview - chrome) / 4).rounded())
             // 松手只预览一次行高；真实键盘行约束在外层最大表面高度内更新。
             previewKeyboardRowHeight(Double(rowHeight))

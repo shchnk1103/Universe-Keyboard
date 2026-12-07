@@ -146,6 +146,7 @@ extension KeyboardViewController {
             // 调节会话保持外层最大表面高度，松手不重撑；退出后恢复首选高度。
             pinKeyboardSurfaceForHeightAdjustment()
         } else {
+            restoreKeyboardSurfaceAfterHeightAdjustment()
             installPreferredKeyboardHeight()
         }
         installKeyboardUIIfNeeded()
