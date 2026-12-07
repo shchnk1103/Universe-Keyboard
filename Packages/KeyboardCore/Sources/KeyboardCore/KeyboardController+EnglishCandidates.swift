@@ -1,8 +1,19 @@
 extension KeyboardController {
+    /// PB-007-CAPSLOCK-EN-FIX-001: Chinese 26-key Caps Lock is an English
+    /// passthrough — the system keyboard behaves the same way. Letters typed
+    /// there feed the same prefix buffer instead of RIME, so no state machine
+    /// or word list changes are needed.
+    var isEnglishPassthrough: Bool {
+        state.inputMode == .chinese && state.currentPage == .letters
+            && state.shiftState == .capsLock
+    }
+
     /// English letters-page typing feeds the prefix buffer. Non-ASCII-letter
     /// keys end the current word. Pure memory on the key path (no file IO).
     func noteEnglishKeyInput(_ key: String) -> KeyboardEffect {
-        guard state.inputMode == .english, state.currentPage == .letters else { return [] }
+        guard state.inputMode == .english || isEnglishPassthrough,
+            state.currentPage == .letters
+        else { return [] }
         guard key.count == 1, let scalar = key.unicodeScalars.first,
             Self.isASCIILetter(scalar)
         else {
@@ -55,7 +66,7 @@ extension KeyboardController {
 
     /// Drops the last typed character (English Delete) and refreshes.
     func dropLastEnglishPrefixCharacter() -> KeyboardEffect {
-        guard state.inputMode == .english,
+        guard state.inputMode == .english || isEnglishPassthrough,
             state.englishCandidate.prefix.unicodeScalars.count > 0
         else {
             return clearEnglishCandidates()

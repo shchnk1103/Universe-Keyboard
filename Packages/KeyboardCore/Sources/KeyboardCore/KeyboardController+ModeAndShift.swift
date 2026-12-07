@@ -1,5 +1,6 @@
 extension KeyboardController {
     func handleToggleShift() -> KeyboardEffect {
+        let wasCapsLock = state.shiftState == .capsLock
         let now = currentDate()
         let isDoubleTap = state.lastShiftTapTime.map { now.timeIntervalSince($0) < 0.35 } ?? false
         state.lastShiftTapTime = now
@@ -13,7 +14,12 @@ extension KeyboardController {
                 state.shiftState = .off
             }
         }
-        return .shiftStateChanged
+        var effects: KeyboardEffect = .shiftStateChanged
+        // Leaving Caps Lock ends the passthrough word (PB-007).
+        if wasCapsLock, state.shiftState != .capsLock {
+            effects.formUnion(clearEnglishCandidates())
+        }
+        return effects
     }
 
     func handleTogglePage() -> KeyboardEffect {
@@ -193,9 +199,14 @@ extension KeyboardController {
 
     func resetShiftState() -> KeyboardEffect {
         let wasActive = state.shiftState != .off
+        let wasCapsLock = state.shiftState == .capsLock
         state.shiftState = .off
         state.lastShiftTapTime = nil
-        return wasActive ? .shiftStateChanged : []
+        var effects: KeyboardEffect = wasActive ? .shiftStateChanged : []
+        if wasCapsLock {
+            effects.formUnion(clearEnglishCandidates())
+        }
+        return effects
     }
 
     public func shouldAutoCapitalize(contextBeforeInput: String?) -> Bool {
