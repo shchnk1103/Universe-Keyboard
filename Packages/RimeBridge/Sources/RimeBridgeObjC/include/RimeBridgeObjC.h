@@ -5,5 +5,6 @@
 #import "RimeDeployer.h"
 #import "RimeOpenCCConverter.h"
 #import "RimeSessionManager.h"
+#import "RimePredictDbReader.h"
 #import "RimeUserDataSynchronizer.h"
 #import "rime_api.h"

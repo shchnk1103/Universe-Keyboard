@@ -102,6 +102,14 @@ static NSString *RimeLogDirectory(NSString *userDir) {
 #endif
 }
 
++ (BOOL)predictModuleCompiledIn {
+#ifdef RIME_HAS_PREDICT
+    return YES;
+#else
+    return NO;
+#endif
+}
+
 + (BOOL)octagramModuleRegistered {
     RimeEnsureOctagramModuleLinked();
     RimeApi *api = rime_get_api();

@@ -33,6 +33,12 @@ public enum RimeBridgeCapabilities {
         RimeDeployer.grammarComponentRegistered()
     }
 
+    /// Compile-time presence of the librime-predict static reader.
+    /// Purely informational: `predict` is not a session/deployment module.
+    public static var predictModuleCompiledIn: Bool {
+        RimeDeployer.predictModuleCompiledIn()
+    }
+
     public static var deploymentModules: [String] {
         RimeDeployer.configuredModules().map { String(describing: $0) }
     }

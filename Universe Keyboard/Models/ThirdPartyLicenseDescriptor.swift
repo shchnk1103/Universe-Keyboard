@@ -227,6 +227,16 @@ enum ThirdPartyLicenseCatalog {
             documents: [document("MIT 许可证原文", "YAML-CPP-MIT")]
         ),
         component(
+            id: "librime-predict",
+            name: "librime-predict",
+            license: "BSD-3-Clause",
+            source: "https://github.com/rime/librime-predict",
+            licenseURL: "https://github.com/rime/librime-predict/blob/920bd41ebf6f9bf6855d14fbe80212e54e749791/LICENSE",
+            usage:
+                "Universe Keyboard 通过随 App 分发的静态只读 mmap 读取器读取 librime-predict 生成的 predict.db 词库；会话中不启用 predictor 模块。",
+            documents: [document("BSD-3-Clause 许可证原文", "LIBRIME-PREDICT-BSD-3-Clause")]
+        ),
+        component(
             id: "rime-double-pinyin",
             name: "双拼方案模板（rime-double-pinyin）",
             license: "GPL-3.0",
