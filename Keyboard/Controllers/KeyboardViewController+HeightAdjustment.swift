@@ -69,8 +69,51 @@ extension KeyboardViewController {
         keyboardHeightAdjustmentOverlay = overlay
         view.addSubview(overlay)
         layoutKeyboardHeightAdjustmentOverlay()
+        configureHeightDragSurface(overlay)
         Logger.shared.debug("keyboardHeightAdjustment: entered", category: .display)
         UIAccessibility.post(notification: .layoutChanged, argument: overlay)
+    }
+
+    /// 会话期外层表面高度：整个调节过程保持在这个最大表面高度，
+    /// 松手只更新按键区行高，确认 / 取消 / 退出才恢复，第二次拖动不会重撑。
+    func keyboardHeightAdjustmentMaxSurfaceHeight() -> CGFloat? {
+        guard let maximum = keyboardHeightAdjustmentMaximum() else { return nil }
+        return KeyboardSurfaceBudget.surfaceHeight(
+            rowHeight: Double(maximum),
+            verticalSpacing: keySpacing,
+            groupSpacing: keyboardGroupSpacing,
+            includesPathBar: false) + presentedT9PinyinPathBarHeight
+    }
+
+    /// 直接单指拖动：`.began` 不改变外层高度，`.changed` 只移动虚线，
+    /// `.ended` 才把行高预览一次。
+    private func configureHeightDragSurface(_ overlay: KeyboardHeightAdjustmentOverlay) {
+        guard let session = keyboardHeightAdjustmentSession,
+            let maximum = keyboardHeightAdjustmentMaximum()
+        else { return }
+        // 微信同款：不预先撑高扩展，进入就是当前真实高度，避免系统灰底空壳。
+        installPreferredKeyboardHeight()
+        view.layoutIfNeeded()
+        overlay.frame = view.bounds
+        overlay.configureCurrentHeightDrag(
+            overlayHeight: view.bounds.height,
+            pendingRowHeight: session.pendingRowHeight,
+            maximumRowHeight: maximum
+        )
+        overlay.onDragCancelled = { [weak self] in self?.cancelKeyboardHeightDrag() }
+        overlay.onDragEnded = { [weak self] targetRowHeight in
+            guard let self else { return }
+            // 松手那一刻立即按目标行高刷新真实高度，再把虚线归位到顶边。
+            previewKeyboardRowHeight(Double(targetRowHeight))
+            endKeyboardHeightDrag()
+            if let session = keyboardHeightAdjustmentSession {
+                overlay.configureCurrentHeightDrag(
+                    overlayHeight: view.bounds.height,
+                    pendingRowHeight: session.pendingRowHeight,
+                    maximumRowHeight: maximum
+                )
+            }
+        }
     }
 
     /// 意图上限只由产品方向封顶决定；宿主预算只影响本次显示。

@@ -481,7 +481,9 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         _ = enter(owner)
         layout(owner)
         let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+        // r4 微信同款：进入保持当前真实高度，不做 maxSurface 预撑高。
         let request = owner.keyboardHeightConstraint?.constant
+        XCTAssertEqual(request, owner.preferredKeyboardHeight)
         let rows = owner.keyboardHeightConstraints.compactMap { $0.constraint?.constant }
         for value: Double in [65, 70, 75] {
             owner.previewKeyboardRowHeight(value)
@@ -496,7 +498,7 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
         owner.endKeyboardHeightDrag()
         layout(owner)
         XCTAssertEqual(owner.keyHeight, 75)
-        XCTAssertNotEqual(owner.keyboardHeightConstraint?.constant, request)
+        XCTAssertNotEqual(owner.keyboardHeightConstraint?.constant, request, "松手后按新行高刷新真实高度")
         let appliedRequest = owner.keyboardHeightConstraint?.constant
         owner.endKeyboardHeightDrag()
         XCTAssertEqual(owner.keyHeight, 75)
@@ -915,6 +917,188 @@ private final class HeightAdjustmentTextProxy: NSObject, UITextDocumentProxy {
     func adjustTextPosition(byCharacterOffset offset: Int) { calls.append("cursor") }
     func setMarkedText(_ markedText: String, selectedRange: NSRange) { calls.append("marked") }
     func unmarkText() { calls.append("unmark") }
+}
+
+nonisolated extension KeyboardHeightAdjustmentTests {
+    /// PB-106: the overlay must deliver the drag through direct touches.
+    /// `UIPanGestureRecognizer` has a system slop and swallows `.began`
+    /// translation, so the line does not move on the first points of travel.
+    @MainActor
+    func testOverlayProvidesZeroThresholdDirectTouchDragSeam() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        // Direct-touch seams are called directly (they are Swift methods, not
+        // Objective-C selectors, so `responds(to:)` cannot see them).
+        overlay.configureCurrentHeightDrag(overlayHeight: 300, pendingRowHeight: 60, maximumRowHeight: 100)
+        overlay.applyDragBegan(atY: 0)
+        XCTAssertTrue(overlay.isDragging)
+        overlay.applyDragMoved(toY: 1)
+        XCTAssertEqual(overlay.lineY, 1, accuracy: 0.001)
+        overlay.applyDragEnded(atY: 1)
+        XCTAssertFalse(overlay.isDragging)
+        let panRecognizers = (overlay.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
+        XCTAssertTrue(
+            panRecognizers.isEmpty,
+            "a UIPanGestureRecognizer is the mechanism that produces the deadzone")
+    }
+
+    @MainActor
+    func testOnePointOfTravelMovesLineOnePointInBothDirections() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        overlay.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        overlay.configureCurrentHeightDrag(overlayHeight: 300, pendingRowHeight: 60, maximumRowHeight: 100)
+
+        overlay.applyDragBegan(atY: 0)
+        overlay.applyDragMoved(toY: 1)
+        XCTAssertEqual(overlay.lineY, 1, accuracy: 0.001, "下拖 1pt 立即生效")
+        overlay.applyDragMoved(toY: -1)
+        XCTAssertEqual(overlay.lineY, 0, accuracy: 0.001, "上拖视觉裁在顶边，不画出扩展")
+        overlay.applyDragEnded(atY: -1)
+        XCTAssertFalse(overlay.isDragging)
+    }
+
+    @MainActor
+    func testHandleAndKeyboardTopEdgeBothStartDrag() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        overlay.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        overlay.configureGuide(lineY: 150, minLineY: 20, maxLineY: 280)
+
+        let handlePoint = overlay.handleView.center
+        XCTAssertTrue(overlay.acceptsDragTouch(at: handlePoint), "handle must start a drag")
+        let topEdge = CGPoint(x: 195, y: 2)
+        XCTAssertTrue(overlay.acceptsDragTouch(at: topEdge), "keyboard top edge must start a drag")
+    }
+
+    @MainActor
+    func testGlassPanelButtonsAreNotDragStarts() throws {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        overlay.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        overlay.layoutIfNeeded()
+        let glass = try XCTUnwrap(
+            overlay.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+        let insideGlass = CGPoint(x: glass.frame.midX, y: glass.frame.midY)
+        XCTAssertFalse(
+            overlay.acceptsDragTouch(at: insideGlass),
+            "touches on the action panel belong to its buttons, not to the drag")
+    }
+
+    @MainActor
+    func testSecondDragDoesNotJump() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        overlay.configureCurrentHeightDrag(overlayHeight: 300, pendingRowHeight: 60, maximumRowHeight: 100)
+        overlay.applyDragBegan(atY: 0)
+        overlay.applyDragMoved(toY: 30)
+        overlay.applyDragEnded(atY: 30)
+        XCTAssertEqual(overlay.lineY, 0, accuracy: 0.001, "松手后虚线归位到当前键盘顶")
+
+        overlay.applyDragBegan(atY: 0)
+        XCTAssertEqual(overlay.lineY, 0, accuracy: 0.001)
+        overlay.applyDragMoved(toY: 1)
+        XCTAssertEqual(overlay.lineY, 1, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testDragBeganLeavesOuterFrameUntouched() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        overlay.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        let before = overlay.frame
+
+        overlay.applyDragBegan(atY: 100)
+
+        XCTAssertEqual(overlay.frame, before, "drag began must not resize the outer surface")
+    }
+
+    @MainActor
+    func testLandscapeClampKeepsLineInsideBounds() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        overlay.configureCurrentHeightDrag(overlayHeight: 300, pendingRowHeight: 50, maximumRowHeight: 100)
+        let floor = 4 * CGFloat(50 - KeyboardHeightSettings.minimumRowHeight)
+        overlay.applyDragBegan(atY: 0)
+        overlay.applyDragMoved(toY: -500)
+        XCTAssertEqual(overlay.lineY, 0, accuracy: 0.001)
+        overlay.applyDragMoved(toY: 5000)
+        XCTAssertEqual(overlay.lineY, floor, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testVoiceOverAdjustableActionsAreUnchanged() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        var events: [Bool] = []
+        overlay.onAccessibilityAdjustment = { events.append($0) }
+
+        overlay.accessibilityIncrement()
+        overlay.accessibilityDecrement()
+
+        XCTAssertEqual(events, [true, false])
+    }
+
+    @MainActor
+    func testGuideLayerHasNoImplicitPathAnimation() {
+        let overlay = KeyboardHeightAdjustmentOverlay()
+        XCTAssertTrue(overlay.guideLineLayer.actions?["path"] is NSNull)
+        overlay.configureGuide(lineY: 100, minLineY: 0, maxLineY: 300)
+        XCTAssertNil(overlay.guideLineLayer.animation(forKey: "path"))
+    }
+}
+
+nonisolated extension KeyboardHeightAdjustmentTests {
+    /// r4：下拖有下限、上拖不受限（视觉裁顶，行高按位移增长）。
+    @MainActor
+    func testDownwardDragClampsAtMinimumRowHeight() throws {
+        let owner = makeOwner(saved: 60)
+        let window = attach(owner)
+        defer { window.isHidden = true }
+        _ = enter(owner)
+        layout(owner)
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+
+        overlay.applyDragBegan(atY: 0)
+        overlay.applyDragMoved(toY: 1000)
+        XCTAssertEqual(overlay.lineY, overlay.maxLineY, accuracy: 0.001)
+        overlay.applyDragEnded(atY: 1000)
+        XCTAssertEqual(
+            owner.keyboardHeightAdjustmentSession?.pendingRowHeight,
+            KeyboardHeightSettings.minimumRowHeight,
+            "下拖到底正好停在最小行高")
+    }
+}
+
+nonisolated extension KeyboardHeightAdjustmentTests {
+    /// r4 微信同款：进入保持当前真实高度，不做 maxSurface 预撑高。
+    @MainActor
+    func testEntryKeepsCurrentHeightWithoutPreExpansion() throws {
+        let owner = makeOwner(saved: 60)
+        let window = attach(owner)
+        defer { window.isHidden = true }
+        _ = enter(owner)
+        layout(owner)
+
+        XCTAssertEqual(owner.keyboardHeightConstraint?.constant, owner.preferredKeyboardHeight)
+        XCTAssertNotEqual(
+            owner.keyboardHeightConstraint?.priority, .required,
+            "会话不得用 required 覆盖高度请求，否则会出现系统灰底空壳")
+    }
+
+    /// r4：手指越过键盘顶边后 touchesMoved 仍回传负 y，视觉裁在 y=0，
+    /// 但目标行高按真实位移连续增长。
+    @MainActor
+    func testUpwardDragBeyondTopEdgeTracksNegativeDelta() throws {
+        let owner = makeOwner(saved: 60)
+        let window = attach(owner)
+        defer { window.isHidden = true }
+        _ = enter(owner)
+        layout(owner)
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+        let initial = try XCTUnwrap(owner.keyboardHeightAdjustmentSession?.pendingRowHeight)
+
+        overlay.applyDragBegan(atY: 20)
+        overlay.applyDragMoved(toY: -8)
+        XCTAssertEqual(overlay.lineY, 0, accuracy: 0.001, "视觉上不能画出扩展顶边")
+        overlay.applyDragEnded(atY: -8)
+
+        let expected = initial + 7  // 28pt 位移 ÷ 4 行
+        let after = try XCTUnwrap(owner.keyboardHeightAdjustmentSession?.pendingRowHeight)
+        XCTAssertEqual(after, expected, "行高必须按负位移连续增长，而不是被钳在边界")
+    }
 }
 
 @MainActor

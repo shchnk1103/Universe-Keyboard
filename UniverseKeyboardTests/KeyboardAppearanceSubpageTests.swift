@@ -91,16 +91,17 @@ nonisolated final class KeyboardAppearanceSubpageTests: XCTestCase {
                 "子页必须用隐藏输入宿主唤出真实键盘")
         }
 
-        // 高度子页：把手与虚线目标线在窗口层，页面只留观察者与草稿管线。
-        XCTAssertTrue(
+        // HEIGHT-DRAG-FOLLOW-106: 拖动在扩展内单表面完成，主 App 不再镜像
+        // 虚线与把手，因此页面没有系统 frame 观察者与重复拖动管线。
+        XCTAssertFalse(
             storesValue(of: height, named: "keyboard", of: SystemKeyboardFrameObserver.self),
-            "高度子页必须观察系统键盘 frame")
+            "高度子页不再为第二个拖动面观察系统键盘 frame")
         XCTAssertTrue(
             storesValue(of: height, named: "exitMonitor", of: KeyboardHeightPageExitMonitor.self),
             "取消 / 确认必须能把 App 带回上一页")
-        XCTAssertTrue(
+        XCTAssertFalse(
             storesValue(of: height, named: "pipeline", of: KeyboardHeightPreviewPipeline.self),
-            "高度子页必须保留拖动草稿与提交闸门")
+            "高度子页不再保留重复的拖动草稿与提交闸门")
         XCTAssertFalse(KeyboardHeightSettingsCopy.fullAccessExplanation.isEmpty)
 
         // 样式子页：预览布局只走预览键，不写布局/方案绑定。
