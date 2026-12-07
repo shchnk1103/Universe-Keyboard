@@ -16,10 +16,11 @@ readonly DEFAULT_OUT_DIR="${ROOT}/.build/predict-phase1a/out"
 # shellcheck source=../config/rime-predict-vendor-build.env
 source "${BUILD_ENV}"
 
-PLUGIN_XCF="${1:-${DEFAULT_PLUGIN_XCF}}"
 OUT_DIR="${PREDICT_OUT_DIR:-${DEFAULT_OUT_DIR}}"
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
+# Honour the same output root as the build script unless a path is passed.
+PLUGIN_XCF="${1:-${OUT_DIR}/${PLUGIN_XCFRAMEWORK_NAME}}"
 
 if [[ ! -d "${PLUGIN_XCF}" ]]; then
   printf 'Missing plugin XCFramework: %s\n' "${PLUGIN_XCF}" >&2
