@@ -266,7 +266,10 @@ final class RimePredictCapabilityTests: XCTestCase {
         let rejected = try Fixture.path(Fixture.wrongFormat)
         let iterations = 400
         let expected = ["手机", "电脑"]
-        let observed = TearingRecorder()
+        // Each worker owns a distinct slot, so the writes are disjoint and the
+        // post-`concurrentPerform` read is ordered by the queue barrier — no
+        // shared mutable state, no lock, no `@unchecked Sendable`.
+        var tornReads = [[String]?](repeating: nil, count: iterations)
 
         DispatchQueue.concurrentPerform(iterations: iterations) { index in
             if index % 40 == 0 {
@@ -279,36 +282,17 @@ final class RimePredictCapabilityTests: XCTestCase {
                 // Only two states are legal: the full snapshot, or the empty
                 // array a concurrent `close()` leaves behind.
                 if candidates != expected && !candidates.isEmpty {
-                    observed.record(candidates)
+                    tornReads[index] = candidates
                 }
             }
         }
 
-        XCTAssertEqual(observed.tornReads, [], "concurrent lookups must never observe a torn snapshot")
+        XCTAssertEqual(
+            tornReads.compactMap { $0 }, [],
+            "concurrent lookups must never observe a torn snapshot")
 
         XCTAssertTrue(reader.loadFile(atPath: good))
         XCTAssertEqual(reader.lookupCandidates(forKey: "苹果", limit: 8), expected)
         reader.close()
-    }
-}
-
-/// Lock-protected mismatch collector: `XCTAssert` is not safe to call from
-/// `DispatchQueue.concurrentPerform` worker threads.
-private final class TearingRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var mismatches: [[String]] = []
-
-    func record(_ candidates: [String]) {
-        lock.lock()
-        defer { lock.unlock() }
-        if mismatches.count < 8 {
-            mismatches.append(candidates)
-        }
-    }
-
-    var tornReads: [[String]] {
-        lock.lock()
-        defer { lock.unlock() }
-        return mismatches
     }
 }
