@@ -125,6 +125,14 @@ public enum EnglishCandidateCase {
 public struct BundledEnglishCandidateProvider: EnglishCandidateProviding, Sendable {
     public static let shared = BundledEnglishCandidateProvider.loadBundledResource()
 
+    /// PERF-106-PHASE2-001 (item 4): decode a fresh copy of the bundled
+    /// wordlist. Used as the loader for a releasable deferred provider so a
+    /// memory-warning release truly frees the table and the next use rebuilds
+    /// it — the caller's instance is not pinned by a process-wide static.
+    public static func makeBundledProvider() -> BundledEnglishCandidateProvider {
+        loadBundledResource()
+    }
+
     static let maximumBundledResourceBytes = 256 * 1_024
     public static let resourceVersion = 2
     public static let contentVersion = "2.0.0"
@@ -171,19 +179,34 @@ public struct BundledEnglishCandidateProvider: EnglishCandidateProviding, Sendab
         }
 
         private static let radix = rankKeyRadix
+
+        /// The packed form: `band * 32768 + rank`. Comparing the raw value
+        /// reproduces the band-then-rank ordering exactly. `UInt32` because
+        /// band 2 (`band * 32768`) overflows a `UInt16`.
+        var storedValue: UInt32 {
+            UInt32(band) * UInt32(RankingKey.radix) + UInt32(rank)
+        }
     }
 
-    /// One wordlist entry plus its ranking key.
-    private struct Entry: Sendable {
-        let word: String
-        let key: RankingKey
-    }
-
-    private let entries: [Entry]
+    /// PERF-106-PHASE2-001 (item 4): the index is a sorted word array plus a
+    /// parallel ranking-key array. The baseline kept one boxed `Entry` struct
+    /// per word (string reference + a 4-byte key padded to 8) and built a
+    /// `[String: RankingKey]` dictionary while loading; the parallel layout
+    /// stores the key as a raw `UInt32` (the packed `band * 32768 + rank`
+    /// value) next to the word, so no per-word padding and no load-time map.
+    private let words: [String]
+    private let rankKeys: [UInt32]
 
     public let sourceVersion: String
 
-    var wordCount: Int { entries.count }
+    var wordCount: Int { words.count }
+
+    /// Resident-size proxy for the loaded table: one string slot plus one raw
+    /// 4-byte key per word, in two parallel arrays (no per-entry struct
+    /// padding). Used by the Phase 2 memory test.
+    var residentSizeEstimate: Int {
+        words.count * (MemoryLayout<String>.stride + MemoryLayout<UInt32>.stride)
+    }
 
     /// Lenient constructor: filters empty and non-lowercase-ASCII entries and
     /// dedupes, mirroring `BundledContinuationSuggestionProvider.init(entries:)`.
@@ -198,8 +221,7 @@ public struct BundledEnglishCandidateProvider: EnglishCandidateProviding, Sendab
         )
         .sorted()
         self.init(
-            sortedWords: sorted,
-            rankKeysByWord: [:],
+            wordRankPairs: sorted.map { ($0, RankingKey.unranked.storedValue) },
             sourceVersion: sourceVersion
         )
     }
@@ -213,49 +235,56 @@ public struct BundledEnglishCandidateProvider: EnglishCandidateProviding, Sendab
     /// Single internal funnel: attaches each word its ranking key (looked up by
     /// word, so the alphabetical order here is independent of the resource
     /// order) and stores the array sorted by word for binary search.
-    private init(sortedWords: [String], rankKeysByWord: [String: RankingKey], sourceVersion: String) {
+    private init(
+        wordRankPairs: [(word: String, key: UInt32)],
+        sourceVersion: String
+    ) {
         self.sourceVersion = sourceVersion
-        entries = sortedWords.map { word in
-            Entry(word: word, key: rankKeysByWord[word] ?? .unranked)
-        }
+        // The key travels WITH its word through the sort: Tier A and Tier B
+        // interleave in dictionary order, so re-applying keys by index after
+        // sorting would misalign them. Sorting pairs keeps every key attached
+        // to its word and needs no `[String: RankingKey]` map.
+        let sorted = wordRankPairs.sorted { $0.word < $1.word }
+        self.words = sorted.map(\.word)
+        self.rankKeys = sorted.map(\.key)
     }
 
     public func candidates(for prefix: String, limit: Int) -> [String] {
         let key = prefix.lowercased()
-        guard !key.isEmpty, limit > 0, !entries.isEmpty else { return [] }
+        guard !key.isEmpty, limit > 0, !words.isEmpty else { return [] }
 
-        var selected: [Entry] = []
+        var selected: [Int] = []
         // Callers pass the UI cap; clamping the reservation keeps a generous
         // `limit` from pre-allocating far more than any screen can show.
         selected.reserveCapacity(min(limit, EnglishCandidateState.maximumSuggestionCount))
         var index = lowerBound(of: key)
-        while index < entries.count, entries[index].word.hasPrefix(key) {
-            let candidate = entries[index]
+        while index < words.count, words[index].hasPrefix(key) {
             let position =
-                selected.firstIndex { Self.outranks(candidate, $0) }
+                selected.firstIndex { outranks(index, $0) }
                 ?? selected.count
             if position < limit {
-                selected.insert(candidate, at: position)
+                selected.insert(index, at: position)
                 if selected.count > limit { selected.removeLast() }
             }
             index += 1
         }
-        return selected.map(\.word)
+        return selected.map { words[$0] }
     }
 
     /// Strict "must sit before": equal keys keep the alphabetical scan order.
-    private static func outranks(_ lhs: Entry, _ rhs: Entry) -> Bool {
-        if lhs.key.band != rhs.key.band { return lhs.key.band < rhs.key.band }
-        return lhs.key.rank < rhs.key.rank
+    /// The stored key is `band * 32768 + rank`, so a plain integer comparison
+    /// reproduces the old band-then-rank ordering bit for bit.
+    private func outranks(_ lhsIndex: Int, _ rhsIndex: Int) -> Bool {
+        rankKeys[lhsIndex] < rankKeys[rhsIndex]
     }
 
     /// First index whose word is >= `key` (binary search; pure memory).
     private func lowerBound(of key: String) -> Int {
         var low = 0
-        var high = entries.count
+        var high = words.count
         while low < high {
             let middle = (low + high) / 2
-            if entries[middle].word < key {
+            if words[middle] < key {
                 low = middle + 1
             } else {
                 high = middle
@@ -297,15 +326,19 @@ public struct BundledEnglishCandidateProvider: EnglishCandidateProviding, Sendab
 
         // Tier A is already alphabetical, so its key order maps 1:1 onto the
         // leading words; Tier B keys are never stored and simply stay last.
-        var rankKeysByWord: [String: RankingKey] = [:]
-        rankKeysByWord.reserveCapacity(rankKeys.count)
-        for (index, key) in rankKeys.enumerated() {
-            rankKeysByWord[resource.words[index]] = key
+        // The pairs are built here, so no `[String: RankingKey]` map is
+        // constructed while loading.
+        let pairs: [(word: String, key: UInt32)] = resource.words.enumerated().map {
+            index, word in
+            if index < resource.tierABoundary, index < rankKeys.count {
+                (word, UInt32(rankKeys[index].storedValue))
+            } else {
+                (word, RankingKey.unranked.storedValue)
+            }
         }
 
         return Self(
-            sortedWords: resource.words.sorted(),
-            rankKeysByWord: rankKeysByWord,
+            wordRankPairs: pairs,
             sourceVersion: contentVersion
         )
     }
