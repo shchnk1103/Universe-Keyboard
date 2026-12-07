@@ -9,7 +9,7 @@ https://raw.githubusercontent.com/en-wl/wordlist/v1/other/mwords.tar.gz
 The original Project Gutenberg location is
 https://www.gutenberg.org/ebooks/3201.
 
-Used for: the bundled English candidate wordlist english_wordlist_v1.json
+Used for: the bundled English candidate wordlist english_wordlist_v2.json
 (Tier B frequency-ranked words and part of the validation anchor set). The
 wordlist is generated offline at build time and shipped statically with the
 app; nothing is downloaded at runtime.

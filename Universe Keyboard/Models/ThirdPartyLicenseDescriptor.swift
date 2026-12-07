@@ -246,8 +246,19 @@ enum ThirdPartyLicenseCatalog {
             source: "http://wordlist.aspell.net/",
             licenseURL: "http://wordlist.aspell.net/other/",
             usage:
-                "内置英文候选词表 english_wordlist_v1 的 Tier A 常用词与校验锚集来源（SCOWL v2020.12.07，sizes 10–95）。词表为构建期离线生成后固定随 App 分发，运行时不下载、不更新。",
+                "内置英文候选词表 english_wordlist_v2 的 Tier A 常用词分级（band）与校验锚集来源（SCOWL v2020.12.07，sizes 10–95）。词表为构建期离线生成后固定随 App 分发，运行时不下载、不更新。",
             documents: [document("SCOWL 版权与许可声明原文", "SCOWL-2020.12.07-MIT-CLASS")]
+        ),
+        component(
+            id: "english-wordlist-frequencywords",
+            name: "FrequencyWords（OpenSubtitles 2018 英文词频表）",
+            license: "MIT",
+            source: "https://github.com/hermitdave/FrequencyWords",
+            licenseURL:
+                "https://github.com/hermitdave/FrequencyWords/blob/525f9b560de45753a5ea01069454e72e9aa541c6/LICENSE",
+            usage:
+                "内置英文候选词表 english_wordlist_v2 的排序依据：取 content/2018/en/en_50k.txt（commit 525f9b56）中每个词的频次排名，作为同一前缀内候选的先后次序。仅使用排名，不分发上游计数或文本；词表构建期离线生成后固定随 App 分发，运行时不下载、不更新。",
+            documents: [document("MIT 许可证原文", "FREQUENCYWORDS-MIT")]
         ),
         component(
             id: "english-wordlist-moby",
@@ -256,7 +267,7 @@ enum ThirdPartyLicenseCatalog {
             source: "https://www.gutenberg.org/ebooks/3201",
             licenseURL: "https://www.gutenberg.org/ebooks/3201",
             usage:
-                "内置英文候选词表 english_wordlist_v1 的 Tier B 频序词与校验锚来源（Moby Word Lists release 1.0，1996；74550com.mon 与 354984si.ngl）。上游声明该词表已进入公有领域。",
+                "内置英文候选词表 english_wordlist_v2 的 Tier B 频序词与校验锚来源（Moby Word Lists release 1.0，1996；74550com.mon 与 354984si.ngl）。上游声明该词表已进入公有领域。",
             documents: [document("Moby 公有领域声明原文", "MOBY-WORDS-II-PUBLIC-DOMAIN")]
         ),
     ]
