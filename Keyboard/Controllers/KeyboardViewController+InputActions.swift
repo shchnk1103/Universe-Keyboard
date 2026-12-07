@@ -1,5 +1,6 @@
 import KeyboardCore
 import KeyboardPreviewUI
+import RimeBridge
 import UIKit
 
 extension KeyboardViewController {
@@ -36,6 +37,8 @@ extension KeyboardViewController {
         let startTime = CACurrentMediaTime()
         inputEventSequence += 1
         let eventID = inputEventSequence
+        // REL-106: true exactly once per appearance, for the first ordinary key.
+        let isFirstKeyOfAppearance = beginFirstKeyMeasurement()
         #if DEBUG
             T9QA001DeviceTrace.shared.begin(owner: self, event: eventID)
         #endif
@@ -142,6 +145,14 @@ extension KeyboardViewController {
         let endTime = CACurrentMediaTime()
         let uiMs = (endTime - uiStartTime) * 1000
         let totalMs = (endTime - startTime) * 1000
+        if isFirstKeyOfAppearance {
+            finishFirstKeyMeasurement(
+                keyTotalSeconds: endTime - startTime,
+                uiApplySeconds: endTime - uiStartTime,
+                engine: controller.rimeEngine as? FirstKeyRimeTimingProviding,
+                actionSequence: UInt64(eventID)
+            )
+        }
         #if DEBUG
             lastInputCompletionTime = endTime
             Logger.shared.performance(

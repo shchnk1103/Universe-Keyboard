@@ -22,6 +22,14 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         schemaVersion == 7
     }
 
+    /// REL-106: the Tier A first-key vocabulary (14 durations, the device class
+    /// kind, the prewarm flags/reason and the appearance ordinal) exists only in
+    /// schema v7. Older readers must reject the record instead of partially
+    /// reading it, so the gate is not folded into any earlier version.
+    public static func supportsFirstKeyDiagnostics(schemaVersion: Int) -> Bool {
+        schemaVersion == 7
+    }
+
     static func supportsTypoRecall(schemaVersion: Int) -> Bool {
         schemaVersion == 5 || schemaVersion == 6 || schemaVersion == 7
     }
@@ -115,6 +123,9 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         /// REL-105-D3B: commitIntensity exited at the silent gate because the
         /// haptic toggle is disabled — no vibration was attempted.
         case hapticDisabled = "haptic_disabled"
+        /// REL-106: the S0 clock-domain validation failed, so the process start
+        /// (and therefore prewarmed / since_process_start) is unavailable.
+        case prewarmUnknown = "prewarm_unknown"
     }
 
     public enum CountMetric: String, Codable, CaseIterable, Sendable {
@@ -168,6 +179,9 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case hapticIntensityPercent = "haptic_intensity_percent"
         /// REL-105-D3B: coarse hardware style ordinal (light=1, medium=2, heavy=3).
         case hapticStyleOrdinal = "haptic_style_ordinal"
+        /// REL-106: 1 for the first appearance of the process, 2+ afterwards.
+        /// Clamped to 1...255 so "255" means "255+".
+        case appearanceOrdinal = "appearance_ordinal"
     }
 
     public enum DurationMetric: String, Codable, CaseIterable, Sendable {
@@ -176,6 +190,35 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case traceSincePrevious = "since_previous_selection_ms"
         case elapsedMilliseconds = "elapsed_ms"
         case presentationAgeMilliseconds = "presentation_age_ms"
+
+        // MARK: REL-106 first-key latency segments (schema v7 only)
+
+        /// First key of the appearance: key path entry to the commit call.
+        case firstKeyTotal = "first_key_total_ms"
+        /// Process start to the anchor of the event carrying it.
+        case sinceProcessStart = "since_process_start_ms"
+        /// Appearance boundary to the anchor of the event carrying it.
+        case sinceAppearance = "since_appearance_ms"
+        /// Process start to the appearance boundary (the prewarm evidence).
+        case processToFirstAppearance = "process_to_first_appearance_ms"
+        /// librime `process_key`.
+        case rimeProcessKey = "rime_process_key_ms"
+        /// Output snapshot construction after `process_key`.
+        case rimeOutputCollect = "rime_output_collect_ms"
+        /// Engine return to the applied UI sync.
+        case uiApply = "ui_apply_ms"
+        /// `insertText` call duration.
+        case commit = "commit_ms"
+        /// Commit return to the next display tick (secondary, asynchronous).
+        case commitToNextFrame = "commit_to_next_frame_ms"
+        /// `RimeEngineImpl` startup phases, promoted from text to structured fields.
+        case engineSetup = "engine_setup_ms"
+        case engineInitialize = "engine_initialize_ms"
+        case engineSession = "engine_session_ms"
+        case engineSchema = "engine_schema_ms"
+        /// Reserved: librime owns the load and exposes no timer, so this field is
+        /// currently always unavailable and must never be reported as 0.
+        case dictionaryLoad = "dictionary_load_ms"
     }
 
     public enum TypoRecallCandidateBucket: String, Codable, CaseIterable, Sendable {
@@ -503,6 +546,10 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         /// REL-105-D3B: extension-side cached haptic-enabled snapshot at
         /// impact invocation (content-free settings state only).
         case hapticEnabledCached = "haptic_enabled_cached"
+        /// REL-106: the process existed well before the keyboard was requested.
+        case prewarmed = "prewarmed"
+        /// REL-106: the prewarm class could be determined (the S0 anchor is valid).
+        case prewarmDetermined = "prewarm_determined"
     }
 
     /// Content-free vertical bucket used by the Debug candidate touch probe.
@@ -527,6 +574,9 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case flag(Flag, Bool)
         case reason(Reason)
         case typoRecallQuery(TypoRecallQueryPayload)
+        /// REL-106: coarse, content-free hardware bucket. A new wire kind, not a
+        /// new value in an existing one, so pre-change readers reject the record.
+        case deviceClass(DeviceClass)
 
         private enum CodingKeys: String, CodingKey {
             case type
@@ -543,7 +593,11 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             case flag
             case reason
             case typoRecallQuery
+            case deviceClass
         }
+
+        /// The single pinned wire name of the device-class field.
+        public static let deviceClassFieldName = "device_class"
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -569,6 +623,10 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
                 self = .typoRecallQuery(
                     try container.decode(TypoRecallQueryPayload.self, forKey: .typoRecallQuery)
                 )
+            case .deviceClass:
+                self = .deviceClass(
+                    try container.decode(DeviceClass.self, forKey: .integerValue)
+                )
             }
         }
 
@@ -593,6 +651,10 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             case let .typoRecallQuery(payload):
                 try container.encode(Kind.typoRecallQuery, forKey: .type)
                 try container.encode(payload, forKey: .typoRecallQuery)
+            case let .deviceClass(deviceClass):
+                try container.encode(Kind.deviceClass, forKey: .type)
+                try container.encode(Self.deviceClassFieldName, forKey: .name)
+                try container.encode(deviceClass.rawValue, forKey: .integerValue)
             }
         }
     }
@@ -1442,6 +1504,329 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         )
     }
 
+    // MARK: - REL-106 first-key latency (Tier A, schema v7 only)
+
+    /// The only event codes a first-key Tier A event may carry. `.inputAction`
+    /// existed and was never emitted before this change (design N-4).
+    public static let firstKeyEventCodes: Set<Code> = [
+        .presentationAppeared,
+        .rimeOwnerPublished,
+        .inputAction,
+        .presentationFrame,
+    ]
+
+    static let firstKeyDurationMetrics: Set<DurationMetric> = [
+        .firstKeyTotal,
+        .sinceProcessStart,
+        .sinceAppearance,
+        .processToFirstAppearance,
+        .rimeProcessKey,
+        .rimeOutputCollect,
+        .uiApply,
+        .commit,
+        .commitToNextFrame,
+        .engineSetup,
+        .engineInitialize,
+        .engineSession,
+        .engineSchema,
+        .dictionaryLoad,
+    ]
+
+    static let firstKeyCountMetrics: Set<CountMetric> = [.appearanceOrdinal]
+    static let firstKeyFlags: Set<Flag> = [.prewarmed, .prewarmDetermined]
+    static let firstKeyReasons: Set<Reason> = [.prewarmUnknown]
+
+    /// `appearance_ordinal` is clamped, not rejected: 255 means "255+".
+    public static let appearanceOrdinalRange = 1...255
+
+    public static func clampAppearanceOrdinal(_ value: Int) -> Int {
+        min(max(value, appearanceOrdinalRange.lowerBound), appearanceOrdinalRange.upperBound)
+    }
+
+    /// The pinned envelope of a Tier A event. Derived from the code so an
+    /// emission site cannot pick a level or category that the writer filters out
+    /// inconsistently with the existing same-code records.
+    static func firstKeyEnvelope(for code: Code) -> (level: Logger.Level, category: Logger.Category) {
+        switch code {
+        case .rimeOwnerPublished:
+            return (.debug, .engine)
+        case .inputAction:
+            return (.debug, .performance)
+        case .presentationAppeared, .presentationFrame:
+            return (.info, .display)
+        default:
+            return (.debug, .general)
+        }
+    }
+
+    /// REL-106 typed factory. Accepts only the first-key event codes, only the
+    /// extension origin and only the closed first-key field vocabulary, so an
+    /// out-of-vocabulary field is rejected at construction rather than relying on
+    /// the writer's re-stamp. Order is preserved; every metric may appear once.
+    public static func makeV7FirstKeyEvent(
+        code: Code,
+        fields: [Field],
+        utcTimestamp: Date,
+        monotonicNanoseconds: UInt64,
+        origin: Origin,
+        processInstanceID: UUID,
+        localSequence: UInt64,
+        appearanceID: UUID? = nil,
+        actionSequence: UInt64? = nil
+    ) -> DiagnosticEvent? {
+        guard supportsFirstKeyDiagnostics(schemaVersion: 7), origin == .keyboardExtension,
+            firstKeyEventCodes.contains(code)
+        else { return nil }
+
+        var accepted: [Field] = []
+        accepted.reserveCapacity(fields.count)
+        var seenSlots: UInt32 = 0
+        for field in fields {
+            guard let (slot, normalized) = firstKeyFieldSlot(field) else { return nil }
+            let bit = UInt32(1) << slot
+            guard seenSlots & bit == 0 else { return nil }
+            seenSlots |= bit
+            accepted.append(normalized)
+        }
+
+        let envelope = firstKeyEnvelope(for: code)
+        return DiagnosticEvent(
+            schemaVersion: 7,
+            utcTimestamp: utcTimestamp,
+            monotonicNanoseconds: monotonicNanoseconds,
+            origin: origin,
+            processInstanceID: processInstanceID,
+            localSequence: localSequence,
+            appearanceID: appearanceID,
+            actionSequence: actionSequence,
+            code: code,
+            level: envelope.level,
+            category: envelope.category,
+            fields: accepted,
+            schemeDeliveryPayload: nil,
+            runtimeRoutePayload: nil,
+            rimeSyncPayload: nil,
+            keyboardLifecyclePayload: nil,
+            rimeResumePayload: nil,
+            textProxyPayload: nil,
+            t9Payload: nil
+        )
+    }
+
+    /// Maps one candidate field onto its vocabulary slot, normalizing the only
+    /// clampable value (the appearance ordinal). Returns nil when the field is
+    /// outside the closed vocabulary or carries a value the schema forbids.
+    private static func firstKeyFieldSlot(_ field: Field) -> (slot: UInt32, field: Field)? {
+        switch field {
+        case let .duration(name, milliseconds):
+            guard milliseconds >= 0, let slot = firstKeyDurationSlot(name) else { return nil }
+            return (slot, .duration(name, milliseconds))
+        case let .count(.appearanceOrdinal, value):
+            return (20, .count(.appearanceOrdinal, clampAppearanceOrdinal(value)))
+        case .count:
+            return nil
+        case let .flag(.prewarmed, value):
+            return (21, .flag(.prewarmed, value))
+        case let .flag(.prewarmDetermined, value):
+            return (22, .flag(.prewarmDetermined, value))
+        case .flag:
+            return nil
+        case let .reason(reason):
+            guard firstKeyReasons.contains(reason) else { return nil }
+            return (23, .reason(reason))
+        case .deviceClass:
+            return (24, field)
+        case .typoRecallQuery:
+            return nil
+        }
+    }
+
+    private static func firstKeyDurationSlot(_ metric: DurationMetric) -> UInt32? {
+        switch metric {
+        case .firstKeyTotal: return 0
+        case .sinceProcessStart: return 1
+        case .sinceAppearance: return 2
+        case .processToFirstAppearance: return 3
+        case .rimeProcessKey: return 4
+        case .rimeOutputCollect: return 5
+        case .uiApply: return 6
+        case .commit: return 7
+        case .commitToNextFrame: return 8
+        case .engineSetup: return 9
+        case .engineInitialize: return 10
+        case .engineSession: return 11
+        case .engineSchema: return 12
+        case .dictionaryLoad: return 13
+        case .traceFirstWrite, .traceWindow, .traceSincePrevious, .elapsedMilliseconds,
+            .presentationAgeMilliseconds:
+            return nil
+        }
+    }
+
+    /// A non-negative millisecond value, or nil when the delta is negative or not
+    /// finite. Callers omit the field instead of clamping it to 0, because 0
+    /// would claim "no cost" for a measurement that does not exist.
+    public static func firstKeyMilliseconds(fromSeconds seconds: Double) -> Int? {
+        guard seconds.isFinite, seconds >= 0 else { return nil }
+        return Int((seconds * 1_000).rounded())
+    }
+
+    // MARK: S0 process-start anchor (design §S0, resolution (b))
+
+    /// Tolerance for the S0 clock-domain validation. Legitimate launch-to-
+    /// `bootstrapKeyboard()` latency stays well below this on measured cold
+    /// launches (low hundreds of ms); any deep-sleep cycle since boot is larger.
+    public static let firstKeyAnchorDeviationToleranceMilliseconds = 5_000
+
+    /// Validates the two `sysctl` wall-clock anchors against the first in-process
+    /// `CACurrentMediaTime()` marker. Returns the wall-elapsed-since-boot process
+    /// start only when the derivation is non-negative and inside tolerance; nil
+    /// means "unavailable", never 0.
+    public static func validatedFirstKeyProcessStartSinceBootSeconds(
+        processStartWallSeconds: Double,
+        bootWallSeconds: Double,
+        monotonicAtBootstrapSeconds: Double
+    ) -> Double? {
+        guard processStartWallSeconds.isFinite, bootWallSeconds.isFinite,
+            monotonicAtBootstrapSeconds.isFinite
+        else { return nil }
+        let processStartSinceBoot = processStartWallSeconds - bootWallSeconds
+        guard processStartSinceBoot.isFinite, processStartSinceBoot >= 0 else { return nil }
+        let deviationMilliseconds =
+            (monotonicAtBootstrapSeconds - processStartSinceBoot) * 1_000
+        guard deviationMilliseconds.isFinite, deviationMilliseconds >= 0,
+            deviationMilliseconds <= Double(firstKeyAnchorDeviationToleranceMilliseconds)
+        else { return nil }
+        return processStartSinceBoot
+    }
+
+    // MARK: Prewarm classification (design §2.4)
+
+    /// The 2 s boundary is a stated heuristic; the raw gap travels as well so the
+    /// class can be re-derived offline.
+    public static let firstKeyPrewarmThresholdMilliseconds = 2_000
+
+    public struct FirstKeyPrewarmClassification: Sendable, Equatable {
+        public let isDetermined: Bool
+        public let isPrewarmed: Bool
+
+        public init(isDetermined: Bool, isPrewarmed: Bool) {
+            self.isDetermined = isDetermined
+            self.isPrewarmed = isPrewarmed
+        }
+    }
+
+    public static func classifyFirstKeyPrewarm(
+        processToFirstAppearanceMilliseconds: Int?
+    ) -> FirstKeyPrewarmClassification {
+        guard let gap = processToFirstAppearanceMilliseconds, gap >= 0 else {
+            return FirstKeyPrewarmClassification(isDetermined: false, isPrewarmed: false)
+        }
+        return FirstKeyPrewarmClassification(
+            isDetermined: true,
+            isPrewarmed: gap >= firstKeyPrewarmThresholdMilliseconds
+        )
+    }
+
+    // MARK: Device class (design §2.2)
+
+    /// Coarse hardware bucket: "is this an old phone", never a device
+    /// fingerprint. The exact model identifier stays out of the journal.
+    public enum DeviceClass: Int, Codable, CaseIterable, Sendable {
+        case a11Older = 0
+        case a12A13 = 1
+        case a14A15 = 2
+        case a16Plus = 3
+        case simulator = 4
+        case unknown = 5
+
+        /// Closed prefix table over `sysctl hw.machine`. Prefixes map to the
+        /// SoC generation of the model family; anything unmatched — including
+        /// every iPad family, which this metric does not baseline — is `unknown`.
+        ///
+        /// The design's illustrative row ("iPhone12,* -> a14A15") named the
+        /// iPhone 12 *product*, but `hw.machine` reports the hardware family:
+        /// `iPhone12,x` is the A13 iPhone 11 / SE2 generation. The table below
+        /// keeps the reviewed bucket names and maps them to the real family.
+        static let machinePrefixTable: [(prefix: String, deviceClass: DeviceClass)] = [
+            ("iPhone8,", .a11Older),
+            ("iPhone9,", .a11Older),
+            ("iPhone10,", .a11Older),
+            ("iPhone11,", .a12A13),
+            ("iPhone12,", .a12A13),
+            ("iPhone13,", .a14A15),
+            ("iPhone14,", .a14A15),
+            ("iPhone15,", .a16Plus),
+            ("iPhone16,", .a16Plus),
+            ("iPhone17,", .a16Plus),
+        ]
+
+        /// Simulator runtimes report the host architecture instead of a family.
+        static let simulatorMachineIdentifiers: Set<String> = ["x86_64", "arm64", "i386", "arm64e"]
+
+        public static func classify(machineIdentifier: String?) -> DeviceClass {
+            guard let machineIdentifier, !machineIdentifier.isEmpty else { return .unknown }
+            if simulatorMachineIdentifiers.contains(machineIdentifier) { return .simulator }
+            for entry in machinePrefixTable where machineIdentifier.hasPrefix(entry.prefix) {
+                return entry.deviceClass
+            }
+            return .unknown
+        }
+    }
+
+    // MARK: Per-appearance caps (design §2.3)
+
+    /// Release policy as a value type: at most one of each Tier A kind per
+    /// appearance. Reset at every appearance boundary; allocation-free.
+    public struct FirstKeyEmissionBudget: Sendable, Equatable {
+        public enum Slot: String, Sendable, CaseIterable {
+            case appeared
+            case engineReady
+            case inputAction
+            case commitFrame
+        }
+
+        private var consumed: UInt8 = 0
+
+        public init() {}
+
+        public static func slot(for code: Code) -> Slot? {
+            switch code {
+            case .presentationAppeared: return .appeared
+            case .rimeOwnerPublished: return .engineReady
+            case .inputAction: return .inputAction
+            case .presentationFrame: return .commitFrame
+            default: return nil
+            }
+        }
+
+        /// Returns true only for the first attempt at this slot in this appearance.
+        public mutating func take(_ slot: Slot) -> Bool {
+            let bit = Self.bit(for: slot)
+            guard consumed & bit == 0 else { return false }
+            consumed |= bit
+            return true
+        }
+
+        public func hasTaken(_ slot: Slot) -> Bool {
+            consumed & Self.bit(for: slot) != 0
+        }
+
+        /// Called at the appearance boundary, before the new appearance emits.
+        public mutating func reset() {
+            consumed = 0
+        }
+
+        private static func bit(for slot: Slot) -> UInt8 {
+            switch slot {
+            case .appeared: return 1 << 0
+            case .engineReady: return 1 << 1
+            case .inputAction: return 1 << 2
+            case .commitFrame: return 1 << 3
+            }
+        }
+    }
+
     private static let schemeDeliveryCodes: Set<Code> = [
         .schemeDeliveryPhaseChanged,
         .schemeDeliveryIntegrityFailed,
@@ -1767,13 +2152,15 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
     private static func isLegacyCompatibleField(_ field: Field) -> Bool {
         switch field {
         case .count(let name, _):
-            return !v5OnlyCountMetrics.contains(name)
+            return !v5OnlyCountMetrics.contains(name) && !firstKeyCountMetrics.contains(name)
         case .reason(let reason):
-            return !v5OnlyReasons.contains(reason)
-        case .typoRecallQuery:
+            return !v5OnlyReasons.contains(reason) && !firstKeyReasons.contains(reason)
+        case .duration(let name, _):
+            return !firstKeyDurationMetrics.contains(name)
+        case .flag(let name, _):
+            return !firstKeyFlags.contains(name)
+        case .typoRecallQuery, .deviceClass:
             return false
-        case .duration, .flag:
-            return true
         }
     }
 

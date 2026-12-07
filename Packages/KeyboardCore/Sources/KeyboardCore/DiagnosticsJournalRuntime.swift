@@ -18,11 +18,24 @@ public final class DiagnosticsJournalRuntime: Sendable {
         }
     }
 
+    private final class FlushRequestCounter: Sendable {
+        private let value = OSAllocatedUnfairLock<Int>(initialState: 0)
+
+        func increment() {
+            value.withLock { $0 += 1 }
+        }
+
+        var count: Int {
+            value.withLock { $0 }
+        }
+    }
+
     private let ingress: DiagnosticsJournalIngress
     private let origin: DiagnosticEvent.Origin
     private let processInstanceID: UUID
     private let writerVersion: DiagnosticsJournalWriterVersion
     private let nextSequence: SequenceCounter
+    private let countedFlushRequest = FlushRequestCounter()
 
     public init(
         origin: DiagnosticEvent.Origin,
@@ -311,6 +324,51 @@ public final class DiagnosticsJournalRuntime: Sendable {
     public func requestFlush() {
         ingress.requestFlush()
     }
+
+    /// REL-106 Tier A: one content-free first-key event through the typed v7
+    /// factory. Returns false when the factory rejects the vocabulary (nothing is
+    /// enqueued) or when this writer does not persist v7 at all.
+    ///
+    /// Enablement is decided by the utility writer, exactly like every other v1
+    /// record: this method never reads the App Group switch, the container URL,
+    /// or the file system. The only side effect beyond the bounded ingress append
+    /// is the single asynchronous flush for the first-key event itself, which iOS
+    /// may lose to an extension kill a few keystrokes later.
+    @discardableResult
+    public func recordFirstKey(
+        code: DiagnosticEvent.Code,
+        fields: [DiagnosticEvent.Field],
+        appearanceID: UUID? = nil,
+        actionSequence: UInt64? = nil
+    ) -> Bool {
+        guard writerVersion == .v7 else { return false }
+        let sequence = nextSequence.next()
+        guard
+            let event = DiagnosticEvent.makeV7FirstKeyEvent(
+                code: code,
+                fields: fields,
+                utcTimestamp: Date(),
+                monotonicNanoseconds: DispatchTime.now().uptimeNanoseconds,
+                origin: origin,
+                processInstanceID: processInstanceID,
+                localSequence: sequence,
+                appearanceID: appearanceID,
+                actionSequence: actionSequence
+            )
+        else { return false }
+        ingress.record(event)
+        guard code == .inputAction else { return true }
+        countedFlushRequest.increment()
+        ingress.requestFlush()
+        return true
+    }
+
+    #if DEBUG
+        /// Counts the asynchronous flushes requested by first-key events.
+        internal func firstKeyFlushRequestCountForTesting() -> Int {
+            countedFlushRequest.count
+        }
+    #endif
 
     #if DEBUG
         internal func installBatchWriterFactoryForTesting(

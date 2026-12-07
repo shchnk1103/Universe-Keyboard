@@ -395,6 +395,16 @@ public final class ThreadAffineRimeSessionCoordinator {
     /// presentation must not wait for librime session creation.
     public var isOwnerReady: Bool { owner?.isReady == true }
 
+    /// REL-106: the startup phases captured on the owner thread at construction.
+    public var firstKeyStartupPhaseDurations: FirstKeyStartupPhaseDurations? {
+        owner?.firstKeyStartupPhaseDurations
+    }
+
+    /// REL-106: the stage durations captured for the first processed key.
+    public func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages? {
+        owner?.takeFirstKeyProcessKeyStages()
+    }
+
     public var hasPendingWork: Bool {
         (owner?.diagnostics().pendingWorkDepth ?? 0) > 0
     }
@@ -735,6 +745,43 @@ public final class ThreadAffineRimeSessionCoordinator {
     }
 }
 
+// MARK: - REL-106 first-key timing surface
+
+/// REL-106: content-free startup phase durations. Value type only, so the
+/// measurement crosses the owner boundary without sharing a live engine.
+public struct FirstKeyStartupPhaseDurations: Sendable, Equatable {
+    public let setupMs: Double
+    public let initializeMs: Double
+    public let sessionMs: Double
+    public let schemaMs: Double
+
+    public init(setupMs: Double, initializeMs: Double, sessionMs: Double, schemaMs: Double) {
+        self.setupMs = setupMs
+        self.initializeMs = initializeMs
+        self.sessionMs = sessionMs
+        self.schemaMs = schemaMs
+    }
+}
+
+/// REL-106: the two librime-side stages of one processed key, in milliseconds.
+public struct FirstKeyProcessKeyStages: Sendable, Equatable {
+    public let processKeyMs: Double
+    public let outputCollectMs: Double
+
+    public init(processKeyMs: Double, outputCollectMs: Double) {
+        self.processKeyMs = processKeyMs
+        self.outputCollectMs = outputCollectMs
+    }
+}
+
+/// REL-106: the first-key timing surface every engine path must expose.
+/// `RimeEngineImpl` implements it directly; the thread-affine bridge forwards it.
+public protocol FirstKeyRimeTimingProviding: AnyObject {
+    var firstKeyStartupPhaseDurations: FirstKeyStartupPhaseDurations? { get }
+    func armFirstKeyProcessKeyStageCapture()
+    func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages?
+}
+
 // MARK: - Bridge
 
 /// `RimeEngine` facade for thread-affine mode: all mutations enter the owner.
@@ -946,5 +993,22 @@ public final class ThreadAffineRimeEngineBridge: RimeEngine, RimeCandidateAuthor
     private func output(from snapshot: ResponsiveRimeSnapshot?) -> RimeOutput {
         snapshot?.output
             ?? RimeOutput(composition: nil, candidates: [], highlightedIndex: -1)
+    }
+}
+
+// MARK: - REL-106 first-key timing forwarding
+
+extension ThreadAffineRimeEngineBridge: FirstKeyRimeTimingProviding {
+    public var firstKeyStartupPhaseDurations: FirstKeyStartupPhaseDurations? {
+        coordinator.firstKeyStartupPhaseDurations
+    }
+
+    public func armFirstKeyProcessKeyStageCapture() {
+        // The owner arms itself on the owner thread before the first key, so the
+        // MainActor never reaches into the live engine.
+    }
+
+    public func takeFirstKeyProcessKeyStages() -> FirstKeyProcessKeyStages? {
+        coordinator.takeFirstKeyProcessKeyStages()
     }
 }
