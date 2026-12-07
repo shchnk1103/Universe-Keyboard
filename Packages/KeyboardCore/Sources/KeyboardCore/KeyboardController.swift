@@ -248,9 +248,11 @@ public final class KeyboardController {
             candidateProvider: candidateProvider
         )
         // PERF-106-PHASE1-001: default arguments must never evaluate the
-        // bundled ~249 KB JSON decode before the first frame. The lazy
-        // wrappers keep this constructor free of decode work; the actual
-        // load runs once, after the first frame, on a background queue.
+        // bundled ~249 KB JSON decode synchronously in this constructor. The
+        // lazy wrappers keep this constructor free of decode work; the load
+        // itself is scheduled HERE from init (i.e. from `viewDidLoad` on the
+        // extension side) but runs OFF-MAIN on a utility queue, NOT gated on
+        // the first frame (code-r2 N1: corrected comment; behavior unchanged).
         scheduleDeferredLexiconLoadIfNeeded()
     }
 
@@ -281,6 +283,20 @@ public final class KeyboardController {
             guard self.state.inputMode == .english || self.isEnglishPassthrough else { return }
             _ = self.refreshEnglishCandidates()
         }
+    }
+
+    /// PERF-106-PHASE1-001 code-r2 (F2): proactively releases the rebuildable
+    /// lexicon tables when a fresh sample reports headroom at or below
+    /// `ExtensionMemorySample.lowHeadroomThresholdMB` (15 MB). The release
+    /// itself goes through `releaseNonEssentialLexiconMemory()`, so the
+    /// english-mode guard and the "never touch Rime" rule apply unchanged;
+    /// a healthy sample is a no-op.
+    @discardableResult
+    public func releaseLexiconMemoryForSampleIfLowHeadroom(_ sample: ExtensionMemorySample)
+        -> Bool
+    {
+        guard sample.isMemoryHeadroomLow else { return false }
+        return releaseNonEssentialLexiconMemory()
     }
 
     /// PERF-106-PHASE1-001: releases the rebuildable in-memory English and

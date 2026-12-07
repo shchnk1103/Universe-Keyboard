@@ -1546,8 +1546,16 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         .dictionaryLoad,
     ]
 
-    static let firstKeyCountMetrics: Set<CountMetric> = [.appearanceOrdinal]
-    static let firstKeyFlags: Set<Flag> = [.prewarmed, .prewarmDetermined]
+    // PERF-106-PHASE1-001 code-r2 (F1, option a): the memory/thermal sample
+    // rides on the Tier A anchors, so its four bounded fields join the v7
+    // first-key vocabulary. Counts and flags stay clamped/bounded by
+    // `ExtensionMemorySample` (0...4095 MB; booleans).
+    static let firstKeyCountMetrics: Set<CountMetric> = [
+        .appearanceOrdinal, .physFootprintMB, .availableMemoryMB,
+    ]
+    static let firstKeyFlags: Set<Flag> = [
+        .prewarmed, .prewarmDetermined, .thermalElevated, .lowPowerModeEnabled,
+    ]
     static let firstKeyReasons: Set<Reason> = [.prewarmUnknown]
 
     /// `appearance_ordinal` is clamped, not rejected: 255 means "255+".
@@ -1637,12 +1645,20 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             return (slot, .duration(name, milliseconds))
         case let .count(.appearanceOrdinal, value):
             return (20, .count(.appearanceOrdinal, clampAppearanceOrdinal(value)))
+        case let .count(.physFootprintMB, value):
+            return (25, .count(.physFootprintMB, value))
+        case let .count(.availableMemoryMB, value):
+            return (26, .count(.availableMemoryMB, value))
         case .count:
             return nil
         case let .flag(.prewarmed, value):
             return (21, .flag(.prewarmed, value))
         case let .flag(.prewarmDetermined, value):
             return (22, .flag(.prewarmDetermined, value))
+        case let .flag(.thermalElevated, value):
+            return (27, .flag(.thermalElevated, value))
+        case let .flag(.lowPowerModeEnabled, value):
+            return (28, .flag(.lowPowerModeEnabled, value))
         case .flag:
             return nil
         case let .reason(reason):
