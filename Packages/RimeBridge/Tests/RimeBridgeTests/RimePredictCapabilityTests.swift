@@ -1,8 +1,8 @@
 import Foundation
-import os
 import RimeBridge
 @preconcurrency import RimeBridgeObjC
 import XCTest
+import os
 
 /// PREDICT Phase 1b contract for the read-only `predict.db` reader.
 ///
