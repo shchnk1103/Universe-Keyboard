@@ -69,8 +69,59 @@ extension KeyboardViewController {
         keyboardHeightAdjustmentOverlay = overlay
         view.addSubview(overlay)
         layoutKeyboardHeightAdjustmentOverlay()
+        configureHeightDragSurface(overlay)
         Logger.shared.debug("keyboardHeightAdjustment: entered", category: .display)
         UIAccessibility.post(notification: .layoutChanged, argument: overlay)
+    }
+
+    /// 会话期外层表面高度：整个调节过程保持在这个最大表面高度，
+    /// 松手只更新按键区行高，确认 / 取消 / 退出才恢复，第二次拖动不会重撑。
+    func keyboardHeightAdjustmentMaxSurfaceHeight() -> CGFloat? {
+        guard let maximum = keyboardHeightAdjustmentMaximum() else { return nil }
+        return KeyboardSurfaceBudget.surfaceHeight(
+            rowHeight: Double(maximum),
+            verticalSpacing: keySpacing,
+            groupSpacing: keyboardGroupSpacing,
+            includesPathBar: false) + presentedT9PinyinPathBarHeight
+    }
+
+    func pinKeyboardSurfaceForHeightAdjustment() {
+        guard let surface = keyboardHeightAdjustmentMaxSurfaceHeight() else { return }
+        if let constraint = keyboardHeightConstraint {
+            constraint.constant = surface
+            constraint.isActive = true
+            return
+        }
+        let constraint = view.heightAnchor.constraint(equalToConstant: surface)
+        constraint.priority = .defaultHigh
+        constraint.isActive = true
+        keyboardHeightConstraint = constraint
+    }
+
+    /// 直接单指拖动：`.began` 不改变外层高度，`.changed` 只移动虚线，
+    /// `.ended` 才把行高预览一次。
+    private func configureHeightDragSurface(_ overlay: KeyboardHeightAdjustmentOverlay) {
+        pinKeyboardSurfaceForHeightAdjustment()
+        view.layoutIfNeeded()
+        guard let session = keyboardHeightAdjustmentSession,
+            let surface = keyboardHeightAdjustmentMaxSurfaceHeight()
+        else { return }
+        let chrome = surface - 4 * CGFloat(session.pendingRowHeight)
+        let minimumPreview = chrome + 4 * CGFloat(KeyboardHeightSettings.minimumRowHeight)
+        overlay.configureGuide(
+            lineY: surface - chrome - 4 * CGFloat(session.pendingRowHeight),
+            minLineY: 0,
+            maxLineY: max(0, surface - minimumPreview)
+        )
+        overlay.onDragCancelled = { [weak self] in self?.cancelKeyboardHeightDrag() }
+        overlay.onDragEnded = { [weak self] finalLineY in
+            guard let self else { return }
+            let preview = surface - finalLineY
+            let rowHeight = Int(((preview - chrome) / 4).rounded())
+            // 松手只预览一次行高；真实键盘行约束在外层最大表面高度内更新。
+            previewKeyboardRowHeight(Double(rowHeight))
+            endKeyboardHeightDrag()
+        }
     }
 
     /// 意图上限只由产品方向封顶决定；宿主预算只影响本次显示。

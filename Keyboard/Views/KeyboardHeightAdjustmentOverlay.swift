@@ -9,15 +9,40 @@ import UIKit
 /// `UIAlertController` 会让系统输入会话失活，键盘被切回系统键盘
 /// （human-verify #5）。内置确认既保住当前键盘，也保留不可撤销操作的二段确认。
 final class KeyboardHeightAdjustmentOverlay: UIView {
+    static let handleWidth: CGFloat = 44
+    static let handleHeight: CGFloat = 5
+    static let handleGap: CGFloat = 2
+
     let resetButton = UIButton(type: .system)
     let cancelButton = UIButton(type: .system)
     let confirmButton = UIButton(type: .system)
     let resetPromptLabel = UILabel()
     let resetConfirmButton = UIButton(type: .system)
     let resetCancelButton = UIButton(type: .system)
+    let handleView = UIView()
+    let guideLineLayer = CAShapeLayer()
+
     var onEscape: (() -> Void)?
     var onAccessibilityAdjustment: ((Bool) -> Void)?
+    var onDragBegan: (() -> Void)?
+    var onDragChanged: ((CGFloat) -> Void)?
+    var onDragEnded: ((CGFloat) -> Void)?
+    var onDragCancelled: (() -> Void)?
 
+    private(set) var lineY: CGFloat = 0
+    private(set) var minLineY: CGFloat = 0
+    private(set) var maxLineY: CGFloat = 0
+    private(set) var isDragging = false
+    private var dragStartLineY: CGFloat = 0
+    /// KOS-APP-HEIGHT-DRAG-PROTO-001 r2：直接追踪单指触摸，零起步阈值。
+    /// `UIPanGestureRecognizer` 有约 10pt 系统起步距离，`.began` 还会把那段
+    /// 位移吞掉——真机上表现为「必须离开一段距离虚线和把手才动」。
+    private weak var activeTouch: UITouch?
+    private var touchStartY: CGFloat = 0
+    /// Emitted once per drag so device testing can read the first real displacement.
+    private var hasLoggedInitialMove = false
+
+    private let glass = UIVisualEffectView(effect: KeyboardHeightAdjustmentOverlay.panelEffect())
     private let actionRow = UIStackView()
     private let resetRow = UIStackView()
 
@@ -28,7 +53,27 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
         accessibilityLabel = "键盘行高"
         accessibilityTraits.insert(.adjustable)
 
-        let glass = UIVisualEffectView(effect: Self.panelEffect())
+        guideLineLayer.fillColor = nil
+        guideLineLayer.strokeColor = UIColor.label.withAlphaComponent(0.7).cgColor
+        guideLineLayer.lineWidth = 1
+        guideLineLayer.lineDashPattern = [6, 4]
+        // KOS-APP-HEIGHT-DRAG-PROTO-001 r2：CoreAnimation 默认给图层属性加
+        // 0.25s 隐式动画；逐帧改 path 会变成「拖尾」。逐键关掉动作，并在
+        // updateGuideGeometry 里再用 CATransaction 包一层（双保险）。
+        guideLineLayer.actions = [
+            "path": NSNull(), "bounds": NSNull(),
+            "position": NSNull(), "frame": NSNull(),
+            "strokeColor": NSNull(),
+        ]
+        layer.addSublayer(guideLineLayer)
+
+        handleView.bounds = CGRect(x: 0, y: 0, width: Self.handleWidth, height: Self.handleHeight)
+        handleView.layer.cornerRadius = Self.handleHeight / 2
+        handleView.backgroundColor = UIColor.label.withAlphaComponent(0.45)
+        handleView.isUserInteractionEnabled = false
+        handleView.accessibilityIdentifier = "keyboardHeightDragHandle"
+        addSubview(handleView)
+
         glass.layer.cornerRadius = 16
         glass.clipsToBounds = true
         glass.translatesAutoresizingMaskIntoConstraints = false
@@ -88,9 +133,12 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
 
         let preferredWidth = glass.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
         preferredWidth.priority = .defaultHigh
+        let panelBottomCenter = glass.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -110)
+        panelBottomCenter.priority = .defaultHigh
         NSLayoutConstraint.activate([
             glass.centerXAnchor.constraint(equalTo: centerXAnchor),
-            glass.centerYAnchor.constraint(equalTo: centerYAnchor),
+            panelBottomCenter,
+            glass.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -12),
             glass.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
             glass.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 12),
             glass.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
@@ -100,6 +148,143 @@ final class KeyboardHeightAdjustmentOverlay: UIView {
             panel.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
             preferredWidth,
         ])
+
+        isMultipleTouchEnabled = false
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateGuideGeometry()
+    }
+
+    func configureGuide(lineY: CGFloat, minLineY: CGFloat, maxLineY: CGFloat) {
+        self.minLineY = minLineY
+        self.maxLineY = max(minLineY, maxLineY)
+        setGuideLineY(lineY)
+    }
+
+    func setGuideLineY(_ value: CGFloat) {
+        let clamped = min(max(value, minLineY), maxLineY)
+        lineY = clamped
+        updateGuideGeometry()
+    }
+
+    private func updateGuideGeometry() {
+        // KOS-APP-HEIGHT-DRAG-PROTO-001 r2：没有 CATransaction 包裹时，
+        // CAShapeLayer 的 path/frame 变更会走 0.25s 隐式动画，拖动看起来
+        // 一直慢半拍。关掉动作后逐帧赋值就是逐帧生效。
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let width = bounds.width
+        let strokeY = floor(lineY) + 0.5
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 0, y: strokeY))
+        path.addLine(to: CGPoint(x: width, y: strokeY))
+        guideLineLayer.frame = bounds
+        guideLineLayer.path = path.cgPath
+        guideLineLayer.strokeColor = UIColor.label.withAlphaComponent(0.7).cgColor
+
+        let minHandleCenterY = Self.handleHeight / 2 + 1
+        let handleCenterY = max(minHandleCenterY, lineY - Self.handleGap - Self.handleHeight / 2)
+        handleView.center = CGPoint(x: width / 2, y: handleCenterY)
+        CATransaction.commit()
+    }
+
+    // MARK: - Direct touch tracking (zero-threshold drag)
+
+    /// 只有落在底部玻璃面板之外的触摸才启动拖动；面板里的按钮照常自己处理点击。
+    func acceptsDragTouch(at point: CGPoint) -> Bool {
+        !glass.frame.contains(point)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard activeTouch == nil, let touch = touches.first else {
+            super.touchesBegan(touches, with: event)
+            return
+        }
+        let point = touch.location(in: self)
+        KeyboardHeightDragDiagnostics.trace(
+            "touchesBegan x=\(point.x) y=\(point.y) accepted=\(self.acceptsDragTouch(at: point))")
+        guard acceptsDragTouch(at: point) else {
+            super.touchesBegan(touches, with: event)
+            return
+        }
+        activeTouch = touch
+        touchStartY = point.y
+        dragStartLineY = lineY
+        isDragging = true
+        onDragBegan?()
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let active = activeTouch, touches.contains(active) else {
+            super.touchesMoved(touches, with: event)
+            return
+        }
+        // 1pt 位移立即生效：`UIPanGestureRecognizer` 的约 10pt 起步距离
+        // 和 `.began` 位移吞并在 direct touch 下都不存在。
+        applyDragMoved(toY: active.location(in: self).y)
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let active = activeTouch, touches.contains(active) else {
+            super.touchesEnded(touches, with: event)
+            return
+        }
+        activeTouch = nil
+        guard isDragging else {
+            super.touchesEnded(touches, with: event)
+            return
+        }
+        applyDragMoved(toY: active.location(in: self).y)
+        isDragging = false
+        onDragEnded?(lineY)
+        super.touchesEnded(touches, with: event)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let active = activeTouch, touches.contains(active) else {
+            super.touchesCancelled(touches, with: event)
+            return
+        }
+        activeTouch = nil
+        isDragging = false
+        onDragCancelled?()
+        super.touchesCancelled(touches, with: event)
+    }
+
+    // MARK: - Test seams (same path the touch handlers call)
+
+    /// Mirrors `touchesBegan` after the hit decision: records the anchor Y.
+    func applyDragBegan(atY y: CGFloat) {
+        hasLoggedInitialMove = false
+        touchStartY = y
+        dragStartLineY = lineY
+        isDragging = true
+        onDragBegan?()
+    }
+
+    /// Mirrors `touchesMoved`: 1pt of finger travel is 1pt of line travel.
+    func applyDragMoved(toY y: CGFloat) {
+        guard isDragging else { return }
+        if !hasLoggedInitialMove {
+            hasLoggedInitialMove = true
+            KeyboardHeightDragDiagnostics.trace(
+                "firstMove dy=\(y - self.touchStartY) startLineY=\(self.dragStartLineY)")
+        }
+        let nextY = min(max(dragStartLineY + (y - touchStartY), minLineY), maxLineY)
+        setGuideLineY(nextY)
+        onDragChanged?(nextY)
+    }
+
+    /// Mirrors `touchesEnded`: commits the final Y once.
+    func applyDragEnded(atY y: CGFloat) {
+        guard isDragging else { return }
+        applyDragMoved(toY: y)
+        isDragging = false
+        onDragEnded?(lineY)
     }
 
     @available(*, unavailable)
