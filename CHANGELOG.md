@@ -1,6 +1,6 @@
-## [1.0.5] - 重新发布进行中（build 7 真机实测通过；build 8 重封待 REL-105-C4-BUILD8-001）
+## [1.0.5] - 已封版并提交 App Store 审核（build 8；`a73b7c20`，Tag `appstore/1.0.5-20261207`）
 
-- 状态：2026-12-06 Human 真机实测通过（`1.0.5 (7)` 候选），**未上架**；build 8 重封由 `REL-105-C4-BUILD8-001` 执行，合入后补填 Seal Commit 并定稿本节。唯一延后项：键盘高度拖动阈值手感问题，登记为 `height-drag-device-threshold-feel-followup`，延后至 1.0.5 之后处理。历史：build 4 于 2026-11-29 以 `5c955aaa` 封版（`1.0.5 (4)`）。
+- 状态：2026-12-07 以 `a73b7c20af611bc26a1a7b1b3be408ea64189bf4` 封版（PR #581，push CI run `47673215585` 九 job 全绿），Tag `appstore/1.0.5-20261207` 触发 Xcode Cloud Build `209`，当前 App Store 状态 In Review。2026-12-06 Human 真机实测通过（`1.0.5 (7)` 候选）。唯一延后项：键盘高度拖动阈值手感问题，登记为 `height-drag-device-threshold-feel-followup`，延后至 1.0.5 之后处理；`rime-double-pinyin` 许可缺口按 Human Option B 延期到 1.0.6（`rime-double-pinyin-license-attribution-followup`）。历史：build 4 于 2026-11-29 以 `5c955aaa` 封版（`1.0.5 (4)`）。
 - 主 App 设置信息架构改版（PB-015，PR #425/#428/#441/#447）：设置项收敛为通用、外观、键盘、Rime 与关于四组。
 - 双拼键盘上线（PB-017，PR #429/#431/#434，修复 PR #472 `6ed4da6` 加固启动回退）：支持小鹤 / 自然码方案、键位副标签与设置接线。
 - 候选栏快捷设置入口（PB-016，PR #437/#450，体验修复 PR #471 `8cfbf21`）：快捷菜单命令网关与 UI，空闲态紧凑徽标入口。
@@ -20,8 +20,10 @@
   - 滑块点按归因要求实时触觉提交诊断（PR #546 `4486313`）。
   - 快捷菜单面板与设置入口重新设计（PR #564 `443b949`）。
   - 设置页签重新分组并新增键盘高度/样式预览、修复键盘高度引导（PR #572 `aad6a42`）。
-- 当前工程版本 `1.0.5 (7)`（2026-12-06 实测 `CURRENT_PROJECT_VERSION = 7`）；build 8 重封待 `REL-105-C4-BUILD8-001`。
+- 封版三元组：Seal Commit `a73b7c20`（PR #581）/ tree `c39117cd2f1195fc3da4fa73731c7ea176aab5f2` / CI run `47673215585`（九 job 全绿）；Tag `appstore/1.0.5-20261207`（annotated，peeled target 同为 `a73b7c20`）。
+- 当前工程版本 `1.0.5 (8)`（2026-12-07 实测 `CURRENT_PROJECT_VERSION = 8`）；Xcode Cloud Build `209`，App Store In Review。
 - 2026-12-06 Human 真机实测通过；高度拖动阈值手感问题登记 `height-drag-device-threshold-feel-followup`，延后至 1.0.5 之后。
+- `rime-double-pinyin` 许可 / 署名缺口按 Human 2026-12-07 Option B：1.0.5 按现状发布，1.0.6 优先补齐并接入 License 页；跟进项 `rime-double-pinyin-license-attribution-followup`。
 
 ## 2026-12-01 — KOS-ROLE-VOCAB-ONE-SOURCE-001 角色词表唯一源
 
