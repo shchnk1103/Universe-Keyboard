@@ -28,13 +28,19 @@ let package = Package(
                 "libluaRIME",
                 "librimeLuaRIME",
                 "librimeOctagramRIME",
+                "librimePredictRIME",
             ],
             path: "Sources/RimeBridgeObjC",
             publicHeadersPath: "include",
             cSettings: [
                 .define("RIME_HAS_LUA"),
                 .define("RIME_HAS_OCTAGRAM"),
+                .define("RIME_HAS_PREDICT"),
                 .define("RIME_DIAGNOSTICS", .when(configuration: .debug)),
+                // Phase 1b private headers live outside the umbrella layout:
+                // the public umbrella header must not share its directory with
+                // the rime/marisa subtrees (SPM invalid header layout).
+                .headerSearchPath("private_include"),
             ],
             linkerSettings: [.linkedLibrary("c++")]
         ),
@@ -62,11 +68,15 @@ let package = Package(
         .binaryTarget(name: "libluaRIME", path: "Vendor/liblua.xcframework"),
         .binaryTarget(name: "librimeLuaRIME", path: "Vendor/librime-lua.xcframework"),
         .binaryTarget(name: "librimeOctagramRIME", path: "Vendor/librime-octagram.xcframework"),
+        .binaryTarget(name: "librimePredictRIME", path: "Vendor/librime-predict.xcframework"),
 
         .testTarget(
             name: "RimeBridgeTests",
             dependencies: ["RimeBridge"],
-            path: "Tests/RimeBridgeTests"
+            path: "Tests/RimeBridgeTests",
+            resources: [.copy("Fixtures")]
         ),
-    ]
+    ],
+    // librime and the predict plugin are built with C++17 (std::filesystem).
+    cxxLanguageStandard: .cxx17
 )

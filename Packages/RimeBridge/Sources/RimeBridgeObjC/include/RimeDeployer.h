@@ -26,6 +26,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 当前二进制是否在 ObjC 桥接层启用了 octagram 模块（G1 grammar capability）。
 + (BOOL)octagramModuleCompiledIn;
 
+/// 当前二进制是否链接了 librime-predict 静态读取器（仅 mmap 只读，不进会话模块列表）。
++ (BOOL)predictModuleCompiledIn;
+
 /// librime 运行时是否已经注册 octagram 模块。
 + (BOOL)octagramModuleRegistered;
 
