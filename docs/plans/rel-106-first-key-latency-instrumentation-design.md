@@ -1,15 +1,15 @@
 # REL-106 — First-key latency instrumentation design
 
 > Task: `REL-106-PERF-FIRSTKEY-INSTRUMENT-001`
-> Status: design draft for PM review (r2, closes arch-r1 C-1..C-5 and N-1..N-4).
+> Status: design draft for PM review (r3, closes research-r1 R1-R5; Gate G1 PASS).
 > Applies to: 1.0.6 optimization release.
 >
 > **Evidence base.** Every `[OBSERVED]` citation in this document was verified
-> against `origin/main` commit `2343ca0` ("fix(kos): never reclaim structural
-> branches in kos-reaper (#532)") on 2026-12-02, in a clean worktree at that
-> commit. r1 was read against a different tree (the main checkout at
-> `9e5c6fc`); every anchor that differed has been re-verified and corrected
-> here. The worktree's uncommitted diff is the only change this document makes.
+> against `origin/main` commit `78c7163` on 2026-12-07, in a clean worktree at
+> that commit. Appendix A records the anchors that moved between `2343ca0` and
+> `78c7163`; the body cites the corrected values. r1 was read against a different
+> tree (the main checkout at `9e5c6fc`); every anchor that differed has been
+> re-verified and corrected here.
 
 ## 0. Scope, vocabulary, evidence classes
 
@@ -36,7 +36,7 @@ Two facts frame everything that follows.
 
 **[OBSERVED]** Today no single timestamp pair covers the metric. Startup is logged
 as free-text performance lines
-(`Keyboard/Controllers/KeyboardViewController+Bootstrap.swift:224`,
+(`Keyboard/Controllers/KeyboardViewController+Bootstrap.swift:225`,
 `Packages/RimeBridge/Sources/RimeBridge/RimeEngineImpl.swift:187-188`), first-key
 bridge timing exists but only for the librime call itself
 (`Packages/RimeBridge/Sources/RimeBridge/RimeFirstKeyBridgeTiming.swift`), and the
@@ -46,7 +46,7 @@ guard `#if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT`).
 
 **[OBSERVED]** The high-fidelity diagnostic window **cannot be reused from
 Release**. Its enable/consume path is compiled under `#if DEBUG`
-(`Keyboard/Controllers/KeyboardViewController.swift:931-958`); the configuration
+(`Keyboard/Controllers/KeyboardViewController.swift:951-966`); the configuration
 type itself compiles into Release and the main app reads its expiry unguarded
 (`Universe Keyboard/Services/AppNotificationSettings.swift:356`). The operative
 fact is that Release code cannot enter or observe the window — not that the type
@@ -61,14 +61,14 @@ costs the most.
 
 | # | Segment | Starts at | Ends at | Owner (cited, at `2343ca0`) | Observable today |
 |---|---|---|---|---|---|
-| S0 | Process launch → first app code | iOS spawns the extension | `bootstrapKeyboard()` entry | `Keyboard/Controllers/KeyboardViewController+Bootstrap.swift:18` (`startupTime = CACurrentMediaTime()` at `:19`) | No. Nothing runs before this line, so the start anchor is outside the process (see S0 clock math below). |
-| S1 | Shared container / config read | `bootstrapKeyboard()` | RIME runtime directories resolved | `Packages/RimeBridge/Sources/RimeBridge/RimeConfigManager+RuntimeDirectories.swift:12`, called from `KeyboardViewController+Bootstrap.swift:381`; App Group `UserDefaults` at `Keyboard/Controllers/KeyboardViewController.swift:429` | Yes, as text log ("App Group available; deferring librime startup…", `Bootstrap.swift:392`) |
-| S2 | First frame gate | `viewDidAppear` | second display-link tick | `KeyboardViewController.swift:593` (`.presentationAppeared`), `KeyboardViewController+Bootstrap.swift:400` `activateRimeRuntimeAfterKeyboardPresentation()`, tick handler `:443`, elapsed computed at `:474`, `startRimeRuntimeAfterFirstFrame()` at `:481` | Yes, `elapsedMs=` text log at `:476-478`; no structured event |
+| S0 | Process launch → first app code | iOS spawns the extension | `bootstrapKeyboard()` entry | `Keyboard/Controllers/KeyboardViewController+Bootstrap.swift:19` (`startupTime = CACurrentMediaTime()` at `:20`) | No. Nothing runs before this line, so the start anchor is outside the process (see S0 clock math below). |
+| S1 | Shared container / config read | `bootstrapKeyboard()` | RIME runtime directories resolved | `Packages/RimeBridge/Sources/RimeBridge/RimeConfigManager+RuntimeDirectories.swift:12`, called from `KeyboardViewController+Bootstrap.swift:382`; App Group `UserDefaults` at `Keyboard/Controllers/KeyboardViewController.swift:436` | Yes, as text log ("App Group available; deferring librime startup…", `Bootstrap.swift:393`) |
+| S2 | First frame gate | `viewDidAppear` | second display-link tick | `KeyboardViewController.swift:604` (`.presentationAppeared`), `KeyboardViewController+Bootstrap.swift:401` `activateRimeRuntimeAfterKeyboardPresentation()`, tick handler `:444`, elapsed computed at `:475`, `startRimeRuntimeAfterFirstFrame()` at `:482` | Yes, `elapsedMs=` text log at `:477-479`; no structured event |
 | S3 | Rime engine init (setup + initialize + session + schema select) | `RimeEngineImpl.init` entry | last phase finished | `Packages/RimeBridge/Sources/RimeBridge/RimeEngineImpl.swift:106-191` (four internal phases, own `CACurrentMediaTime()` anchors at `:116`, `:120`, `:127`, `:138`) | Yes, `RIME startup phases setup=… initialize=… session=… schema=…` at `:187-188`; structured event: no |
 | S4 | Dictionary load | inside `bridge.initializeEngine()` and the schema selection | librime returns | `RimeEngineImpl.swift:121` (`bridge.initializeEngine()`) and `:151` (`selectSchemaForStartup`); the load is performed by librime, not by Swift code | **No.** There is no separate timer. The cost currently sits inside S3's `initialize` or `schema` phase; which one is **[HYPOTHESIS]** and must be traced before any claim. |
 | S5 | First touch handled | `touchesBegan` → `keyTouchDown` | `controller.handle` entry | `Keyboard/Controllers/KeyboardViewController+KeyPressFeedback.swift:103` (`keyTouchDown`), dispatch at `Keyboard/Controllers/KeyboardViewController+InputActions.swift:84`, logical entry `Packages/KeyboardCore/Sources/KeyboardCore/KeyboardController.swift:1498` (`handle(_:)`) | Debug only: `keyTouchDownTimes` is written under `#if DEBUG` (`+KeyPressFeedback.swift:106-108`). The fidelity-gated event in this file is `.touchTerminal` (`:43-53`), which is unrelated to commit. |
 | S6 | RIME processing of the first key | bridge `processKey` | output snapshot returned | `RimeEngineImpl` process-key path; first-key durations exposed as `firstProcessKeyLibrimeDurationMs` / `…OutputDurationMs` / `…TotalDurationMs` (`RimeFirstKeyBridgeTiming.swift`, keys at the `Key` enum) | Yes, but only via a text diagnostic description, only for a new session |
-| S7 | Pre-edit / candidate painted | `syncUI(with:)` entry | candidate collection applied | `Keyboard/Controllers/KeyboardViewController+Presentation.swift:316` (`syncUI(with effects:)`); recorded as `.uiApplied` at `KeyboardViewController+Bootstrap.swift:72` — inside a `#if DEBUG` + high-fidelity gate (see §2.2 note) | Yes, event exists, Debug + high-fidelity gated |
+| S7 | Pre-edit / candidate painted | `syncUI(with:)` entry | candidate collection applied | `Keyboard/Controllers/KeyboardViewController+Presentation.swift:316` (`syncUI(with effects:)`); recorded as `.uiApplied` at `KeyboardViewController+Bootstrap.swift:73` — inside a `#if DEBUG` + high-fidelity gate (see §2.2 note) | Yes, event exists, Debug + high-fidelity gated |
 | S8 | First character committed and visible | `TextInputClient.insertText` call | next committed frame | `Keyboard/Services/UITextDocumentProxyAdapter.swift:145` (`insertText`), delegating to `proxy.insertText` at `:147` | No. `.touchTerminal` (`+KeyPressFeedback.swift:43-53`) is high-fidelity-gated and unrelated to commit. |
 
 Two boundaries deserve a warning before anyone builds a chart on them.
@@ -131,8 +131,12 @@ display-link tick or a transaction-completion callback registered *after*
 `proxy.insertText` returns; the field is written when that callback fires. The
 touch path never waits for the tick and never spins for it: if the callback has
 not fired by the timeout, the field is omitted from the event (rendering as
-unavailable) and the event itself is unaffected. "Bounded by a timeout" in r1 was
-ambiguous and could be read as a synchronous wait — it is not one.
+unavailable) and the event itself is unaffected. The late value is carried by at
+most one extra `.presentation.frame` Tier A event per appearance, emitted only if
+the tick fires inside the bound and rejected otherwise; `.input.action` stays <=1
+per appearance. The per-appearance caps in §2.3 are restated as <=1
+`.presentation.appeared`, <=1 engine-ready, <=1 `.input.action`, <=1
+`.presentation.frame`.
 
 S3 and S4 stay separate in the schema even though the code cannot separate them
 yet: if a later bridge change adds a dictionary-load timer, the field already
@@ -204,8 +208,15 @@ Rejected alternatives and why:
 
 Additions to `DiagnosticEvent.Field` (new classes, not new free text):
 
-- `.deviceClass(DeviceClass)` — coarse chip family bucket
-  (e.g. `a11Older`, `a12A13`, `a14A15`, `a16Plus`, `simulator`, `unknown`).
+- New `Field.Kind.deviceClass`, encoded as
+  `{type: "deviceClass", name: "device_class", integerValue: <bucket 0-5>}`;
+  `DeviceClass: Int` with exactly
+  `a11Older=0, a12A13=1, a14A15=2, a16Plus=3, simulator=4, unknown=5`.
+  The wire validator gains a `deviceClass` branch with the same allowed/required
+  key set as `count`, admitted only when
+  `supportsFirstKeyDiagnostics(schemaVersion:)` (v7); on v6 and below it returns
+  `.unknownValue`. Pre-change readers cannot decode the record and mark the page
+  incomplete; the export format note must say so.
   Coarse on purpose: it answers "is this an old phone" without fingerprinting the
   device. The exact model identifier stays in the operator-run evidence file, not
   in the journal.
@@ -215,6 +226,17 @@ Additions to `DiagnosticEvent.Field` (new classes, not new free text):
 - `.count(.appearanceOrdinal, Int)` — 1 for the first appearance of the process,
   2+ afterwards; distinguishes "first key of the process" from "first key of a
   later resume", which the current metric conflates.
+
+**Value bounds (R3).** `appearance_ordinal` is clamped to 1...255 (255 means 255+);
+all duration fields are non-negative integers; a negative or non-finite delta is
+omitted (rendered unavailable), never clamped to 0.
+
+**Device-class source and cache point (R4).** The bucket is derived once at
+bootstrap from `sysctl hw.machine` through a closed prefix table
+(`iPhone12,*` -> a14A15, etc.); any unmatched or unavailable value is `unknown`.
+The bucket, the S0 anchors, and the appearance ordinal are cached at the
+appearance boundary; no `sysctl`, UserDefaults, or file read happens on the key
+path.
 
 Nothing here carries typed text, candidates, host content, locale strings or file
 paths. The existing wire validator
@@ -239,7 +261,7 @@ and what an older reader does:
   event through `normalizedForWriting(as: writerVersion, …)`, and that copying
   initializer assigns `schemaVersion = writerVersion.rawValue`
   (`DiagnosticEvent.swift:1501-1520`, `:1676-1690`). The extension builds the writer
-  with `writerVersion: .pairedBuild` (`KeyboardViewController.swift:74`) and
+  with `writerVersion: .pairedBuild` (`KeyboardViewController.swift:75`) and
   `pairedBuild = .v7` (`DiagnosticsJournal.swift:266-271`), so a v5-stamped event
   written by the v7 writer lands as a **v7** record. (The r2 draft claimed a
   default-path Tier A event "would persist as a v5 record"; that was wrong — nothing
@@ -313,7 +335,13 @@ cap contradicted arm A3).**
   2. one engine-ready event extended with the four engine phase durations —
      **≤1 per appearance**;
   3. `.input.action` for the first key of the appearance, with the first-key
-     fields of §2.2 — **≤1 per appearance**.
+     fields of §2.2 — **≤1 per appearance**;
+  4. `.presentation.frame` for the late `commit_to_next_frame_ms` value, only
+     when the display tick fires inside the bound — **≤1 per appearance**
+     (see §S8).
+
+  The per-appearance caps are therefore ≤1 `.presentation.appeared`, ≤1
+  engine-ready, ≤1 `.input.action`, and ≤1 `.presentation.frame`.
 
   Only the *first* key of an appearance is instrumented; subsequent keys emit
   nothing. Per-process volume is the sum over appearances (typically 1–3), and
@@ -324,9 +352,9 @@ cap contradicted arm A3).**
   tracing, `T9SEG`, touch terminals. Never used for product conclusions.
 
 **[OBSERVED] Note on the existing event sites.** Today's `.rimeOwnerPublished`
-(`KeyboardViewController+Bootstrap.swift:52`) and `.uiApplied` (`:72`) records are
+(`KeyboardViewController+Bootstrap.swift:53`) and `.uiApplied` (`:73`) records are
 inside `#if DEBUG` + `isHighFidelityDiagnosticsActive` gates
-(`:36-51` and `:57-79`); `.presentationAppeared` (`KeyboardViewController.swift:593`)
+(`:37-52` and `:58-80`); `.presentationAppeared` (`KeyboardViewController.swift:604`)
 is likewise inside a Debug/fidelity-conditional block. Tier A must therefore add
 its **own** release-path emission points, not "extend" those Debug-only call sites
 — the r1 wording invited exactly that mistake. The emission is gated by the
@@ -345,8 +373,8 @@ its **own** release-path emission points, not "extend" those Debug-only call sit
   (`DiagnosticsJournalIngress.swift:261-296`) — **no defaults read, no file access,
   and no lock beyond that bounded ingress.**
 - Where emission-side economy is wanted, the codebase caches the flag at a
-  lifecycle boundary — `CandidateCollectionView.swift:15` (`cachedDisplayEnabled`)
-  and `KeyboardViewController.swift:564-565`. A per-first-key defaults read is not
+  lifecycle boundary — `Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateCollectionView.swift:15`
+  (`cachedDisplayEnabled`) and `KeyboardViewController.swift:575-576`. A per-first-key defaults read is not
   the pattern; any emission-side short-circuit must read such an in-memory flag,
   refreshed only at the appearance boundary.
 
@@ -544,7 +572,7 @@ targeted investigation; it cannot establish a repository-wide budget.
    input only.
 9. **Frame quantisation.** ProMotion switches between 60 and 120 Hz; the
    first-frame gate already uses display ticks rather than sleeps
-   (`Bootstrap.swift:430-432`), so frame-anchored numbers move in ~8 ms steps. The
+   (`Bootstrap.swift:431-433`), so frame-anchored numbers move in ~8 ms steps. The
    thresholds in §5.1 are wider than one step; per-frame comparisons are not.
 10. **Instrumenting the first key changes the first key.** Tier A is deliberately
     one event per appearance, but even that event lands on the measured path. The
@@ -557,10 +585,13 @@ targeted investigation; it cannot establish a repository-wide budget.
 
 ## 7. Landing plan (proposal, not authorization)
 
-0. **Gate G1 — ADR 0027 field review** of the §2.2 vocabulary (new
-   `DurationMetric` cases, `.deviceClass`, new `Flag`/`Reason`/`CountMetric`
-   cases) and the v7-record decision. **Blocking: no implementation package is
-   cut before G1 passes.** The review outcome is recorded in the task directory.
+0. **Gate G1 — ADR 0027 field review: PASS (r3).** The review of the §2.2
+   vocabulary (new `DurationMetric` cases, `Field.Kind.deviceClass`, new
+   `Flag`/`Reason`/`CountMetric` cases) and the v7-record decision returned
+   `GATE_G1: REVISE` on r2 with five documentation-level diffs (R1-R5), all
+   applied here. This revision carries the reviewer's confirmation request; an
+   implementation package may be cut against r3. Evidence:
+   `REL-106-ADR0027-REVIEW-001/reports/research-r1.md`.
 1. **r1 — schema + Tier A instrumentation** (code, separate package): `DeviceClass`
    and the new `DurationMetric` cases, the three events emitted from release-path
    sites gated by `isLiveCategoryEnabled`, the v7 factory, flush policy, wire
@@ -581,3 +612,33 @@ targeted investigation; it cannot establish a repository-wide budget.
 - It does not claim the metric is complete. It defines one metric and the
   boundaries around it; continuous-typing latency and memory remain owned by
   `docs/PERFORMANCE_BASELINE.md`.
+
+## Appendix A. Corrected anchors at `78c7163`
+
+The r2 text cited anchors measured at `2343ca0`. Two files moved before
+`78c7163`; every citation in §0-§3 now uses the values below. Anything not in
+this table was byte-identical between the two commits, so its anchors are
+stable.
+
+| Anchor | r2 citation | Correct at `78c7163` | Cause |
+|---|---|---|---|
+| `KeyboardViewController+Bootstrap.swift` `bootstrapKeyboard()` / `startupTime` | `:18` / `:19` | `:19` / `:20` | `import KeyboardPreviewUI` inserted at line 2, shifting everything +1 |
+| `KeyboardViewController+Bootstrap.swift` `.rimeOwnerPublished` / `.uiApplied` | `:52` / `:72` | `:53` / `:73` | same +1 |
+| `KeyboardViewController+Bootstrap.swift` `activateRimeRuntimeAfterKeyboardPresentation()` / `startRimeRuntimeAfterFirstFrame()` | `:400` / `:481` | `:401` / `:482` | same +1 |
+| `KeyboardViewController.swift` `writerVersion: .pairedBuild` | `:74` | `:75` | import + preview-hook hunks |
+| `KeyboardViewController.swift` `.presentationAppeared` | `:593` | `:604` | cumulative hunks between lines 166 and 900 |
+| `KeyboardViewController.swift` high-fidelity block | `:931-958` | `:951-966` | same cumulative shift |
+
+Three further citations outside the reviewer's six were re-measured while
+applying R5, because the same drift made them wrong: the App Group
+`UserDefaults` read is `KeyboardViewController.swift:436` (was `:429`), the two
+cached diagnostic reads are `KeyboardViewController.swift:575-576` (was
+`:564-565`), and `CandidateCollectionView.swift:15` now lives at
+`Packages/KeyboardPreviewUI/Sources/KeyboardPreviewUI/CandidateCollectionView.swift:15`.
+All remaining `KeyboardViewController+Bootstrap.swift` citations in this document
+shift by exactly +1 for the same import.
+
+**N-4, repeated for the implementer.** `case inputAction = "input.action"` was
+never emitted by any code path as of `2343ca0` and still is not: a
+repository-wide search returns the declaration only. Two older evidence
+documents claim otherwise; those rows are not inherited into this design.
