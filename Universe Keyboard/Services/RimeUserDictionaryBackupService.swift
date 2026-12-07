@@ -73,27 +73,27 @@ final class AppGroupRimeUserDictionaryBackupService: RimeUserDictionaryBackingUp
     func backup(schemaID: String, displayName: String) -> RimeUserDictionaryOperationResult {
         let items = learningItems(for: schemaID)
         guard !items.isEmpty else {
-            return .init(succeeded: false, message: "\(displayName) 还没有可备份的学习记录。")
+            return .init(succeeded: false, message: String(localized: "\(displayName) 还没有可备份的学习记录。"))
         }
         let status = status(for: schemaID)
         guard status.canBackup else {
-            return .init(succeeded: false, message: "\(displayName) 的学习记录已备份，无需重复备份。")
+            return .init(succeeded: false, message: String(localized: "\(displayName) 的学习记录已备份，无需重复备份。"))
         }
 
         do {
             _ = try createVerifiedBackup(items: items, schemaID: schemaID)
-            return .init(succeeded: true, message: "已备份 \(displayName) 的学习记录。")
+            return .init(succeeded: true, message: String(localized: "已备份 \(displayName) 的学习记录。"))
         } catch {
-            return .init(succeeded: false, message: "备份失败，请稍后再试。")
+            return .init(succeeded: false, message: String(localized: "备份失败，请稍后再试。"))
         }
     }
 
     func restoreLatest(schemaID: String, displayName: String) -> RimeUserDictionaryOperationResult {
         guard let latestBackup = latestBackupDirectory(for: schemaID)?.url else {
-            return .init(succeeded: false, message: "\(displayName) 还没有可恢复的备份。")
+            return .init(succeeded: false, message: String(localized: "\(displayName) 还没有可恢复的备份。"))
         }
         guard let userDir = userDirectoryURL() else {
-            return .init(succeeded: false, message: "无法访问键盘数据，请确认已允许完全访问。")
+            return .init(succeeded: false, message: String(localized: "无法访问键盘数据，请确认已允许完全访问。"))
         }
 
         let currentItems = learningItems(for: schemaID)
@@ -112,14 +112,14 @@ final class AppGroupRimeUserDictionaryBackupService: RimeUserDictionaryBackingUp
                 withBackupAt: latestBackup,
                 userDirectoryURL: userDir
             )
-            let recoverySuffix = recoveryBackupURL == nil ? "" : "，已自动保护当前记录"
-            return .init(succeeded: true, message: "已恢复 \(displayName) 最近一次备份\(recoverySuffix)。")
+            let recoverySuffix = recoveryBackupURL == nil ? "" : String(localized: "，已自动保护当前记录")
+            return .init(succeeded: true, message: String(localized: "已恢复 \(displayName) 最近一次备份\(recoverySuffix)。"))
         } catch {
             return rollbackAfterFailedReplacement(
                 for: schemaID,
                 recoveryBackupURL: recoveryBackupURL,
                 userDirectoryURL: userDir,
-                failureMessage: "恢复失败"
+                failureMessage: String(localized: "恢复失败")
             )
         }
     }
@@ -127,10 +127,10 @@ final class AppGroupRimeUserDictionaryBackupService: RimeUserDictionaryBackingUp
     func resetLearningData(schemaID: String, displayName: String) -> RimeUserDictionaryOperationResult {
         let currentItems = learningItems(for: schemaID)
         guard !currentItems.isEmpty else {
-            return .init(succeeded: false, message: "\(displayName) 现在没有可清空的学习记录。")
+            return .init(succeeded: false, message: String(localized: "\(displayName) 现在没有可清空的学习记录。"))
         }
         guard let userDir = userDirectoryURL() else {
-            return .init(succeeded: false, message: "无法访问键盘数据，请确认已允许完全访问。")
+            return .init(succeeded: false, message: String(localized: "无法访问键盘数据，请确认已允许完全访问。"))
         }
 
         var recoveryBackupURL: URL?
@@ -138,13 +138,13 @@ final class AppGroupRimeUserDictionaryBackupService: RimeUserDictionaryBackingUp
             // “清空”同样是破坏性操作，必须先留下已经校验过的恢复副本。
             recoveryBackupURL = try createVerifiedBackup(items: currentItems, schemaID: schemaID)
             try removeLearningData(for: schemaID)
-            return .init(succeeded: true, message: "已安全备份并清空 \(displayName) 的学习记录。")
+            return .init(succeeded: true, message: String(localized: "已安全备份并清空 \(displayName) 的学习记录。"))
         } catch {
             return rollbackAfterFailedReplacement(
                 for: schemaID,
                 recoveryBackupURL: recoveryBackupURL,
                 userDirectoryURL: userDir,
-                failureMessage: "清空未完成"
+                failureMessage: String(localized: "清空未完成")
             )
         }
     }
@@ -214,7 +214,7 @@ final class AppGroupRimeUserDictionaryBackupService: RimeUserDictionaryBackingUp
         failureMessage: String
     ) -> RimeUserDictionaryOperationResult {
         guard let recoveryBackupURL else {
-            return .init(succeeded: false, message: "\(failureMessage)，当前学习记录未被替换。")
+            return .init(succeeded: false, message: String(localized: "\(failureMessage)，当前学习记录未被替换。"))
         }
 
         do {
@@ -223,9 +223,9 @@ final class AppGroupRimeUserDictionaryBackupService: RimeUserDictionaryBackingUp
                 withBackupAt: recoveryBackupURL,
                 userDirectoryURL: userDirectoryURL
             )
-            return .init(succeeded: false, message: "\(failureMessage)，当前学习记录已还原。")
+            return .init(succeeded: false, message: String(localized: "\(failureMessage)，当前学习记录已还原。"))
         } catch {
-            return .init(succeeded: false, message: "\(failureMessage)，已保留自动恢复备份，请稍后重试。")
+            return .init(succeeded: false, message: String(localized: "\(failureMessage)，已保留自动恢复备份，请稍后重试。"))
         }
     }
 

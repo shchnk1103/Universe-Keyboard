@@ -462,7 +462,8 @@ extension KeyboardViewController {
             controller.usesT9InputSemantics = restored == .nineKey && t9Matched
         }
         reloadKeyboard()
-        UIAccessibility.post(notification: .announcement, argument: "切换未生效")
+        UIAccessibility.post(
+            notification: .announcement, argument: NSLocalizedString("切换未生效", comment: "Keyboard UI copy"))
     }
 
     /// Re-apply an explicit simplification preference to the active session.
@@ -646,7 +647,8 @@ extension KeyboardViewController {
             replayQuickMenuCompositionIfFailClosed(outcome: outcome)
         case .rolledBack:
             box.simplificationEngineValue = previousEngineValue
-            UIAccessibility.post(notification: .announcement, argument: "切换未生效")
+            UIAccessibility.post(
+                notification: .announcement, argument: NSLocalizedString("切换未生效", comment: "Keyboard UI copy"))
         }
         redrawQuickMenuPanel()
         // REL-105-D3: a successful T/S switch closes the menu; a rollback keeps

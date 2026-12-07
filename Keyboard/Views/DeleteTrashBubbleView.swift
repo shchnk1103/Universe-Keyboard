@@ -17,7 +17,7 @@ final class DeleteTrashBubbleView: UIView {
         isOpaque = false
         backgroundColor = .clear
         isAccessibilityElement = true
-        accessibilityLabel = "删除光标前文字"
+        accessibilityLabel = NSLocalizedString("删除光标前文字", comment: "Keyboard extension UI copy")
         accessibilityTraits = .button
 
         materialView.isUserInteractionEnabled = false
@@ -61,7 +61,7 @@ final class DeleteTrashBubbleView: UIView {
     func setFingerInside(_ inside: Bool) {
         guard inside != fingerInside else { return }
         fingerInside = inside
-        accessibilityValue = inside ? "松手清空光标前文字" : nil
+        accessibilityValue = inside ? NSLocalizedString("松手清空光标前文字", comment: "Keyboard extension UI copy") : nil
         UIView.animate(withDuration: 0.12) {
             self.applyChrome(armed: inside)
         }

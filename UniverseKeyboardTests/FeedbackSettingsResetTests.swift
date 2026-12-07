@@ -54,9 +54,9 @@ final class FeedbackSettingsResetTests: XCTestCase {
 
     /// 重置入口与确认弹窗文案必须存在于页面状态中，取消不改强度。
     func testResetSheetCopyAndCancelKeepsIntensity() {
-        XCTAssertEqual(FeedbackResetConfirmationSheet.title, "重置为默认强度？")
-        XCTAssertTrue(FeedbackResetConfirmationSheet.confirmTitle.contains("重置"))
-        XCTAssertEqual(FeedbackResetConfirmationSheet.cancelTitle, "取消")
+        XCTAssertEqual(FeedbackResetConfirmationSheet.title, String(localized: "重置为默认强度？"))
+        XCTAssertEqual(FeedbackResetConfirmationSheet.confirmTitle, String(localized: "重置"))
+        XCTAssertEqual(FeedbackResetConfirmationSheet.cancelTitle, String(localized: "取消"))
         // 取消路径：仅关闭弹窗，不触碰任何存储键。
         var closed = false
         FeedbackResetConfirmationSheet.handle(dismiss: { closed = true }, confirm: false) {}
@@ -212,7 +212,7 @@ extension FeedbackSettingsResetTests {
     /// REL-105-D3 device finding copy fix: the settings haptic section header
     /// renames 触感反馈 → 按键震动 (copy snapshot; internal identifiers stay).
     func testHapticSectionHeaderCopySnapshot() {
-        XCTAssertEqual(FeedbackSettingsCopy.hapticSectionHeader, "按键震动")
+        XCTAssertEqual(FeedbackSettingsCopy.hapticSectionHeader, String(localized: "按键震动"))
         XCTAssertNotEqual(FeedbackSettingsCopy.hapticSectionHeader, "触感反馈")
     }
 }

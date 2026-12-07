@@ -680,30 +680,44 @@ final class SchemaManagerTests: XCTestCase {
     }
 
     func testDownloadToastMessagesUseSchemeNameAndIndeterminateProgress() {
+        let schemeName = "万象拼音"
+        let sourceName = "CNB"
+        let indeterminateSuffix = "…"
         let wanxiangDownloading = AppOperationToastState(
-            downloadState: .downloading(schemeName: "万象拼音", sourceName: "CNB", progress: nil)
+            downloadState: .downloading(schemeName: schemeName, sourceName: sourceName, progress: nil)
         )
-        XCTAssertEqual(wanxiangDownloading?.message, "正在通过 CNB 下载万象拼音…")
+        XCTAssertEqual(
+            wanxiangDownloading?.message,
+            String(localized: "正在通过 \(sourceName) 下载\(schemeName)\(indeterminateSuffix)")
+        )
         XCTAssertFalse(wanxiangDownloading?.message.contains("0%") == true)
 
+        let fogName = "雾凇拼音"
+        let fogSourceName = "南京大学镜像"
+        let progressValue = 0.42
+        let progressSuffix = " \(Int((progressValue * 100).rounded()))%"
         let fogProgress = AppOperationToastState(
-            downloadState: .downloading(schemeName: "雾凇拼音", sourceName: "南京大学镜像", progress: 0.42)
+            downloadState: .downloading(
+                schemeName: fogName, sourceName: fogSourceName, progress: progressValue)
         )
-        XCTAssertEqual(fogProgress?.message, "正在通过 南京大学镜像 下载雾凇拼音 42%")
+        XCTAssertEqual(
+            fogProgress?.message,
+            String(localized: "正在通过 \(fogSourceName) 下载\(fogName)\(progressSuffix)")
+        )
 
         let completed = AppOperationToastState(
-            downloadState: .completed(schemeName: "万象拼音")
+            downloadState: .completed(schemeName: schemeName)
         )
-        XCTAssertEqual(completed?.message, "万象拼音已下载并部署")
+        XCTAssertEqual(completed?.message, String(localized: "\(schemeName)已下载并部署"))
 
         let failed = AppOperationToastState(
             downloadState: .failed(
                 schemaID: "wanxiang",
-                schemeName: "万象拼音",
+                schemeName: schemeName,
                 message: "网络不可用"
             )
         )
-        XCTAssertEqual(failed?.message, "万象拼音下载或部署失败")
+        XCTAssertEqual(failed?.message, String(localized: "\(schemeName)下载或部署失败"))
         XCTAssertEqual(failed?.source, .download)
         XCTAssertEqual(failed?.tone, .failure)
         XCTAssertTrue(failed?.automaticallyDismisses == true)

@@ -8,8 +8,8 @@ import SwiftUI
 /// 独立 View（`KeyboardHeightSettingsView` / `CandidateFontSettingsView`）保留，
 /// Search 深链 `keyboardHeight` / `candidateFont` 仍直达独立页。
 enum DisplayAppearanceCopy {
-    static let navigationTitle = "显示与外观"
-    static let characterKeyStyleEntryTitle = "字符键样式"
+    static let navigationTitle = String(localized: "显示与外观")
+    static let characterKeyStyleEntryTitle = String(localized: "字符键样式")
     static let relocatedEntryTitles: [String] = []
 }
 
@@ -55,21 +55,21 @@ struct AppearanceSettingsView: View {
                     .buttonStyle(.plain)
                 }
             } header: {
-                Text("应用显示模式")
+                Text(String(localized: "应用显示模式"))
             } footer: {
-                Text("仅调整 Universe Keyboard 主 App 的显示模式；键盘会自动匹配当前输入环境的浅色或深色外观。")
+                Text(String(localized: "仅调整 Universe Keyboard 主 App 的显示模式；键盘会自动匹配当前输入环境的浅色或深色外观。"))
             }
 
             Section {
                 HStack(spacing: 16) {
-                    ThemeSample(title: "浅色", background: .white, foreground: .black)
-                    ThemeSample(title: "深色", background: .black, foreground: .white)
+                    ThemeSample(title: String(localized: "浅色"), background: .white, foreground: .black)
+                    ThemeSample(title: String(localized: "深色"), background: .black, foreground: .white)
                 }
                 .padding(.vertical, 6)
             } header: {
-                Text("强调色")
+                Text(String(localized: "强调色"))
             } footer: {
-                Text("按钮与选中状态采用随外观切换的黑白高对比样式。")
+                Text(String(localized: "按钮与选中状态采用随外观切换的黑白高对比样式。"))
             }
 
         }

@@ -115,7 +115,7 @@ struct CandidateAndKeyStyleSettingsView: View {
                             }),
                         in: 13...22,
                         step: 1,
-                        accessibilityLabel: "字符字号",
+                        accessibilityLabel: String(localized: "字符字号"),
                         accessibilityValueText: keySizeAccessibility
                     )
                     .id("style.size")
@@ -161,10 +161,10 @@ struct CandidateAndKeyStyleSettingsView: View {
     /// 与共享设置渲染；未启用时给出启用与重新唤出指引。
     private var preview: some View {
         VStack(spacing: 8) {
-            Text("若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。")
+            Text(String(localized: "若未显示 Universe Keyboard，请先在系统设置中启用，再使用地球键切换。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Button("重新打开预览键盘") { previewSession.reopen() }
+            Button(String(localized: "重新打开预览键盘")) { previewSession.reopen() }
         }
         .padding(AppSpacing.screen)
     }
@@ -181,20 +181,21 @@ struct CandidateAndKeyStyleSettingsView: View {
 
     private var sizeCaptions: some View {
         HStack {
-            Text("小")
+            Text(String(localized: "小"))
             Spacer()
-            Text("大")
+            Text(String(localized: "大"))
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
     }
 
     private var fontAccessibility: String {
-        fontModel.tier == 17 ? "默认" : (fontModel.tier < 17 ? "较小" : "较大")
+        fontModel.tier == 17
+            ? String(localized: "默认") : (fontModel.tier < 17 ? String(localized: "较小") : String(localized: "较大"))
     }
 
     private var keySizeAccessibility: String {
-        keySize == 17 ? "默认" : (keySize < 17 ? "较小" : "较大")
+        keySize == 17 ? String(localized: "默认") : (keySize < 17 ? String(localized: "较小") : String(localized: "较大"))
     }
 
     /// Left label stays visible. The picker's own label is hidden so VoiceOver
@@ -215,9 +216,9 @@ struct CandidateAndKeyStyleSettingsView: View {
                         defaults?.set($0, forKey: key)
                     })
             ) {
-                if followsShift { Text("跟随 Shift").tag("followShift") }
-                Text("大写").tag("upper")
-                Text("小写").tag("lower")
+                if followsShift { Text(String(localized: "跟随 Shift")).tag("followShift") }
+                Text(String(localized: "大写")).tag("upper")
+                Text(String(localized: "小写")).tag("lower")
             }
             .labelsHidden()
             .pickerStyle(.menu)

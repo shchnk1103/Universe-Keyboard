@@ -12,8 +12,8 @@ nonisolated final class CandidateFontSettingsPageTests: XCTestCase {
         let entries = SettingsSearchCatalog.all.filter { $0.id == "candidateFont" }
         XCTAssertEqual(entries.count, 1)
         let item = try XCTUnwrap(entries.first)
-        XCTAssertEqual(item.title, "候选字大小")
-        XCTAssertEqual(item.subtitle, "调整键盘候选词的字号")
+        XCTAssertEqual(item.title, String(localized: "候选字大小"))
+        XCTAssertEqual(item.subtitle, String(localized: "调整键盘候选词的字号"))
         for query in ["候选", "候选字", "字号", "字体大小", "大小"] {
             XCTAssertTrue(SettingsSearchCatalog.matches(query: query).contains(item))
         }
@@ -288,7 +288,10 @@ nonisolated final class CandidateFontSettingsPageTests: XCTestCase {
     @MainActor
     func testPreviewLabelsUseSharedSnapshotForEveryTierAndTrait() {
         let preview = CandidateFontPreviewBar()
-        XCTAssertEqual(preview.sampleLabels.map(\.text), ["ni hao", "你好", "您好", "你们"])
+        XCTAssertEqual(
+            preview.sampleLabels.map(\.text),
+            ["ni hao", String(localized: "你好"), String(localized: "您好"), String(localized: "你们")]
+        )
         XCTAssertEqual(preview.sampleLabels[0].textColor, .secondaryLabel)
         for tier in 13...22 {
             preview.update(tier: tier)

@@ -52,7 +52,7 @@ struct SearchTab: View {
                 .padding(.vertical, AppSpacing.screen)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("搜索")
+            .navigationTitle(String(localized: "搜索"))
             .onAppear {
                 rimeStore.load()
             }
@@ -61,14 +61,14 @@ struct SearchTab: View {
 
     private var searchFieldCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.group) {
-            Text("搜索设置，或切换到 Universe Keyboard 试用输入")
+            Text(String(localized: "搜索设置，或切换到 Universe Keyboard 试用输入"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
             HStack(spacing: AppSpacing.row) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("任意内容：设置名或试用输入", text: $query)
+                TextField(String(localized: "任意内容：设置名或试用输入"), text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($fieldFocused)
@@ -81,42 +81,42 @@ struct SearchTab: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("清除")
+                    .accessibilityLabel(String(localized: "清除"))
                 }
             }
             .padding(AppSpacing.card)
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
 
-            Text("试用键盘时请用地球键切换到 \(ActivationCopy.keyboardDisplayName)。输入任意内容即可；找到设置项可点进对应页面。")
+            Text(String(localized: "试用键盘时请用地球键切换到 \(ActivationCopy.keyboardDisplayName)。输入任意内容即可；找到设置项可点进对应页面。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var hintsSection: some View {
-        InfoSection(title: "可搜索", systemImage: "sparkle.magnifyingglass") {
-            Text("试试：布局、雾凇、模糊、部署、诊断、隐私…")
+        InfoSection(title: String(localized: "可搜索"), systemImage: "sparkle.magnifyingglass") {
+            Text(String(localized: "试试：布局、雾凇、模糊、部署、诊断、隐私…"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Text("也可在此试用输入法。首次启用请从设置右上角问号打开指南。")
+            Text(String(localized: "也可在此试用输入法。首次启用请从设置右上角问号打开指南。"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var emptyResultsSection: some View {
-        InfoSection(title: "未找到设置项", systemImage: "text.magnifyingglass") {
-            Text("没有与「\(trimmedQuery)」匹配的设置。")
+        InfoSection(title: String(localized: "未找到设置项"), systemImage: "text.magnifyingglass") {
+            Text(String(localized: "没有与「\(trimmedQuery)」匹配的设置。"))
                 .font(.subheadline)
-            Text("若你在试用 Universe Keyboard，这很正常——任意内容都可以。启用确认请从设置右上角问号打开指南。")
+            Text(String(localized: "若你在试用 Universe Keyboard，这很正常——任意内容都可以。启用确认请从设置右上角问号打开指南。"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var resultsSection: some View {
-        InfoSection(title: "设置", systemImage: "gearshape") {
+        InfoSection(title: String(localized: "设置"), systemImage: "gearshape") {
             ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { Divider() }
                 if item.destination == .activationHelp {

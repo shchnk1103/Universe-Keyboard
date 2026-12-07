@@ -21,14 +21,15 @@ final class DiagnosticsStoreTests: XCTestCase {
             store.filteredLines,
             ["[12:00:00.000] [INFO] [PERF] SLOW candidate refresh (51.0ms)"]
         )
-        XCTAssertEqual(store.selectionDescription, "慢事件")
+        XCTAssertEqual(store.selectionDescription, String(localized: "慢事件"))
 
         store.selectCategory(.engine)
         XCTAssertEqual(
             store.filteredLines,
             ["[12:00:01.000] [WARN] [ENGINE] session recovery retried"]
         )
-        XCTAssertEqual(store.selectionDescription, "ENGINE 分类")
+        let engineCategory = Logger.Category.engine.rawValue
+        XCTAssertEqual(store.selectionDescription, String(localized: "\(engineCategory) 分类"))
     }
 
     func testColorForLineMapsSeverityAndCategoryMarkers() {
@@ -58,7 +59,10 @@ final class DiagnosticsStoreTests: XCTestCase {
 
         XCTAssertFalse(store.canExportCurrentSelection)
         XCTAssertEqual(store.exportText, "")
-        XCTAssertEqual(store.exportLimitMessage, "当前结果超过 10,000 条，请缩小筛选范围后复制。")
+        XCTAssertEqual(
+            store.exportLimitMessage,
+            String(localized: "当前结果超过 10,000 条，请缩小筛选范围后复制。")
+        )
     }
 
     func testOversizedSnapshotNoticeKeepsClearActionAvailable() async {
@@ -85,7 +89,10 @@ final class DiagnosticsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.lines, ["existing event"])
         XCTAssertTrue(store.canClearLog)
-        XCTAssertEqual(store.displayedNotice, "未能完整清空诊断日志，请稍后重试。现有记录可能仍然存在。")
+        XCTAssertEqual(
+            store.displayedNotice,
+            String(localized: "未能完整清空诊断日志，请稍后重试。现有记录可能仍然存在。")
+        )
     }
 
     func testSuccessfulClearResetsVisibleState() async {
@@ -259,7 +266,10 @@ final class DiagnosticsStoreTests: XCTestCase {
         await waitUntil { !store.isRefreshing }
 
         XCTAssertEqual(store.lines, ["visible event"])
-        XCTAssertEqual(store.pagingNotice, "日志正在轮转或回收，请刷新后查看当前记录。")
+        XCTAssertEqual(
+            store.pagingNotice,
+            String(localized: "日志正在轮转或回收，请刷新后查看当前记录。")
+        )
         XCTAssertEqual(source.loadCallCount, 0)
     }
 
@@ -377,7 +387,10 @@ final class DiagnosticsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.lines, ["root"])
         XCTAssertFalse(store.hasMorePages)
-        XCTAssertEqual(store.displayedNotice, "搜索已达到 5 MiB 安全上限；请缩小条件后重新搜索。")
+        XCTAssertEqual(
+            store.displayedNotice,
+            String(localized: "搜索已达到 5 MiB 安全上限；请缩小条件后重新搜索。")
+        )
     }
 
     func testSearchDoesNotSkipAnOversizedRecordAndContinueToAnOlderPage() async {
@@ -417,7 +430,10 @@ final class DiagnosticsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.lines, ["root", "older one"])
         XCTAssertFalse(store.hasMorePages)
-        XCTAssertEqual(store.displayedNotice, "搜索已达到 10,000 条安全上限；请缩小条件后重新搜索。")
+        XCTAssertEqual(
+            store.displayedNotice,
+            String(localized: "搜索已达到 10,000 条安全上限；请缩小条件后重新搜索。")
+        )
     }
 
     func testClosingSearchRejectsAStalePageThatFinishesLater() async {

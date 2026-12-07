@@ -59,12 +59,12 @@ enum RimeDeploymentState {
 
     var label: String {
         switch self {
-        case .idle: return "未部署"
-        case .needsDeploy: return "需重新部署"
-        case .triggered: return "准备部署…"
-        case .deploying: return "正在部署…"
-        case .deployed: return "已部署"
-        case .failed: return "部署失败"
+        case .idle: return String(localized: "未部署")
+        case .needsDeploy: return String(localized: "需重新部署")
+        case .triggered: return String(localized: "准备部署…")
+        case .deploying: return String(localized: "正在部署…")
+        case .deployed: return String(localized: "已部署")
+        case .failed: return String(localized: "部署失败")
         }
     }
 }
@@ -86,9 +86,9 @@ enum RimeAdvancedInputRecoveryAction: Equatable {
 
     var title: String {
         switch self {
-        case .setCurrentSchema: return "设为当前方案"
-        case .applySettings: return "重新部署"
-        case .redownloadSchema: return "重新下载雾凇拼音"
+        case .setCurrentSchema: return String(localized: "设为当前方案")
+        case .applySettings: return String(localized: "重新部署")
+        case .redownloadSchema: return String(localized: "重新下载雾凇拼音")
         }
     }
 
@@ -195,12 +195,12 @@ final class RimeSettingsStore {
 
     var deploymentStatusHint: String {
         switch deploymentState {
-        case .idle: return "修改设置后需重新部署方可生效"
-        case .needsDeploy: return "设置已修改，请点击「应用并重新部署」"
-        case .triggered: return "主 App 正在准备配置文件…"
-        case .deploying: return "主 App 正在编译配置和词库…"
-        case .deployed: return "配置已生效 ✓"
-        case .failed: return "部署失败，请留在主 App 中重试"
+        case .idle: return String(localized: "修改设置后需重新部署方可生效")
+        case .needsDeploy: return String(localized: "设置已修改，请点击「应用并重新部署」")
+        case .triggered: return String(localized: "主 App 正在准备配置文件…")
+        case .deploying: return String(localized: "主 App 正在编译配置和词库…")
+        case .deployed: return String(localized: "配置已生效 ✓")
+        case .failed: return String(localized: "部署失败，请留在主 App 中重试")
         }
     }
 
@@ -302,64 +302,64 @@ final class RimeSettingsStore {
 
     func userDictionaryLearningStatusText(for schemaID: String) -> String {
         if schemaID == "rime_ice" && !isRimeIceInstalled {
-            return "安装雾凇拼音后可用。"
+            return String(localized: "安装雾凇拼音后可用。")
         }
         if !isUserDictionaryEnabled(for: schemaID) {
-            return "已关闭：键盘不会调整这个方案的候选顺序。"
+            return String(localized: "已关闭：键盘不会调整这个方案的候选顺序。")
         }
         switch deploymentState {
         case .needsDeploy:
-            return "等待应用：设置会自动生效。"
+            return String(localized: "等待应用：设置会自动生效。")
         case .triggered, .deploying:
-            return "正在应用：完成后键盘会按你的选择学习。"
+            return String(localized: "正在应用：完成后键盘会按你的选择学习。")
         case .failed:
-            return "应用失败：请回到主 App 后重试。"
+            return String(localized: "应用失败：请回到主 App 后重试。")
         case .idle, .deployed:
-            return "已开启：键盘会记住你常选的词。"
+            return String(localized: "已开启：键盘会记住你常选的词。")
         }
     }
 
     func userDictionaryBackupStatusText(for schemaID: String) -> String {
         if schemaID == "rime_ice" && !isRimeIceInstalled {
-            return "安装雾凇拼音后可用。"
+            return String(localized: "安装雾凇拼音后可用。")
         }
         let status = userDictionaryBackupService.status(for: schemaID)
         switch status.readiness {
         case .noLearningData:
-            return "暂无学习记录，暂时不用备份。"
+            return String(localized: "暂无学习记录，暂时不用备份。")
         case .needsInitialBackup:
-            return "已有学习记录，可以先备份一份。"
+            return String(localized: "已有学习记录，可以先备份一份。")
         case .upToDate:
-            return "已备份，暂无新的学习记录。"
+            return String(localized: "已备份，暂无新的学习记录。")
         case .hasNewLearningData:
-            return "有新的学习记录，可以更新备份。"
+            return String(localized: "有新的学习记录，可以更新备份。")
         case .unknown:
             if let date = status.latestBackupDate {
-                return "无法确认是否有新变化，可以重新备份。最近备份：\(Self.backupDateFormatter.string(from: date))"
+                return String(localized: "无法确认是否有新变化，可以重新备份。最近备份：\(Self.backupDateFormatter.string(from: date))")
             }
-            return "无法确认是否有新变化，可以重新备份。"
+            return String(localized: "无法确认是否有新变化，可以重新备份。")
         }
     }
 
     func userDictionaryListStatusText(for schemaID: String) -> String {
         if schemaID == "rime_ice" && !isRimeIceInstalled {
-            return "安装后可用"
+            return String(localized: "安装后可用")
         }
         guard isUserDictionaryEnabled(for: schemaID) else {
-            return "已关闭"
+            return String(localized: "已关闭")
         }
 
         switch userDictionaryBackupService.status(for: schemaID).readiness {
         case .noLearningData:
-            return "已开启 · 暂无学习记录"
+            return String(localized: "已开启 · 暂无学习记录")
         case .needsInitialBackup:
-            return "已开启 · 可以备份"
+            return String(localized: "已开启 · 可以备份")
         case .upToDate:
-            return "已开启 · 已备份"
+            return String(localized: "已开启 · 已备份")
         case .hasNewLearningData:
-            return "已开启 · 有新的学习记录"
+            return String(localized: "已开启 · 有新的学习记录")
         case .unknown:
-            return "已开启 · 可重新备份"
+            return String(localized: "已开启 · 可重新备份")
         }
     }
 
@@ -429,9 +429,9 @@ final class RimeSettingsStore {
     var fuzzyPinyinCapabilityStatusText: String {
         let schemaName = settingsCapabilitySchemeDisplayName
         guard supportsManagedFuzzyPinyin else {
-            return "当前方案（\(schemaName)）暂不支持该功能。你的选择会保留，切换到支持的方案（如雾凇拼音）后可再开启。"
+            return String(localized: "当前方案（\(schemaName)）暂不支持该功能。你的选择会保留，切换到支持的方案（如雾凇拼音）后可再开启。")
         }
-        return "修改模糊音设置会触发 RIME 重新部署。部署完成后设置才会在键盘中生效。"
+        return String(localized: "修改模糊音设置会触发 RIME 重新部署。部署完成后设置才会在键盘中生效。")
     }
 
     func supportedAdvancedInputFeatures(for schemaID: String) -> Set<RimeAdvancedInputFeature> {
@@ -452,70 +452,70 @@ final class RimeSettingsStore {
         let schemaID = settingsCapabilitySchemaID
         guard supportsProductAdvancedInput else {
             if let nativeNote = RimeSchemeNativeUsageGuide.advancedInputStatusNote(for: schemaID) {
-                return nativeNote + " 雾凇产品化开关的选择会保留，切回支持的方案后仍可用。"
+                return nativeNote + String(localized: " 雾凇产品化开关的选择会保留，切回支持的方案后仍可用。")
             }
-            return "当前方案（\(schemaName)）暂不支持该功能。你的选择会保留，切换到支持的方案后可用。"
+            return String(localized: "当前方案（\(schemaName)）暂不支持该功能。你的选择会保留，切换到支持的方案后可用。")
         }
 
         if !advancedInputMasterEnabled {
-            return "高级输入功能已关闭。基础拼音输入不受影响。"
+            return String(localized: "高级输入功能已关闭。基础拼音输入不受影响。")
         }
 
         switch deploymentState {
         case .needsDeploy:
-            return "设置已修改，重新部署后在键盘中生效。"
+            return String(localized: "设置已修改，重新部署后在键盘中生效。")
         case .triggered, .deploying:
-            return "正在应用设置，完成后回到键盘即可使用。"
+            return String(localized: "正在应用设置，完成后回到键盘即可使用。")
         case .failed:
-            return "设置应用失败，请重新部署后再试。"
+            return String(localized: "设置应用失败，请重新部署后再试。")
         case .idle, .deployed:
-            return "\(schemaName) 支持这些高级输入功能（触发以本页「怎么使用」为准）。"
+            return String(localized: "\(schemaName) 支持这些高级输入功能（触发以本页「怎么使用」为准）。")
         }
     }
 
     func advancedInputStatusText(for diagnostic: RimeLuaCapabilityDiagnostic) -> String {
         if diagnostic.status == .available, !advancedInputMasterEnabled {
-            return "未开启"
+            return String(localized: "未开启")
         }
 
         switch diagnostic.status {
         case .available:
-            return "基础检查通过"
+            return String(localized: "基础检查通过")
         case .notInstalled:
-            return "安装后可用"
+            return String(localized: "安装后可用")
         case .inactiveSchema:
-            return "未使用"
+            return String(localized: "未使用")
         case .needsDeploy:
-            return "需要重新部署"
+            return String(localized: "需要重新部署")
         case .engineUnavailable, .runtimeModuleMissing, .schemaMissing, .schemaStripped, .luaFilesMissing:
-            return "暂不可用"
+            return String(localized: "暂不可用")
         }
     }
 
     func advancedInputStatusDetail(for diagnostic: RimeLuaCapabilityDiagnostic) -> String {
         if diagnostic.status == .available, !advancedInputMasterEnabled {
-            return "高级输入功能已关闭。基础拼音输入可以继续使用。"
+            return String(localized: "高级输入功能已关闭。基础拼音输入可以继续使用。")
         }
 
         switch diagnostic.status {
         case .available:
-            return "文件、部署和基础动态候选检查正常；日期、时间等高级输入可以使用。"
+            return String(localized: "文件、部署和基础动态候选检查正常；日期、时间等高级输入可以使用。")
         case .notInstalled:
-            return "安装雾凇拼音后，可以检查日期、时间、计算器等高级输入功能。"
+            return String(localized: "安装雾凇拼音后，可以检查日期、时间、计算器等高级输入功能。")
         case .inactiveSchema:
-            return "当前键盘没有使用雾凇拼音。设为当前方案并应用后，再检查高级输入功能。"
+            return String(localized: "当前键盘没有使用雾凇拼音。设为当前方案并应用后，再检查高级输入功能。")
         case .needsDeploy:
-            return "雾凇拼音文件已准备好，但最新设置还没有应用到 RIME。"
+            return String(localized: "雾凇拼音文件已准备好，但最新设置还没有应用到 RIME。")
         case .engineUnavailable:
-            return "当前键盘引擎未启用高级输入能力，基础输入仍可继续使用。"
+            return String(localized: "当前键盘引擎未启用高级输入能力，基础输入仍可继续使用。")
         case .runtimeModuleMissing:
-            return "当前键盘没有加载高级输入能力，日期、时间等动态候选不会出现。请重新部署后检查诊断日志。"
+            return String(localized: "当前键盘没有加载高级输入能力，日期、时间等动态候选不会出现。请重新部署后检查诊断日志。")
         case .schemaMissing:
-            return "没有找到雾凇拼音配置文件，基础输入可能会回退到其他方案。"
+            return String(localized: "没有找到雾凇拼音配置文件，基础输入可能会回退到其他方案。")
         case .schemaStripped:
-            return "当前安装缺少高级输入配置，需要重新下载完整的雾凇拼音文件。"
+            return String(localized: "当前安装缺少高级输入配置，需要重新下载完整的雾凇拼音文件。")
         case .luaFilesMissing:
-            return "当前安装缺少高级输入脚本，需要重新下载完整的雾凇拼音文件。"
+            return String(localized: "当前安装缺少高级输入脚本，需要重新下载完整的雾凇拼音文件。")
         }
     }
 
@@ -565,7 +565,7 @@ final class RimeSettingsStore {
         guard !backedUpNames.isEmpty else { return }
         persistence.synchronize()
         presentUserDictionaryMessage(
-            "已自动备份 \(backedUpNames.joined(separator: "、")) 的学习记录。",
+            String(localized: "已自动备份 \(backedUpNames.joined(separator: "、")) 的学习记录。"),
             succeeded: true
         )
     }
@@ -576,7 +576,7 @@ final class RimeSettingsStore {
         presentUserDictionaryMessage(result.message, succeeded: result.succeeded)
         guard result.succeeded else { return }
         persistence.set(true, forKey: RimeUserDictionarySettings.pendingDeployKey)
-        markDeploymentNeeded(reason: "\(name) 的学习记录已恢复")
+        markDeploymentNeeded(reason: String(localized: "\(name) 的学习记录已恢复"))
     }
 
     func switchToSchema(_ schemaID: String) async {
@@ -625,12 +625,12 @@ final class RimeSettingsStore {
             SchemaMetadata(
                 schemaID: variant.schemaID,
                 name: variant.displayName,
-                description: "内置双拼方案，键位映射跟随 \(variant.displayName)官方规则，词库复用当前宿主全拼方案。",
+                description: String(localized: "内置双拼方案，键位映射跟随 \(variant.displayName)官方规则，词库复用当前宿主全拼方案。"),
                 source: .builtin,
                 version: "1.0",
                 installed: true,
                 requiresLua: false,
-                downloadSize: "内置",
+                downloadSize: String(localized: "内置"),
                 installedSize: nil,
                 licenseName: nil,
                 licenseDescriptor: nil,
@@ -662,11 +662,11 @@ final class RimeSettingsStore {
     static func nineKeySchemeTitle(_ scheme: NineKeyScheme) -> String {
         switch scheme.familyID {
         case "rime_ice":
-            return "雾凇九键"
+            return String(localized: "雾凇九键")
         case "wanxiang":
-            return "万象九键"
+            return String(localized: "万象九键")
         case "luna_pinyin":
-            return "朙月九键"
+            return String(localized: "朙月九键")
         default:
             return scheme.schemaID
         }
@@ -703,7 +703,7 @@ final class RimeSettingsStore {
         else {
             schemaManager.settings.removeObject(forKey: provenanceKey)
             schemaManager.settings.synchronize()
-            appendDeploymentLog("⚠️ 双拼方案写入失败：共享目录或宿主资源不可用。")
+            appendDeploymentLog(String(localized: "⚠️ 双拼方案写入失败：共享目录或宿主资源不可用。"))
             return
         }
 
@@ -765,7 +765,7 @@ final class RimeSettingsStore {
             schemaManager.settings.set(priorActiveSchema, forKey: "rime_active_schema")
             schemaManager.settings.removeObject(forKey: provenanceKey)
             schemaManager.settings.synchronize()
-            appendDeploymentLog("⚠️ 双拼方案模板写入失败：\(error.localizedDescription)")
+            appendDeploymentLog(String(localized: "⚠️ 双拼方案模板写入失败：\(error.localizedDescription)"))
             return
         }
 
@@ -795,7 +795,7 @@ final class RimeSettingsStore {
         case "rime_ice" where schemaManager.archiveInstaller.rimeIceShuangpinInventoryIsComplete():
             return .rimeIce
         case "rime_ice":
-            appendDeploymentLog("⚠️ 雾凇辅助资源不完整，双拼模板回退朙月。")
+            appendDeploymentLog(String(localized: "⚠️ 雾凇辅助资源不完整，双拼模板回退朙月。"))
             return .lunaPinyin
         default:
             return .lunaPinyin
@@ -869,7 +869,7 @@ final class RimeSettingsStore {
     func checkForUpdateAndDownload(schemaID: String) async {
         updateStatusMessage = nil
         guard await schemaManager.checkForUpdate(schemaID: schemaID) else {
-            updateStatusMessage = "已是最新版本"
+            updateStatusMessage = String(localized: "已是最新版本")
             return
         }
         schemaManager.startDownload(schemaID: schemaID)
@@ -880,13 +880,13 @@ final class RimeSettingsStore {
         case .deploying:
             guard deploymentState != .deploying else { return }
             deploymentState = .deploying
-            deploymentLog = ["→ 正在部署下载后的 RIME 方案"]
+            deploymentLog = [String(localized: "→ 正在部署下载后的 RIME 方案")]
         case .completed:
             deploymentState = .deployed
-            deploymentLog = ["✓ RIME 方案已下载并部署"]
+            deploymentLog = [String(localized: "✓ RIME 方案已下载并部署")]
         case .failed where deploymentState == .deploying:
             deploymentState = .failed
-            deploymentLog = ["✗ RIME 方案部署失败"]
+            deploymentLog = [String(localized: "✗ RIME 方案部署失败")]
         case .failed:
             refreshDeploymentState()
         case .idle, .fetchingReleaseInfo, .downloading, .extracting, .postProcessing:
@@ -906,7 +906,7 @@ final class RimeSettingsStore {
         deploymentUIGeneration = attemptID
         deploymentState = .triggered
         deploymentLog = []
-        appendDeploymentLog("→ 主 App 正在准备部署")
+        appendDeploymentLog(String(localized: "→ 主 App 正在准备部署"))
         RimeSchemaSwitchAnchorSink.shared.emit(
             .anchor(
                 .init(
@@ -919,7 +919,7 @@ final class RimeSettingsStore {
             level: .info
         )
         deploymentState = .deploying
-        appendDeploymentLog("→ 主 App 正在编译配置和词库…")
+        appendDeploymentLog(String(localized: "→ 主 App 正在编译配置和词库…"))
         persistDeploymentInProgress()
 
         let succeeded = await schemaManager.deployRimeConfig()
@@ -929,12 +929,12 @@ final class RimeSettingsStore {
             persistence.set(false, forKey: DeploymentRetry.automaticRetrySuppressedKey)
             persistence.synchronize()
             deploymentState = .deployed
-            appendDeploymentLog("✓ 部署成功，键盘可直接使用")
+            appendDeploymentLog(String(localized: "✓ 部署成功，键盘可直接使用"))
         } else {
             persistence.set(true, forKey: DeploymentRetry.automaticRetrySuppressedKey)
             persistence.synchronize()
             deploymentState = .failed
-            appendDeploymentLog("✗ 部署失败，请在主 App 中重试")
+            appendDeploymentLog(String(localized: "✗ 部署失败，请在主 App 中重试"))
         }
     }
 
@@ -956,7 +956,7 @@ final class RimeSettingsStore {
         guard result.succeeded else { return }
 
         persistence.set(true, forKey: RimeUserDictionarySettings.pendingDeployKey)
-        markDeploymentNeeded(reason: "\(name) 的学习记录已清空")
+        markDeploymentNeeded(reason: String(localized: "\(name) 的学习记录已清空"))
     }
 
     func cancelDeployment() {
@@ -966,7 +966,7 @@ final class RimeSettingsStore {
         case .triggered, .deploying:
             deploymentUIGeneration = UUID()
             schemaManager.cancelActiveRimeDeployment()
-            markCurrentDeploymentInterrupted(reason: "已取消部署，可在主 App 中重试")
+            markCurrentDeploymentInterrupted(reason: String(localized: "已取消部署，可在主 App 中重试"))
         case .idle, .needsDeploy, .deployed:
             break
         }
@@ -981,7 +981,7 @@ final class RimeSettingsStore {
         reconcileOrphanedInProgressDeploymentIfNeeded()
         if persistence.bool(forKey: "rime_deployed") {
             deploymentState = .deployed
-            deploymentLog = ["✓ RIME 已部署"]
+            deploymentLog = [String(localized: "✓ RIME 已部署")]
         } else if persistence.bool(forKey: "rime_deploying"), schemaManager.hasLiveRimeDeployment {
             deploymentState = .deploying
         } else if persistence.bool(forKey: "rime_needs_deploy") {
@@ -1107,14 +1107,14 @@ final class RimeSettingsStore {
                 persistence.set(true, forKey: "rime_deployed")
                 persistence.set(false, forKey: "rime_needs_deploy")
                 deploymentState = .deployed
-                deploymentLog = ["✓ 模糊音设置与当前部署一致"]
+                deploymentLog = [String(localized: "✓ 模糊音设置与当前部署一致")]
             }
             persistence.synchronize()
             return
         }
 
         persistence.set(true, forKey: RimeFuzzyPinyinSettings.pendingDeployKey)
-        markDeploymentNeeded(reason: "模糊音设置已修改")
+        markDeploymentNeeded(reason: String(localized: "模糊音设置已修改"))
     }
 
     private func updateUserDictionaryDeploymentIntent() {
@@ -1127,14 +1127,14 @@ final class RimeSettingsStore {
                 persistence.set(true, forKey: "rime_deployed")
                 persistence.set(false, forKey: "rime_needs_deploy")
                 deploymentState = .deployed
-                deploymentLog = ["✓ 候选学习设置与当前部署一致"]
+                deploymentLog = [String(localized: "✓ 候选学习设置与当前部署一致")]
             }
             persistence.synchronize()
             return
         }
 
         persistence.set(true, forKey: RimeUserDictionarySettings.pendingDeployKey)
-        markDeploymentNeeded(reason: "候选学习设置已修改")
+        markDeploymentNeeded(reason: String(localized: "候选学习设置已修改"))
     }
 
     private func updateAdvancedInputDeploymentIntent() {
@@ -1150,14 +1150,14 @@ final class RimeSettingsStore {
                 persistence.set(true, forKey: "rime_deployed")
                 persistence.set(false, forKey: "rime_needs_deploy")
                 deploymentState = .deployed
-                deploymentLog = ["✓ 高级输入功能设置与当前部署一致"]
+                deploymentLog = [String(localized: "✓ 高级输入功能设置与当前部署一致")]
             }
             persistence.synchronize()
             return
         }
 
         persistence.set(true, forKey: RimeAdvancedInputSettings.pendingDeployKey)
-        markDeploymentNeeded(reason: "高级输入功能设置已修改")
+        markDeploymentNeeded(reason: String(localized: "高级输入功能设置已修改"))
     }
 
     private func isUserDictionaryEnabled(for schemaID: String) -> Bool {
@@ -1198,9 +1198,9 @@ final class RimeSettingsStore {
             return named
         }
         switch id {
-        case "rime_ice": return "雾凇拼音"
-        case "wanxiang": return "万象拼音"
-        case "luna_pinyin": return "朙月拼音"
+        case "rime_ice": return String(localized: "雾凇拼音")
+        case "wanxiang": return String(localized: "万象拼音")
+        case "luna_pinyin": return String(localized: "朙月拼音")
         default: return id
         }
     }
@@ -1218,7 +1218,7 @@ final class RimeSettingsStore {
         let persistedInProgress =
             persistence.bool(forKey: "rime_deploying") || schemaManager.isDeploymentMarkedInProgress
         guard persistedInProgress, !schemaManager.hasLiveRimeDeployment else { return }
-        markCurrentDeploymentInterrupted(reason: "上次部署被中断，请在主 App 中重试")
+        markCurrentDeploymentInterrupted(reason: String(localized: "上次部署被中断，请在主 App 中重试"))
     }
 
     private func markCurrentDeploymentInterrupted(reason: String) {
@@ -1240,7 +1240,7 @@ final class RimeSettingsStore {
         persistence.set(false, forKey: DeploymentRetry.automaticRetrySuppressedKey)
         persistence.synchronize()
         deploymentState = .needsDeploy
-        deploymentLog = ["→ \(reason)，应用完成后生效"]
+        deploymentLog = [String(localized: "→ \(reason)，应用完成后生效")]
     }
 
     private func appendDeploymentLog(_ message: String) {

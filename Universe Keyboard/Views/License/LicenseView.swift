@@ -13,7 +13,7 @@ struct SchemeLicenseView: View {
     @Environment(\.dismiss) private var dismiss
 
     let license: ThirdPartyLicenseDescriptor
-    var acceptTitle = "我已阅读"
+    var acceptTitle = String(localized: "我已阅读")
     var acceptSystemImage = "checkmark"
     let onAccept: () -> Void
 
@@ -22,11 +22,11 @@ struct SchemeLicenseView: View {
             Form {
                 LicenseDetailsSections(license: license)
             }
-            .navigationTitle("\(license.projectName)许可证")
+            .navigationTitle(String(localized: "\(license.projectName)许可证"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭", action: dismissLicense)
+                    Button(String(localized: "关闭"), action: dismissLicense)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -71,9 +71,9 @@ struct OpenSourceLicensesView: View {
                     noticeLink(license)
                 }
             } header: {
-                Text("可选下载方案")
+                Text(String(localized: "可选下载方案"))
             } footer: {
-                Text("这些方案只会在你主动操作后由主 App 下载；许可证和来源可在下载前及安装后随时查看。")
+                Text(String(localized: "这些方案只会在你主动操作后由主 App 下载；许可证和来源可在下载前及安装后随时查看。"))
             }
 
             Section {
@@ -81,12 +81,12 @@ struct OpenSourceLicensesView: View {
                     noticeLink(license)
                 }
             } header: {
-                Text("随 App 提供的内容与组件")
+                Text(String(localized: "随 App 提供的内容与组件"))
             } footer: {
-                Text("各项目仍由原作者和贡献者拥有版权。Universe Keyboard 的使用、修改和分发须遵守对应许可证原文。")
+                Text(String(localized: "各项目仍由原作者和贡献者拥有版权。Universe Keyboard 的使用、修改和分发须遵守对应许可证原文。"))
             }
         }
-        .navigationTitle("开源软件与内容")
+        .navigationTitle(String(localized: "开源软件与内容"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -123,10 +123,10 @@ private struct LicenseDetailsSections: View {
 
     var body: some View {
         Section {
-            LabeledContent("项目", value: license.projectName)
-            LabeledContent("许可证", value: license.licenseName)
+            LabeledContent(String(localized: "项目"), value: license.projectName)
+            LabeledContent(String(localized: "许可证"), value: license.licenseName)
         } header: {
-            Text("许可信息")
+            Text(String(localized: "许可信息"))
         }
 
         Section {
@@ -136,7 +136,7 @@ private struct LicenseDetailsSections: View {
                 Text(modificationNotice)
             }
         } header: {
-            Text("来源与使用方式")
+            Text(String(localized: "来源与使用方式"))
         }
 
         Section {
@@ -144,9 +144,9 @@ private struct LicenseDetailsSections: View {
                 BulletRow(text: item, style: .dot, bulletColor: .secondary)
             }
         } header: {
-            Text("摘要")
+            Text(String(localized: "摘要"))
         } footer: {
-            Text("摘要仅用于帮助理解，不替代许可证原文，也不构成法律意见。")
+            Text(String(localized: "摘要仅用于帮助理解，不替代许可证原文，也不构成法律意见。"))
         }
 
         Section {
@@ -158,15 +158,15 @@ private struct LicenseDetailsSections: View {
                 }
             }
             Link(destination: license.sourceURL) {
-                Label("查看上游项目", systemImage: "arrow.up.right.square")
+                Label(String(localized: "查看上游项目"), systemImage: "arrow.up.right.square")
             }
             Link(destination: license.licenseURL) {
-                Label("查看完整许可证原文", systemImage: "doc.text")
+                Label(String(localized: "查看完整许可证原文"), systemImage: "doc.text")
             }
         } header: {
-            Text("原始资料")
+            Text(String(localized: "原始资料"))
         } footer: {
-            Text("许可证原文可离线查看；外部链接只由主 App 在你点击时打开，键盘扩展不会访问这些页面。")
+            Text(String(localized: "许可证原文可离线查看；外部链接只由主 App 在你点击时打开，键盘扩展不会访问这些页面。"))
         }
     }
 }
@@ -194,17 +194,17 @@ private struct ThirdPartyLicenseDocumentView: View {
         )
         let resourceURL = nestedURL ?? Bundle.main.url(forResource: document.resourceName, withExtension: "txt")
         guard let resourceURL, let text = try? String(contentsOf: resourceURL, encoding: .utf8) else {
-            return "许可证资源暂时无法读取。请通过上游许可证链接查看原文。"
+            return String(localized: "许可证资源暂时无法读取。请通过上游许可证链接查看原文。")
         }
         return text
     }
 }
 
-#Preview("雾凇许可证") {
+#Preview(String(localized: "雾凇许可证")) {
     SchemeLicenseView(license: ThirdPartyLicenseCatalog.rimeIce, onAccept: {})
 }
 
-#Preview("许可证清单") {
+#Preview(String(localized: "许可证清单")) {
     NavigationStack {
         OpenSourceLicensesView()
     }

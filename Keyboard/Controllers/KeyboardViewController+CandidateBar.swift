@@ -469,7 +469,8 @@ extension KeyboardViewController {
                 }
             }
         }
-        let failure = pasteSession.pasteFailureVisible ? "无法粘贴纯文本" : nil
+        let failure =
+            pasteSession.pasteFailureVisible ? NSLocalizedString("无法粘贴纯文本", comment: "Keyboard extension UI copy") : nil
         bar?.setPasteFailureNotice(failure)
     }
 

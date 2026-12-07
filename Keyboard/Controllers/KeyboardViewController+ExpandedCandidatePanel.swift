@@ -369,8 +369,8 @@ extension KeyboardViewController {
             button.tintColor = KeyboardDesignTokens.CandidateActionAppearance.symbolColor
             button.setImage(CandidateBarView.quickMenuCollapseImage(), for: .normal)
             button.imageView?.transform = .identity
-            button.accessibilityLabel = "关闭快捷设置"
-            button.accessibilityHint = "双击以关闭快捷设置菜单"
+            button.accessibilityLabel = NSLocalizedString("关闭快捷设置", comment: "Keyboard UI copy")
+            button.accessibilityHint = NSLocalizedString("双击以关闭快捷设置菜单", comment: "Keyboard UI copy")
             return
         }
         let expands =
@@ -383,11 +383,17 @@ extension KeyboardViewController {
         button.tintColor = KeyboardDesignTokens.CandidateActionAppearance.symbolColor
         button.setImage(CandidateBarView.trailingChromeImage(expanding: expands), for: .normal)
         if expands {
-            button.accessibilityLabel = isCandidateExpanded ? "收起候选词" : "展开更多候选词"
-            button.accessibilityHint = isCandidateExpanded ? "双击以收起完整候选列表" : "双击以查看完整候选列表"
+            button.accessibilityLabel =
+                isCandidateExpanded
+                ? NSLocalizedString("收起候选词", comment: "Keyboard UI copy")
+                : NSLocalizedString("展开更多候选词", comment: "Keyboard UI copy")
+            button.accessibilityHint =
+                isCandidateExpanded
+                ? NSLocalizedString("双击以收起完整候选列表", comment: "Keyboard UI copy")
+                : NSLocalizedString("双击以查看完整候选列表", comment: "Keyboard UI copy")
         } else {
-            button.accessibilityLabel = "关闭键盘"
-            button.accessibilityHint = "双击以收起键盘"
+            button.accessibilityLabel = NSLocalizedString("关闭键盘", comment: "Keyboard UI copy")
+            button.accessibilityHint = NSLocalizedString("双击以收起键盘", comment: "Keyboard UI copy")
         }
         let transform = (expands && isCandidateExpanded) ? CGAffineTransform(rotationAngle: .pi) : .identity
         if UIAccessibility.isReduceMotionEnabled {
@@ -529,8 +535,8 @@ extension KeyboardViewController {
         // 与横向展开按钮一致：极低 alpha 的 backing 不改变视觉，但能稳定承接操作区触摸。
         collapseButton.backgroundColor = UIColor.systemGray.withAlphaComponent(0.001)
         collapseButton.addTarget(self, action: #selector(toggleCandidateExpand), for: .touchUpInside)
-        collapseButton.accessibilityLabel = "收起候选面板"
-        collapseButton.accessibilityHint = "双击以返回键盘"
+        collapseButton.accessibilityLabel = NSLocalizedString("收起候选面板", comment: "Keyboard UI copy")
+        collapseButton.accessibilityHint = NSLocalizedString("双击以返回键盘", comment: "Keyboard UI copy")
         container.addSubview(collapseButton)
         container.collapseButton = collapseButton
         container.bringSubviewToFront(collapseButton)

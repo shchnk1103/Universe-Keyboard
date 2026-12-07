@@ -35,14 +35,14 @@ struct DiagnosticsLogContentView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text("\(selectionDescription) · 最新记录优先")
+                        Text(String(localized: "\(selectionDescription) · 最新记录优先"))
                         Spacer()
                         if showsInlineRefreshProgress {
                             ProgressView()
                                 .controlSize(.small)
-                                .accessibilityLabel("正在更新诊断日志")
+                                .accessibilityLabel(String(localized: "正在更新诊断日志"))
                         }
-                        Text("\(filteredCount)/\(totalCount) 条")
+                        Text(String(localized: "\(filteredCount)/\(totalCount) 条"))
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -67,7 +67,9 @@ struct DiagnosticsLogContentView: View {
                             if isLoadingMore {
                                 ProgressView()
                             } else {
-                                Label("加载更早记录", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                                Label(
+                                    String(localized: "加载更早记录"),
+                                    systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
                             }
                         }
                         .buttonStyle(.bordered)
@@ -100,7 +102,7 @@ struct DiagnosticsLogContentView: View {
                     .multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("显示运行时路由的有限字段")
+            .accessibilityHint(String(localized: "显示运行时路由的有限字段"))
         } else {
             Text(line)
                 .font(.system(.caption, design: .monospaced))
@@ -140,11 +142,11 @@ private struct DiagnosticsRuntimeRouteDetailSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("运行时路由")
+            .navigationTitle(String(localized: "运行时路由"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("完成", action: dismiss.callAsFunction)
+                    Button(String(localized: "完成"), action: dismiss.callAsFunction)
                 }
             }
         }
@@ -176,11 +178,11 @@ private struct DiagnosticsLoadingStateView: View {
     var body: some View {
         VStack(spacing: AppSpacing.tight) {
             ProgressView()
-            Text("正在加载诊断日志")
+            Text(String(localized: "正在加载诊断日志"))
                 .font(.body)
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
-            Text("正在读取本地记录，这不是空日志。")
+            Text(String(localized: "正在读取本地记录，这不是空日志。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -189,7 +191,7 @@ private struct DiagnosticsLoadingStateView: View {
         .padding(.horizontal, 40)
         .padding(.vertical, 24)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("正在加载诊断日志")
+        .accessibilityLabel(String(localized: "正在加载诊断日志"))
     }
 }
 
@@ -213,18 +215,18 @@ private struct DiagnosticsEmptyStateView: View {
     }
 
     private var emptyTitle: String {
-        if hasLoggedLines { return "当前筛选无匹配日志" }
-        if isPartialWindow { return "当前窗口暂无可展示记录" }
-        return "暂无诊断日志"
+        if hasLoggedLines { return String(localized: "当前筛选无匹配日志") }
+        if isPartialWindow { return String(localized: "当前窗口暂无可展示记录") }
+        return String(localized: "暂无诊断日志")
     }
 
     private var emptyMessage: String {
         if hasLoggedLines {
-            return "尝试切换统计项、分类筛选或选择「全部」。"
+            return String(localized: "尝试切换统计项、分类筛选或选择「全部」。")
         }
         if isPartialWindow {
-            return "完整日志仍保留在设备上，但当前安全读取窗口没有解码出完整记录。"
+            return String(localized: "完整日志仍保留在设备上，但当前安全读取窗口没有解码出完整记录。")
         }
-        return "在设置中开启「记录诊断数据」开关，切换到键盘输入后返回此页面刷新。"
+        return String(localized: "在设置中开启「记录诊断数据」开关，切换到键盘输入后返回此页面刷新。")
     }
 }

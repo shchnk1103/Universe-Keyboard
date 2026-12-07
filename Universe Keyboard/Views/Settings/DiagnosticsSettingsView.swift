@@ -6,30 +6,30 @@ import SwiftUI
 /// 「实验开关审计」自智能纠错页迁入，Release 可见；
 /// 「内部实验开关」整块位于 `#if DEBUG` 编译区间内，Release 不得出现控件。
 enum DiagnosticsSettingsCopy {
-    static let navigationTitle = "诊断"
+    static let navigationTitle = String(localized: "诊断")
 
     /// Release 可见的实验开关审计区块标题。
-    static let experimentalAuditSectionTitle = "实验开关审计"
+    static let experimentalAuditSectionTitle = String(localized: "实验开关审计")
 
     /// 「查看与管理」区块的行清单（顺序固定）。
     ///
     /// 「智能纠错」整页自原位置迁入本页作为一行（设计 r1 决策 2），因此该标题必须
     /// 出现在本页清单里、且不得再出现在根页 Nav 行清单里。
-    static let reviewSectionTitle = "查看与管理"
-    static let recordsRowTitle = "查看记录"
-    static let benchmarkRowTitle = "智能纠错"
-    static let releaseEvidenceRowTitle = "发布证据"
+    static let reviewSectionTitle = String(localized: "查看与管理")
+    static let recordsRowTitle = String(localized: "查看记录")
+    static let benchmarkRowTitle = String(localized: "智能纠错")
+    static let releaseEvidenceRowTitle = String(localized: "发布证据")
     static var reviewRowTitles: [String] {
         [recordsRowTitle, benchmarkRowTitle, releaseEvidenceRowTitle]
     }
 
     /// Debug 区间内的内部实验开关区块标题。
-    static let developerExperimentSectionTitle = "内部实验开关"
+    static let developerExperimentSectionTitle = String(localized: "内部实验开关")
 
     /// 内部实验开关的两个开关标题。
     static let developerExperimentToggleTitles = [
-        "安全漏字纠错实验",
-        "相邻转置纠错实验",
+        String(localized: "安全漏字纠错实验"),
+        String(localized: "相邻转置纠错实验"),
     ]
 }
 
@@ -122,7 +122,7 @@ struct DiagnosticsSettingsView: View {
     // MARK: - Status (style-only updates)
 
     private var statusIndicator: some View {
-        let text = loggingEnabled ? "写入开启" : "写入关闭"
+        let text = loggingEnabled ? String(localized: "写入开启") : String(localized: "写入关闭")
         let image = loggingEnabled ? "circle.fill" : "circle"
         let color: Color = loggingEnabled ? .primary : .secondary
         return Label(text, systemImage: image)
@@ -142,14 +142,14 @@ struct DiagnosticsSettingsView: View {
                 .frame(width: 40, height: 40)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(loggingEnabled ? "正在记录" : "记录已暂停")
+                    Text(loggingEnabled ? String(localized: "正在记录") : String(localized: "记录已暂停"))
                         .font(.body.weight(.semibold))
-                    Text("仅保存在本机 App Group，不会上传。记录事件时间和操作结果的类别与计数，不含输入文字、拼音、候选或剪贴板。用于排查卡顿与引擎边界。")
+                    Text(String(localized: "仅保存在本机 App Group，不会上传。记录事件时间和操作结果的类别与计数，不含输入文字、拼音、候选或剪贴板。用于排查卡顿与引擎边界。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 12) {
-                        Label("本机存储", systemImage: "doc.text")
+                        Label(String(localized: "本机存储"), systemImage: "doc.text")
                         statusIndicator
                     }
                     .font(.caption2)
@@ -161,7 +161,7 @@ struct DiagnosticsSettingsView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         } header: {
-            Text("状态")
+            Text(String(localized: "状态"))
         }
     }
 
@@ -171,12 +171,13 @@ struct DiagnosticsSettingsView: View {
         Section {
             Toggle(isOn: loggingEnabledBinding) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("记录诊断数据")
+                    Text(String(localized: "记录诊断数据"))
                         .font(.body)
                     Text(
                         loggingEnabled
-                            ? "键盘与主 App 可将事件写入本机诊断缓冲"
-                            : "关闭后不再写入新记录；已有记录仍可查看。关闭开关后，键盘在察觉到关闭之后不再开始新的写入；察觉之前已经开始写盘的那一批会写完。不承诺具体毫秒数。"
+                            ? String(localized: "键盘与主 App 可将事件写入本机诊断缓冲")
+                            : String(
+                                localized: "关闭后不再写入新记录；已有记录仍可查看。关闭开关后，键盘在察觉到关闭之后不再开始新的写入；察觉之前已经开始写盘的那一批会写完。不承诺具体毫秒数。")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -185,9 +186,9 @@ struct DiagnosticsSettingsView: View {
             // System switch: native animation + Form-safe interaction path.
             .toggleStyle(.appSwitch)
         } header: {
-            Text("记录控制")
+            Text(String(localized: "记录控制"))
         } footer: {
-            Text("复现卡顿时建议开启，并保留下方「性能」与「引擎」分类。")
+            Text(String(localized: "复现卡顿时建议开启，并保留下方「性能」与「引擎」分类。"))
         }
     }
 
@@ -211,12 +212,12 @@ struct DiagnosticsSettingsView: View {
                 categoryRow(item)
             }
         } header: {
-            Text("记录分类")
+            Text(String(localized: "记录分类"))
         } footer: {
             Text(
                 loggingEnabled
-                    ? "关闭某一类可减少噪音；热路径仍应保持克制。"
-                    : "总开关关闭时分类不可改，且不会写入新事件。开启上方开关后可调整。"
+                    ? String(localized: "关闭某一类可减少噪音；热路径仍应保持克制。")
+                    : String(localized: "总开关关闭时分类不可改，且不会写入新事件。开启上方开关后可调整。")
             )
         }
         .disabled(!loggingEnabled)
@@ -258,7 +259,7 @@ struct DiagnosticsSettingsView: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.name)，\(item.description)")
-        .accessibilityValue((categoryEnabled[item.id] ?? true) ? "开启" : "关闭")
+        .accessibilityValue((categoryEnabled[item.id] ?? true) ? String(localized: "开启") : String(localized: "关闭"))
     }
 
     #if DEBUG
@@ -266,18 +267,18 @@ struct DiagnosticsSettingsView: View {
         private var developerExperimentSection: some View {
             Section {
                 ToggleRow(
-                    title: "实验性 Liquid Glass 材质",
-                    description: "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。",
+                    title: String(localized: "实验性 Liquid Glass 材质"),
+                    description: String(localized: "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。"),
                     isOn: $liquidGlassMaterialEnabled
                 )
-                Text("仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。")
+                Text(String(localized: "仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 Toggle(DiagnosticsSettingsCopy.developerExperimentToggleTitles[0], isOn: $experimentalInsertionEnabled)
                     .font(.subheadline.weight(.medium))
                     .toggleStyle(.appSwitch)
-                Text("用于验证 niho -> nihao 这类保守 insertion 候选的展示价值。")
+                Text(String(localized: "用于验证 niho -> nihao 这类保守 insertion 候选的展示价值。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -286,22 +287,25 @@ struct DiagnosticsSettingsView: View {
                 )
                 .font(.subheadline.weight(.medium))
                 .toggleStyle(.appSwitch)
-                Text("用于审计 nihoa -> nihao 这类 transposition 候选；当前不进入前排展示。")
+                Text(String(localized: "用于审计 nihoa -> nihao 这类 transposition 候选；当前不进入前排展示。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("本地纠错学习")
+                    Text(String(localized: "本地纠错学习"))
                         .font(.subheadline.weight(.medium))
                     Text(
-                        "已记录 \(learnedCorrectionCount) 组、共 \(learnedSelectionCount) 次明确选择，用于 insertion / transposition 排序。"
+                        String(
+                            localized:
+                                "已记录 \(learnedCorrectionCount) 组、共 \(learnedSelectionCount) 次明确选择，用于 insertion / transposition 排序。"
+                        )
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
 
                 AppActionButton(
-                    title: "重置实验学习记录",
+                    title: String(localized: "重置实验学习记录"),
                     systemImage: "arrow.counterclockwise",
                     prominence: .destructive,
                     role: .destructive
@@ -336,11 +340,11 @@ struct DiagnosticsSettingsView: View {
         Section {
             HStack(spacing: 10) {
                 CapsuleBadge(text: auditModel.experimentalStatusText, color: .purple)
-                CapsuleBadge(text: "通过 \(auditModel.experimentalPassRateText)", color: .blue)
+                CapsuleBadge(text: String(localized: "通过 \(auditModel.experimentalPassRateText)"), color: .blue)
             }
             .id("diag.audit")
 
-            Text("这是 V0.8/V0.9 默认关闭能力的 flag-on 本地审计，只用于判断是否值得进入真机验证，不代表键盘运行时已经启用。")
+            Text(String(localized: "这是 V0.8/V0.9 默认关闭能力的 flag-on 本地审计，只用于判断是否值得进入真机验证，不代表键盘运行时已经启用。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -366,11 +370,11 @@ struct DiagnosticsSettingsView: View {
             Section {
                 Toggle(isOn: highFidelityBinding) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("首屏高保真诊断")
+                        Text(String(localized: "首屏高保真诊断"))
                         Text(
                             highFidelityEnabled
                                 ? highFidelityExpiryDescription
-                                : "仅 Debug；记录触摸终端、候选可见状态与生命周期计数"
+                                : String(localized: "仅 Debug；记录触摸终端、候选可见状态与生命周期计数")
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -381,8 +385,8 @@ struct DiagnosticsSettingsView: View {
 
                 Toggle(isOn: diagnosticsExpiryNotificationBinding) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("结束时通知我")
-                        Text("默认关闭；短时采样自动结束后发送一次本地提醒。")
+                        Text(String(localized: "结束时通知我"))
+                        Text(String(localized: "默认关闭；短时采样自动结束后发送一次本地提醒。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -390,9 +394,9 @@ struct DiagnosticsSettingsView: View {
                 .toggleStyle(.appSwitch)
                 .disabled(!loggingEnabled)
             } header: {
-                Text("短时采样")
+                Text(String(localized: "短时采样"))
             } footer: {
-                Text("不记录键值、候选文字、拼音、宿主文字或 App 身份。结束提醒受「通知与提醒 > 允许 App 通知」控制。")
+                Text(String(localized: "不记录键值、候选文字、拼音、宿主文字或 App 身份。结束提醒受「通知与提醒 > 允许 App 通知」控制。"))
             }
             .opacity(loggingEnabled ? 1 : 0.48)
         }
@@ -401,17 +405,17 @@ struct DiagnosticsSettingsView: View {
             Section {
                 Toggle(isOn: keyHitboxOverlayBinding) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("显示按键触摸范围")
-                        Text("仅 Debug。橙色实线是实际命中区（按键、候选、Path），虚线是外观，不是另画的点击区。")
+                        Text(String(localized: "显示按键触摸范围"))
+                        Text(String(localized: "仅 Debug。橙色实线是实际命中区（按键、候选、Path），虚线是外观，不是另画的点击区。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .toggleStyle(.appSwitch)
             } header: {
-                Text("按键检查")
+                Text(String(localized: "按键检查"))
             } footer: {
-                Text("打开后再唤出键盘：橙色实线是可点范围，青色虚线是按键外观，空格和回车也有。不影响输入；Release 构建没有此开关。")
+                Text(String(localized: "打开后再唤出键盘：橙色实线是可点范围，青色虚线是按键外观，空格和回车也有。不影响输入；Release 构建没有此开关。"))
             }
         }
 
@@ -461,9 +465,9 @@ struct DiagnosticsSettingsView: View {
 
         private var highFidelityExpiryDescription: String {
             guard let expiration = DiagnosticsHighFidelityConfiguration.expiration(in: defaults) else {
-                return "已开启；将在 30 分钟内自动到期"
+                return String(localized: "已开启；将在 30 分钟内自动到期")
             }
-            return "已开启；将于 \(expiration.formatted(date: .omitted, time: .shortened)) 自动关闭"
+            return String(localized: "已开启；将于 \(expiration.formatted(date: .omitted, time: .shortened)) 自动关闭")
         }
     #endif
 
@@ -477,7 +481,7 @@ struct DiagnosticsSettingsView: View {
                 HStack {
                     Label(DiagnosticsSettingsCopy.recordsRowTitle, systemImage: "doc.text.magnifyingglass")
                     Spacer()
-                    Text("实时预览")
+                    Text(String(localized: "实时预览"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -495,7 +499,7 @@ struct DiagnosticsSettingsView: View {
                 HStack {
                     Label(DiagnosticsSettingsCopy.releaseEvidenceRowTitle, systemImage: "checklist")
                     Spacer()
-                    Text("Beta / 外部候选")
+                    Text(String(localized: "Beta / 外部候选"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -503,7 +507,7 @@ struct DiagnosticsSettingsView: View {
         } header: {
             Text(DiagnosticsSettingsCopy.reviewSectionTitle)
         } footer: {
-            Text("可在记录页刷新、筛选、复制或清空；发布证据页只保存有限字段。请勿分享含敏感上下文的日志。")
+            Text(String(localized: "可在记录页刷新、筛选、复制或清空；发布证据页只保存有限字段。请勿分享含敏感上下文的日志。"))
         }
     }
 
@@ -513,7 +517,7 @@ struct DiagnosticsSettingsView: View {
         Section {
             DisclosureGroup(isExpanded: $advancedExpanded) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("以下工具面向九键 Schema 卫生与部署排查，日常使用无需打开。")
+                    Text(String(localized: "以下工具面向九键 Schema 卫生与部署排查，日常使用无需打开。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -521,13 +525,13 @@ struct DiagnosticsSettingsView: View {
                     Button {
                         present(diagnostic: T9SchemaForceGCDiagnosticsRunner.runAndLog())
                     } label: {
-                        Label("检查九键 Schema / force_gc", systemImage: "doc.text.magnifyingglass")
+                        Label(String(localized: "检查九键 Schema / force_gc"), systemImage: "doc.text.magnifyingglass")
                     }
 
                     Button {
                         present(diagnostic: T9SchemaForceGCDiagnosticsRunner.applyPatchAndLog())
                     } label: {
-                        Label("应用九键兼容补丁并复查", systemImage: "wrench.and.screwdriver")
+                        Label(String(localized: "应用九键兼容补丁并复查"), systemImage: "wrench.and.screwdriver")
                     }
 
                     if let forceGCCheckHeadline {
@@ -543,19 +547,19 @@ struct DiagnosticsSettingsView: View {
                 }
                 .padding(.vertical, 4)
             } label: {
-                Label("高级", systemImage: "wrench.and.screwdriver")
+                Label(String(localized: "高级"), systemImage: "wrench.and.screwdriver")
             }
         } footer: {
             Text(
-                "读取源文件与 build/t9.schema.yaml。源干净但编译产物仍含 force_gc 时，应用补丁后请完整部署并重开键盘。"
+                String(localized: "读取源文件与 build/t9.schema.yaml。源干净但编译产物仍含 force_gc 时，应用补丁后请完整部署并重开键盘。")
             )
         }
     }
 
     private func advancedHeadlineColor(_ headline: String) -> Color {
-        if headline.contains("仍注册")
-            || headline.contains("失败")
-            || headline.contains("请完整部署")
+        if headline.contains(String(localized: "仍注册"))
+            || headline.contains(String(localized: "失败"))
+            || headline.contains(String(localized: "请完整部署"))
         {
             return .orange
         }
@@ -565,17 +569,17 @@ struct DiagnosticsSettingsView: View {
     private func present(diagnostic: T9SchemaForceGCDiagnostic) {
         forceGCCheckLines = diagnostic.userFacingLines
         if !diagnostic.appGroupAvailable {
-            forceGCCheckHeadline = "App Group 不可用"
+            forceGCCheckHeadline = String(localized: "App Group 不可用")
         } else if !diagnostic.schemaExists {
-            forceGCCheckHeadline = "未找到 t9.schema.yaml"
+            forceGCCheckHeadline = String(localized: "未找到 t9.schema.yaml")
         } else if diagnostic.forceGCTranslatorPresent {
-            forceGCCheckHeadline = "源文件仍注册 force_gc"
+            forceGCCheckHeadline = String(localized: "源文件仍注册 force_gc")
         } else if diagnostic.compiledForceGCTranslatorPresent {
-            forceGCCheckHeadline = "源已干净，但编译产物仍含 force_gc — 请完整部署"
+            forceGCCheckHeadline = String(localized: "源已干净，但编译产物仍含 force_gc — 请完整部署")
         } else if diagnostic.runtimeLikelyClean {
-            forceGCCheckHeadline = "源与编译产物均无 force_gc"
+            forceGCCheckHeadline = String(localized: "源与编译产物均无 force_gc")
         } else {
-            forceGCCheckHeadline = "源文件未注册 force_gc"
+            forceGCCheckHeadline = String(localized: "源文件未注册 force_gc")
         }
     }
 }
@@ -591,12 +595,24 @@ enum DiagnosticsCategoryCatalog {
     }
 
     static let items: [Item] = [
-        .init(id: "perf", icon: "gauge.with.dots.needle.33percent", name: "性能", description: "按键延迟、渲染耗时"),
-        .init(id: "disp", icon: "rectangle.on.rectangle", name: "画面", description: "布局尺寸、淡入动画、候选栏刷新"),
-        .init(id: "engine", icon: "gearshape.2", name: "引擎", description: "RIME 处理、候选生成"),
-        .init(id: "config", icon: "doc.text", name: "配置", description: "YAML 生成、OpenCC"),
-        .init(id: "deploy", icon: "arrow.down.circle", name: "部署", description: "词库编译、配置部署"),
-        .init(id: "gen", icon: "text.alignleft", name: "通用", description: "生命周期、状态切换"),
+        .init(
+            id: "perf", icon: "gauge.with.dots.needle.33percent", name: String(localized: "性能"),
+            description: String(localized: "按键延迟、渲染耗时")),
+        .init(
+            id: "disp", icon: "rectangle.on.rectangle", name: String(localized: "画面"),
+            description: String(localized: "布局尺寸、淡入动画、候选栏刷新")),
+        .init(
+            id: "engine", icon: "gearshape.2", name: String(localized: "引擎"),
+            description: String(localized: "RIME 处理、候选生成")),
+        .init(
+            id: "config", icon: "doc.text", name: String(localized: "配置"),
+            description: String(localized: "YAML 生成、OpenCC")),
+        .init(
+            id: "deploy", icon: "arrow.down.circle", name: String(localized: "部署"),
+            description: String(localized: "词库编译、配置部署")),
+        .init(
+            id: "gen", icon: "text.alignleft", name: String(localized: "通用"),
+            description: String(localized: "生命周期、状态切换")),
     ]
 
     static func loadEnabledMap() -> [String: Bool] {

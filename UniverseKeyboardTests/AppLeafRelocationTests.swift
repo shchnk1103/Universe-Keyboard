@@ -9,7 +9,10 @@ import XCTest
 final class AppLeafRelocationTests: XCTestCase {
     func testSchemeSubtitleUsesNameAndFallsBackForEmptyName() {
         XCTAssertEqual(KeyboardLayoutSettingsCopy.schemeSubtitle(name: "雾凇拼音"), "雾凇拼音")
-        XCTAssertEqual(KeyboardLayoutSettingsCopy.schemeSubtitle(name: ""), "未命名方案")
+        XCTAssertEqual(
+            KeyboardLayoutSettingsCopy.schemeSubtitle(name: ""),
+            String(localized: "未命名方案")
+        )
     }
 
     // MARK: - 双词典文案同步（枚举 case 名不变）
@@ -17,8 +20,8 @@ final class AppLeafRelocationTests: XCTestCase {
     func testUserDictionarySearchEntryUsesNewDisplayName() throws {
         let item = try catalogItem(id: "userDictionary")
         XCTAssertEqual(item.destination, .userDictionary)
-        XCTAssertEqual(item.title, "用户词典")
-        XCTAssertEqual(item.subtitle, "备份 / 恢复 / 清空学习记录")
+        XCTAssertEqual(item.title, SettingsTabCopy.userDictionaryTitle)
+        XCTAssertEqual(item.subtitle, SettingsTabCopy.userDictionarySubtitle)
         XCTAssertEqual(item.systemImage, "text.book.closed")
         XCTAssertTrue(SettingsSearchCatalog.matches(query: "用户词典").contains(item))
         XCTAssertTrue(SettingsSearchCatalog.matches(query: "备份").contains(item))
@@ -27,8 +30,8 @@ final class AppLeafRelocationTests: XCTestCase {
     func testLocalDictionarySearchEntryUsesNewDisplayName() throws {
         let item = try catalogItem(id: "localDictionary")
         XCTAssertEqual(item.destination, .localDictionary)
-        XCTAssertEqual(item.title, "词典文件")
-        XCTAssertEqual(item.subtitle, "浏览与搜索词典文件")
+        XCTAssertEqual(item.title, SettingsTabCopy.localDictionaryTitle)
+        XCTAssertEqual(item.subtitle, SettingsTabCopy.localDictionarySubtitle)
         XCTAssertEqual(item.systemImage, "doc.text.magnifyingglass")
         XCTAssertTrue(SettingsSearchCatalog.matches(query: "词典文件").contains(item))
     }
@@ -62,12 +65,12 @@ final class AppLeafRelocationTests: XCTestCase {
     // MARK: - 设置主页两处词典入口（标题 / 副标题 / 图标）
 
     func testSettingsHomeDualDictionaryEntriesUseNewDisplayNames() throws {
-        XCTAssertEqual(SettingsTabCopy.userDictionaryTitle, "用户词典")
-        XCTAssertEqual(SettingsTabCopy.userDictionarySubtitle, "备份 / 恢复 / 清空学习记录")
+        XCTAssertEqual(SettingsTabCopy.userDictionaryTitle, String(localized: "用户词典"))
+        XCTAssertEqual(SettingsTabCopy.userDictionarySubtitle, String(localized: "备份 / 恢复 / 清空学习记录"))
         XCTAssertEqual(SettingsTabCopy.userDictionarySystemImage, "text.book.closed")
 
-        XCTAssertEqual(SettingsTabCopy.localDictionaryTitle, "词典文件")
-        XCTAssertEqual(SettingsTabCopy.localDictionarySubtitle, "浏览与搜索词典文件")
+        XCTAssertEqual(SettingsTabCopy.localDictionaryTitle, String(localized: "词典文件"))
+        XCTAssertEqual(SettingsTabCopy.localDictionarySubtitle, String(localized: "浏览与搜索词典文件"))
         XCTAssertEqual(SettingsTabCopy.localDictionarySystemImage, "doc.text.magnifyingglass")
     }
 
@@ -116,33 +119,51 @@ final class AppLeafRelocationTests: XCTestCase {
     // MARK: - 实验区三块拆分（Release 可见审计 / DEBUG 内部开关 / RIME 边界留原页）
 
     func testExperimentalAuditSectionLivesOnDiagnosticsPageNotTypoCorrectionPage() {
-        XCTAssertEqual(DiagnosticsSettingsCopy.experimentalAuditSectionTitle, "实验开关审计")
-        XCTAssertEqual(DiagnosticsSettingsCopy.developerExperimentSectionTitle, "内部实验开关")
+        XCTAssertEqual(
+            DiagnosticsSettingsCopy.experimentalAuditSectionTitle,
+            String(localized: "实验开关审计")
+        )
+        XCTAssertEqual(
+            DiagnosticsSettingsCopy.developerExperimentSectionTitle,
+            String(localized: "内部实验开关")
+        )
 
         // 智能纠错页只保留用户功能上下文；两个实验区块都已迁出。
         XCTAssertFalse(
-            TypoCorrectionBenchmarkCopy.retainedSectionTitles.contains("实验开关审计")
+            TypoCorrectionBenchmarkCopy.retainedSectionTitles
+                .contains(DiagnosticsSettingsCopy.experimentalAuditSectionTitle)
         )
         XCTAssertFalse(
-            TypoCorrectionBenchmarkCopy.retainedSectionTitles.contains("内部实验开关")
+            TypoCorrectionBenchmarkCopy.retainedSectionTitles
+                .contains(DiagnosticsSettingsCopy.developerExperimentSectionTitle)
         )
         XCTAssertEqual(
             TypoCorrectionBenchmarkCopy.relocatedSectionTitles,
-            ["实验开关审计", "内部实验开关"]
+            [
+                DiagnosticsSettingsCopy.experimentalAuditSectionTitle,
+                DiagnosticsSettingsCopy.developerExperimentSectionTitle,
+            ]
         )
 
         // RIME 边界留在智能纠错页。
         XCTAssertTrue(
-            TypoCorrectionBenchmarkCopy.retainedSectionTitles.contains("与 RIME 权重的关系")
+            TypoCorrectionBenchmarkCopy.retainedSectionTitles.contains(String(localized: "与 RIME 权重的关系"))
         )
-        XCTAssertEqual(TypoCorrectionBenchmarkCopy.navigationTitle, "智能纠错")
+        // 诊断页「智能纠错」行的标题必须与迁入页标题一致。
+        XCTAssertEqual(
+            TypoCorrectionBenchmarkCopy.navigationTitle,
+            DiagnosticsSettingsCopy.benchmarkRowTitle
+        )
     }
 
     func testDeveloperExperimentSectionOnlyCompilesInDebug() {
         #if DEBUG
             XCTAssertEqual(
                 DiagnosticsSettingsCopy.developerExperimentToggleTitles,
-                ["安全漏字纠错实验", "相邻转置纠错实验"]
+                [
+                    String(localized: "安全漏字纠错实验"),
+                    String(localized: "相邻转置纠错实验"),
+                ]
             )
         #else
             // Release 构建下诊断页不得出现实验开关控件：开关标题只存在于 Debug 区间。
@@ -181,9 +202,12 @@ final class AppLeafRelocationTests: XCTestCase {
     // MARK: - 云同步页：删通知中心 Nav 入口，保留同步提醒 Picker
 
     func testSyncPageDropsNotificationCenterEntryAndKeepsReminderPicker() {
-        XCTAssertEqual(RimeSyncSettingsCopy.reminderTitle, "同步完成时提醒")
-        XCTAssertEqual(RimeSyncSettingsCopy.reminderSectionTitle, "通知与提醒")
-        XCTAssertTrue(RimeSyncSettingsCopy.notificationCenterHint.contains("通知总开关在"))
+        XCTAssertEqual(RimeSyncSettingsCopy.reminderTitle, String(localized: "同步完成时提醒"))
+        XCTAssertEqual(RimeSyncSettingsCopy.reminderSectionTitle, String(localized: "通知与提醒"))
+        XCTAssertEqual(
+            RimeSyncSettingsCopy.notificationCenterHint,
+            String(localized: "通知总开关在 通用 → 通知与提醒。")
+        )
         // 通知中心的统一入口只在「通用 → 通知与提醒」，云同步页不再重复导航入口。
         XCTAssertFalse(
             RimeSyncSettingsCopy.reminderTitle
@@ -198,8 +222,11 @@ final class AppLeafRelocationTests: XCTestCase {
     // MARK: - 叶子页标题
 
     func testLeafNavigationTitlesUseRenamedDictionaries() {
-        XCTAssertEqual(RimeUserDictionarySettingsCopy.navigationTitle, "用户词典")
-        XCTAssertEqual(DictionaryBrowserCopy.navigationTitle, "词典文件")
+        XCTAssertEqual(
+            RimeUserDictionarySettingsCopy.navigationTitle,
+            String(localized: "用户词典")
+        )
+        XCTAssertEqual(DictionaryBrowserCopy.navigationTitle, String(localized: "词典文件"))
     }
 
     // MARK: - Helpers

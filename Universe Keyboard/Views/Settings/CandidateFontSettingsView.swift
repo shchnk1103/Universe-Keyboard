@@ -26,7 +26,7 @@ struct CandidateFontSettingsView: View {
 
     var body: some View {
         Form {
-            Section("预览") {
+            Section(String(localized: "预览")) {
                 CandidateFontPreview(tier: model.tier)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color(uiColor: CandidateFontPreviewBar.surfaceColor))
@@ -37,7 +37,7 @@ struct CandidateFontSettingsView: View {
             Section {
                 HStack {
                     Text("\(model.tier)")
-                    if model.tier == 17 { Text("默认").foregroundStyle(.secondary) }
+                    if model.tier == 17 { Text(String(localized: "默认")).foregroundStyle(.secondary) }
                     Spacer()
                 }
                 AppSlider(
@@ -50,16 +50,16 @@ struct CandidateFontSettingsView: View {
                 .accessibilityLabel(CandidateFontSettingsCopy.title)
                 .accessibilityValue(model.accessibilityValue)
                 HStack(spacing: 0) {
-                    Text("小")
+                    Text(String(localized: "小"))
                     Spacer()
-                    Text("大")
+                    Text(String(localized: "大"))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 // 第五档为默认；刻度位置与滑杆的整数档位一致。
                 HStack(spacing: 0) {
                     ForEach(Array(CandidateFontSettingsPageModel.tiers), id: \.self) { tier in
-                        Text(tier == 17 ? "默认" : "·")
+                        Text(tier == 17 ? String(localized: "默认") : "·")
                             .font(.caption2)
                             .frame(maxWidth: .infinity)
                     }
@@ -147,7 +147,9 @@ final class CandidateFontPreviewBar: UIView {
         addSubview(actionZone)
         viewport.addSubview(candidates)
 
-        for (index, text) in ["ni hao", "你好", "您好", "你们"].enumerated() {
+        for (index, text) in ["ni hao", String(localized: "你好"), String(localized: "您好"), String(localized: "你们")]
+            .enumerated()
+        {
             let label = UILabel()
             label.text = text
             label.textColor = index == 0 ? .secondaryLabel : (index == 1 ? .systemBackground : .label)

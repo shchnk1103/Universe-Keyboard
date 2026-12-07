@@ -61,7 +61,7 @@ final class ActivationChecklistStateTests: XCTestCase {
 
         XCTAssertEqual(state.nextStep, .prepareResources)
         XCTAssertFalse(state.isStepComplete(.fullAccess))
-        XCTAssertEqual(state.statusTitle(for: .fullAccess), "已暂缓，待完成")
+        XCTAssertEqual(state.statusTitle(for: .fullAccess), String(localized: "已暂缓，待完成"))
 
         state.activeSchemaInstalled = true
         state.rimeDeployed = true
@@ -82,7 +82,7 @@ final class ActivationChecklistStateTests: XCTestCase {
         )
 
         XCTAssertEqual(state.nextStep, .fullAccess)
-        XCTAssertEqual(state.statusTitle(for: .fullAccess), "共享数据不可用")
+        XCTAssertEqual(state.statusTitle(for: .fullAccess), String(localized: "共享数据不可用"))
     }
 
     func testResourcesRequireInstalledActiveSchemaAndDeploy() {
@@ -94,7 +94,7 @@ final class ActivationChecklistStateTests: XCTestCase {
             rimeDeployed: true
         )
         XCTAssertFalse(incomplete.isResourcesReadyForProgress)
-        XCTAssertEqual(incomplete.statusTitle(for: .prepareResources), "方案未安装")
+        XCTAssertEqual(incomplete.statusTitle(for: .prepareResources), String(localized: "方案未安装"))
 
         let notDeployed = baseState(
             keyboardAdded: true,
@@ -104,7 +104,7 @@ final class ActivationChecklistStateTests: XCTestCase {
             rimeDeployed: false
         )
         XCTAssertFalse(notDeployed.isResourcesReadyForProgress)
-        XCTAssertEqual(notDeployed.statusTitle(for: .prepareResources), "待部署")
+        XCTAssertEqual(notDeployed.statusTitle(for: .prepareResources), String(localized: "待部署"))
 
         let ready = baseState(
             keyboardAdded: true,
@@ -114,7 +114,7 @@ final class ActivationChecklistStateTests: XCTestCase {
             rimeDeployed: true
         )
         XCTAssertTrue(ready.isResourcesReadyForProgress)
-        XCTAssertEqual(ready.statusTitle(for: .prepareResources), "已就绪")
+        XCTAssertEqual(ready.statusTitle(for: .prepareResources), String(localized: "已就绪"))
     }
 
     func testSharedDataUnavailableBlocksFullAccessProgress() {
@@ -126,7 +126,7 @@ final class ActivationChecklistStateTests: XCTestCase {
         )
         XCTAssertEqual(state.nextStep, .fullAccess)
         XCTAssertFalse(state.isFullAccessSatisfiedForProgress)
-        XCTAssertEqual(state.statusTitle(for: .fullAccess), "共享数据不可用")
+        XCTAssertEqual(state.statusTitle(for: .fullAccess), String(localized: "共享数据不可用"))
     }
 
     func testUserAffirmedFullAccessIsWeakButProgressable() {
@@ -137,7 +137,7 @@ final class ActivationChecklistStateTests: XCTestCase {
             rimeDeployed: true
         )
         XCTAssertTrue(state.isFullAccessSatisfiedForProgress)
-        XCTAssertEqual(state.statusTitle(for: .fullAccess), "已按你的确认开启")
+        XCTAssertEqual(state.statusTitle(for: .fullAccess), String(localized: "已按你的确认开启"))
         XCTAssertEqual(state.nextStep, .firstInput)
     }
 
@@ -150,7 +150,7 @@ final class ActivationChecklistStateTests: XCTestCase {
             isDeploying: true
         )
         XCTAssertEqual(state.nextStep, .prepareResources)
-        XCTAssertEqual(state.statusTitle(for: .prepareResources), "准备中")
+        XCTAssertEqual(state.statusTitle(for: .prepareResources), String(localized: "准备中"))
     }
 
     func testCanonicalCopyBoundariesRemainNonEmpty() {
@@ -159,9 +159,11 @@ final class ActivationChecklistStateTests: XCTestCase {
         XCTAssertFalse(ActivationCopy.fullAccessNotUpload.isEmpty)
         XCTAssertEqual(ActivationCopy.keyboardDisplayName, "Universe Keyboard")
         XCTAssertFalse(ActivationCopy.degradedBasicTyping.contains("必须"))
-        XCTAssertTrue(
-            ActivationCopy.degradedBasicTyping.contains("震动")
-                || ActivationCopy.degradedBasicTyping.contains("共享"))
+        // 降级提示必须点明「按键震动等共享反馈」可能不可用，而不是只写基本输入。
+        XCTAssertEqual(
+            ActivationCopy.degradedBasicTyping,
+            String(localized: "未开启完全访问时，基本输入通常仍可用；按键震动等共享反馈及其他共享功能可能不可用或不可靠。")
+        )
         XCTAssertEqual(ActivationChecklistState.recommendedSchemaID, "rime_ice")
     }
 
@@ -179,7 +181,10 @@ final class ActivationChecklistStateTests: XCTestCase {
         XCTAssertFalse(ActivationCopy.welcomeHeadline.isEmpty)
         XCTAssertFalse(ActivationCopy.systemLimitation.contains("必须开启完全访问"))
         XCTAssertFalse(ActivationCopy.fullAccessDeferTitle.isEmpty)
-        XCTAssertTrue(ActivationCopy.fullAccessDeferHint.contains("不会标记为已开启"))
+        XCTAssertEqual(
+            ActivationCopy.fullAccessDeferHint,
+            String(localized: "不会标记为已开启；将继续准备输入方案，完成其他步骤后会再次提示。")
+        )
     }
 
     func testHelpMarkerVisibleWhileActivationIncomplete() {
@@ -230,13 +235,21 @@ final class ActivationChecklistStateTests: XCTestCase {
 
     func testHelpSettingsEntryCopyDoesNotImplyProgressReset() {
         XCTAssertFalse(ActivationCopy.settingsHelpEntryTitle.isEmpty)
-        XCTAssertTrue(ActivationCopy.settingsHelpEntrySubtitle.contains("不会清除"))
-        XCTAssertTrue(ActivationCopy.reReadOnlyBanner.contains("不会清除"))
-        XCTAssertTrue(ActivationCopy.reReadOnlyBanner.contains("已完成"))
-        XCTAssertEqual(ActivationCopy.reReadFromStartTitle, "从第一步开始")
-        XCTAssertTrue(ActivationCopy.reReadFromStartHint.contains("首次启用"))
+        XCTAssertEqual(
+            ActivationCopy.settingsHelpEntrySubtitle,
+            String(localized: "重看启用步骤，不会清除进度")
+        )
+        XCTAssertEqual(
+            ActivationCopy.reReadOnlyBanner,
+            String(localized: "这是已完成的启用说明，不会清除你的确认进度或部署状态。")
+        )
+        XCTAssertEqual(ActivationCopy.reReadFromStartTitle, String(localized: "从第一步开始"))
+        XCTAssertEqual(
+            ActivationCopy.reReadFromStartHint,
+            String(localized: "按添加键盘、完全访问、准备方案、试用输入的顺序，再看一遍首次启用的操作指引。")
+        )
         XCTAssertFalse(ActivationCopy.reReadContinueTitle.isEmpty)
-        XCTAssertEqual(ActivationCopy.reReadBackToManualTitle, "回到说明书")
+        XCTAssertEqual(ActivationCopy.reReadBackToManualTitle, String(localized: "回到说明书"))
     }
 
     func testTipCopyDoesNotEmbedFullPrivacyPolicyOrFAHardRequirement() {
@@ -246,17 +259,28 @@ final class ActivationChecklistStateTests: XCTestCase {
     }
 
     func testJ3CopyPointsToInlinePrepareNotOnlySettings() {
-        XCTAssertTrue(ActivationCopy.nextActionTitle(for: .prepareResources).contains("选择方案"))
+        XCTAssertEqual(
+            ActivationCopy.nextActionTitle(for: .prepareResources),
+            String(localized: "在下方选择方案并完成部署")
+        )
         XCTAssertFalse(ActivationCopy.resourcesActivateAndDeploy.isEmpty)
     }
 
     func testFirstInputCopyAllowsAnyContentInSheet() {
-        XCTAssertTrue(ActivationCopy.nextActionTitle(for: .firstInput).contains("任意"))
-        XCTAssertTrue(ActivationCopy.nextActionTitle(for: .firstInput).contains("本页"))
+        XCTAssertEqual(
+            ActivationCopy.nextActionTitle(for: .firstInput),
+            String(localized: "在本页试用输入，任意内容均可")
+        )
         XCTAssertFalse(ActivationCopy.firstInputTryCTA.isEmpty)
         XCTAssertFalse(ActivationCopy.firstInputTryHint.contains("搜索页"))
-        XCTAssertTrue(ActivationCopy.firstInputExample.contains("可选"))
-        XCTAssertTrue(ActivationCopy.guideDeferHint.contains("不会标记为已完成"))
+        XCTAssertEqual(
+            ActivationCopy.firstInputExample,
+            String(localized: "示例（可选）：输入「你好」或设置名如「模糊」。不必与示例一致。")
+        )
+        XCTAssertEqual(
+            ActivationCopy.guideDeferHint,
+            String(localized: "不会标记为已完成；可从设置右上角问号继续，下次启动也会再次出现。")
+        )
         XCTAssertFalse(ActivationCopy.helpEntryIncompleteValue.isEmpty)
     }
 

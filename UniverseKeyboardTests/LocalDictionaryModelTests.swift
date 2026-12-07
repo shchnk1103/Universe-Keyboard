@@ -11,7 +11,10 @@ final class LocalDictionaryModelTests: XCTestCase {
             count: 120
         )
 
-        XCTAssertEqual(model.entriesFooter(searching: true), "最多显示前 120 个搜索结果。")
+        XCTAssertEqual(
+            model.entriesFooter(searching: true),
+            String(localized: "最多显示前 120 个搜索结果。")
+        )
     }
 
     func testEntriesFooterUsesDefaultCopyWhenNotSearching() {
@@ -20,9 +23,10 @@ final class LocalDictionaryModelTests: XCTestCase {
             LocalDictionaryEntry(id: "entry", text: "你好", code: "ni hao", weight: nil)
         ]
 
+        let shownCount = model.entries.count
         XCTAssertEqual(
             model.entriesFooter(searching: false),
-            "显示前 1 个词条，可使用搜索快速查找本地条目。"
+            String(localized: "显示前 \(shownCount) 个词条，可使用搜索快速查找本地条目。")
         )
     }
 
@@ -75,7 +79,7 @@ final class LocalDictionaryModelTests: XCTestCase {
         let receivedQueries = await service.receivedPreviewQueries()
 
         XCTAssertEqual(model.entries.count, 120)
-        XCTAssertEqual(model.entriesFooter(), "最多显示前 120 个词条。")
+        XCTAssertEqual(model.entriesFooter(), String(localized: "最多显示前 120 个词条。"))
         XCTAssertEqual(receivedQueries, ["code"])
     }
 }

@@ -31,9 +31,15 @@ final class URLModeBottomRowContractTests: XCTestCase {
 
     func testModeToggleKeyHasAccessibilityLabel() throws {
         let bottom = try sourceFile("Keyboard/Controllers/KeyboardViewController+BottomRow.swift")
+        // 生产侧用 NSLocalizedString 提供可本地化的 accessibilityLabel；
+        // 契约钉住「标签存在且走本地化」，而不是钉死某个字面量。
         XCTAssertTrue(
-            bottom.contains("accessibilityLabel = \"中/英切换\""),
+            bottom.contains("toggleButton.accessibilityLabel = NSLocalizedString("),
             "中/英切换键须有本地化 accessibilityLabel。"
+        )
+        XCTAssertTrue(
+            bottom.contains("\"中/英切换\", comment:"),
+            "中/英切换键的 accessibilityLabel 须以中文原文作为本地化键。"
         )
         XCTAssertTrue(
             bottom.contains("makeKeyButton(\n                title: inputModeButtonTitle")

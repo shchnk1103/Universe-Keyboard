@@ -9,7 +9,7 @@ struct RimeAdvancedInputSettingsView: View {
         Form {
             RimeAdvancedInputSettingsContent(store: store)
         }
-        .navigationTitle("高级输入功能")
+        .navigationTitle(String(localized: "高级输入功能"))
         .tint(.primary)
         .onAppear { store.load() }
         .onDisappear {
@@ -30,28 +30,28 @@ struct RimeAdvancedInputSettingsContent: View {
 
     private let groups: [AdvancedInputFeatureGroup] = [
         .init(
-            title: "日期与时间",
-            footer: "用于快速输入日期、时间、星期和农历信息。",
+            title: String(localized: "日期与时间"),
+            footer: String(localized: "用于快速输入日期、时间、星期和农历信息。"),
             features: [.dateTime, .lunar]
         ),
         .init(
-            title: "计算与数字",
-            footer: "用于简单计算、数字大写和金额格式转换。",
+            title: String(localized: "计算与数字"),
+            footer: String(localized: "用于简单计算、数字大写和金额格式转换。"),
             features: [.calculator, .numberConversion]
         ),
         .init(
-            title: "编码与工具",
-            footer: "用于输入特殊编码、编号和辅助查询内容。",
+            title: String(localized: "编码与工具"),
+            footer: String(localized: "用于输入特殊编码、编号和辅助查询内容。"),
             features: [.unicode, .uuid, .vMode, .search]
         ),
         .init(
-            title: "候选优化",
-            footer: "用于优化候选质量，减少不需要的候选或提示可能的输入问题。",
+            title: String(localized: "候选优化"),
+            footer: String(localized: "用于优化候选质量，减少不需要的候选或提示可能的输入问题。"),
             features: [.correction, .longWordCandidates, .pinyinCandidateFilter, .englishCandidateFilter]
         ),
         .init(
-            title: "输入辅助",
-            footer: "用于选字和英文大小写相关辅助。",
+            title: String(localized: "输入辅助"),
+            footer: String(localized: "用于选字和英文大小写相关辅助。"),
             features: [.selectCharacter, .autoCapitalization]
         ),
     ]
@@ -68,19 +68,21 @@ struct RimeAdvancedInputSettingsContent: View {
         Section {
             // Unsupported: constant off binding so SwiftUI cannot clobber stored prefs.
             if store.supportsProductAdvancedInput {
-                Toggle("启用高级输入功能", isOn: liveMasterBinding)
+                Toggle(String(localized: "启用高级输入功能"), isOn: liveMasterBinding)
                     .toggleStyle(.appSwitch)
             } else {
-                Toggle("启用高级输入功能", isOn: .constant(false))
+                Toggle(String(localized: "启用高级输入功能"), isOn: .constant(false))
                     .toggleStyle(.appSwitch)
                     .disabled(true)
                     .contentShape(Rectangle())
                     .onTapGesture { showUnsupportedAlert = true }
-                    .alert("无法开启", isPresented: $showUnsupportedAlert) {
-                        Button("好", role: .cancel) {}
+                    .alert(String(localized: "无法开启"), isPresented: $showUnsupportedAlert) {
+                        Button(String(localized: "好"), role: .cancel) {}
                     } message: {
                         Text(
-                            "当前方案（\(store.settingsCapabilitySchemeDisplayName)）暂不支持该功能。请切换到支持的方案（如雾凇拼音）后再试。"
+                            String(
+                                localized:
+                                    "当前方案（\(store.settingsCapabilitySchemeDisplayName)）暂不支持该功能。请切换到支持的方案（如雾凇拼音）后再试。")
                         )
                     }
             }
@@ -89,12 +91,12 @@ struct RimeAdvancedInputSettingsContent: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
-            Text("当前方案")
+            Text(String(localized: "当前方案"))
         } footer: {
             if store.supportsProductAdvancedInput {
-                Text("这些是你的偏好设置。只有当前布局使用的方案支持时，开关才可以调整并在重新部署后生效。切换方案不会清空你已保存的选择。")
+                Text(String(localized: "这些是你的偏好设置。只有当前布局使用的方案支持时，开关才可以调整并在重新部署后生效。切换方案不会清空你已保存的选择。"))
             } else {
-                Text("当前布局绑定的方案不支持这些高级输入功能。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。")
+                Text(String(localized: "当前布局绑定的方案不支持这些高级输入功能。已保存的偏好会保留，切回雾凇等支持方案后自动恢复，无需重新选择。"))
             }
         }
     }
@@ -109,7 +111,7 @@ struct RimeAdvancedInputSettingsContent: View {
                 AdvancedInputHelpRow(title: tip.title, examples: tip.examples)
             }
         } header: {
-            Text("怎么使用（\(store.settingsCapabilitySchemeDisplayName)）")
+            Text(String(localized: "怎么使用（\(store.settingsCapabilitySchemeDisplayName)）"))
         } footer: {
             Text(
                 RimeSchemeNativeUsageGuide.advancedInputHelpFooter(
@@ -189,10 +191,10 @@ private struct AdvancedInputFeatureToggle: View {
 
     private var description: String {
         if !isSupported {
-            return "当前方案暂不支持。你的选择会保留，切换到支持的方案后可用。"
+            return String(localized: "当前方案暂不支持。你的选择会保留，切换到支持的方案后可用。")
         }
         if !masterEnabled {
-            return "总开关关闭后，这项暂时不会生效。"
+            return String(localized: "总开关关闭后，这项暂时不会生效。")
         }
         return feature.displayDescription
     }
@@ -253,66 +255,66 @@ private extension RimeAdvancedInputFeature {
     var displayTitle: String {
         switch self {
         case .dateTime:
-            return "日期与时间"
+            return String(localized: "日期与时间")
         case .lunar:
-            return "农历"
+            return String(localized: "农历")
         case .calculator:
-            return "计算器"
+            return String(localized: "计算器")
         case .numberConversion:
-            return "数字大写"
+            return String(localized: "数字大写")
         case .unicode:
-            return "特殊字符"
+            return String(localized: "特殊字符")
         case .uuid:
-            return "随机编号"
+            return String(localized: "随机编号")
         case .vMode:
-            return "更多符号入口"
+            return String(localized: "更多符号入口")
         case .search:
-            return "辅助查询"
+            return String(localized: "辅助查询")
         case .correction:
-            return "输入提示"
+            return String(localized: "输入提示")
         case .longWordCandidates:
-            return "长词候选优化"
+            return String(localized: "长词候选优化")
         case .pinyinCandidateFilter:
-            return "拼音候选优化"
+            return String(localized: "拼音候选优化")
         case .englishCandidateFilter:
-            return "英文候选降噪"
+            return String(localized: "英文候选降噪")
         case .selectCharacter:
-            return "选字辅助"
+            return String(localized: "选字辅助")
         case .autoCapitalization:
-            return "英文大小写辅助"
+            return String(localized: "英文大小写辅助")
         }
     }
 
     var displayDescription: String {
         switch self {
         case .dateTime:
-            return "输入简短触发词时显示当前日期、时间、星期等候选。"
+            return String(localized: "输入简短触发词时显示当前日期、时间、星期等候选。")
         case .lunar:
-            return "显示农历日期相关候选。"
+            return String(localized: "显示农历日期相关候选。")
         case .calculator:
-            return "输入简单算式时显示计算结果。"
+            return String(localized: "输入简单算式时显示计算结果。")
         case .numberConversion:
-            return "把数字转换成中文大写或金额格式。"
+            return String(localized: "把数字转换成中文大写或金额格式。")
         case .unicode:
-            return "辅助输入不常用符号或编码内容。"
+            return String(localized: "辅助输入不常用符号或编码内容。")
         case .uuid:
-            return "快速生成随机编号。"
+            return String(localized: "快速生成随机编号。")
         case .vMode:
-            return "输入特定前缀时显示更多符号和特殊内容。"
+            return String(localized: "输入特定前缀时显示更多符号和特殊内容。")
         case .search:
-            return "提供辅助查询类候选。"
+            return String(localized: "提供辅助查询类候选。")
         case .correction:
-            return "提示可能的输入问题，帮助减少错选。"
+            return String(localized: "提示可能的输入问题，帮助减少错选。")
         case .longWordCandidates:
-            return "优化较长词语的候选表现。"
+            return String(localized: "优化较长词语的候选表现。")
         case .pinyinCandidateFilter:
-            return "减少不需要的拼音相关候选。"
+            return String(localized: "减少不需要的拼音相关候选。")
         case .englishCandidateFilter:
-            return "降低英文候选对中文输入的干扰。"
+            return String(localized: "降低英文候选对中文输入的干扰。")
         case .selectCharacter:
-            return "提供按字选择的辅助候选。"
+            return String(localized: "提供按字选择的辅助候选。")
         case .autoCapitalization:
-            return "辅助英文大小写相关输入。"
+            return String(localized: "辅助英文大小写相关输入。")
         }
     }
 
@@ -320,66 +322,66 @@ private extension RimeAdvancedInputFeature {
         switch self {
         case .dateTime:
             return [
-                .init(input: "rq", output: "日期：2026-06-19、2026/06/19、2026年6月19日"),
-                .init(input: "sj", output: "时间：15:xx、15:xx:xx、下午 03:xx"),
-                .init(input: "xq", output: "星期：星期五、礼拜五、周五"),
-                .init(input: "dt", output: "日期时间：ISO 格式、普通日期时间、紧凑格式"),
-                .init(input: "ts", output: "时间戳：10 位 Unix 时间戳"),
-                .init(input: "rqzh", output: "中文日期：二〇二六年六月十九日"),
-                .init(input: "rqen", output: "英文日期：19 June 2026、June 19, 2026"),
+                .init(input: "rq", output: String(localized: "日期：2026-06-19、2026/06/19、2026年6月19日")),
+                .init(input: "sj", output: String(localized: "时间：15:xx、15:xx:xx、下午 03:xx")),
+                .init(input: "xq", output: String(localized: "星期：星期五、礼拜五、周五")),
+                .init(input: "dt", output: String(localized: "日期时间：ISO 格式、普通日期时间、紧凑格式")),
+                .init(input: "ts", output: String(localized: "时间戳：10 位 Unix 时间戳")),
+                .init(input: "rqzh", output: String(localized: "中文日期：二〇二六年六月十九日")),
+                .init(input: "rqen", output: String(localized: "英文日期：19 June 2026、June 19, 2026")),
             ]
         case .lunar:
             return [
-                .init(input: "nl", output: "今日农历：类似「丙午马年正月初一」"),
-                .init(input: "N20260619", output: "指定日期转农历：格式为 N + 年月日"),
+                .init(input: "nl", output: String(localized: "今日农历：类似「丙午马年正月初一」")),
+                .init(input: "N20260619", output: String(localized: "指定日期转农历：格式为 N + 年月日")),
             ]
         case .calculator:
             return [
-                .init(input: "cC1+2*3", output: "计算结果：7，也会显示原算式结果")
+                .init(input: "cC1+2*3", output: String(localized: "计算结果：7，也会显示原算式结果"))
             ]
         case .numberConversion:
             return [
-                .init(input: "R1234.56", output: "数字/金额大写：人民币大写等格式")
+                .init(input: "R1234.56", output: String(localized: "数字/金额大写：人民币大写等格式"))
             ]
         case .unicode:
             return [
-                .init(input: "U62fc", output: "特殊字符：得到「拼」，并给出相邻编码候选")
+                .init(input: "U62fc", output: String(localized: "特殊字符：得到「拼」，并给出相邻编码候选"))
             ]
         case .uuid:
             return [
-                .init(input: "uuid", output: "随机编号：生成一个 UUID v4")
+                .init(input: "uuid", output: String(localized: "随机编号：生成一个 UUID v4"))
             ]
         case .vMode:
             return [
-                .init(input: "v...", output: "更多符号：按方案内置前缀显示符号和特殊内容")
+                .init(input: "v...", output: String(localized: "更多符号：按方案内置前缀显示符号和特殊内容"))
             ]
         case .search:
             return [
-                .init(input: "自动", output: "辅助查询：在候选栏补充相关查询类结果")
+                .init(input: String(localized: "自动"), output: String(localized: "辅助查询：在候选栏补充相关查询类结果"))
             ]
         case .correction:
             return [
-                .init(input: "自动", output: "输入提示：发现可能输错时给出提示候选")
+                .init(input: String(localized: "自动"), output: String(localized: "输入提示：发现可能输错时给出提示候选"))
             ]
         case .longWordCandidates:
             return [
-                .init(input: "自动", output: "长词优化：输入较长拼音时改善候选表现")
+                .init(input: String(localized: "自动"), output: String(localized: "长词优化：输入较长拼音时改善候选表现"))
             ]
         case .pinyinCandidateFilter:
             return [
-                .init(input: "自动", output: "拼音降噪：减少不需要的拼音类候选")
+                .init(input: String(localized: "自动"), output: String(localized: "拼音降噪：减少不需要的拼音类候选"))
             ]
         case .englishCandidateFilter:
             return [
-                .init(input: "自动", output: "英文降噪：降低英文候选对中文输入的干扰")
+                .init(input: String(localized: "自动"), output: String(localized: "英文降噪：降低英文候选对中文输入的干扰"))
             ]
         case .selectCharacter:
             return [
-                .init(input: "自动", output: "选字辅助：需要逐字选择时显示辅助候选")
+                .init(input: String(localized: "自动"), output: String(localized: "选字辅助：需要逐字选择时显示辅助候选"))
             ]
         case .autoCapitalization:
             return [
-                .init(input: "英文", output: "大小写辅助：在英文输入场景中辅助大小写")
+                .init(input: String(localized: "英文"), output: String(localized: "大小写辅助：在英文输入场景中辅助大小写"))
             ]
         }
     }

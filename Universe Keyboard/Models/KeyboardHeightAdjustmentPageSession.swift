@@ -31,7 +31,9 @@ final class KeyboardHeightAdjustmentPageSession {
 }
 
 enum KeyboardHeightSettingsCopy {
-    static let title = "键盘高度"
+    /// 页面标题必须与 `SettingsSearchCatalog` 的同名条目同源：硬编码中文字面量会让
+    /// 英文环境下搜索结果显示英文、页面标题仍停在中文。
+    static let title = String(localized: "键盘高度")
     static let fullAccessExplanation = "开启完全访问可让设置更可靠；未开启也能调节并保存。"
     static let instructions = "在下方键盘中拖动调节高度，点击“确定”保存或“取消”放弃。"
     static let keyboardHint = "若未出现调节控件，请切换到 Universe Keyboard。收起后可重新打开调节键盘。"

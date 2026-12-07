@@ -310,17 +310,17 @@ extension KeyboardViewController {
         let enabled = !shouldBlockT9RecoveryPresentation && !state.compactPaths.isEmpty
         t9SelectPinyinButton?.isEnabled = enabled
         t9SelectPinyinButton?.alpha = enabled ? 1 : 0.45
-        t9SelectPinyinButton?.accessibilityLabel = "选拼音"
+        t9SelectPinyinButton?.accessibilityLabel = NSLocalizedString("选拼音", comment: "Keyboard UI copy")
 
         if let selectedPath = state.selectedPath {
             t9SelectPinyinButton?.accessibilityValue = selectedPath.displayText
-            t9SelectPinyinButton?.accessibilityHint = "选择下一个拼音"
+            t9SelectPinyinButton?.accessibilityHint = NSLocalizedString("选择下一个拼音", comment: "Keyboard UI copy")
         } else {
             t9SelectPinyinButton?.accessibilityValue = nil
             t9SelectPinyinButton?.accessibilityHint =
                 enabled
-                ? "选择第一个拼音"
-                : "请先输入九键拼音"
+                ? NSLocalizedString("选择第一个拼音", comment: "Keyboard UI copy")
+                : NSLocalizedString("请先输入九键拼音", comment: "Keyboard UI copy")
         }
         if enabled {
             t9SelectPinyinButton?.accessibilityTraits = .button
@@ -432,7 +432,7 @@ extension KeyboardViewController {
         let close = UIButton(type: .system)
         close.translatesAutoresizingMaskIntoConstraints = false
         close.setImage(UIImage(systemName: "chevron.down"), for: .normal)
-        close.accessibilityLabel = "关闭拼音路径"
+        close.accessibilityLabel = NSLocalizedString("关闭拼音路径", comment: "Keyboard UI copy")
         close.addTarget(self, action: #selector(closePinyinPathPanel(_:)), for: .touchUpInside)
 
         container.addSubview(collection)
@@ -561,7 +561,7 @@ final class T9PinyinPathCell: UICollectionViewCell {
     func configure(path: T9PinyinPath) {
         self.path = path
         label.text = path.displayText
-        accessibilityLabel = "拼音 \(path.displayText)"
+        accessibilityLabel = String(localized: "拼音 \(path.displayText)")
         accessibilityTraits = .button
     }
 }

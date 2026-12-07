@@ -147,7 +147,10 @@ final class DiagnosticsLogSourceTests: XCTestCase {
 
         XCTAssertNil(text)
         XCTAssertTrue(usedV1)
-        XCTAssertEqual(notice, "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。")
+        XCTAssertEqual(
+            notice,
+            String(localized: "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。")
+        )
     }
 
     @MainActor
@@ -163,7 +166,10 @@ final class DiagnosticsLogSourceTests: XCTestCase {
 
         XCTAssertNil(text)
         XCTAssertTrue(usedV1)
-        XCTAssertEqual(notice, "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。")
+        XCTAssertEqual(
+            notice,
+            String(localized: "诊断日志暂时不可用；旧日志不会在此状态下自动混入当前视图。")
+        )
     }
 
     @MainActor
@@ -213,7 +219,9 @@ final class DiagnosticsLogSourceTests: XCTestCase {
         let notice = await source.pagingNotice()
 
         XCTAssertNil(text)
-        XCTAssertTrue(notice?.contains("部分诊断记录无法读取") == true)
+        XCTAssertTrue(
+            notice?.hasPrefix(String(localized: "部分诊断记录无法读取；当前显示可能不完整。")) == true
+        )
         XCTAssertFalse(text?.contains("legacy fallback sentinel") ?? false)
     }
 
@@ -287,7 +295,8 @@ final class DiagnosticsLogSourceTests: XCTestCase {
             }
             XCTAssertFalse(text?.contains(sentinel) ?? false, scenario.name)
             XCTAssertEqual(
-                notice?.contains("部分诊断记录无法读取") ?? false,
+                notice?.hasPrefix(String(localized: "部分诊断记录无法读取；当前显示可能不完整。"))
+                    ?? false,
                 !scenario.rejected.isEmpty, scenario.name
             )
             XCTAssertEqual(try Data(contentsOf: segmentURL), fixtureData, scenario.name)
@@ -415,7 +424,7 @@ final class DiagnosticsLogSourceTests: XCTestCase {
         XCTAssertTrue(isPartial)
         XCTAssertEqual(
             notice,
-            "当前日期的完整日志超过安全读取上限，下面仅展示有界最近窗口；较早记录仍保留在设备上。"
+            String(localized: "当前日期的完整日志超过安全读取上限，下面仅展示有界最近窗口；较早记录仍保留在设备上。")
         )
     }
 }

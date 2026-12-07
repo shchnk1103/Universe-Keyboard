@@ -19,18 +19,18 @@ nonisolated struct SchemeProvenancePresentation: Equatable, Sendable {
         var id: String { title }
     }
 
-    static let navigationTitle = "版本与下载来源"
+    static let navigationTitle = String(localized: "版本与下载来源")
     static let distributionFooter =
-        "App 仅在你开始下载后轻量选择来源，并在解压和部署前校验固定版本与内容。"
-    static let builtinFooter = "此方案随 App 内置，无需下载来源。"
+        String(localized: "App 仅在你开始下载后轻量选择来源，并在解压和部署前校验固定版本与内容。")
+    static let builtinFooter = String(localized: "此方案随 App 内置，无需下载来源。")
 
-    static let versionTitle = "版本"
-    static let sourceTitle = "下载来源"
-    static let urlTitle = "下载地址"
-    static let upstreamTitle = "上游版本"
-    static let archiveSizeTitle = "归档大小"
-    static let archiveSHATitle = "归档 SHA-256"
-    static let integrityTitle = "完整性"
+    static let versionTitle = String(localized: "版本")
+    static let sourceTitle = String(localized: "下载来源")
+    static let urlTitle = String(localized: "下载地址")
+    static let upstreamTitle = String(localized: "上游版本")
+    static let archiveSizeTitle = String(localized: "归档大小")
+    static let archiveSHATitle = String(localized: "归档 SHA-256")
+    static let integrityTitle = String(localized: "完整性")
 
     let footer: String
     let rows: [Row]
@@ -56,13 +56,15 @@ nonisolated struct SchemeProvenancePresentation: Equatable, Sendable {
         SchemeProvenancePresentation(
             footer: builtinFooter,
             rows: [
-                Row(title: versionTitle, value: nonempty(installedVersion) ?? "随 App 内置", style: .plain),
-                Row(title: sourceTitle, value: "随 App 内置", style: .plain),
-                Row(title: urlTitle, value: "不适用", style: .plain),
-                Row(title: upstreamTitle, value: "不适用", style: .plain),
-                Row(title: archiveSizeTitle, value: "不适用", style: .plain),
-                Row(title: archiveSHATitle, value: "不适用", style: .plain),
-                Row(title: integrityTitle, value: "不适用", style: .plain),
+                Row(
+                    title: versionTitle, value: nonempty(installedVersion) ?? String(localized: "随 App 内置"),
+                    style: .plain),
+                Row(title: sourceTitle, value: String(localized: "随 App 内置"), style: .plain),
+                Row(title: urlTitle, value: String(localized: "不适用"), style: .plain),
+                Row(title: upstreamTitle, value: String(localized: "不适用"), style: .plain),
+                Row(title: archiveSizeTitle, value: String(localized: "不适用"), style: .plain),
+                Row(title: archiveSHATitle, value: String(localized: "不适用"), style: .plain),
+                Row(title: integrityTitle, value: String(localized: "不适用"), style: .plain),
             ]
         )
     }
@@ -78,31 +80,31 @@ nonisolated struct SchemeProvenancePresentation: Equatable, Sendable {
         return SchemeProvenancePresentation(
             footer: distributionFooter,
             rows: [
-                Row(title: versionTitle, value: nonempty(manifestVersion) ?? "未知", style: .plain),
+                Row(title: versionTitle, value: nonempty(manifestVersion) ?? String(localized: "未知"), style: .plain),
                 Row(
                     title: sourceTitle,
-                    value: nonempty(source?.displayName) ?? "下载时自动选择",
+                    value: nonempty(source?.displayName) ?? String(localized: "下载时自动选择"),
                     style: .plain
                 ),
                 Row(
                     title: urlTitle,
-                    value: source?.downloadURL.absoluteString ?? "下载完成后显示",
+                    value: source?.downloadURL.absoluteString ?? String(localized: "下载完成后显示"),
                     style: source == nil ? .plain : .monospacedSelectable
                 ),
                 Row(
                     title: upstreamTitle,
-                    value: nonempty(source?.upstreamRevision) ?? "下载完成后显示",
+                    value: nonempty(source?.upstreamRevision) ?? String(localized: "下载完成后显示"),
                     style: source == nil ? .plain : .monospacedSelectable
                 ),
-                Row(title: archiveSizeTitle, value: archiveSize ?? "下载完成后显示", style: .plain),
+                Row(title: archiveSizeTitle, value: archiveSize ?? String(localized: "下载完成后显示"), style: .plain),
                 Row(
                     title: archiveSHATitle,
-                    value: nonempty(source?.archiveSHA256) ?? "下载完成后显示",
+                    value: nonempty(source?.archiveSHA256) ?? String(localized: "下载完成后显示"),
                     style: source == nil ? .plain : .monospacedSelectable
                 ),
                 Row(
                     title: integrityTitle,
-                    value: hasVerifiedReceipt ? "SHA-256 已验证" : "下载后验证",
+                    value: hasVerifiedReceipt ? String(localized: "SHA-256 已验证") : String(localized: "下载后验证"),
                     style: .plain
                 ),
             ]

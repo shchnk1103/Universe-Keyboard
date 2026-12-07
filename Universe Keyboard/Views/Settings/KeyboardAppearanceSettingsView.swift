@@ -10,7 +10,7 @@ struct KeyboardAppearanceSettingsView: View {
                     SettingsNavigationLink(
                         systemImage: "arrow.up.and.down",
                         title: KeyboardPreviewCopy.heightTitle,
-                        subtitle: "在预览键盘上拖动，确认后保存"
+                        subtitle: String(localized: "在预览键盘上拖动，确认后保存")
                     ) {
                         KeyboardHeightSettingsView()
                     }
@@ -18,7 +18,7 @@ struct KeyboardAppearanceSettingsView: View {
                     SettingsNavigationLink(
                         systemImage: "textformat.size",
                         title: KeyboardPreviewCopy.styleTitle,
-                        subtitle: "候选字、字号、加粗与键面"
+                        subtitle: String(localized: "候选字、字号、加粗与键面")
                     ) {
                         CandidateAndKeyStyleSettingsView()
                     }

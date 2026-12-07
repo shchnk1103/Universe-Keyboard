@@ -12,7 +12,7 @@ struct SchemaPickerRow: View {
                 // Schema info
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(schema.name)
+                        Text(schemaDisplayName(schemaID: schema.schemaID, fallback: schema.name))
                             .font(.body)
                             .foregroundStyle(.primary)
                         sourceBadge
@@ -33,7 +33,7 @@ struct SchemaPickerRow: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.primary)
                 } else if !schema.installed {
-                    CapsuleBadge(text: "下载", color: .primary, style: .filled)
+                    CapsuleBadge(text: String(localized: "下载"), color: .primary, style: .filled)
                 }
             }
             .padding(12)
@@ -51,10 +51,10 @@ struct SchemaPickerRow: View {
     private var sourceBadge: some View {
         switch schema.source {
         case .builtin:
-            CapsuleBadge(text: "内置", color: Color(.systemGray5), style: .tinted)
+            CapsuleBadge(text: String(localized: "内置"), color: Color(.systemGray5), style: .tinted)
         case .downloaded:
             if schema.installed {
-                CapsuleBadge(text: "已下载", color: .green, style: .tinted)
+                CapsuleBadge(text: String(localized: "已下载"), color: .green, style: .tinted)
             }
         }
     }
@@ -64,9 +64,9 @@ struct SchemaPickerRow: View {
     VStack(spacing: 12) {
         SchemaPickerRow(
             schema: SchemaMetadata(
-                schemaID: "luna_pinyin", name: "朙月拼音",
-                description: "RIME 官方基础拼音方案", source: .builtin,
-                version: nil, installed: true, requiresLua: false, downloadSize: "内置",
+                schemaID: "luna_pinyin", name: String(localized: "朙月拼音"),
+                description: String(localized: "RIME 官方基础拼音方案"), source: .builtin,
+                version: nil, installed: true, requiresLua: false, downloadSize: String(localized: "内置"),
                 installedSize: nil, licenseName: nil, licenseDescriptor: nil,
                 supportsUserDictionary: true, isDownloadable: false
             ),
@@ -75,10 +75,10 @@ struct SchemaPickerRow: View {
         )
         SchemaPickerRow(
             schema: SchemaMetadata(
-                schemaID: "rime_ice", name: "雾凇拼音",
-                description: "社区维护的高质量简体词库", source: .downloaded,
+                schemaID: "rime_ice", name: String(localized: "雾凇拼音"),
+                description: String(localized: "社区维护的高质量简体词库"), source: .downloaded,
                 version: nil, installed: false, requiresLua: true, downloadSize: "16 MB",
-                installedSize: "约 60 MB", licenseName: "GPL-3.0-only",
+                installedSize: String(localized: "约 60 MB"), licenseName: "GPL-3.0-only",
                 licenseDescriptor: ThirdPartyLicenseCatalog.rimeIce,
                 supportsUserDictionary: true, isDownloadable: true
             ),
@@ -87,10 +87,10 @@ struct SchemaPickerRow: View {
         )
         SchemaPickerRow(
             schema: SchemaMetadata(
-                schemaID: "rime_ice", name: "雾凇拼音",
-                description: "社区维护的高质量简体词库", source: .downloaded,
+                schemaID: "rime_ice", name: String(localized: "雾凇拼音"),
+                description: String(localized: "社区维护的高质量简体词库"), source: .downloaded,
                 version: "2026.03.26", installed: true, requiresLua: true, downloadSize: "16 MB",
-                installedSize: "约 60 MB", licenseName: "GPL-3.0-only",
+                installedSize: String(localized: "约 60 MB"), licenseName: "GPL-3.0-only",
                 licenseDescriptor: ThirdPartyLicenseCatalog.rimeIce,
                 supportsUserDictionary: true, isDownloadable: true
             ),

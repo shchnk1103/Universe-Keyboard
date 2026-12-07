@@ -41,7 +41,7 @@ nonisolated enum ClipboardPreviewFormatter {
     }
 
     private static func mask(_ text: String, characterCount: Int) -> String {
-        let masked = "••••••（\(characterCount) 字）"
+        let masked = String(localized: "••••••（\(characterCount) 字）")
         if text.contains("-----BEGIN ") || isCard(text) { return masked }
         var words: [String] = []
         for word in text.split(whereSeparator: { $0.isWhitespace }).map(String.init) {

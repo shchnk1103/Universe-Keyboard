@@ -24,7 +24,11 @@ extension KeyboardViewController: UICollectionViewDataSource, UICollectionViewDe
             // 样式预览（human-verify #3）：候选栏只放候选词。
             // 「ni hao」是输入框里的拼写，26 键预览不得把它塞进候选栏；
             // 九键预览的拼写照旧走专用拼音栏（见 refreshStylePreviewT9PinyinPathBar）。
-            return ["你", "好", "你好"].map { CandidateItem(title: $0, kind: .candidate) }
+            return [
+                NSLocalizedString("你", comment: "Keyboard UI copy"),
+                NSLocalizedString("好", comment: "Keyboard UI copy"),
+                NSLocalizedString("你好", comment: "Keyboard UI copy"),
+            ].map { CandidateItem(title: $0, kind: .candidate) }
         }
         if shouldBlockT9RecoveryPresentation { return [] }
         if isT9NumberPadShortcutStripActive { return Self.numberPadShortcutCandidateItems }

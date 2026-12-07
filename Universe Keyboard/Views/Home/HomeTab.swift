@@ -63,7 +63,7 @@ struct HomeTab: View {
                 .padding(.vertical, AppSpacing.screen)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("首页")
+            .navigationTitle(String(localized: "首页"))
             .onAppear {
                 model.reload()
                 rimeStore.load()
@@ -107,7 +107,7 @@ struct HomeTab: View {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("今日输入")
+                                Text(String(localized: "今日输入"))
                                     .font(.title3.weight(.semibold))
                                 streakIndicator
                             }
@@ -139,12 +139,12 @@ struct HomeTab: View {
                                     AppMotion.statusAnimation,
                                     value: model.todayCounts.committedGraphemeCount
                                 )
-                            Text("字符")
+                            Text(String(localized: "字符"))
                                 .font(.body)
                                 .foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("今日已输入 \(model.todayCounts.committedGraphemeCount) 个字符")
+                        .accessibilityLabel(String(localized: "今日已输入 \(model.todayCounts.committedGraphemeCount) 个字符"))
                     } else {
                         Text(todayUnavailableValue)
                             .font(.title2.weight(.semibold))
@@ -156,7 +156,7 @@ struct HomeTab: View {
                     HStack(spacing: 0) {
                         MetricCell(
                             value: model.todayCounts.cjkCharacterCount.formatted(),
-                            label: "中文",
+                            label: String(localized: "中文"),
                             valueFont: .title3.weight(.semibold).monospacedDigit(),
                             valueColor: isStatisticsAvailable ? .primary : .secondary,
                             labelFont: .subheadline
@@ -164,7 +164,7 @@ struct HomeTab: View {
                         metricDivider
                         MetricCell(
                             value: model.todayCounts.latinLetterCount.formatted(),
-                            label: "字母",
+                            label: String(localized: "字母"),
                             valueFont: .title3.weight(.semibold).monospacedDigit(),
                             valueColor: isStatisticsAvailable ? .primary : .secondary,
                             labelFont: .subheadline
@@ -183,7 +183,7 @@ struct HomeTab: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AppPressableButtonStyle())
-        .accessibilityHint("打开本地输入统计、字符构成与数据管理")
+        .accessibilityHint(String(localized: "打开本地输入统计、字符构成与数据管理"))
     }
 
     // MARK: - Keyboard status
@@ -196,7 +196,7 @@ struct HomeTab: View {
             VStack(alignment: .leading, spacing: AppSpacing.card) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("键盘与方案")
+                        Text(String(localized: "键盘与方案"))
                             .font(.title3.weight(.semibold))
                         Text(keyboardStatusCaption)
                             .font(.subheadline)
@@ -217,9 +217,9 @@ struct HomeTab: View {
                 VStack(spacing: 0) {
                     statusNavigationRow(
                         systemImage: layoutRowIcon,
-                        title: "键盘布局",
+                        title: String(localized: "键盘布局"),
                         value: layoutTitle,
-                        accessibilityHint: "打开键盘布局设置"
+                        accessibilityHint: String(localized: "打开键盘布局设置")
                     ) {
                         KeyboardLayoutSettingsView(rimeStore: rimeStore)
                     }
@@ -228,9 +228,9 @@ struct HomeTab: View {
 
                     statusNavigationRow(
                         systemImage: "character.book.closed.zh",
-                        title: "输入方案",
+                        title: String(localized: "输入方案"),
                         value: schemaDisplayName,
-                        accessibilityHint: "打开 RIME 方案设置"
+                        accessibilityHint: String(localized: "打开 RIME 方案设置")
                     ) {
                         RimeSettingsView(store: rimeStore)
                     }
@@ -239,9 +239,9 @@ struct HomeTab: View {
 
                     statusNavigationRow(
                         systemImage: resourceRowIcon,
-                        title: "资源状态",
+                        title: String(localized: "资源状态"),
                         value: resourceStatusTitle,
-                        accessibilityHint: "打开 RIME 方案与部署"
+                        accessibilityHint: String(localized: "打开 RIME 方案与部署")
                     ) {
                         RimeSettingsView(store: rimeStore)
                     }
@@ -320,21 +320,21 @@ struct HomeTab: View {
     }
 
     private var todayUnavailableValue: String {
-        model.isEnabled ? "暂不可用" : "未开启"
+        model.isEnabled ? String(localized: "暂不可用") : String(localized: "未开启")
     }
 
     private var statusCaption: String {
         if !model.isEnabled {
-            return "本地统计未开启。需要时在输入洞察里打开即可。"
+            return String(localized: "本地统计未开启。需要时在输入洞察里打开即可。")
         }
         if model.storeIssueDescription != nil {
-            return "暂时读不到统计，稍后再看也没关系。"
+            return String(localized: "暂时读不到统计，稍后再看也没关系。")
         }
         let count = model.todayCounts.committedGraphemeCount
         if count == 0 {
-            return "今天还没输入，打开键盘写一句就好。"
+            return String(localized: "今天还没输入，打开键盘写一句就好。")
         }
-        return "今天写了 \(count.formatted()) 个字符，慢慢来也很好。"
+        return String(localized: "今天写了 \(count.formatted()) 个字符，慢慢来也很好。")
     }
 
     private var streakIndicator: some View {
@@ -355,8 +355,8 @@ struct HomeTab: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             hasInputToday
-                ? "连续记录 \(displayedStreak) 天"
-                : "今天尚未输入，连续记录 \(displayedStreak) 天"
+                ? String(localized: "连续记录 \(displayedStreak) 天")
+                : String(localized: "今天尚未输入，连续记录 \(displayedStreak) 天")
         )
     }
 
@@ -368,8 +368,8 @@ struct HomeTab: View {
 
     private var layoutTitle: String {
         switch resolvedLayout {
-        case .twentySixKey: return "全键盘拼音"
-        case .nineKey: return "九宫格拼音"
+        case .twentySixKey: return String(localized: "全键盘拼音")
+        case .nineKey: return String(localized: "九宫格拼音")
         }
     }
 
@@ -386,8 +386,8 @@ struct HomeTab: View {
             return name
         }
         switch id {
-        case "rime_ice": return "雾凇拼音"
-        case "luna_pinyin": return "朙月拼音"
+        case "rime_ice": return String(localized: "雾凇拼音")
+        case "luna_pinyin": return String(localized: "朙月拼音")
         default: return id
         }
     }
@@ -395,15 +395,15 @@ struct HomeTab: View {
     private var resourceStatusTitle: String {
         switch rimeStore.deploymentState {
         case .triggered, .deploying:
-            return "准备中"
+            return String(localized: "准备中")
         case .failed:
-            return "需要重试"
+            return String(localized: "需要重试")
         case .needsDeploy:
-            return "待应用"
+            return String(localized: "待应用")
         case .deployed:
-            return "已就绪"
+            return String(localized: "已就绪")
         case .idle:
-            return rimeDeployed ? "已就绪" : "待部署"
+            return rimeDeployed ? String(localized: "已就绪") : String(localized: "待部署")
         }
     }
 
@@ -425,27 +425,27 @@ struct HomeTab: View {
     private var keyboardStatusCaption: String {
         switch rimeStore.deploymentState {
         case .triggered, .deploying:
-            return "正在准备方案资源，稍等片刻就好。"
+            return String(localized: "正在准备方案资源，稍等片刻就好。")
         case .failed:
-            return "上次部署没有完成，去方案设置里重试一下。"
+            return String(localized: "上次部署没有完成，去方案设置里重试一下。")
         case .needsDeploy:
-            return "设置有更新，到方案页应用后就会生效。"
+            return String(localized: "设置有更新，到方案页应用后就会生效。")
         case .deployed:
             return layoutReadyCaption
         case .idle:
             if rimeDeployed {
                 return layoutReadyCaption
             }
-            return "方案资源还没就绪，去设置里部署一下就好。"
+            return String(localized: "方案资源还没就绪，去设置里部署一下就好。")
         }
     }
 
     private var layoutReadyCaption: String {
         switch resolvedLayout {
         case .nineKey:
-            return "当前是九宫格；英文场景仍会走全键盘。"
+            return String(localized: "当前是九宫格；英文场景仍会走全键盘。")
         case .twentySixKey:
-            return "布局和方案都准备好了，打开任意 App 就能用。"
+            return String(localized: "布局和方案都准备好了，打开任意 App 就能用。")
         }
     }
 }
