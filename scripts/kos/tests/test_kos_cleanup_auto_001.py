@@ -119,6 +119,31 @@ class CleanupAutoFixture(unittest.TestCase):
         result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge")
         self.assertIn("nested .git", result.stdout)
 
+
+    def test_purge_excludes_kos_cleanup_001_even_when_named(self):
+        protected = self.kos / "KOS-CLEANUP-001"
+        protected.mkdir()
+        (protected / "reports").mkdir()
+        dry = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--json")
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        payload = json.loads(dry.stdout)
+        self.assertNotIn("KOS-CLEANUP-001", {row["task"] for row in payload["tasks"]})
+        self.assertEqual(payload["ready"], 0)
+        applied = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge",
+                           "--task", "KOS-CLEANUP-001", "--apply")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertTrue(protected.is_dir(), "KOS-CLEANUP-001 must survive --apply")
+
+    def test_purge_json_status_uses_keep_for_blocked_rows(self):
+        self.legacy("STATUS-READY-001")
+        self.board([("Cole", "工作中", "STATUS-KEEP-001")])
+        self.legacy("STATUS-KEEP-001")
+        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {row["task"]: row["status"] for row in json.loads(result.stdout)["tasks"]}
+        self.assertEqual(rows["STATUS-READY-001"], "PURGE_READY")
+        self.assertEqual(rows["STATUS-KEEP-001"], "KEEP")
+
     def test_purge_dry_run_deletes_nothing_and_apply_deletes_only_ready(self):
         self.legacy("READY-ONE-001")
         self.legacy("READY-TWO-001")

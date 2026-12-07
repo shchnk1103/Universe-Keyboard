@@ -58,7 +58,8 @@ ARCHIVE_NAME = "archive.tar"
 RECEIPT_JSONL = "receipt.jsonl"
 RECEIPT_MD = "receipt.md"
 
-PROTECTED_NAMES = {"KOS-ROLES-001", "tools", "archives", "archive", "PM-LOG", "logs"}
+PROTECTED_NAMES = {
+    "KOS-ROLES-001", "KOS-CLEANUP-001", "tools", "archives", "archive", "PM-LOG", "logs"}
 PROTECTED_PREFIXES = ("preserve", "backup", "local", "release")
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 DERIVED_SUFFIXES = ("-QC", "-REV2", "-QUALITY", "-DEPLOY", "-IMPLEMENTATION")
@@ -347,7 +348,7 @@ def evaluate_purge(task_dir: Path, occupied, repo: Path) -> dict:
                 # Any other outcome (absent ref, git error) stays allowed here:
                 # legacy tasks commonly lost their branch refs after merge.
 
-    return {"task": name, "status": "PURGE" if reasons else "PURGE_READY",
+    return {"task": name, "status": "KEEP" if reasons else "PURGE_READY",
             "reasons": reasons}
 
 

@@ -50,7 +50,7 @@ worktree 与分支清完之后，任务目录本身是最后一步。用 `python
 
 `purge` 仍然失败即保留所有硬守卫：看板非空闲 claim、仍存在 live `worktree/`、
 目录含嵌套 `.git`、符号链接、大小写冲突、受保护名称（`_cache`、
-`.rime-vendor-cache`、`tools`、`KOS-ROLES-001` 等）与 `preserve`/`backup`/
+`.rime-vendor-cache`、`tools`、`KOS-ROLES-001`、`KOS-CLEANUP-001` 等）与 `preserve`/`backup`/
 `local`/`release` 前缀。`CURRENT.json` 存在且能读出分支时，本地分支未并入
 `origin/main` 仍会阻止删除；元数据缺失或分支 ref 不存在则按历史任务放行。
 `--apply` 在删除每个目录前立即重跑同一套守卫。
