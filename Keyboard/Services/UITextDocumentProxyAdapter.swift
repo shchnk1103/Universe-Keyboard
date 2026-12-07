@@ -23,7 +23,60 @@
 //
 
 import KeyboardCore
+import QuartzCore
 import UIKit
+
+/// REL-106 first-key commit observation.
+///
+/// The adapter owns the measurement because only it wraps `proxy.insertText`.
+/// The publication is armed for at most one commit per appearance, so the key
+/// path pays a single boolean read and stores nothing while unarmed. The state
+/// lives here rather than in an injected closure so a document-change rebind
+/// cannot silently drop the probe.
+@MainActor
+enum FirstKeyCommitObservation {
+    /// Upper bound between commit return and the display tick that carries
+    /// `commit_to_next_frame_ms`. A tick outside the bound drops the field.
+    static let frameBoundMilliseconds: Double = 250
+
+    /// One observation: the call duration and the monotonic return time the late
+    /// frame value is measured from.
+    struct Observation: Equatable {
+        let milliseconds: Double
+        let returnedAt: CFTimeInterval
+    }
+
+    private static var isArmed = false
+    private static var lastObservation: Observation?
+
+    static var isArmedForNextCommit: Bool { isArmed }
+
+    static func arm() {
+        isArmed = true
+        lastObservation = nil
+    }
+
+    static func disarm() {
+        isArmed = false
+        lastObservation = nil
+    }
+
+    /// Called from the adapter after `proxy.insertText` returns, on the key path.
+    static func publish(milliseconds: Double, returnedAt: CFTimeInterval) {
+        guard isArmed else { return }
+        isArmed = false
+        lastObservation = Observation(milliseconds: milliseconds, returnedAt: returnedAt)
+    }
+
+    /// Returns and clears the armed observation, if any.
+    static func take() -> Observation? {
+        defer {
+            isArmed = false
+            lastObservation = nil
+        }
+        return lastObservation
+    }
+}
 
 /// A content-free snapshot of the gate state supplied by the owning view controller.
 struct KeyboardWakeDiagnosticContext: Sendable {
@@ -142,10 +195,24 @@ final class UITextDocumentProxyAdapter: TextInputClient {
 
     /// 委托给 UITextDocumentProxy.insertText(_:)。
     /// Apple 文档：在插入点位置插入文本字符串。
+    ///
+    /// REL-106: when the first-key probe is armed the call is timed; the value is
+    /// published for the controller and no work happens for later keys.
     func insertText(_ text: String) {
         recordDiagnosticMarker(.insertText, phase: .entered)
+        guard FirstKeyCommitObservation.isArmedForNextCommit else {
+            proxy.insertText(text)
+            recordDiagnosticMarker(.insertText, phase: .returned)
+            return
+        }
+        let started = CACurrentMediaTime()
         proxy.insertText(text)
+        let returnedAt = CACurrentMediaTime()
         recordDiagnosticMarker(.insertText, phase: .returned)
+        FirstKeyCommitObservation.publish(
+            milliseconds: (returnedAt - started) * 1_000,
+            returnedAt: returnedAt
+        )
     }
 
     /// 委托给 UITextDocumentProxy.deleteBackward()。

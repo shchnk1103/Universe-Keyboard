@@ -56,6 +56,25 @@ final class KeyboardFirstFrameDisplayLinkTarget: NSObject {
     }
 }
 
+/// REL-106: one-shot display link for the late `commit_to_next_frame_ms` value.
+/// `CADisplayLink` retains its target, so the target only holds the controller weakly.
+@MainActor
+final class KeyboardCommitFrameDisplayLinkTarget: NSObject {
+    weak var controller: KeyboardViewController?
+
+    init(controller: KeyboardViewController) {
+        self.controller = controller
+    }
+
+    @objc func displayLinkDidFire(_ displayLink: CADisplayLink) {
+        guard let controller else {
+            displayLink.invalidate()
+            return
+        }
+        controller.handleFirstKeyCommitFrameTick(displayLink)
+    }
+}
+
 @MainActor
 class KeyboardViewController: UIInputViewController {
 
@@ -120,6 +139,25 @@ class KeyboardViewController: UIInputViewController {
             partialAfter: controller.state.partialCommit != nil)
     }
     var diagnosticsAppearanceID: UUID?
+    // MARK: - REL-106 first-key latency (Tier A, release path)
+
+    /// Per-appearance caps: <=1 appeared, <=1 engine-ready, <=1 input.action,
+    /// <=1 presentation.frame. Reset at the appearance boundary.
+    var firstKeyEmissionBudget = DiagnosticEvent.FirstKeyEmissionBudget()
+    /// 1 = the first appearance of this process; clamped to 1...255.
+    var firstKeyAppearanceOrdinal = 0
+    /// Validated process start (wall-elapsed since boot) captured once at bootstrap.
+    /// nil means the S0 anchor is unavailable, never zero.
+    var firstKeyProcessStartSinceBoot: Double?
+    /// Device bucket derived once at bootstrap from `sysctl hw.machine`.
+    var firstKeyDeviceClass = DiagnosticEvent.DeviceClass.unknown
+    /// Appearance boundary anchor for `since_appearance_ms`.
+    var firstKeyAppearanceAnchor: CFTimeInterval = 0
+    /// One-shot display link carrying the late `commit_to_next_frame_ms` value.
+    var firstKeyCommitFrameDisplayLink: CADisplayLink?
+    var firstKeyCommitFrameTarget: KeyboardCommitFrameDisplayLinkTarget?
+    /// Monotonic time at which `proxy.insertText` returned for that commit.
+    var pendingFirstKeyCommitReturnTime: CFTimeInterval?
     var wakeDiagnosticContext: KeyboardWakeDiagnosticContext {
         #if DEBUG
             return KeyboardWakeDiagnosticContext(
@@ -600,11 +638,8 @@ class KeyboardViewController: UIInputViewController {
             journal: diagnosticsJournal,
             context: wakeDiagnosticContext
         )
-        diagnosticsJournal.record(
-            code: .presentationAppeared,
-            category: .display,
-            appearanceID: diagnosticsAppearanceID
-        )
+        beginFirstKeyAppearance()
+        recordFirstKeyAppearanceAnchor()
         #if DEBUG && T9_P3_D1_LIFECYCLE_HARNESS
             p3d1RecordLifecycleMarker("APPEAR_BEGIN", reason: "viewWillAppear")
         #endif
@@ -701,6 +736,7 @@ class KeyboardViewController: UIInputViewController {
         refreshPasteToolbar()
         commitTrace.close(.disappear)
         commitTrace.enabled = false
+        cancelFirstKeyCommitFrameGate()
         super.viewWillDisappear(animated)
         candidateFontNeedsRead = true
         keyboardHeightRotationPriority.restore()

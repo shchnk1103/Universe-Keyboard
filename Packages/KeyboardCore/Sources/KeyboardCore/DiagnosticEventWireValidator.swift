@@ -307,11 +307,32 @@ enum DiagnosticEventWireValidator {
                 guard DiagnosticEvent.supportsTypoRecall(schemaVersion: version) else { return .unknownValue }
                 allowed = ["type", "typoRecallQuery"]
                 required = allowed
+            case "deviceClass":
+                // REL-106: a v7-only wire kind. Older schemas must report the kind
+                // itself as unknown so no partial record is accepted.
+                guard DiagnosticEvent.supportsFirstKeyDiagnostics(schemaVersion: version) else {
+                    return .unknownValue
+                }
+                allowed = ["type", "name", "integerValue"]
+                required = allowed
             default:
                 return .unknownValue
             }
             if let reason = validateKeys(field, allowed: allowed, required: required) {
                 return reason
+            }
+
+            if type == "deviceClass" {
+                guard field["name"] as? String == DiagnosticEvent.Field.deviceClassFieldName else {
+                    return .unknownValue
+                }
+                guard let rawBucket = field["integerValue"] as? NSNumber else {
+                    return .malformedPayload
+                }
+                guard DiagnosticEvent.DeviceClass(rawValue: rawBucket.intValue) != nil else {
+                    return .unknownValue
+                }
+                continue
             }
 
             if type == "typoRecallQuery" {

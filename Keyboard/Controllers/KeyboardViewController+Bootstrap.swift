@@ -18,6 +18,7 @@ extension KeyboardViewController {
     /// Configures only lightweight session work required before the keyboard can accept input.
     func bootstrapKeyboard() {
         let startupTime = CACurrentMediaTime()
+        captureFirstKeyProcessAnchors(monotonicAtBootstrap: startupTime)
         prepareCandidateFontForAppearance()
 
         // Request a compact keyboard height while keeping the system-provided outer container.
@@ -548,6 +549,9 @@ extension KeyboardViewController {
         controller.rebuildResponsiveRimeCoordinatorIfNeeded()
         applyRealizedRuntimeSelection(from: engine)
         hasActivatedVisibleRimeRuntime = true
+        if let durations = engine.startupPhaseDurations {
+            recordFirstKeyEngineReady(durations)
+        }
         #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
             // Content-free path marker. Explicit device preflight uses the
             // mandatory channel; ordinary Debug keeps the existing engine logger.
@@ -1340,3 +1344,251 @@ extension KeyboardViewController {
     }
 
 #endif
+
+// MARK: - REL-106 first-key latency instrumentation (Tier A, release path)
+//
+// Everything the key path needs is captured here, once: the coarse device class,
+// the validated S0 process-start anchor and the appearance ordinal. Emission
+// sites below only build a bounded value-type event and push it into the
+// existing ingress; the journal writer decides enablement.
+
+extension KeyboardViewController {
+
+    /// Once per process, at `bootstrapKeyboard()`: derive the device bucket and
+    /// validate the S0 anchors. Both are cached, so no `sysctl` read can ever
+    /// happen on the key path.
+    func captureFirstKeyProcessAnchors(monotonicAtBootstrap: CFTimeInterval) {
+        firstKeyDeviceClass = FirstKeyDeviceIdentity.deviceClass()
+        firstKeyProcessStartSinceBoot = FirstKeyDeviceIdentity.validatedProcessStartSinceBoot(
+            monotonicAtBootstrap: monotonicAtBootstrap
+        )
+    }
+
+    /// Appearance boundary: bump the cached ordinal (1...255), reset the
+    /// per-appearance caps and re-anchor `since_appearance_ms`.
+    func beginFirstKeyAppearance(monotonic: CFTimeInterval = CACurrentMediaTime()) {
+        firstKeyAppearanceOrdinal = min(
+            firstKeyAppearanceOrdinal + 1,
+            DiagnosticEvent.appearanceOrdinalRange.upperBound
+        )
+        firstKeyEmissionBudget.reset()
+        firstKeyAppearanceAnchor = monotonic
+        FirstKeyCommitObservation.disarm()
+        cancelFirstKeyCommitFrameGate()
+    }
+
+    /// Tier A #1 (<=1 per appearance): `presentation.appeared` extended with the
+    /// S0 evidence and the derived warm class.
+    func recordFirstKeyAppearanceAnchor() {
+        guard firstKeyEmissionBudget.take(.appeared) else { return }
+        var fields: [DiagnosticEvent.Field] = [
+            .count(.appearanceOrdinal, firstKeyAppearanceOrdinal),
+            .deviceClass(firstKeyDeviceClass),
+        ]
+        let processToFirstAppearanceMilliseconds = firstKeyProcessStartSinceBoot.flatMap {
+            DiagnosticEvent.firstKeyMilliseconds(fromSeconds: CACurrentMediaTime() - $0)
+        }
+        if let gap = processToFirstAppearanceMilliseconds {
+            fields.append(.duration(.processToFirstAppearance, gap))
+            // This event *is* the appearance anchor, so the process age and the
+            // process-to-appearance gap coincide here.
+            fields.append(.duration(.sinceProcessStart, gap))
+        }
+        let prewarm = DiagnosticEvent.classifyFirstKeyPrewarm(
+            processToFirstAppearanceMilliseconds: processToFirstAppearanceMilliseconds
+        )
+        fields.append(.flag(.prewarmDetermined, prewarm.isDetermined))
+        fields.append(.flag(.prewarmed, prewarm.isPrewarmed))
+        if !prewarm.isDetermined {
+            fields.append(.reason(.prewarmUnknown))
+        }
+        diagnosticsJournal.recordFirstKey(
+            code: .presentationAppeared,
+            fields: fields,
+            appearanceID: diagnosticsAppearanceID
+        )
+    }
+
+    /// Tier A #2 (<=1 per appearance): the engine-ready anchor carrying the four
+    /// `RimeEngineImpl` startup phases. `dictionary_load_ms` stays unavailable
+    /// because librime owns that work and exposes no timer.
+    func recordFirstKeyEngineReady(_ durations: RimeEngineImpl.StartupPhaseDurations) {
+        guard firstKeyEmissionBudget.take(.engineReady) else { return }
+        var fields: [DiagnosticEvent.Field] = [
+            .count(.appearanceOrdinal, firstKeyAppearanceOrdinal)
+        ]
+        let phases: [(DiagnosticEvent.DurationMetric, Double)] = [
+            (.engineSetup, durations.setupMs),
+            (.engineInitialize, durations.initializeMs),
+            (.engineSession, durations.sessionMs),
+            (.engineSchema, durations.schemaMs),
+        ]
+        for (metric, milliseconds) in phases {
+            guard let value = DiagnosticEvent.firstKeyMilliseconds(fromSeconds: milliseconds / 1_000)
+            else { continue }
+            fields.append(.duration(metric, value))
+        }
+        if let sinceAppearance = DiagnosticEvent.firstKeyMilliseconds(
+            fromSeconds: CACurrentMediaTime() - firstKeyAppearanceAnchor
+        ) {
+            fields.append(.duration(.sinceAppearance, sinceAppearance))
+        }
+        diagnosticsJournal.recordFirstKey(
+            code: .rimeOwnerPublished,
+            fields: fields,
+            appearanceID: diagnosticsAppearanceID
+        )
+    }
+
+    /// Arms the first-key probes for exactly one key per appearance. Every later
+    /// key only pays this budget read.
+    func beginFirstKeyMeasurement() -> Bool {
+        guard firstKeyEmissionBudget.take(.inputAction) else { return false }
+        FirstKeyCommitObservation.arm()
+        (controller.rimeEngine as? RimeEngineImpl)?.armProcessKeyStageCapture()
+        return true
+    }
+
+    /// Tier A #3 (<=1 per appearance): `.input.action` for the first key, with the
+    /// segments that were actually measured. A segment that did not happen is
+    /// omitted, never clamped to 0.
+    func finishFirstKeyMeasurement(
+        keyTotalSeconds: CFTimeInterval,
+        uiApplySeconds: CFTimeInterval,
+        engine: RimeEngineImpl?,
+        actionSequence: UInt64?
+    ) {
+        var fields: [DiagnosticEvent.Field] = [
+            .count(.appearanceOrdinal, firstKeyAppearanceOrdinal)
+        ]
+        if let total = DiagnosticEvent.firstKeyMilliseconds(fromSeconds: keyTotalSeconds) {
+            fields.append(.duration(.firstKeyTotal, total))
+        }
+        if let engine, let stages = engine.takeProcessKeyStageTiming() {
+            if let processKey = DiagnosticEvent.firstKeyMilliseconds(
+                fromSeconds: stages.processKeyMs / 1_000
+            ) {
+                fields.append(.duration(.rimeProcessKey, processKey))
+            }
+            if let collect = DiagnosticEvent.firstKeyMilliseconds(
+                fromSeconds: stages.outputCollectMs / 1_000
+            ) {
+                fields.append(.duration(.rimeOutputCollect, collect))
+            }
+        }
+        if let uiApply = DiagnosticEvent.firstKeyMilliseconds(fromSeconds: uiApplySeconds) {
+            fields.append(.duration(.uiApply, uiApply))
+        }
+        if let commit = FirstKeyCommitObservation.take() {
+            if let commitMilliseconds = DiagnosticEvent.firstKeyMilliseconds(
+                fromSeconds: commit.milliseconds / 1_000
+            ) {
+                fields.append(.duration(.commit, commitMilliseconds))
+                armFirstKeyCommitFrameGate(committedAt: commit.returnedAt)
+            }
+        }
+        diagnosticsJournal.recordFirstKey(
+            code: .inputAction,
+            fields: fields,
+            appearanceID: diagnosticsAppearanceID,
+            actionSequence: actionSequence
+        )
+    }
+
+    /// Arms the one-shot display link that carries the late
+    /// `commit_to_next_frame_ms` value. Skipped when this appearance already spent
+    /// its `.presentation.frame` slot.
+    private func armFirstKeyCommitFrameGate(committedAt: CFTimeInterval) {
+        guard !firstKeyEmissionBudget.hasTaken(.commitFrame) else { return }
+        cancelFirstKeyCommitFrameGate()
+        let target = KeyboardCommitFrameDisplayLinkTarget(controller: self)
+        let displayLink = CADisplayLink(target: target, selector: #selector(target.displayLinkDidFire(_:)))
+        displayLink.add(to: .main, forMode: .common)
+        firstKeyCommitFrameTarget = target
+        firstKeyCommitFrameDisplayLink = displayLink
+        pendingFirstKeyCommitReturnTime = committedAt
+    }
+
+    /// Tier A #4 (<=1 per appearance): the late frame value. A tick outside the
+    /// bound drops the field and emits nothing.
+    func handleFirstKeyCommitFrameTick(_ displayLink: CADisplayLink) {
+        guard displayLink === firstKeyCommitFrameDisplayLink else {
+            displayLink.invalidate()
+            return
+        }
+        let committedAt = pendingFirstKeyCommitReturnTime
+        cancelFirstKeyCommitFrameGate()
+        guard let committedAt else { return }
+        let deltaMilliseconds = (CACurrentMediaTime() - committedAt) * 1_000
+        guard deltaMilliseconds.isFinite,
+            deltaMilliseconds >= 0,
+            deltaMilliseconds <= FirstKeyCommitObservation.frameBoundMilliseconds,
+            firstKeyEmissionBudget.take(.commitFrame),
+            let value = DiagnosticEvent.firstKeyMilliseconds(fromSeconds: deltaMilliseconds / 1_000)
+        else { return }
+        diagnosticsJournal.recordFirstKey(
+            code: .presentationFrame,
+            fields: [
+                .count(.appearanceOrdinal, firstKeyAppearanceOrdinal),
+                .duration(.commitToNextFrame, value),
+            ],
+            appearanceID: diagnosticsAppearanceID
+        )
+    }
+
+    func cancelFirstKeyCommitFrameGate() {
+        firstKeyCommitFrameDisplayLink?.invalidate()
+        firstKeyCommitFrameDisplayLink = nil
+        firstKeyCommitFrameTarget = nil
+        pendingFirstKeyCommitReturnTime = nil
+    }
+}
+
+/// REL-106: the only place that reads `sysctl`. Called once from
+/// `bootstrapKeyboard()`; never from the key path.
+nonisolated enum FirstKeyDeviceIdentity {
+
+    /// `sysctl hw.machine` through a closed prefix table; unmatched is `unknown`.
+    static func deviceClass() -> DiagnosticEvent.DeviceClass {
+        DiagnosticEvent.DeviceClass.classify(machineIdentifier: machineIdentifier())
+    }
+
+    /// Validates the two wall-clock anchors against the first in-process monotonic
+    /// marker (design §S0, resolution (b)). nil means unavailable, never zero.
+    static func validatedProcessStartSinceBoot(
+        monotonicAtBootstrap: CFTimeInterval
+    ) -> Double? {
+        guard let processStartWall = processStartWallSeconds(), let bootWall = bootTimeWallSeconds()
+        else { return nil }
+        return DiagnosticEvent.validatedFirstKeyProcessStartSinceBootSeconds(
+            processStartWallSeconds: processStartWall,
+            bootWallSeconds: bootWall,
+            monotonicAtBootstrapSeconds: monotonicAtBootstrap
+        )
+    }
+
+    static func machineIdentifier() -> String? {
+        var size = 0
+        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var value = [UInt8](repeating: 0, count: size)
+        guard sysctlbyname("hw.machine", &value, &size, nil, 0) == 0 else { return nil }
+        return String(decoding: value.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
+    static func bootTimeWallSeconds() -> Double? {
+        var bootTime = timeval()
+        var size = MemoryLayout<timeval>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        guard sysctl(&mib, 2, &bootTime, &size, nil, 0) == 0 else { return nil }
+        return Double(bootTime.tv_sec) + Double(bootTime.tv_usec) / 1_000_000
+    }
+
+    static func processStartWallSeconds() -> Double? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_starttime
+        return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+    }
+}

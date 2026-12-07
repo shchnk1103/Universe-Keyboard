@@ -514,6 +514,9 @@ enum DiagnosticsEventDisplayFormatter {
             return "\(name.rawValue)=\(value)"
         case let .flag(name, value):
             return "\(name.rawValue)=\(value)"
+        case let .deviceClass(deviceClass):
+            // REL-106: the bucket name is the closed enum case, never the model id.
+            return "device_class=\(deviceClass)"
         case let .reason(reason):
             return "reason=\(reason.rawValue)"
         case let .typoRecallQuery(payload):

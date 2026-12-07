@@ -36,11 +36,45 @@ import RimeBridgeObjC
 /// - userDataDir: AppGroup/Rime/user/（user.yaml、同步目录）
 public final class RimeEngineImpl: RimeEngine {
 
+    /// REL-106: content-free duration split of the four startup phases below.
+    /// Promoted from the existing text line so the first-key journal can carry
+    /// structured engine segments instead of free text.
+    public struct StartupPhaseDurations: Sendable, Equatable {
+        public let setupMs: Double
+        public let initializeMs: Double
+        public let sessionMs: Double
+        public let schemaMs: Double
+
+        public init(setupMs: Double, initializeMs: Double, sessionMs: Double, schemaMs: Double) {
+            self.setupMs = setupMs
+            self.initializeMs = initializeMs
+            self.sessionMs = sessionMs
+            self.schemaMs = schemaMs
+        }
+    }
+
+    /// REL-106: content-free stage split of one `processKey` bridge call.
+    public struct ProcessKeyStageTiming: Sendable, Equatable {
+        public let processKeyMs: Double
+        public let outputCollectMs: Double
+
+        public init(processKeyMs: Double, outputCollectMs: Double) {
+            self.processKeyMs = processKeyMs
+            self.outputCollectMs = outputCollectMs
+        }
+    }
+
     /// ObjC 桥接层实例（封装 librime C API）
     public let bridge: RimeSessionManager
     /// Immutable shared runtime directory; always used for readiness fingerprinting.
     public let sharedDataDir: String
     public let userDataDir: String
+    /// REL-106: nil until `init` finishes; nil never means "zero cost".
+    public private(set) var startupPhaseDurations: StartupPhaseDurations?
+    /// REL-106: armed for at most one key per appearance, so later keys pay one
+    /// boolean read and nothing else.
+    var isCapturingProcessKeyStageTiming = false
+    private(set) var lastProcessKeyStageTiming: ProcessKeyStageTiming?
     var nextRecoveryAttemptTime: CFTimeInterval = 0
     /// Last raw input accepted by this process-local session. If librime drops
     /// the session between key events, restore this prefix before applying the
@@ -188,6 +222,39 @@ public final class RimeEngineImpl: RimeEngine {
             "RIME startup phases \(startupPhaseSummary)"
         )
         Logger.shared.performance("Engine init complete", durationMs: elapsed)
+        startupPhaseDurations = StartupPhaseDurations(
+            setupMs: setupElapsed,
+            initializeMs: initializeElapsed,
+            sessionMs: sessionElapsed,
+            schemaMs: schemaElapsed
+        )
+    }
+
+    /// REL-106: arms one release-path stage-split capture for the next key.
+    public func armProcessKeyStageCapture() {
+        isCapturingProcessKeyStageTiming = true
+        lastProcessKeyStageTiming = nil
+    }
+
+    /// REL-106: records the armed capture for the key that just ran. Called from
+    /// the process-key path only while `isCapturingProcessKeyStageTiming` is set.
+    func captureProcessKeyStageTiming(_ timing: RimeProcessKeyBridgeTiming?) {
+        lastProcessKeyStageTiming = timing.map {
+            ProcessKeyStageTiming(
+                processKeyMs: $0.librimeProcessKeyMs,
+                outputCollectMs: $0.collectOutputMs
+            )
+        }
+    }
+
+    /// REL-106: returns and clears the armed capture. nil means the next key never
+    /// arrived on this engine (e.g. an asynchronous owner), so the caller omits
+    /// the two stage fields instead of inventing a value.
+    public func takeProcessKeyStageTiming() -> ProcessKeyStageTiming? {
+        isCapturingProcessKeyStageTiming = false
+        let timing = lastProcessKeyStageTiming
+        lastProcessKeyStageTiming = nil
+        return timing
     }
 
     /// Single resolution path: always fingerprints `sharedDataDir/t9.schema.yaml`.
