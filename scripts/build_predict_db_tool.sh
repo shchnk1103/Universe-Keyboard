@@ -55,9 +55,9 @@ BUILD_DIR="${WORK_DIR_ABS}/build"
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}"
 
-BOOST_ARGS=()
+BOOST_ARG=""
 if [[ -d /opt/homebrew/include/boost ]]; then
-  BOOST_ARGS=(-DBoost_INCLUDE_DIR=/opt/homebrew/include)
+  BOOST_ARG="-DBoost_INCLUDE_DIR=/opt/homebrew/include"
 fi
 
 log "Configuring host build"
@@ -68,7 +68,7 @@ cmake -S "${WORK_DIR_ABS}/librime" -B "${BUILD_DIR}" \
   -DBUILD_DATA=OFF \
   -DBUILD_SAMPLE=OFF \
   -DBUILD_SHARED_LIBS=OFF \
-  "${BOOST_ARGS[@]}" >&2
+  ${BOOST_ARG:+"$BOOST_ARG"} >&2
 
 log "Building build_predict"
 cmake --build "${BUILD_DIR}" --target build_predict --parallel >&2
