@@ -1405,6 +1405,9 @@ extension KeyboardViewController {
         if !prewarm.isDetermined {
             fields.append(.reason(.prewarmUnknown))
         }
+        // PERF-106-PHASE1-001: bounded memory/thermal telemetry on the
+        // presentation.appeared anchor (Tier A fields, zero user input).
+        fields.append(contentsOf: ExtensionMemorySample.capture().diagnosticFields())
         diagnosticsJournal.recordFirstKey(
             code: .presentationAppeared,
             fields: fields,
@@ -1436,6 +1439,9 @@ extension KeyboardViewController {
         ) {
             fields.append(.duration(.sinceAppearance, sinceAppearance))
         }
+        // PERF-106-PHASE1-001: bounded memory/thermal telemetry on the
+        // rime.owner.published anchor (Tier A fields, zero user input).
+        fields.append(contentsOf: ExtensionMemorySample.capture().diagnosticFields())
         diagnosticsJournal.recordFirstKey(
             code: .rimeOwnerPublished,
             fields: fields,

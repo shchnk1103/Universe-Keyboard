@@ -123,7 +123,9 @@ extension KeyboardViewController {
                 resetCandidateSnapshotFromController()
                 fillCandidateBar()
             }
-            dismissExpandedCandidatePanel(animated: true)
+            // PERF-106-PHASE1-001: thermal degradation collapses panel
+            // transitions to no animation; the toggle itself still works.
+            dismissExpandedCandidatePanel(animated: !isThermallyDegraded)
         }
     }
 

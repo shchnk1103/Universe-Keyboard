@@ -102,7 +102,9 @@ extension KeyboardViewController: UIScrollViewDelegate {
     }
 
     func scheduleCandidatePrefetch(mode: CandidatePrefetchMode) {
-        guard !controller.isCompositionInputRecoveryPending else { return }
+        // PERF-106-PHASE1-001: serious/critical thermal state degrades
+        // non-essential prefetch; typing itself is untouched.
+        guard !isThermallyDegraded, !controller.isCompositionInputRecoveryPending else { return }
         let generation = candidateSnapshotGeneration
         candidatePrefetchRequestSerial += 1
         let requestSerial = candidatePrefetchRequestSerial

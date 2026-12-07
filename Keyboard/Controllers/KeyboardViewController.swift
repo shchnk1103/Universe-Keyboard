@@ -377,6 +377,9 @@ class KeyboardViewController: UIInputViewController {
     var deferredCandidatePrefetchMode: CandidatePrefetchMode?
     /// 预取请求序号。新的输入、展开/收起或新的预取安排会让旧延迟任务自然失效。
     var candidatePrefetchRequestSerial = 0
+    /// PERF-106-PHASE1-001：thermalState 为 .serious/.critical 时优雅降级
+    /// 非必要的预取与动画；打字路径不受影响。
+    var isThermallyDegraded = false
     /// 候选 cell 尺寸缓存。滚动布局会频繁查询 sizeForItemAt，缓存可避免重复文本测量。
     var candidateCellSizeCache: [CandidateCellSizeCacheKey: CGSize] = [:]
     /// 记录每个按钮的 touchDown 时间戳，用于性能日志
@@ -573,6 +576,7 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         bootstrapKeyboard()
+        installThermalStateObservation()
         let observer = PasteInteractionObserver()
         observer.cancelsTouchesInView = false
         observer.delaysTouchesBegan = false
@@ -597,6 +601,7 @@ class KeyboardViewController: UIInputViewController {
             highFidelityExpirationTask?.cancel()
             candidateVisibilityDiagnosticsTask?.cancel()
         #endif
+        NotificationCenter.default.removeObserver(self)
         // Swift 6 的 deinit 不保证运行在 MainActor；可见性结束时已清理心跳。
         // 若系统直接销毁扩展，最后一条心跳会在 75 秒后自然失效，宁可多跳过一次同步。
         // 连删协调器在 viewWillDisappear 中停止；闭包仅弱引用本控制器，
@@ -1132,6 +1137,13 @@ class KeyboardViewController: UIInputViewController {
     /// 我们应该释放可重新创建的缓存和资源。
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        // PERF-106-PHASE1-001：先落一条有界 memory.warning 锚点（无用户输入），
+        // 再释放可重建缓存。非英文模式时丢弃英文/continuation 内存查找表。
+        // 红线：绝不在此关闭或重启 Rime。
+        recordMemoryWarningDiagnostic()
+        if let controller {
+            _ = controller.releaseNonEssentialLexiconMemory()
+        }
         pasteSession.discardPreview()
         refreshPasteToolbar()
         releaseRecoverableResourcesAfterMemoryWarning()

@@ -365,6 +365,8 @@ final class KeyboardViewController: UIViewController {
     var candidatePrefetchRequestSerial = 0
     var deferredCandidatePrefetchMode: CandidatePrefetchMode?
     var candidatePrefetchMode: CandidatePrefetchMode = .bar
+    /// PERF-106-PHASE1-001 fixture mirror of the production thermal gate.
+    var isThermallyDegraded = false
     var lastT9DigitKeyTime: CFTimeInterval?
     var nextCandidateGlobalIndex: Int {
         get { candidatePresentationStore.page.nextIndex }

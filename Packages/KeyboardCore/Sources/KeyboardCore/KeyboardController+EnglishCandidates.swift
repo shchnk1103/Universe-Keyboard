@@ -37,6 +37,12 @@ extension KeyboardController {
             return clearEnglishCandidates()
         }
 
+        // PERF-106-PHASE1-001: if a memory warning dropped the lookup tables,
+        // the next English keystroke re-schedules the background decode (pure
+        // memory here; the load itself stays off the key path). Suggestions
+        // stay empty until the onLoaded refresh repopulates them.
+        scheduleDeferredLexiconLoadIfNeeded()
+
         var english = state.englishCandidate
         let words = provider.candidates(
             for: english.prefix.lowercased(),

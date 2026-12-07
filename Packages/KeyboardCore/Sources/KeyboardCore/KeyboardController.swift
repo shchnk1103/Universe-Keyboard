@@ -235,10 +235,10 @@ public final class KeyboardController {
     public init(
         state: KeyboardState = KeyboardState(),
         candidateProvider: CandidateProvider = FakeCandidateProvider(),
-        continuationSuggestionProvider: any ContinuationSuggestionProviding = BundledContinuationSuggestionProvider
-            .shared,
-        englishCandidateProvider: (any EnglishCandidateProviding)? = BundledEnglishCandidateProvider
-            .shared
+        continuationSuggestionProvider: any ContinuationSuggestionProviding =
+            DeferredContinuationSuggestionProvider.shared,
+        englishCandidateProvider: (any EnglishCandidateProviding)? =
+            DeferredEnglishCandidateProvider.shared
     ) {
         self.state = state
         self.candidateProvider = candidateProvider
@@ -247,6 +247,68 @@ public final class KeyboardController {
         self.typoCorrectionCandidateQuery = CandidateProviderTypoCorrectionQuery(
             candidateProvider: candidateProvider
         )
+        // PERF-106-PHASE1-001: default arguments must never evaluate the
+        // bundled ~249 KB JSON decode before the first frame. The lazy
+        // wrappers keep this constructor free of decode work; the actual
+        // load runs once, after the first frame, on a background queue.
+        scheduleDeferredLexiconLoadIfNeeded()
+    }
+
+    /// PERF-106-PHASE1-001: invoked on the main actor once the deferred
+    /// English/continuation lexicons finish their background decode. Used by
+    /// the extension UI to refresh visible candidates.
+    public var onDeferredLexiconsLoaded: (() -> Void)?
+
+    /// Schedules the one-shot background lexicon decode, but only when the
+    /// lazy default providers are installed. Explicitly injected providers
+    /// (tests, custom wordlists) are untouched. Idempotent and reload-safe:
+    /// after a memory-pressure release the next English refresh re-schedules.
+    func scheduleDeferredLexiconLoadIfNeeded() {
+        guard
+            let english = englishCandidateProvider as? DeferredEnglishCandidateProvider,
+            let continuation = continuationSuggestionProvider as? DeferredContinuationSuggestionProvider
+        else { return }
+
+        DeferredLexiconLoader.shared.schedule(
+            english: english,
+            continuation: continuation
+        ) { [weak self] in
+            guard let self else { return }
+            self.onDeferredLexiconsLoaded?()
+            // If the user was already typing in English (or an English
+            // passthrough page) while the decode ran, refresh the visible
+            // suggestions against the now-loaded wordlist.
+            guard self.state.inputMode == .english || self.isEnglishPassthrough else { return }
+            _ = self.refreshEnglishCandidates()
+        }
+    }
+
+    /// PERF-106-PHASE1-001: releases the rebuildable in-memory English and
+    /// continuation lookup tables when the keyboard is not actively in English
+    /// mode. Called from the extension's memory-warning path. This method never
+    /// touches `rimeEngine` — Rime shutdown/restart is forbidden there.
+    @discardableResult
+    public func releaseNonEssentialLexiconMemory() -> Bool {
+        let isEnglishActive = state.inputMode == .english || isEnglishPassthrough
+        guard !isEnglishActive else { return false }
+
+        var released = false
+        if let english = englishCandidateProvider as? DeferredEnglishCandidateProvider,
+            english.isLoaded
+        {
+            english.releaseForMemoryPressure()
+            released = true
+        }
+        if let continuation = continuationSuggestionProvider as? DeferredContinuationSuggestionProvider,
+            continuation.isLoaded
+        {
+            continuation.releaseForMemoryPressure()
+            released = true
+        }
+        // Allow the tables to be re-decoded on the next English refresh.
+        DeferredLexiconLoader.shared.markUnloadedAfterMemoryPressure()
+        _ = clearEnglishCandidates()
+        return released
     }
 
     /// 启用基于 CandidateProvider 的 RIME 适配器引擎。
