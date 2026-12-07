@@ -104,13 +104,19 @@ extension KeyboardViewController {
         pinKeyboardSurfaceForHeightAdjustment()
         view.layoutIfNeeded()
         guard let session = keyboardHeightAdjustmentSession,
-            let surface = keyboardHeightAdjustmentMaxSurfaceHeight()
+            let surface = keyboardHeightAdjustmentMaxSurfaceHeight(),
+            let maximum = keyboardHeightAdjustmentMaximum()
         else { return }
-        let chrome = surface - 4 * CGFloat(session.pendingRowHeight)
+        // chrome 是固定的非键盘行部分（含拼音路径条），与当前 pending 行高无关。
+        // 由 surface = chrome + 4 * maximum 反解；用 pending 会把 lineY 算成恒 0。
+        let chrome = surface - 4 * CGFloat(maximum)
+        let currentPreview = chrome + 4 * CGFloat(session.pendingRowHeight)
         let minimumPreview = chrome + 4 * CGFloat(KeyboardHeightSettings.minimumRowHeight)
         overlay.configureGuide(
-            lineY: surface - chrome - 4 * CGFloat(session.pendingRowHeight),
+            // pending < maximum 时，lineY = 4 * (maximum - pending)：留在真实键盘顶。
+            lineY: surface - currentPreview,
             minLineY: 0,
+            // 下拖夹在最矮键盘顶，绝不越过最小行高。
             maxLineY: max(0, surface - minimumPreview)
         )
         overlay.onDragCancelled = { [weak self] in self?.cancelKeyboardHeightDrag() }

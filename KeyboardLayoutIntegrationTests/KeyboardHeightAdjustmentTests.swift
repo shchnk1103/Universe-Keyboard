@@ -1040,6 +1040,49 @@ nonisolated extension KeyboardHeightAdjustmentTests {
     }
 }
 
+nonisolated extension KeyboardHeightAdjustmentTests {
+    /// r2: 坐标换算错误使 lineY 恒为 0，无法上拖且能越过最小行高。
+    @MainActor
+    func testUpwardDragIsPossibleWhenPendingIsBelowMaximum() throws {
+        let owner = makeOwner(saved: 60)
+        let window = attach(owner)
+        defer { window.isHidden = true }
+        _ = enter(owner)
+        layout(owner)
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+        let maximum = try XCTUnwrap(owner.keyboardHeightAdjustmentMaximum())
+        let initial = overlay.lineY
+        XCTAssertGreaterThan(initial, 0, "pending < maximum 时键盘顶必须留出上拖空间")
+        XCTAssertEqual(initial, CGFloat(4 * (maximum - 60)), accuracy: 0.001)
+
+        overlay.applyDragBegan(atY: initial)
+        overlay.applyDragMoved(toY: initial - 1)
+        XCTAssertEqual(overlay.lineY, initial - 1, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testDownwardDragNeverGoesBelowMinimumRowHeight() throws {
+        let owner = makeOwner(saved: 60)
+        let window = attach(owner)
+        defer { window.isHidden = true }
+        _ = enter(owner)
+        layout(owner)
+        let overlay = try XCTUnwrap(owner.keyboardHeightAdjustmentOverlay)
+        let maximum = try XCTUnwrap(owner.keyboardHeightAdjustmentMaximum())
+        let expectedFloor = CGFloat(4 * (maximum - KeyboardHeightSettings.minimumRowHeight))
+
+        overlay.applyDragBegan(atY: overlay.lineY)
+        overlay.applyDragMoved(toY: overlay.lineY + 1000)
+        XCTAssertEqual(overlay.lineY, overlay.maxLineY, accuracy: 0.001)
+        XCTAssertEqual(overlay.maxLineY, expectedFloor, accuracy: 0.001)
+        overlay.applyDragEnded(atY: overlay.maxLineY)
+        XCTAssertGreaterThanOrEqual(
+            owner.keyboardHeightAdjustmentSession?.pendingRowHeight ?? 0,
+            KeyboardHeightSettings.minimumRowHeight,
+            "松手换算出的行高不得低于最小行高")
+    }
+}
+
 @MainActor
 private enum HeightAdjustmentTestTokens {
     static var consumed: Set<UUID> = []
