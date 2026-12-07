@@ -114,4 +114,52 @@ extension KeyboardViewController {
             dismissExpandedCandidatePanel(animated: false)
         }
     }
+
+    // MARK: PERF-106-PHASE1-001 — memory & thermal telemetry
+
+    /// 有界 memory.warning 锚点：Tier A 字段（phys_footprint / available
+    /// memory / thermal / Low Power Mode），零用户输入。每个出现至多一条。
+    func recordMemoryWarningDiagnostic() {
+        var fields: [DiagnosticEvent.Field] = [
+            .count(.appearanceOrdinal, firstKeyAppearanceOrdinal)
+        ]
+        fields.append(contentsOf: ExtensionMemorySample.capture().diagnosticFields())
+        diagnosticsJournal.record(
+            code: .memoryWarning,
+            category: .general,
+            appearanceID: diagnosticsAppearanceID,
+            fields: fields
+        )
+    }
+
+    /// PERF-106-PHASE1-001：监听 thermalState 变化，.serious/.critical 时进入
+    /// 降级态。打字路径完全不受影响。selector-based 观察者让 deinit 可直接
+    /// removeObserver(self)。
+    func installThermalStateObservation() {
+        updateThermalDegradationState()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(thermalStateDidChange),
+            name: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil
+        )
+    }
+
+    @objc private func thermalStateDidChange() {
+        updateThermalDegradationState()
+    }
+
+    func updateThermalDegradationState() {
+        let degraded = ExtensionMemorySample.ThermalBucket(
+            thermalState: ProcessInfo.processInfo.thermalState
+        ).isElevated
+        guard degraded != isThermallyDegraded else { return }
+        isThermallyDegraded = degraded
+        if degraded {
+            Logger.shared.warning(
+                "thermal degradation enabled: serious/critical thermal state",
+                category: .general
+            )
+        }
+    }
 }

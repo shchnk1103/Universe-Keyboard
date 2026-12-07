@@ -457,8 +457,10 @@ extension KeyboardViewController {
                 CGPoint(x: 0, y: min(maxY, max(0, attributes.frame.minY - topPadding))), animated: false)
         }
         container.setRevealedHeight(KeyboardDesignTokens.CandidateBar.totalHeight)
+        // PERF-106-PHASE1-001: skip the reveal animation under thermal degradation.
         container.animateReveal(
-            to: panel.bounds.height, duration: KeyboardDesignTokens.ExpandedCandidates.expandDuration
+            to: panel.bounds.height,
+            duration: isThermallyDegraded ? 0 : KeyboardDesignTokens.ExpandedCandidates.expandDuration
         ) {}
     }
 
@@ -633,7 +635,8 @@ extension KeyboardViewController {
         deferredCandidatePrefetchMode = nil
         candidatePrefetchRequestSerial += 1
         updateExpandButtonAppearance()
-        dismissExpandedCandidatePanel(animated: true)
+        // PERF-106-PHASE1-001: thermal degradation collapses panel transitions.
+        dismissExpandedCandidatePanel(animated: !isThermallyDegraded)
         syncUI(with: effects)
     }
 }

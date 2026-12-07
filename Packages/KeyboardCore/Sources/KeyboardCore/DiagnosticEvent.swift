@@ -89,6 +89,9 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case t9CycleResult = "t9.cycle_result"
         /// 009 S1c: one T9 delete-path result (v7 only, typed payload).
         case t9DeletePath = "t9.delete_path"
+        /// PERF-106-PHASE1-001: one content-free memory-warning anchor carrying
+        /// the bounded memory/thermal fields. Rime lifecycle is never touched.
+        case memoryWarning = "memory.warning"
         /// REL-105-D3B: main-App drag-end commitIntensity entry (instrumentation only).
         case hapticCompletionCommit = "haptic.completion_commit"
         /// REL-105-D3B: main-App silent-gate exit in commitIntensity (haptic disabled).
@@ -182,6 +185,12 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         /// REL-106: 1 for the first appearance of the process, 2+ afterwards.
         /// Clamped to 1...255 so "255" means "255+".
         case appearanceOrdinal = "appearance_ordinal"
+        /// PERF-106-PHASE1-001: process phys_footprint in whole megabytes,
+        /// clamped to 0...4095 (Tier A bounded, content-free).
+        case physFootprintMB = "phys_footprint_mb"
+        /// PERF-106-PHASE1-001: os_proc_available_memory() headroom in whole
+        /// megabytes, clamped to 0...4095 (Tier A bounded, content-free).
+        case availableMemoryMB = "available_memory_mb"
     }
 
     public enum DurationMetric: String, Codable, CaseIterable, Sendable {
@@ -550,6 +559,11 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case prewarmed = "prewarmed"
         /// REL-106: the prewarm class could be determined (the S0 anchor is valid).
         case prewarmDetermined = "prewarm_determined"
+        /// PERF-106-PHASE1-001: thermalState was .serious or .critical at the
+        /// anchor (content-free, bounded).
+        case thermalElevated = "thermal_elevated"
+        /// PERF-106-PHASE1-001: Low Power Mode was enabled at the anchor.
+        case lowPowerModeEnabled = "low_power_mode_enabled"
     }
 
     /// Content-free vertical bucket used by the Debug candidate touch probe.
@@ -1532,8 +1546,16 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         .dictionaryLoad,
     ]
 
-    static let firstKeyCountMetrics: Set<CountMetric> = [.appearanceOrdinal]
-    static let firstKeyFlags: Set<Flag> = [.prewarmed, .prewarmDetermined]
+    // PERF-106-PHASE1-001 code-r2 (F1, option a): the memory/thermal sample
+    // rides on the Tier A anchors, so its four bounded fields join the v7
+    // first-key vocabulary. Counts and flags stay clamped/bounded by
+    // `ExtensionMemorySample` (0...4095 MB; booleans).
+    static let firstKeyCountMetrics: Set<CountMetric> = [
+        .appearanceOrdinal, .physFootprintMB, .availableMemoryMB,
+    ]
+    static let firstKeyFlags: Set<Flag> = [
+        .prewarmed, .prewarmDetermined, .thermalElevated, .lowPowerModeEnabled,
+    ]
     static let firstKeyReasons: Set<Reason> = [.prewarmUnknown]
 
     /// `appearance_ordinal` is clamped, not rejected: 255 means "255+".
@@ -1623,12 +1645,20 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             return (slot, .duration(name, milliseconds))
         case let .count(.appearanceOrdinal, value):
             return (20, .count(.appearanceOrdinal, clampAppearanceOrdinal(value)))
+        case let .count(.physFootprintMB, value):
+            return (25, .count(.physFootprintMB, value))
+        case let .count(.availableMemoryMB, value):
+            return (26, .count(.availableMemoryMB, value))
         case .count:
             return nil
         case let .flag(.prewarmed, value):
             return (21, .flag(.prewarmed, value))
         case let .flag(.prewarmDetermined, value):
             return (22, .flag(.prewarmDetermined, value))
+        case let .flag(.thermalElevated, value):
+            return (27, .flag(.thermalElevated, value))
+        case let .flag(.lowPowerModeEnabled, value):
+            return (28, .flag(.lowPowerModeEnabled, value))
         case .flag:
             return nil
         case let .reason(reason):
