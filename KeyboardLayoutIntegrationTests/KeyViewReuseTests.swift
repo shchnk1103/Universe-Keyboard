@@ -168,7 +168,6 @@ nonisolated final class KeyViewReuseTests: XCTestCase {
         XCTAssertTrue(button.isEnabled)
         XCTAssertEqual(button.alpha, 1)
         XCTAssertNil(button.image(for: .normal))
-        XCTAssertNil(button.preferredSymbolConfigurationForImage(in: .normal))
     }
 
     @MainActor

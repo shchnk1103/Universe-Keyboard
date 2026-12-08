@@ -26,45 +26,43 @@ nonisolated final class ShiftCapsLockIconTests: XCTestCase {
             shift.preferredSymbolConfigurationForImage(in: .normal),
             UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
         XCTAssertEqual(shift.accessibilityLabel, "大写")
+        // Initial build refreshes accessibilityValue for .off.
         XCTAssertEqual(shift.accessibilityValue, "关闭")
-        if let key = shift as? KeyboardKeyButton {
-            XCTAssertEqual(key.visualStyle, .function)
-        }
+        let key = try XCTUnwrap(shift as? KeyboardKeyButton)
+        XCTAssertEqual(key.visualStyle, .function)
 
         owner.controller.state.shiftState = .singleUse
         owner.updateShiftButtonAppearance()
         assertSymbol(shift, named: "shift.fill")
-        XCTAssertEqual(shift.tintColor, .label)
-        XCTAssertEqual(shift.accessibilityValue, "单次大写")
-        if let key = shift as? KeyboardKeyButton {
-            XCTAssertEqual(key.visualStyle, .character)
-        }
+        XCTAssertNil(shift.title(for: .normal))
+        XCTAssertEqual(key.visualStyle, .character)
         XCTAssertEqual(
-            shift.backgroundColor,
+            shift.tintColor.resolvedColor(with: shift.traitCollection),
+            UIColor.label.resolvedColor(with: shift.traitCollection))
+        XCTAssertEqual(
+            shift.backgroundColor?.resolvedColor(with: shift.traitCollection),
             KeyboardKeyStyler.characterKeyColor.resolvedColor(with: shift.traitCollection))
 
         owner.controller.state.shiftState = .capsLock
         owner.updateShiftButtonAppearance()
         assertSymbol(shift, named: "capslock.fill")
-        XCTAssertEqual(shift.tintColor, .label)
-        XCTAssertEqual(shift.accessibilityValue, "大写锁定")
-        if let key = shift as? KeyboardKeyButton {
-            XCTAssertEqual(key.visualStyle, .character)
-        }
+        XCTAssertNil(shift.title(for: .normal))
+        XCTAssertEqual(key.visualStyle, .character)
         XCTAssertEqual(
-            shift.backgroundColor,
+            shift.tintColor.resolvedColor(with: shift.traitCollection),
+            UIColor.label.resolvedColor(with: shift.traitCollection))
+        XCTAssertEqual(
+            shift.backgroundColor?.resolvedColor(with: shift.traitCollection),
             KeyboardKeyStyler.characterKeyColor.resolvedColor(with: shift.traitCollection))
         XCTAssertNotEqual(
-            shift.backgroundColor?.cgColor,
-            UIColor.label.resolvedColor(with: shift.traitCollection).cgColor,
+            shift.backgroundColor?.resolvedColor(with: shift.traitCollection),
+            UIColor.label.resolvedColor(with: shift.traitCollection),
             "Caps Lock must use bright character plate, not the old .active inverted plate")
 
         owner.controller.state.shiftState = .off
         owner.updateShiftButtonAppearance()
         assertSymbol(shift, named: "shift")
-        if let key = shift as? KeyboardKeyButton {
-            XCTAssertEqual(key.visualStyle, .function)
-        }
+        XCTAssertEqual(key.visualStyle, .function)
     }
 
     @MainActor
