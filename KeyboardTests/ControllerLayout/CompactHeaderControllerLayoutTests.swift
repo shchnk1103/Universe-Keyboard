@@ -988,6 +988,45 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testRestoreCompactReadingPositionSkipsReloadWhenCandidatesUnchanged() throws {
+        let animations = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(animations) }
+
+        let sut = makeController(width: 390, nineKey: true)
+        seedReadingCandidates(sut, count: 40)
+        let compact = try XCTUnwrap(sut.candidateCollectionView)
+        sut.toggleCandidateExpand()
+        layout(sut)
+        let panel = try XCTUnwrap(sut.candidateExpandedPanel as? ExpandedCandidatePanelContainerView)
+        XCTAssertEqual(panel.readingPosition?.snapshot, sut.currentCandidateReadingSnapshot)
+        XCTAssertEqual(compact.numberOfItems(inSection: 0), sut.presentedCandidates.count)
+
+        // Unchanged candidates: dismiss-start must not force reloadData/layoutIfNeeded.
+        let skip = sut.restoreCompactReadingPosition(from: panel, reloadIfNeeded: false)
+        XCTAssertFalse(skip.didReloadSynchronously)
+        XCTAssertFalse(skip.needsDeferredReload)
+        XCTAssertEqual(compact.numberOfItems(inSection: 0), sut.presentedCandidates.count)
+
+        // Count mismatch while snapshot still matches: defer reload off dismiss-start.
+        sut.accumulatedCandidates = Array(sut.accumulatedCandidates.prefix(10))
+        let deferred = sut.restoreCompactReadingPosition(from: panel, reloadIfNeeded: false)
+        XCTAssertFalse(deferred.didReloadSynchronously)
+        XCTAssertTrue(deferred.needsDeferredReload)
+
+        let finished = sut.restoreCompactReadingPosition(from: panel, reloadIfNeeded: true)
+        XCTAssertTrue(finished.didReloadSynchronously)
+        XCTAssertFalse(finished.needsDeferredReload)
+        XCTAssertEqual(compact.numberOfItems(inSection: 0), sut.presentedCandidates.count)
+
+        sut.isCandidateExpanded = false
+        sut.dismissExpandedCandidatePanel(animated: false)
+        layout(sut)
+        XCTAssertNil(sut.candidateExpandedPanel)
+        XCTAssertFalse(sut.candidateBar.isHidden)
+    }
+
+    @MainActor
     private func makeController(width: CGFloat, nineKey: Bool, hasPath: Bool = false, stickyEmpty: Bool = false)
         -> KeyboardViewController
     {

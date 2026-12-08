@@ -86,8 +86,12 @@ final class T9NumberPadTests: XCTestCase {
     func testShortcutSetIsExactAndGated() {
         XCTAssertEqual(
             T9NumberPadLayout.shortcutSymbols,
-            ["/", "%", ":", "×", "÷", "=", "#", "¥", "$", "~", "—", "(", ")", "℃", "±", "‰", "°", "、"])
-        XCTAssertEqual(Set(T9NumberPadLayout.shortcutSymbols).count, 18)
+            [
+                "/", "%", ":", "×", "÷", "=", "#", "¥", "$", "~", "—", "(", ")", "℃", "±", "‰", "°",
+                "、", "*", "^", "<", ">", "[", "]", "{", "}", "_", ";", "\"", "'",
+            ])
+        XCTAssertEqual(Set(T9NumberPadLayout.shortcutSymbols).count, 30)
+        XCTAssertTrue(T9NumberPadLayout.shortcutSymbols.allSatisfy { $0.unicodeScalars.count == 1 })
         // 不与数字主面板已有按键（@ + - .）重复
         let mainPanelTitles = Set(T9NumberPadLayout.columns.flatMap { $0 }.flatMap { $0 }.map(\.title))
         XCTAssertTrue(Set(T9NumberPadLayout.shortcutSymbols).isDisjoint(with: mainPanelTitles))

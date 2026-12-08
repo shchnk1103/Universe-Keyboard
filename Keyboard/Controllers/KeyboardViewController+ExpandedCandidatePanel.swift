@@ -471,9 +471,15 @@ extension KeyboardViewController {
             expandedCandidateCollectionView = nil
             return
         }
-        restoreCompactReadingPosition(from: panel)
+        // Never reload/layout the compact bar synchronously at dismiss-start — that hitch
+        // races the collapse reveal. Skip reload when candidates are unchanged; otherwise
+        // finish reload+offset in the completion below.
+        let restore = restoreCompactReadingPosition(from: panel, reloadIfNeeded: false)
         let completion = { [weak self, weak panel] in
             guard let self, let panel, self.candidateExpandedPanel === panel else { return }
+            if restore.needsDeferredReload {
+                _ = self.restoreCompactReadingPosition(from: panel, reloadIfNeeded: true)
+            }
             panel.restoreCoveredAccessibility()
             panel.removeFromSuperview()
             self.candidateExpandedPanel = nil
