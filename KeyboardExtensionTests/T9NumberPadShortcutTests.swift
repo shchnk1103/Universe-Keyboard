@@ -7,7 +7,10 @@ nonisolated final class T9NumberPadShortcutTests: XCTestCase {
     func testShortcutSymbolsMatchFrozenSetExactly() {
         XCTAssertEqual(
             T9NumberPadLayout.shortcutSymbols,
-            ["/", "%", ":", "×", "÷", "=", "#", "¥", "$", "~", "—", "(", ")", "℃", "±", "‰", "°", "、"])
+            [
+                "/", "%", ":", "×", "÷", "=", "#", "¥", "$", "~", "—", "(", ")", "℃", "±", "‰", "°",
+                "、", "*", "^", "<", ">", "[", "]", "{", "}", "_", ";", "\"", "'",
+            ])
     }
 
     func testSpaceKeyInLayoutInstallsCursorLongPress() {
