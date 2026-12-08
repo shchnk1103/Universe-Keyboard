@@ -1,3 +1,4 @@
+import RimeBridgeObjC
 import XCTest
 
 @testable import KeyboardCore
@@ -71,6 +72,47 @@ final class PredictContinuationAdapterTests: XCTestCase {
             Fixture.missing, Fixture.database,
         ])
         XCTAssertEqual(provider.suggestions(for: "键盘", limit: 8), ["布局"])
+    }
+
+    func testGeneratedDatabaseFirstQueryLatencyAndResidentDelta() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let database = root.appendingPathComponent("Universe Keyboard/RimeBuiltin/predict.db")
+        guard FileManager.default.fileExists(atPath: database.path) else {
+            throw XCTSkip("generated predict.db is not present in this checkout")
+        }
+
+        let reader = RimePredictDbReader()
+        let before = try Self.residentSize()
+        let started = CFAbsoluteTimeGetCurrent()
+        XCTAssertTrue(reader.loadFile(atPath: database.path))
+        _ = reader.lookupCandidates(forKey: "今天", limit: 8)
+        let firstQueryMilliseconds = (CFAbsoluteTimeGetCurrent() - started) * 1_000
+        let after = try Self.residentSize()
+        let fileBytes = (try? FileManager.default.attributesOfItem(atPath: database.path)[.size] as? Int) ?? nil
+        let latency = String(format: "%.3f", firstQueryMilliseconds)
+        print(
+            "PREDICT_DB_FIRST_QUERY_MS=\(latency) "
+                + "PREDICT_DB_RESIDENT_DELTA_BYTES=\(after - before) "
+                + "PREDICT_DB_FILE_BYTES=\(fileBytes ?? 0)"
+        )
+        reader.close()
+    }
+
+    private static func residentSize() throws -> Int {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(
+            MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size
+        )
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else {
+            throw NSError(domain: "mach_task_basic_info", code: Int(result))
+        }
+        return Int(info.resident_size)
     }
 
     func testHundredConcurrentLookupsNeverTear() {
