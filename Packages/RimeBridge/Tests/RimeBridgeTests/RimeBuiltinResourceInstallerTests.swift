@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import KeyboardCore
 import XCTest
 
 @testable import RimeBridge
@@ -1192,6 +1193,168 @@ final class RimeBuiltinResourceInstallerTests: XCTestCase {
                 userDataURL: runtime.userDir
             )
         )
+    }
+
+    // MARK: - RIME-PERF-107-P2-NOOP-001: hash-gated unchanged-generation skip
+
+    /// Matching generation + compatible derived T9 + matching overlay receipt:
+    /// the second install moves nothing and leaves the live bytes untouched.
+    func testMatchingGenerationSkipsInstallationAndPerformsZeroMoves() throws {
+        let fixture = try Self.makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let rimeRoot = fixture.root.appendingPathComponent("runtime", isDirectory: true)
+        let installer = RimeBuiltinResourceInstaller()
+        let first = try installer.install(sourceRoot: fixture.source, rimeRoot: rimeRoot)
+        try installMatchingAuxiliaryState(
+            installer: installer, source: fixture.source, rimeRoot: rimeRoot)
+
+        let shared = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        let before = try installedFileIdentities(under: shared)
+        let receiptURL = rimeRoot.appendingPathComponent(
+            RimeBuiltinResourceInstaller.resourceReceiptFileName)
+        let receiptBefore = try Data(contentsOf: receiptURL)
+
+        // A no-op callback keeps the overlay receipt in place, exactly like a
+        // production caller whose overlays are already synced.
+        let second = try installer.install(
+            sourceRoot: fixture.source,
+            rimeRoot: rimeRoot,
+            afterInstallingResources: {}
+        )
+
+        XCTAssertEqual(second, first, "the skip must report the staged generation")
+        let after = try installedFileIdentities(under: shared)
+        XCTAssertEqual(after, before, "every live file must keep its identity and bytes")
+        XCTAssertEqual(try Data(contentsOf: receiptURL), receiptBefore)
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: rimeRoot.path)
+                .filter { $0.hasPrefix(".builtin-staging-") || $0.hasPrefix(".builtin-backup-") },
+            [],
+            "a skip must not leave staging or backup directories behind")
+    }
+
+    /// Overlay bytes no longer match the overlay receipt: full install runs.
+    func testOverlayByteDriftForcesFullInstall() throws {
+        let fixture = try Self.makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let rimeRoot = fixture.root.appendingPathComponent("runtime", isDirectory: true)
+        let installer = RimeBuiltinResourceInstaller()
+        _ = try installer.install(sourceRoot: fixture.source, rimeRoot: rimeRoot)
+        try installMatchingAuxiliaryState(
+            installer: installer, source: fixture.source, rimeRoot: rimeRoot)
+
+        let overlay = rimeRoot.appendingPathComponent("user/default.custom.yaml")
+        let original = try Data(contentsOf: overlay)
+        try Data(repeating: 0x7A, count: original.count).write(to: overlay)
+
+        let shared = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        let before = try installedFileIdentities(under: shared)
+        _ = try installer.install(
+            sourceRoot: fixture.source, rimeRoot: rimeRoot, afterInstallingResources: {})
+        XCTAssertNotEqual(
+            try installedFileIdentities(under: shared), before,
+            "overlay drift must fall through to the full install path")
+    }
+
+    /// A decodable receipt whose own manifest hash no longer matches its
+    /// embedded manifest is tampered: full install, live generation repaired.
+    func testTamperedReceiptRunsFullInstallInsteadOfSkip() throws {
+        let fixture = try Self.makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let rimeRoot = fixture.root.appendingPathComponent("runtime", isDirectory: true)
+        let installer = RimeBuiltinResourceInstaller()
+        _ = try installer.install(sourceRoot: fixture.source, rimeRoot: rimeRoot)
+        try installMatchingAuxiliaryState(
+            installer: installer, source: fixture.source, rimeRoot: rimeRoot)
+
+        let receiptURL = rimeRoot.appendingPathComponent(
+            RimeBuiltinResourceInstaller.resourceReceiptFileName)
+        var json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL))
+                as? [String: Any])
+        json["manifestSHA256"] = String(repeating: "d", count: 64)
+        try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+            .write(to: receiptURL)
+
+        let shared = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        let before = try installedFileIdentities(under: shared)
+        let result = try installer.install(
+            sourceRoot: fixture.source, rimeRoot: rimeRoot, afterInstallingResources: {})
+        XCTAssertEqual(result.generationID, "fixture-v1")
+        XCTAssertNotEqual(
+            try installedFileIdentities(under: shared), before,
+            "a tampered receipt must not authorize a skip")
+        // The repaired receipt is self-consistent again.
+        XCTAssertNoThrow(try installer.validateInstalledResources(rimeRoot: rimeRoot))
+    }
+
+    /// A truncated receipt is unknown ownership: throw, and touch nothing.
+    func testTruncatedReceiptThrowsBeforeAnyRuntimeMutation() throws {
+        let fixture = try Self.makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let rimeRoot = fixture.root.appendingPathComponent("runtime", isDirectory: true)
+        let installer = RimeBuiltinResourceInstaller()
+        _ = try installer.install(sourceRoot: fixture.source, rimeRoot: rimeRoot)
+        let receiptURL = rimeRoot.appendingPathComponent(
+            RimeBuiltinResourceInstaller.resourceReceiptFileName)
+        let full = try Data(contentsOf: receiptURL)
+        try full.prefix(full.count / 2).write(to: receiptURL)
+
+        let shared = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        let before = try installedFileIdentities(under: shared)
+        XCTAssertThrowsError(
+            try installer.install(sourceRoot: fixture.source, rimeRoot: rimeRoot)
+        ) { error in
+            XCTAssertEqual(
+                error as? RimeBuiltinResourceInstaller.InstallationError,
+                .manifestInvalid)
+        }
+        XCTAssertEqual(
+            try installedFileIdentities(under: shared), before,
+            "a truncated receipt must not mutate the live runtime")
+    }
+
+    /// Installs the real derived T9 schema, the two overlays and their receipt
+    /// so the unchanged-generation gate can pass.
+    private func installMatchingAuxiliaryState(
+        installer: RimeBuiltinResourceInstaller,
+        source: URL,
+        rimeRoot: URL
+    ) throws {
+        let userRoot = rimeRoot.appendingPathComponent("user", isDirectory: true)
+        try FileManager.default.createDirectory(at: userRoot, withIntermediateDirectories: true)
+        for path in RimeBuiltinResourceInstaller.requiredOverlayPaths {
+            try Data("overlay:\(path)".utf8).write(to: userRoot.appendingPathComponent(path))
+        }
+        try installer.recordOverlayReceipt(rimeRoot: rimeRoot, userDataURL: userRoot)
+
+        var repository = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { repository.deleteLastPathComponent() }
+        let bundledSchema = try Data(
+            contentsOf: repository.appendingPathComponent(
+                "Universe Keyboard/RimeBuiltin/luna_pinyin.schema.yaml"))
+        let derived = try LunaT9SchemaCompatibility.rewrite(bundledSchema)
+        try derived.write(
+            to: rimeRoot.appendingPathComponent(LunaT9DeploymentSupport.derivedPath))
+    }
+
+    /// Identity (inode) plus size for every manifest-owned file. Moves change
+    /// inodes; a skip changes nothing.
+    private func installedFileIdentities(under shared: URL) throws -> [String: String] {
+        let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey]
+        var identities: [String: String] = [:]
+        let enumerator = FileManager.default.enumerator(
+            at: shared, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles])
+        while let url = enumerator?.nextObject() as? URL {
+            let values = try url.resourceValues(forKeys: Set(keys + [.isRegularFileKey]))
+            guard values.isRegularFile == true else { continue }
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            let inode = (attributes[.systemFileNumber] as? NSNumber)?.stringValue ?? "?"
+            let relative = url.path.replacingOccurrences(of: shared.path + "/", with: "")
+            identities[relative] = "\(inode):\(values.fileSize ?? -1)"
+        }
+        return identities
     }
 
     static func makeFixture(
