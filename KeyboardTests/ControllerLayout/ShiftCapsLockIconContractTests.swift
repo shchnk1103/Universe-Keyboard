@@ -6,7 +6,7 @@ import XCTest
 
 /// UI-106-CAPSLOCK-ICON-001: 26-key Shift / Caps Lock uses SF Symbols
 /// (`shift` / `shift.fill` / `capslock.fill`) with Option 1 bright-plate styling.
-final class ShiftCapsLockIconContractTests: XCTestCase {
+nonisolated final class ShiftCapsLockIconContractTests: XCTestCase {
     @MainActor
     func testShiftButtonUsesOption1SFSymbolsAndBrightActivePlates() throws {
         let sut = KeyboardViewController()
