@@ -70,6 +70,16 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         removeTarget(nil, action: nil, for: .touchCancel)
         gestureRecognizers?.forEach { removeGestureRecognizer($0) }
         viewWithTag(KeyboardKeyFaceFactory.shuangpinSublegendTag)?.removeFromSuperview()
+        // Drop self-owned constant size constraints (function keys carry
+        // `width == 46/78` from the weighted-row builder). Leaving them active
+        // would fight the equal-width row the button is recycled into.
+        for constraint in constraints where constraint.isActive {
+            guard constraint.secondItem == nil,
+                constraint.firstItem === self,
+                constraint.firstAttribute == .width || constraint.firstAttribute == .height
+            else { continue }
+            constraint.isActive = false
+        }
         setTitle(nil, for: .normal)
         setAttributedTitle(nil, for: .normal)
         accessibilityIdentifier = nil

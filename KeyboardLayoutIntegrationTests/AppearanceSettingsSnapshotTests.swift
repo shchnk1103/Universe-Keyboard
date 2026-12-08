@@ -85,9 +85,9 @@ nonisolated final class AppearanceSettingsSnapshotTests: XCTestCase {
 /// reads. Only touched from the main-actor test body.
 @MainActor
 private final class SnapshotReadProbe {
-    private let defaults: UserDefaults
-    private(set) var snapshotLoads = 0
-    private(set) var keyedReads = 0
+    let defaults: UserDefaults
+    var snapshotLoads = 0
+    var keyedReads = 0
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
