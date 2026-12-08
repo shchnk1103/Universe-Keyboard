@@ -13,6 +13,21 @@ import os
 // reloadKeyboard); the T/S row rides PR1's RimeSessionCommandGateway with the
 // three-state rollback (r3 §5.1). PR1 pipeline/bridge files are untouched.
 
+/// Layer chrome snapshot for a covered `KeyboardKeyButton` under the open
+/// quick menu. Shadow and border must be restored exactly on teardown so a
+/// layout switch does not leave keys without styler defaults.
+final class QuickMenuCoveredKeyLayerSnapshot {
+    weak var view: UIView?
+    let shadowOpacity: Float
+    let borderWidth: CGFloat
+
+    init(view: UIView, shadowOpacity: Float, borderWidth: CGFloat) {
+        self.view = view
+        self.shadowOpacity = shadowOpacity
+        self.borderWidth = borderWidth
+    }
+}
+
 /// Visibility snapshot for key rows covered by the open quick menu. Restoring
 /// these fields is what keeps a layout switch from leaving an empty tray.
 final class QuickMenuCoveredKeyRowSnapshot {
@@ -20,12 +35,17 @@ final class QuickMenuCoveredKeyRowSnapshot {
     let isHidden: Bool
     let alpha: CGFloat
     let isUserInteractionEnabled: Bool
+    let keyLayers: [QuickMenuCoveredKeyLayerSnapshot]
 
-    init(view: UIView, isHidden: Bool, alpha: CGFloat, isUserInteractionEnabled: Bool) {
+    init(
+        view: UIView, isHidden: Bool, alpha: CGFloat, isUserInteractionEnabled: Bool,
+        keyLayers: [QuickMenuCoveredKeyLayerSnapshot] = []
+    ) {
         self.view = view
         self.isHidden = isHidden
         self.alpha = alpha
         self.isUserInteractionEnabled = isUserInteractionEnabled
+        self.keyLayers = keyLayers
     }
 }
 
@@ -221,16 +241,15 @@ extension KeyboardViewController {
     private func hideQuickMenuCoveredKeyRows() -> [QuickMenuCoveredKeyRowSnapshot] {
         guard let rootStack else { return [] }
         let covered = rootStack.arrangedSubviews.filter { !isQuickMenuChromeRow($0) }
-        let snapshots = covered.map {
-            QuickMenuCoveredKeyRowSnapshot(
-                view: $0, isHidden: $0.isHidden, alpha: $0.alpha,
-                isUserInteractionEnabled: $0.isUserInteractionEnabled)
-        }
-        for row in covered {
+        return covered.map { row in
+            let keyLayers = snapshotAndZeroCoveredKeyLayers(in: row)
+            let snapshot = QuickMenuCoveredKeyRowSnapshot(
+                view: row, isHidden: row.isHidden, alpha: row.alpha,
+                isUserInteractionEnabled: row.isUserInteractionEnabled, keyLayers: keyLayers)
             row.alpha = 0
             row.isUserInteractionEnabled = false
+            return snapshot
         }
-        return snapshots
     }
 
     private func restoreQuickMenuCoveredKeyRows(_ snapshots: [QuickMenuCoveredKeyRowSnapshot]) {
@@ -239,7 +258,35 @@ extension KeyboardViewController {
             view.isHidden = snapshot.isHidden
             view.alpha = snapshot.alpha
             view.isUserInteractionEnabled = snapshot.isUserInteractionEnabled
+            for keyLayer in snapshot.keyLayers {
+                guard let keyView = keyLayer.view else { continue }
+                keyView.layer.shadowOpacity = keyLayer.shadowOpacity
+                keyView.layer.borderWidth = keyLayer.borderWidth
+            }
         }
+    }
+
+    /// Walk covered row subtrees and clear key-button layer chrome that can
+    /// paint a full-width dark band through the clear Liquid Glass scrim.
+    private func snapshotAndZeroCoveredKeyLayers(in root: UIView) -> [QuickMenuCoveredKeyLayerSnapshot] {
+        var snapshots: [QuickMenuCoveredKeyLayerSnapshot] = []
+        func walk(_ view: UIView) {
+            if view is KeyboardKeyButton {
+                let borderWidth = view.layer.borderWidth
+                snapshots.append(
+                    QuickMenuCoveredKeyLayerSnapshot(
+                        view: view, shadowOpacity: view.layer.shadowOpacity, borderWidth: borderWidth))
+                view.layer.shadowOpacity = 0
+                if borderWidth > 0 {
+                    view.layer.borderWidth = 0
+                }
+            }
+            for child in view.subviews {
+                walk(child)
+            }
+        }
+        walk(root)
+        return snapshots
     }
 
     private func isQuickMenuChromeRow(_ view: UIView) -> Bool {
