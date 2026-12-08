@@ -98,6 +98,13 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         activeRolloverTouchID = nil
         didEmitRolloverDragExit = false
         isSuppressingTrackingTouchUpInsideInsert = false
+        // Visual state the previous page may have left behind (menu overlays
+        // dim or disable key rows; a shift press keeps a highlighted state).
+        isEnabled = true
+        alpha = 1
+        isHighlighted = false
+        isSelected = false
+        transform = .identity
     }
 
     public var ordinaryRolloverSourceButton: KeyboardKeyButton? {
