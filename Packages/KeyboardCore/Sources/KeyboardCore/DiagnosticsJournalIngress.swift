@@ -312,12 +312,21 @@ public final class DiagnosticsJournalIngress: Sendable {
         /// `.completed` 只表示未取消的正常终结；`.cancelled` 表示等待被取消，
         /// 不证明任何票终结，也不能计入 appended。
         internal func flushAndWaitForTesting() async -> DiagnosticsJournalFlushBarrierOutcome {
+            let nextWaiterID = pending.withLock { $0.nextWaiterID }
+            if nextWaiterID >= UInt64.max {
+                // BUG-105-APP-LAUNCH-CRASH-001 P1: waiter ID 不回绕。耗尽本应只发生在测试进程里，
+                // 但这里不再用 precondition 让进程崩溃：放弃本次等待、保留未终结票据，并记录警告。
+                // 拒绝等待与 `.completed` 语义相容：它不声称任何票已终结。
+                Logger.shared.warning(
+                    "diagnostics journal flush waiter IDs exhausted; wait abandoned",
+                    category: .general
+                )
+                return .completed
+            }
             let registration: WaitRegistration? = pending.withLock { state in
                 let limit = state.nextTicket &- 1
                 let unfinished = state.openTickets.filter { $0 <= limit }
                 guard !unfinished.isEmpty else { return nil }
-                // waiter ID 不回绕。耗尽只可能发生在测试进程里，直接停住而不是复用旧 waiter。
-                precondition(state.nextWaiterID < UInt64.max, "flush waiter IDs must not wrap")
                 let id = state.nextWaiterID
                 state.nextWaiterID += 1
                 state.waiters[id] = WaiterRecord(unfinished: unfinished)

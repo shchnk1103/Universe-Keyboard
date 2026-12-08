@@ -157,11 +157,17 @@ private struct LicenseDetailsSections: View {
                     Label(document.title, systemImage: "doc.plaintext")
                 }
             }
-            Link(destination: license.sourceURL) {
-                Label(String(localized: "查看上游项目"), systemImage: "arrow.up.right.square")
+            // Disclosure links are optional: an unparsable literal drops the row instead
+            // of trapping (BUG-105-APP-LAUNCH-CRASH-001 P1).
+            if let sourceURL = license.sourceURL {
+                Link(destination: sourceURL) {
+                    Label(String(localized: "查看上游项目"), systemImage: "arrow.up.right.square")
+                }
             }
-            Link(destination: license.licenseURL) {
-                Label(String(localized: "查看完整许可证原文"), systemImage: "doc.text")
+            if let licenseURL = license.licenseURL {
+                Link(destination: licenseURL) {
+                    Label(String(localized: "查看完整许可证原文"), systemImage: "doc.text")
+                }
             }
         } header: {
             Text(String(localized: "原始资料"))

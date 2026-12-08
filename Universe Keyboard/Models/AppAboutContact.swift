@@ -8,8 +8,16 @@ enum AppAboutContact: Sendable {
     nonisolated static let icpFilingNumber: String? = "浙ICP备2026098735号"
     nonisolated static let icpFilingLookupURLString = "https://beian.miit.gov.cn/"
 
-    nonisolated static var icpFilingLookupURL: URL {
-        URL(string: icpFilingLookupURLString)!
+    /// Total URL construction: a malformed literal yields `nil` and the caller omits the
+    /// row instead of trapping (BUG-105-APP-LAUNCH-CRASH-001 P1).
+    nonisolated static func parseURL(_ string: String) -> URL? {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return URL(string: trimmed)
+    }
+
+    nonisolated static var icpFilingLookupURL: URL? {
+        parseURL(icpFilingLookupURLString)
     }
 
     nonisolated static func icpFilingDisplayText(_ number: String?) -> String? {
@@ -19,8 +27,8 @@ enum AppAboutContact: Sendable {
         return text
     }
 
-    nonisolated static var xiaohongshuURL: URL {
-        URL(string: xiaohongshuURLString)!
+    nonisolated static var xiaohongshuURL: URL? {
+        parseURL(xiaohongshuURLString)
     }
 
     nonisolated static func feedbackMailSubject(version: String, build: String) -> String {

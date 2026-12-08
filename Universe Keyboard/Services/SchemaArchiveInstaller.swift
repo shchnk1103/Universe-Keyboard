@@ -57,6 +57,19 @@ protocol SchemaArchiveInstalling: AnyObject {
     /// transactions may call this method. `pendingSchemaID` names a schema
     /// installed by this deployment whose installed flag is not yet persisted.
     func deploymentDirectories(pendingSchemaID: String?) throws -> SchemaDeploymentDirectories
+    /// Launch-path variant of `deploymentDirectories(pendingSchemaID:)`.
+    ///
+    /// The built-in closure is staged, copied and SHA-256 validated twice; that work must
+    /// not run on `@MainActor` inside the launch window (BUG-105-APP-LAUNCH-CRASH-001).
+    /// The production installer moves it onto a detached `.utility` task. Test doubles keep
+    /// their synchronous behaviour through the default implementation below.
+    func deploymentDirectoriesOffMain(pendingSchemaID: String?) async throws -> SchemaDeploymentDirectories
+}
+
+extension SchemaArchiveInstalling {
+    func deploymentDirectoriesOffMain(pendingSchemaID: String?) async throws -> SchemaDeploymentDirectories {
+        try deploymentDirectories(pendingSchemaID: pendingSchemaID)
+    }
 }
 
 extension SchemaArchiveInstalling {
@@ -380,6 +393,24 @@ final class SharedContainerSchemaArchiveInstaller: SchemaArchiveInstalling {
             resourceBundle: .main,
             pendingSchemaID: pendingSchemaID
         )
+        return SchemaDeploymentDirectories(
+            sharedDataURL: URL(fileURLWithPath: prepared.sharedDir),
+            userDataURL: URL(fileURLWithPath: prepared.userDir)
+        )
+    }
+
+    /// Runs the whole staging/copy/hash/install transaction off `@MainActor`.
+    ///
+    /// `RimeConfigManager.prepareDirectories` and `RimeBuiltinResourceInstaller` are
+    /// nonisolated and take only value inputs, so the work is safe to move; what must not
+    /// happen is starting it on the main actor and blocking the first frames of launch.
+    func deploymentDirectoriesOffMain(pendingSchemaID: String?) async throws -> SchemaDeploymentDirectories {
+        let prepared = try await Task.detached(priority: .utility) {
+            try RimeConfigManager.prepareDirectories(
+                resourceBundle: .main,
+                pendingSchemaID: pendingSchemaID
+            )
+        }.value
         return SchemaDeploymentDirectories(
             sharedDataURL: URL(fileURLWithPath: prepared.sharedDir),
             userDataURL: URL(fileURLWithPath: prepared.userDir)
