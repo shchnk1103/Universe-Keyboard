@@ -207,6 +207,277 @@ final class LunaT9ProductionDeploymentTests: XCTestCase {
         XCTAssertEqual(userdbState(user), before)
     }
 
+    /// Records every injected seam hit so a test can assert on the side effects
+    /// the callback actually took instead of on its internal branching.
+    private final class DebugHits {
+        var points: [LunaT9DeploymentSupport.Point] = []
+
+        func count(_ point: LunaT9DeploymentSupport.Point) -> Int {
+            points.filter { $0 == point }.count
+        }
+    }
+
+    private func derivedURL(_ scene: Scene) -> URL {
+        scene.rimeRoot.appendingPathComponent("shared", isDirectory: true)
+            .appendingPathComponent(LunaT9ProductionDeploymentSupport.derivedSchemaFileName)
+    }
+
+    private func derivedReceiptURL(_ scene: Scene) -> URL {
+        scene.rimeRoot.appendingPathComponent(
+            LunaT9ProductionDeploymentSupport.DerivedReceipt.fileName)
+    }
+
+    /// One installer run with the production callback installed.
+    private func installCallback(_ scene: Scene, hits: DebugHits? = nil) throws {
+        LunaT9ProductionDeploymentSupport.debugInjection = hits.map { recorder in
+            { point in recorder.points.append(point) }
+        }
+        defer { LunaT9ProductionDeploymentSupport.debugInjection = nil }
+        _ = try RimeBuiltinResourceInstaller().install(
+            sourceRoot: scene.source,
+            rimeRoot: scene.rimeRoot,
+            afterInstallingResources: {
+                try LunaT9ProductionDeploymentSupport.commitInInstallerCallback(
+                    defaults: scene.defaults, rimeRoot: scene.rimeRoot)
+            }
+        )
+    }
+
+    /// Stand-in for a compiled nine-key artifact: the name is the one
+    /// `clearDerivedBuildCaches` deletes, so survival means the cache was kept.
+    private func seedDerivedCacheMarkers(_ scene: Scene) throws -> [URL] {
+        var markers: [URL] = []
+        for relative in ["shared/build", "user/build"] {
+            let directory = scene.rimeRoot.appendingPathComponent(relative, isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            let marker = directory.appendingPathComponent(
+                LunaT9ProductionDeploymentSupport.derivedSchemaFileName)
+            try Data("stale-compiled".utf8).write(to: marker)
+            markers.append(marker)
+        }
+        return markers
+    }
+
+    private func assertStillPresent(_ markers: [URL], _ message: String) {
+        for marker in markers {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path), message)
+        }
+    }
+
+    private func assertRemoved(_ markers: [URL], _ message: String) {
+        for marker in markers {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path), message)
+        }
+    }
+
+    /// Precondition guard: proves the gate can match at all. Without it a gate
+    /// that never matches would make every "clears the cache" test pass for the
+    /// wrong reason.
+    private func assertUnchangedStateSkips(_ scene: Scene) throws {
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertEqual(hits.count(.cacheDelete), 0, "precondition: the gate must prove a skip")
+        XCTAssertEqual(hits.count(.sourceReplace), 0, "precondition: a proven skip must not rewrite")
+        XCTAssertEqual(hits.count(.sourceWrite), 0, "precondition: a proven skip must not stage")
+        XCTAssertGreaterThan(hits.count(.overlayReplace), 0, "precondition: sync must still run")
+        assertStillPresent(markers, "precondition: a proven skip must keep the compiled cache")
+    }
+
+    func testUnchangedDerivedBytesSkipCacheClearButStillSyncOverlays() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        XCTAssertEqual(
+            sha(try Data(contentsOf: derivedURL(scene))),
+            LunaT9SchemaCompatibility.outputSHA256)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: derivedReceiptURL(scene).path),
+            "a successful callback must leave the derived receipt")
+        XCTAssertNotNil(
+            LunaT9ProductionDeploymentSupport.derivedSkipProof(rimeRoot: scene.rimeRoot),
+            "unchanged bytes must satisfy the skip gate")
+        let before = try Data(contentsOf: derivedURL(scene))
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertEqual(hits.count(.cacheDelete), 0, "unchanged bytes must keep the compiled cache")
+        XCTAssertEqual(hits.count(.sourceReplace), 0, "unchanged bytes must not rewrite the schema")
+        assertStillPresent(markers, "unchanged bytes must keep the compiled cache")
+        XCTAssertGreaterThan(hits.count(.overlayReplace), 0, "syncCustomYamlFiles must still run")
+        XCTAssertEqual(try Data(contentsOf: derivedURL(scene)), before)
+    }
+
+    func testTamperedDerivedFileClearsCacheAndRewrites() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        try Data("tampered-derived".utf8).write(to: derivedURL(scene))
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        XCTAssertGreaterThan(hits.count(.sourceReplace), 0)
+        assertRemoved(markers, "a tampered derived file must clear the compiled cache")
+        XCTAssertEqual(
+            sha(try Data(contentsOf: derivedURL(scene))),
+            LunaT9SchemaCompatibility.outputSHA256)
+    }
+
+    func testEditedOverlayClearsDerivedCaches() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        let overlay = scene.rimeRoot.appendingPathComponent("user/default.custom.yaml")
+        let edited = try String(contentsOf: overlay, encoding: .utf8) + "# hand edit\n"
+        try edited.write(to: overlay, atomically: true, encoding: .utf8)
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        XCTAssertGreaterThan(hits.count(.sourceReplace), 0)
+        assertRemoved(markers, "an edited overlay must clear the compiled cache")
+    }
+
+    func testEditedDerivedOverlayClearsDerivedCaches() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        let overlay = scene.rimeRoot
+            .appendingPathComponent("user", isDirectory: true)
+            .appendingPathComponent(LunaT9ProductionDeploymentSupport.derivedOverlayFileName)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: overlay.path),
+            "the derived overlay must exist after a successful callback")
+        let edited = try String(contentsOf: overlay, encoding: .utf8) + "# hand edit\n"
+        try edited.write(to: overlay, atomically: true, encoding: .utf8)
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        assertRemoved(markers, "an edited nine-key overlay must clear the compiled cache")
+    }
+
+    func testEditedOverlayReceiptClearsDerivedCaches() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        let receipt = scene.rimeRoot.appendingPathComponent(
+            RimeBuiltinResourceInstaller.overlayReceiptFileName)
+        let original = try Data(contentsOf: receipt)
+        try (original + Data("\n".utf8)).write(to: receipt)
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        XCTAssertGreaterThan(hits.count(.sourceReplace), 0)
+        assertRemoved(markers, "a changed overlay receipt must clear the compiled cache")
+    }
+
+    func testMissingReceiptFallsBackToFullPath() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        try FileManager.default.removeItem(at: derivedReceiptURL(scene))
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        XCTAssertGreaterThan(hits.count(.sourceReplace), 0)
+        assertRemoved(markers, "a missing receipt must take the full path")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: derivedReceiptURL(scene).path),
+            "the full path must leave a fresh receipt")
+    }
+
+    func testUnreadableReceiptFallsBackToFullPath() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        try Data("not-a-receipt".utf8).write(to: derivedReceiptURL(scene))
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        assertRemoved(markers, "an unreadable receipt must take the full path")
+    }
+
+    func testBaseSchemaChangeClearsDerivedCaches() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        // The gate must be provably satisfiable before the drift, otherwise the
+        // assertion below would pass because the gate never matched at all.
+        try assertUnchangedStateSkips(scene)
+        let base = scene.rimeRoot.appendingPathComponent("shared/luna_pinyin.schema.yaml")
+        let drifted = try String(contentsOf: base, encoding: .utf8) + "# upstream drift\n"
+        try drifted.write(to: base, atomically: true, encoding: .utf8)
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        LunaT9ProductionDeploymentSupport.debugInjection = { point in hits.points.append(point) }
+        defer { LunaT9ProductionDeploymentSupport.debugInjection = nil }
+        // A drifted base can no longer produce the frozen derived bytes, so the
+        // full path fails closed instead of skipping on the stale receipt.
+        XCTAssertThrowsError(
+            try LunaT9ProductionDeploymentSupport.commitInInstallerCallback(
+                defaults: scene.defaults, rimeRoot: scene.rimeRoot)
+        )
+        XCTAssertGreaterThan(hits.count(.cacheDelete), 0)
+        assertRemoved(markers, "a changed base schema must clear the compiled cache")
+        XCTAssertEqual(
+            sha(try Data(contentsOf: derivedURL(scene))),
+            LunaT9SchemaCompatibility.outputSHA256,
+            "the previous derived bytes must survive a failed rewrite")
+    }
+
+    func testSettingsEditInSameRunStillClearsDerivedCaches() throws {
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        try assertUnchangedStateSkips(scene)
+        scene.defaults.set(7, forKey: "rime_page_size")
+        let markers = try seedDerivedCacheMarkers(scene)
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertGreaterThan(
+            hits.count(.cacheDelete), 0,
+            "overlay bytes moved by this run's sync must clear the compiled cache")
+        assertRemoved(markers, "new overlay bytes must clear the compiled cache")
+        let defaults = try String(
+            contentsOf: scene.rimeRoot.appendingPathComponent("user/default.custom.yaml"),
+            encoding: .utf8)
+        XCTAssertTrue(defaults.contains("page_size"))
+        let settledMarkers = try seedDerivedCacheMarkers(scene)
+        let settled = DebugHits()
+        try installCallback(scene, hits: settled)
+        XCTAssertEqual(
+            settled.count(.cacheDelete), 0,
+            "the refreshed receipt must allow the next unchanged run to skip")
+        assertStillPresent(settledMarkers, "the refreshed receipt must allow a skip")
+    }
+
+    func testSkippedDerivedDeploymentPassesT9Smoke() throws {
+        XCTAssertNil(RimeT9SmokeProbe.selectAndConfirmHook)
+        let scene = try makeScene()
+        defer { try? FileManager.default.removeItem(at: scene.root) }
+        try installCallback(scene)
+        XCTAssertNotNil(
+            LunaT9ProductionDeploymentSupport.derivedSkipProof(rimeRoot: scene.rimeRoot),
+            "the second run must be allowed to skip")
+        let hits = DebugHits()
+        try installCallback(scene, hits: hits)
+        XCTAssertEqual(hits.count(.sourceReplace), 0, "the second run must skip the rewrite")
+        XCTAssertEqual(hits.count(.cacheDelete), 0, "the second run must skip the cache clear")
+        try deployAndSmoke(scene)
+    }
+
     private func deployAndSmoke(_ scene: Scene) throws {
         try maintain(scene)
         let shared = scene.rimeRoot.appendingPathComponent("shared").path
