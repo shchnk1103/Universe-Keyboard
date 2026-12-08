@@ -208,6 +208,63 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
     }
 
     @MainActor
+    func testPresentQuickMenuZerosCoveredKeyShadowsOnTwentySixKey() throws {
+        let suite = "uk.quickmenu.shadow.26.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(
+            KeyboardLayoutStyle.twentySixKey.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = .twentySixKey
+        sut.cachedT9ReadinessMatched = false
+        sut.controller.usesT9InputSemantics = false
+        sut.installKeyboardUIIfNeeded()
+        sut.view.layoutIfNeeded()
+
+        let covered = coveredKeyRows(in: sut)
+        XCTAssertFalse(covered.isEmpty)
+        let keysBefore = covered.flatMap(allKeyButtons(in:))
+        XCTAssertFalse(keysBefore.isEmpty)
+        let characterOrSpaceBefore = keysBefore.filter {
+            $0.visualStyle == .character || $0.visualStyle == .space
+        }
+        XCTAssertFalse(characterOrSpaceBefore.isEmpty)
+        XCTAssertTrue(
+            characterOrSpaceBefore.contains { $0.layer.shadowOpacity > 0 },
+            "styler must apply character/space shadows before the menu opens")
+
+        sut.presentQuickMenu()
+        sut.view.layoutIfNeeded()
+
+        let keysWhileOpen = covered.flatMap(allKeyButtons(in:))
+        XCTAssertFalse(keysWhileOpen.isEmpty)
+        for key in keysWhileOpen {
+            XCTAssertEqual(
+                key.layer.shadowOpacity, 0, accuracy: 0.001,
+                "covered key shadows must clear while Quick Menu is open")
+            XCTAssertEqual(
+                key.layer.borderWidth, 0, accuracy: 0.001,
+                "covered key borders must clear while Quick Menu is open")
+        }
+
+        sut.forceDismissQuickMenu()
+        sut.view.layoutIfNeeded()
+
+        let keysAfter = covered.flatMap(allKeyButtons(in:))
+        let characterOrSpaceAfter = keysAfter.filter {
+            $0.visualStyle == .character || $0.visualStyle == .space
+        }
+        XCTAssertFalse(characterOrSpaceAfter.isEmpty)
+        for key in characterOrSpaceAfter {
+            XCTAssertEqual(
+                key.layer.shadowOpacity, 0.18, accuracy: 0.001,
+                "character/space keys must restore styler shadowOpacity")
+        }
+    }
+
+    @MainActor
     func testLayoutSwitchFailsClosedWhenTheOwnerCannotConfirmSchema() throws {
         let suite = "uk.quickmenu.schema.unavailable.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -454,6 +511,18 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         sut.installKeyboardUIIfNeeded()
         _ = try XCTUnwrap(sut.rootStack)
         return sut
+    }
+
+    @MainActor
+    private func allKeyButtons(in root: UIView) -> [KeyboardKeyButton] {
+        var found: [KeyboardKeyButton] = []
+        if let key = root as? KeyboardKeyButton {
+            found.append(key)
+        }
+        for subview in root.subviews {
+            found.append(contentsOf: allKeyButtons(in: subview))
+        }
+        return found
     }
 
     @MainActor
