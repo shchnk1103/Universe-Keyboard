@@ -680,6 +680,283 @@ final class RimeBuiltinResourceInstallerTests: XCTestCase {
         }
     }
 
+    func testPriorClosedSetReceiptSoftMigratesToPredictGeneration() throws {
+        let newFixture = try Self.makeFixture(
+            generationID: "fixture-predict-v1",
+            contentPrefix: "new"
+        )
+        defer { try? FileManager.default.removeItem(at: newFixture.root) }
+        let rimeRoot = newFixture.root.appendingPathComponent("Rime", isDirectory: true)
+        let sharedRoot = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        try FileManager.default.createDirectory(at: sharedRoot, withIntermediateDirectories: true)
+
+        let prePredictPaths = RimeBuiltinResourceInstaller.requiredRelativePaths
+            .subtracting(["predict.db"])
+        XCTAssertEqual(prePredictPaths.count, 26)
+
+        var entries: [[String: Any]] = []
+        var entryHashes: [String: String] = [:]
+        for path in prePredictPaths.sorted() {
+            let data = Data("old:\(path)".utf8)
+            let url = sharedRoot.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try data.write(to: url)
+            let sha256 = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            entryHashes[path] = sha256
+            entries.append([
+                "path": path,
+                "byteCount": data.count,
+                "sha256": sha256,
+                "role": Self.expectedRole(for: path),
+            ])
+        }
+        func input(_ path: String, entryPath: String? = nil) -> [String: Any] {
+            [
+                "path": path,
+                "sha256": entryHashes[entryPath ?? path] ?? String(repeating: "c", count: 64),
+            ]
+        }
+        let oldManifest: [String: Any] = [
+            "formatVersion": 3,
+            "generationID": "luna-official-2026-08-31-v3",
+            "sourcePins": [
+                "essay": String(repeating: "1", count: 40),
+                "lunaPinyin": String(repeating: "2", count: 40),
+                "opencc": String(repeating: "3", count: 40),
+                "prelude": String(repeating: "4", count: 40),
+                "stroke": String(repeating: "5", count: 40),
+            ],
+            "sourceInputs": [
+                "essay": [
+                    "repository": "https://github.com/rime/rime-essay.git",
+                    "revision": String(repeating: "1", count: 40),
+                    "files": [input("essay.txt")],
+                ],
+                "lunaPinyin": [
+                    "repository": "https://github.com/rime/rime-luna-pinyin.git",
+                    "revision": String(repeating: "2", count: 40),
+                    "files": [
+                        input("luna_pinyin.dict.yaml"),
+                        input("luna_pinyin.schema.yaml"),
+                        input("pinyin.yaml"),
+                    ],
+                ],
+                "opencc": [
+                    "repository": "https://github.com/BYVoid/OpenCC.git",
+                    "revision": String(repeating: "3", count: 40),
+                    "files": [
+                        input("data/config/s2t.json", entryPath: "opencc/s2t.json"),
+                        input("data/config/t2hk.json", entryPath: "opencc/t2hk.json"),
+                        input("data/config/t2s.json", entryPath: "opencc/t2s.json"),
+                        input("data/config/t2tw.json", entryPath: "opencc/t2tw.json"),
+                        input("data/dictionary/HKVariants.txt"),
+                        input("data/dictionary/STCharacters.txt"),
+                        input("data/dictionary/STPhrases.txt"),
+                        input("data/dictionary/TSCharacters.txt"),
+                        input("data/dictionary/TSPhrases.txt"),
+                        input("data/dictionary/TWVariants.txt"),
+                    ],
+                ],
+                "prelude": [
+                    "repository": "https://github.com/rime/rime-prelude.git",
+                    "revision": String(repeating: "4", count: 40),
+                    "files": [
+                        input("default.yaml"), input("key_bindings.yaml"),
+                        input("punctuation.yaml"), input("symbols.yaml"),
+                    ],
+                ],
+                "stroke": [
+                    "repository": "https://github.com/rime/rime-stroke.git",
+                    "revision": String(repeating: "5", count: 40),
+                    "files": [input("stroke.dict.yaml"), input("stroke.schema.yaml")],
+                ],
+            ],
+            "generators": [
+                "rimeDeployer": [
+                    "version": "fixture",
+                    "sha256": String(repeating: "a", count: 64),
+                    "sourceRepository": "https://github.com/rime/librime.git",
+                    "commandArguments": ["rime-a", "rime-b"].flatMap { run in
+                        ["luna_pinyin.schema.yaml", "stroke.schema.yaml"].map { schema in
+                            [
+                                "fixture-rime-deployer", "--compile",
+                                "<work-root>/\(run)/shared/\(schema)",
+                                "<work-root>/\(run)/user", "<work-root>/\(run)/shared",
+                                "<work-root>/\(run)/staging",
+                            ]
+                        }
+                    },
+                ],
+                "opencc": [
+                    "version": "fixture",
+                    "sourceRepository": "https://github.com/BYVoid/OpenCC.git",
+                    "sourceRevision": String(repeating: "3", count: 40),
+                    "commandArguments": [
+                        [
+                            "fixture-cmake", "-S", "<pinned-source-root>/OpenCC", "-B",
+                            "<work-root>/opencc-a", "-DCMAKE_BUILD_TYPE=Release",
+                            "-DBUILD_DOCUMENTATION=OFF", "-DENABLE_GTEST=OFF",
+                        ]
+                    ],
+                ],
+            ],
+            "toolchain": Dictionary(
+                uniqueKeysWithValues: [
+                    "bash", "cmake", "cxxCompiler", "generationScript", "openccPython", "python3",
+                ].map { key in
+                    (
+                        key,
+                        [
+                            "path": "fixture-\(key)",
+                            "version": "fixture",
+                            "sha256": String(repeating: "d", count: 64),
+                        ]
+                    )
+                }
+            ),
+            "reproducibility": [
+                "hostOSVersion": "fixture-os",
+                "hostOSBuild": "fixture-build",
+                "hostArchitecture": "fixture-architecture",
+                "command":
+                    "scripts/generate_builtin_rime_resources.sh <pinned-source-root> <output-root>",
+                "digestScope": "payload-tree-excluding-manifest",
+                "cleanOutputSHA256A": String(repeating: "b", count: 64),
+                "cleanOutputSHA256B": String(repeating: "b", count: 64),
+            ],
+            "overlayPolicy": [
+                "identifier": "universe-luna-overlay-v1",
+                "requiredFiles": ["default.custom.yaml", "luna_pinyin.custom.yaml"],
+            ],
+            "entries": entries,
+        ]
+        let oldManifestData = try JSONSerialization.data(
+            withJSONObject: oldManifest,
+            options: [.sortedKeys]
+        )
+        let oldManifestSHA = SHA256.hash(data: oldManifestData)
+            .map { String(format: "%02x", $0) }.joined()
+        let receipt: [String: Any] = [
+            "formatVersion": 1,
+            "manifestSHA256": oldManifestSHA,
+            "manifest": oldManifest,
+        ]
+        let receiptData = try JSONSerialization.data(
+            withJSONObject: receipt,
+            options: [.sortedKeys]
+        )
+        try receiptData.write(
+            to: rimeRoot.appendingPathComponent(
+                RimeBuiltinResourceInstaller.resourceReceiptFileName
+            )
+        )
+
+        // Precondition: current installer rejects the seeded prior closed set.
+        XCTAssertThrowsError(
+            try RimeBuiltinResourceInstaller().validateInstalledResources(rimeRoot: rimeRoot)
+        ) { error in
+            let installationError = error as? RimeBuiltinResourceInstaller.InstallationError
+            XCTAssertTrue(
+                installationError == .manifestInvalid
+                    || installationError == .resourceSetMismatch,
+                "unexpected prior validation error: \(String(describing: error))"
+            )
+        }
+
+        let result = try RimeBuiltinResourceInstaller().install(
+            sourceRoot: newFixture.source,
+            rimeRoot: rimeRoot
+        )
+        XCTAssertEqual(result.generationID, "fixture-predict-v1")
+        XCTAssertEqual(result.fileCount, RimeBuiltinResourceInstaller.requiredRelativePaths.count)
+
+        let installed = try RimeBuiltinResourceInstaller().validateInstalledResources(
+            rimeRoot: rimeRoot
+        )
+        XCTAssertTrue(installed.manifest.entries.contains(where: { $0.path == "predict.db" }))
+        XCTAssertEqual(
+            Set(installed.manifest.entries.map(\.path)),
+            RimeBuiltinResourceInstaller.requiredRelativePaths
+        )
+        XCTAssertEqual(
+            try Data(contentsOf: sharedRoot.appendingPathComponent("predict.db")),
+            try Data(contentsOf: newFixture.source.appendingPathComponent("predict.db"))
+        )
+    }
+
+    func testSoftMigrateKeepsTamperedCurrentBytesFailClosed() throws {
+        let fixture = try Self.makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let rimeRoot = fixture.root.appendingPathComponent("Rime", isDirectory: true)
+        _ = try RimeBuiltinResourceInstaller().install(
+            sourceRoot: fixture.source,
+            rimeRoot: rimeRoot
+        )
+        let destination = rimeRoot.appendingPathComponent("shared/essay.txt")
+        let lastGood = try Data(contentsOf: destination)
+        let lengthMismatch = Data("corrupt-essay".utf8)
+        try lengthMismatch.write(to: destination)
+
+        XCTAssertThrowsError(
+            try RimeBuiltinResourceInstaller().install(
+                sourceRoot: fixture.source,
+                rimeRoot: rimeRoot
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? RimeBuiltinResourceInstaller.InstallationError,
+                .byteCountMismatch
+            )
+        }
+        // Ownership validation fails closed before mutation; tampered bytes remain.
+        XCTAssertEqual(try Data(contentsOf: destination), lengthMismatch)
+
+        let checksumMismatch = Data(repeating: 0x42, count: lastGood.count)
+        try checksumMismatch.write(to: destination)
+        XCTAssertThrowsError(
+            try RimeBuiltinResourceInstaller().install(
+                sourceRoot: fixture.source,
+                rimeRoot: rimeRoot
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? RimeBuiltinResourceInstaller.InstallationError,
+                .checksumMismatch
+            )
+        }
+        XCTAssertEqual(try Data(contentsOf: destination), checksumMismatch)
+    }
+
+    func testStageBundledResourceClosureIncludesPredictDatabase() throws {
+        let fixture = try Self.makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let bundleRoot = fixture.root.appendingPathComponent(
+            "PredictFixture.bundle",
+            isDirectory: true
+        )
+        try Self.makeFlattenedBundle(from: fixture.source, at: bundleRoot)
+        let bundle = try XCTUnwrap(Bundle(url: bundleRoot))
+
+        let reconstructed = try RimeConfigManager.stageBundledResourceClosure(from: bundle)
+        defer { try? FileManager.default.removeItem(at: reconstructed) }
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: reconstructed.appendingPathComponent("predict.db").path
+            )
+        )
+        XCTAssertEqual(
+            try Data(contentsOf: reconstructed.appendingPathComponent("predict.db")),
+            try Data(contentsOf: fixture.source.appendingPathComponent("predict.db"))
+        )
+        XCTAssertNoThrow(
+            try RimeBuiltinResourceInstaller().validateResourceTree(at: reconstructed)
+        )
+    }
+
     func testOverlayWriteFailureRestoresPreviousFilesAndReceipt() throws {
         enum InjectedFailure: Error { case beforeSecondReplacement }
 

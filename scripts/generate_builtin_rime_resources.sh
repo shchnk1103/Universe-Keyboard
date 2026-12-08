@@ -433,7 +433,7 @@ def opencc_commands(run: str) -> list[list[str]]:
 
 manifest = {
     "formatVersion": 3,
-    "generationID": "luna-official-2026-08-31-v3",
+    "generationID": "luna-official-2026-12-08-predict-v1",
     "sourcePins": {
         "lunaPinyin": "56b934b099dfbeab842320f13aa8b461a6ab3e42",
         "essay": "e9b1a374a6ea015fca5bdd04318924b4483ac35a",
