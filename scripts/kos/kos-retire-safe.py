@@ -148,6 +148,25 @@ def broken_symlinks(task_dir: Path) -> list[str]:
     return sorted(broken)
 
 
+DISPOSABLE_SCRATCH_DIR = "scratch"
+
+
+def outside_task_scratch(task_dir: Path, relatives: list[str]) -> list[str]:
+    """Drop entries located under the task's own top-level ``scratch/``.
+
+    ``scratch/`` is disposable build/test cache, so for ``purge`` a nested
+    ``.git`` or broken symlink inside it is not evidence worth keeping the
+    task for. Only the direct child ``<task>/scratch`` counts (not a deeper
+    directory that merely shares the name). When ``scratch`` itself is a
+    symlink, nothing below it is exempt: the guard stays fail-closed.
+    """
+    scratch = task_dir / DISPOSABLE_SCRATCH_DIR
+    if scratch.is_symlink():
+        return list(relatives)
+    prefix = DISPOSABLE_SCRATCH_DIR + "/"
+    return [rel for rel in relatives if not rel.replace(os.sep, "/").startswith(prefix)]
+
+
 def case_collisions(task_dir: Path) -> list[str]:
     """Paths that differ only by case (they cannot coexist on APFS)."""
     seen: dict[str, str] = {}
@@ -324,10 +343,10 @@ def evaluate_purge(task_dir: Path, occupied, repo: Path) -> dict:
     worktree = task_dir / "worktree"
     if worktree.exists() or worktree.is_symlink():
         reasons.append("live worktree")
-    nested = nested_git_paths(task_dir)
+    nested = outside_task_scratch(task_dir, nested_git_paths(task_dir))
     if nested:
         reasons.append("nested .git present: %s" % ", ".join(nested[:3]))
-    broken = broken_symlinks(task_dir)
+    broken = outside_task_scratch(task_dir, broken_symlinks(task_dir))
     if broken:
         reasons.append("broken symlink: %s" % broken[0])
     collisions = case_collisions(task_dir)

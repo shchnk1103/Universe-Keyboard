@@ -217,5 +217,83 @@ class CleanupAutoFixture(unittest.TestCase):
         self.assertTrue((self.kos / "KEEP-ME-001").is_dir())
 
 
+    def purge_rows(self):
+        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge",
+                          "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return {row["task"]: row for row in json.loads(result.stdout)["tasks"]}
+
+    # KOS-CLEANUP-SCRATCH-FIX-001: scratch/ is disposable build/test cache, so
+    # purge ignores nested .git and broken symlinks located under it.
+    def test_purge_ignores_nested_git_and_broken_symlink_inside_scratch(self):
+        git_task = self.legacy("SCRATCH-GIT-001")
+        (git_task / "scratch" / "upstream" / ".git").mkdir(parents=True)
+        link_task = self.legacy("SCRATCH-LINK-001")
+        (link_task / "scratch").mkdir()
+        os.symlink("/nonexistent/kos-scratch-target", str(link_task / "scratch" / "dangling"))
+        both_task = self.legacy("SCRATCH-BOTH-001")
+        (both_task / "scratch" / "clone" / ".git").mkdir(parents=True)
+        os.symlink("/nonexistent/kos-scratch-target", str(both_task / "scratch" / "dangling"))
+        rows = self.purge_rows()
+        for name in ("SCRATCH-GIT-001", "SCRATCH-LINK-001", "SCRATCH-BOTH-001"):
+            self.assertEqual(rows[name]["status"], "PURGE_READY", rows[name])
+        applied = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--apply")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertIn("DELETED 3", applied.stdout)
+        for name in ("SCRATCH-GIT-001", "SCRATCH-LINK-001", "SCRATCH-BOTH-001"):
+            self.assertFalse((self.kos / name).exists(), name)
+
+    def test_purge_keeps_nested_git_and_broken_symlink_outside_scratch(self):
+        root_git = self.legacy("OUTSIDE-GIT-001")
+        (root_git / ".git").mkdir()
+        reports_git = self.legacy("OUTSIDE-REPORTS-GIT-001")
+        (reports_git / "reports" / ".git").mkdir()
+        nested_scratch = self.legacy("OUTSIDE-NESTED-SCRATCH-GIT-001")
+        (nested_scratch / "reports" / "scratch" / ".git").mkdir(parents=True)
+        root_link = self.legacy("OUTSIDE-LINK-001")
+        os.symlink("/nonexistent/kos-target", str(root_link / "dangling"))
+        instructions_link = self.legacy("OUTSIDE-INSTRUCTIONS-LINK-001")
+        (instructions_link / "instructions").mkdir()
+        os.symlink("/nonexistent/kos-target", str(instructions_link / "instructions" / "dangling"))
+        rows = self.purge_rows()
+        for name in ("OUTSIDE-GIT-001", "OUTSIDE-REPORTS-GIT-001",
+                     "OUTSIDE-NESTED-SCRATCH-GIT-001"):
+            self.assertEqual(rows[name]["status"], "KEEP", rows[name])
+            self.assertTrue(any("nested .git" in r for r in rows[name]["reasons"]), rows[name])
+        for name in ("OUTSIDE-LINK-001", "OUTSIDE-INSTRUCTIONS-LINK-001"):
+            self.assertEqual(rows[name]["status"], "KEEP", rows[name])
+            self.assertTrue(any("broken symlink" in r for r in rows[name]["reasons"]), rows[name])
+        applied = run_tool("--root", str(self.kos), "--repo", str(self.repo), "purge", "--apply")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        for name in rows:
+            if name != "KOS-ROLES-001":
+                self.assertTrue((self.kos / name).is_dir(), name)
+
+    def test_purge_scratch_exemption_does_not_hide_siblings_outside_scratch(self):
+        task = self.legacy("MIXED-SCRATCH-001")
+        (task / "scratch" / "clone" / ".git").mkdir(parents=True)
+        (task / "reports" / ".git").mkdir()
+        row = self.purge_rows()["MIXED-SCRATCH-001"]
+        self.assertEqual(row["status"], "KEEP", row)
+        self.assertTrue(any("reports/.git" in r for r in row["reasons"]), row)
+
+    def test_purge_keeps_scratch_that_is_itself_a_broken_symlink(self):
+        task = self.legacy("SCRATCH-SYMLINK-001")
+        os.symlink("/nonexistent/kos-scratch", str(task / "scratch"))
+        row = self.purge_rows()["SCRATCH-SYMLINK-001"]
+        self.assertEqual(row["status"], "KEEP", row)
+        self.assertTrue(any("broken symlink" in r for r in row["reasons"]), row)
+
+    def test_plan_still_keeps_nested_git_inside_scratch(self):
+        task = self.legacy("PLAN-SCRATCH-GIT-001")
+        (task / "scratch" / "clone" / ".git").mkdir(parents=True)
+        (task / "scratch").joinpath("dangling").symlink_to("/nonexistent/kos-target")
+        result = run_tool("--root", str(self.kos), "--repo", str(self.repo), "plan", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = {r["task"]: r for r in json.loads(result.stdout)["tasks"]}["PLAN-SCRATCH-GIT-001"]
+        self.assertEqual(row["status"], "KEEP", row)
+        self.assertTrue(any("nested .git" in r for r in row["reasons"]), row)
+        self.assertTrue(any("broken symlink" in r for r in row["reasons"]), row)
+
 if __name__ == "__main__":
     unittest.main()

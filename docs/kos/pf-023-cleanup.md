@@ -55,12 +55,33 @@ worktree 与分支清完之后，任务目录本身是最后一步。用 `python
 `origin/main` 仍会阻止删除；元数据缺失或分支 ref 不存在则按历史任务放行。
 `--apply` 在删除每个目录前立即重跑同一套守卫。
 
+唯一例外（KOS-CLEANUP-SCRATCH-FIX-001）：任务自身顶层 `<task>/scratch/` 是一次性
+构建/测试缓存，其中的嵌套 `.git`（如拉取的上游源码、测试夹具）和断链符号链接
+不再阻止 `purge`。`scratch/` 之外（任务根、`worktree/`、`reports/`、`instructions/`
+等）的嵌套 `.git` 与断链仍失败即保留；`scratch` 本身是符号链接时不豁免其下任何
+条目。`plan` / `stage` / `verify` 行为不变。
+
 PF-023 收尾顺序：worktree/分支清理 → **删除该任务 `scratch/` 下的编译缓存**
-（`rm -rf <task>/scratch`，任务仍在进行时只删其中的 DD/构建产物）→ 合并后用
-`purge --apply` 退役整个任务目录。目录退役只允许作用于 KOS 根下的真实子目录，
-绝不跟随链接。
+（`rm -rf <task>/scratch`，任务仍在进行时只删其中的 DD/构建产物）→ **释放并重置
+该任务领取的模拟器槽位** → 合并后用 `purge --apply` 退役整个任务目录。目录退役
+只允许作用于 KOS 根下的真实子目录，绝不跟随链接。
+
+#### 模拟器槽位释放与重置（KOS-CLEANUP-SCRATCH-FIX-001）
+
+一个任务占用一台模拟器。该任务彻底完成、PR 已合并后，由合并后自动清理（Publish
+部门）释放并重置该任务领取的模拟器槽位，避免单个模拟器膨胀到 40+ GB：
+
+1. 从看板/任务记录查出该任务领取的槽位 UDID；
+2. `xcrun simctl list devices` 确认该槽位状态为 `Shutdown`，且归属该已合并任务；
+   仍为 `Booted`、归属其它进行中任务或归属无法确认时，跳过并记录原因；
+3. 满足条件时执行 `xcrun simctl shutdown <UDID> && xcrun simctl erase <UDID>`
+   （槽位已 `Shutdown` 时 `shutdown` 为无害操作）；
+4. 把槽位 UDID、执行前后状态写进清理回执，槽位回到可再领取状态。
+
+模拟器槽位只重置、不删除；不得对其它任务的槽位执行 `erase`。
 
 - [ ] 合并后已删除任务 `scratch/` 构建缓存，并用 `purge` 退役任务目录；被拒绝的目录保留并记录原因。
+- [ ] 合并后已释放并重置该任务领取的模拟器槽位（`xcrun simctl shutdown <UDID> && xcrun simctl erase <UDID>`，仅当槽位为 `Shutdown` 且归属该已合并任务）；跳过的槽位已记录原因。
 
 ## 主检出快进
 
