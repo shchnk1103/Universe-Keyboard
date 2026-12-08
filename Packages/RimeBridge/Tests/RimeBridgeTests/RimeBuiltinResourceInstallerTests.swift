@@ -964,6 +964,7 @@ final class RimeBuiltinResourceInstallerTests: XCTestCase {
                 "opencc": String(repeating: "3", count: 40),
                 "prelude": String(repeating: "4", count: 40),
                 "stroke": String(repeating: "5", count: 40),
+                "predict": String(repeating: "6", count: 40),
             ],
             "sourceInputs": [
                 "essay": [
@@ -1009,8 +1010,26 @@ final class RimeBuiltinResourceInstallerTests: XCTestCase {
                     "revision": String(repeating: "5", count: 40),
                     "files": [input("stroke.dict.yaml"), input("stroke.schema.yaml")],
                 ],
+                "predict": [
+                    "repository": "https://github.com/rime/librime-predict.git",
+                    "revision": String(repeating: "6", count: 40),
+                    "files": [
+                        input("LICENSE"), input("src/predict_db.cc"),
+                        input("src/predict_db.h"), input("tools/build_predict.cc"),
+                    ],
+                ],
             ],
             "generators": [
+                "predictBuilder": [
+                    "version": "fixture",
+                    "sha256": String(repeating: "e", count: 64),
+                    "sourceRepository": "https://github.com/rime/librime-predict.git",
+                    "sourceRevision": String(repeating: "6", count: 40),
+                    "commandArguments": [
+                        ["fixture-predict-builder", "<work-root>/predict-a/predict.db"],
+                        ["fixture-predict-builder", "<work-root>/predict-b/predict.db"],
+                    ],
+                ],
                 "rimeDeployer": [
                     "version": "fixture",
                     "sha256": String(repeating: "a", count: 64),
@@ -1047,7 +1066,8 @@ final class RimeBuiltinResourceInstallerTests: XCTestCase {
             ],
             "toolchain": Dictionary(
                 uniqueKeysWithValues: [
-                    "bash", "cmake", "cxxCompiler", "generationScript", "openccPython", "python3",
+                    "bash", "cmake", "cxxCompiler", "generationScript", "openccPython",
+                    "predictBuilder", "python3",
                 ].map { key in
                     (
                         key,
@@ -1104,6 +1124,7 @@ final class RimeBuiltinResourceInstallerTests: XCTestCase {
     static func expectedRole(for path: String) -> String {
         if path.hasSuffix(".bin") { return "generated-rime" }
         if path.hasSuffix(".ocd2") { return "generated-opencc" }
+        if path == "predict.db" { return "generated-predict" }
         if path.hasSuffix(".json") { return "opencc-config" }
         if path == "essay.txt" { return "preset-vocabulary" }
         return "source"

@@ -16,6 +16,9 @@ readonly STROKE_REVISION="1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48"
 readonly OPENCC_REVISION="25350017e81b40aa9e3e66c18446b57f83b0607d"
 readonly RIME_DEPLOYER_SHA256="84c3556b804579f604c70fb55fe4fc67175bbd3e1116dc863335e4e4b229b01a"
 readonly RIME_SOURCE_REPOSITORY="https://github.com/rime/librime.git"
+readonly PREDICT_REVISION="920bd41ebf6f9bf6855d14fbe80212e54e749791"
+readonly PREDICT_SOURCE_REPOSITORY="https://github.com/rime/librime-predict.git"
+readonly PREDICT_BUILD_TOOL="${PREDICT_BUILD_TOOL:-}"
 
 if [[ -z "$SOURCE_ROOT" ]]; then
   echo "usage: $0 <pinned-source-root> [output-root]" >&2
@@ -49,6 +52,12 @@ verify_revision "$SOURCE_ROOT/rime-essay" "$ESSAY_REVISION"
 verify_revision "$SOURCE_ROOT/rime-prelude" "$PRELUDE_REVISION"
 verify_revision "$SOURCE_ROOT/rime-stroke" "$STROKE_REVISION"
 verify_revision "$SOURCE_ROOT/OpenCC" "$OPENCC_REVISION"
+verify_revision "$SOURCE_ROOT/librime-predict" "$PREDICT_REVISION"
+
+if [[ -z "$PREDICT_BUILD_TOOL" || ! -x "$PREDICT_BUILD_TOOL" ]]; then
+  echo "PREDICT_BUILD_TOOL must point at the host build_predict binary" >&2
+  exit 69
+fi
 
 actual_deployer_sha="$(shasum -a 256 "$RIME_DEPLOYER" | awk '{print $1}')"
 if [[ "$actual_deployer_sha" != "$RIME_DEPLOYER_SHA256" ]]; then
@@ -162,10 +171,78 @@ for name in "${OPENCC_OUTPUTS[@]}"; do
   cmp "$WORK_ROOT/opencc-a/data/$name" "$WORK_ROOT/opencc-b/data/$name"
 done
 
+# PREDICT-PHASE2-001: predict.db from essay.txt through the upstream
+# make_predict_data transform (weight >= 1000, U+4E00–U+9FFF, every split,
+# max weight per key, keys lexicographic, entries weight-descending, cap 8).
+make_predict_tsv() {
+  "$PYTHON3" - "$SOURCE_ROOT/rime-essay/essay.txt" <<'PYTSV'
+import sys
+
+MIN_WEIGHT = 1000
+MAX_CANDIDATES = 8
+
+def han_only(text: str) -> bool:
+    return all('\u4e00' <= ch <= '\u9fff' for ch in text)
+
+records = {}
+with open(sys.argv[1], encoding='utf-8') as handle:
+    for line in handle:
+        parts = line.rstrip('\n').split('\t')
+        if len(parts) != 2:
+            continue
+        word, raw_weight = parts
+        try:
+            weight = int(raw_weight)
+        except ValueError:
+            continue
+        if weight < MIN_WEIGHT:
+            continue
+        if ' ' in word:
+            first, second = word.split(' ', 1)
+            if second == '$' or not han_only(second):
+                continue
+            key, value = first, second
+            current = records.setdefault(key, {})
+            current[value] = max(weight, current.get(value, 0))
+            continue
+        if not han_only(word):
+            continue
+        for index in range(1, len(word)):
+            key, value = word[:index], word[index:]
+            current = records.setdefault(key, {})
+            current[value] = max(weight, current.get(value, 0))
+
+for key in sorted(records):
+    entries = sorted(records[key].items(), key=lambda item: (-item[1], item[0]))
+    for value, weight in entries[:MAX_CANDIDATES]:
+        sys.stdout.write(f"{key}\t{value}\t{weight}\n")
+PYTSV
+}
+
+generate_predict() {
+  local root="$1"
+  mkdir -p "$root"
+  make_predict_tsv > "$root/predict-input.tsv"
+  "$PREDICT_BUILD_TOOL" "$root/predict.db" < "$root/predict-input.tsv"
+}
+
+generate_predict "$WORK_ROOT/predict-a"
+generate_predict "$WORK_ROOT/predict-b"
+cmp "$WORK_ROOT/predict-a/predict.db" "$WORK_ROOT/predict-b/predict.db"
+for root in "$WORK_ROOT/predict-a" "$WORK_ROOT/predict-b"; do
+  size="$(stat -f '%z' "$root/predict.db")"
+  if [[ "$size" -gt 8388608 ]]; then
+    echo "predict.db exceeds the 8 MiB ceiling: $size" >&2
+    exit 65
+  fi
+done
+readonly PREDICT_TOOL_SHA256="$(shasum -a 256 "$PREDICT_BUILD_TOOL" | awk '{print $1}')"
+
 stage_output() {
   local rime_root="$1"
   local opencc_root="$2"
-  local output_root="$3"
+  local predict_root="$3"
+  local output_root="$4"
   mkdir -p "$output_root/build" "$output_root/opencc"
   cp "$rime_root/shared/"*.yaml "$output_root/"
   cp "$rime_root/shared/essay.txt" "$output_root/"
@@ -178,12 +255,13 @@ stage_output() {
   for name in "${OPENCC_OUTPUTS[@]}"; do
     cp "$opencc_root/data/$name" "$output_root/opencc/$name"
   done
+  cp "$predict_root/predict.db" "$output_root/predict.db"
 }
 
 readonly STAGED_OUTPUT="$WORK_ROOT/output-a"
 readonly SECOND_STAGED_OUTPUT="$WORK_ROOT/output-b"
-stage_output "$WORK_ROOT/rime-a" "$WORK_ROOT/opencc-a" "$STAGED_OUTPUT"
-stage_output "$WORK_ROOT/rime-b" "$WORK_ROOT/opencc-b" "$SECOND_STAGED_OUTPUT"
+stage_output "$WORK_ROOT/rime-a" "$WORK_ROOT/opencc-a" "$WORK_ROOT/predict-a" "$STAGED_OUTPUT"
+stage_output "$WORK_ROOT/rime-b" "$WORK_ROOT/opencc-b" "$WORK_ROOT/predict-b" "$SECOND_STAGED_OUTPUT"
 
 "$PYTHON3" - \
   "$STAGED_OUTPUT" \
@@ -211,7 +289,11 @@ stage_output "$WORK_ROOT/rime-b" "$WORK_ROOT/opencc-b" "$SECOND_STAGED_OUTPUT"
   "$SCRIPT_SHA256" \
   "$HOST_OS_VERSION" \
   "$HOST_OS_BUILD" \
-  "$HOST_ARCHITECTURE" <<'PY'
+  "$HOST_ARCHITECTURE" \
+  "$PREDICT_BUILD_TOOL" \
+  "$PREDICT_TOOL_SHA256" \
+  "$PREDICT_REVISION" \
+  "$PREDICT_SOURCE_REPOSITORY" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -243,12 +325,17 @@ script_sha = sys.argv[23]
 host_os_version = sys.argv[24]
 host_os_build = sys.argv[25]
 host_architecture = sys.argv[26]
+predict_tool = sys.argv[27]
+predict_tool_sha = sys.argv[28]
+predict_revision = sys.argv[29]
+predict_repository = sys.argv[30]
 roles = {
     ".yaml": "source",
     ".txt": "preset-vocabulary",
     ".bin": "generated-rime",
     ".json": "opencc-config",
     ".ocd2": "generated-opencc",
+    ".db": "generated-predict",
 }
 entries = []
 for path in sorted(p for p in root.rglob("*") if p.is_file()):
@@ -353,9 +440,20 @@ manifest = {
         "prelude": "082425ea0684bca36474415d4a0e8db9b016487e",
         "stroke": "1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48",
         "opencc": "25350017e81b40aa9e3e66c18446b57f83b0607d",
+        "predict": predict_revision,
     },
     "sourceInputs": source_inputs,
     "generators": {
+        "predictBuilder": {
+            "version": f"librime-predict {predict_revision[:7]}",
+            "sha256": predict_tool_sha,
+            "sourceRepository": predict_repository,
+            "sourceRevision": predict_revision,
+            "commandArguments": [
+                [predict_tool, "<work-root>/predict-a/predict.db"],
+                [predict_tool, "<work-root>/predict-b/predict.db"],
+            ],
+        },
         "rimeDeployer": {
             "version": "librime 1.17.0 (Homebrew 1.17.0_2)",
             "sha256": deployer_sha,
@@ -375,6 +473,11 @@ manifest = {
         },
     },
     "toolchain": {
+        "predictBuilder": {
+            "path": predict_tool,
+            "version": f"librime-predict {predict_revision[:7]}",
+            "sha256": predict_tool_sha,
+        },
         "bash": {"path": bash, "version": bash_version, "sha256": bash_sha},
         "cmake": {"path": cmake, "version": cmake_version, "sha256": cmake_sha},
         "cxxCompiler": {

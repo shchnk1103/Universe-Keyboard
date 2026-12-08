@@ -6,7 +6,8 @@
     "essay": "e9b1a374a6ea015fca5bdd04318924b4483ac35a",
     "prelude": "082425ea0684bca36474415d4a0e8db9b016487e",
     "stroke": "1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48",
-    "opencc": "25350017e81b40aa9e3e66c18446b57f83b0607d"
+    "opencc": "25350017e81b40aa9e3e66c18446b57f83b0607d",
+    "predict": "920bd41ebf6f9bf6855d14fbe80212e54e749791"
   },
   "sourceInputs": {
     "lunaPinyin": {
@@ -118,6 +119,28 @@
           "sha256": "89473e96e3f61e9bd3f2e303b9d88ac9caa61effb1faadcef94ff5e65b8ed54b"
         }
       ]
+    },
+    "predict": {
+      "repository": "https://github.com/rime/librime-predict.git",
+      "revision": "920bd41ebf6f9bf6855d14fbe80212e54e749791",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "9b1bbdf15a381884b47dfd9422e68f6382170b2841c476afc076f2d448c7a59f"
+        },
+        {
+          "path": "src/predict_db.cc",
+          "sha256": "459b1c7a889e3792e30cf19d874c9acfd9b7423203c4cd3d46e933539768fd19"
+        },
+        {
+          "path": "src/predict_db.h",
+          "sha256": "210b07c8b81437921a54d5cd11bf8d1d47044debe000e5497409e18e8e28df0f"
+        },
+        {
+          "path": "tools/build_predict.cc",
+          "sha256": "3fd409c250faca892d4f40df3351a0674a614b8be46d535fbe02f967035298d3"
+        }
+      ]
     }
   },
   "generators": {
@@ -204,6 +227,22 @@
           "8"
         ]
       ]
+    },
+    "predictBuilder": {
+      "version": "librime-predict 920bd41",
+      "sha256": "41f911f03ed258a97ba3779f459f254d3fce66b35606aeb48287ee7850f50cf0",
+      "sourceRepository": "https://github.com/rime/librime-predict.git",
+      "sourceRevision": "920bd41ebf6f9bf6855d14fbe80212e54e749791",
+      "commandArguments": [
+        [
+          "<predict-build-tool>",
+          "<work-root>/predict-a/predict.db"
+        ],
+        [
+          "<predict-build-tool>",
+          "<work-root>/predict-b/predict.db"
+        ]
+      ]
     }
   },
   "toolchain": {
@@ -236,6 +275,11 @@
       "path": "/opt/homebrew/bin/python3",
       "version": "Python 3.14.7",
       "sha256": "87d4df53fd91304be5bac391fb204643c36b7df2023c04a0953bcbc7d4fdf634"
+    },
+    "predictBuilder": {
+      "path": "scripts/build_predict_db_tool.sh output (host build_predict)",
+      "version": "librime-predict 920bd41",
+      "sha256": "41f911f03ed258a97ba3779f459f254d3fce66b35606aeb48287ee7850f50cf0"
     }
   },
   "reproducibility": {
@@ -386,6 +430,12 @@
       "byteCount": 4895,
       "sha256": "caa220b05172bf35775db07fed6ead7719c742e6139232d9797040dbe65f746c",
       "role": "source"
+    },
+    {
+      "path": "predict.db",
+      "byteCount": 438584,
+      "sha256": "30cfbd87482c69d27274dda3989c82607150d646c9bd94a39b10c462dc4934a5",
+      "role": "generated-predict"
     },
     {
       "path": "punctuation.yaml",

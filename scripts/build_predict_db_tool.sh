@@ -58,6 +58,20 @@ mkdir -p "${BUILD_DIR}"
 BOOST_ARG=""
 if [[ -d /opt/homebrew/include/boost ]]; then
   BOOST_ARG="-DBoost_INCLUDE_DIR=/opt/homebrew/include"
+else
+  # Host lacks Boost headers: use the same pinned tarball as the plugin build.
+  BOOST_VERSION="1.91.0"
+  BOOST_DIRNAME="boost_1_91_0"
+  BOOST_URL="https://archives.boost.io/release/1.91.0/source/boost_1_91_0.tar.bz2"
+  BOOST_SHA256="de5e6b0e4913395c6bdfa90537febd9028ea4c0735d2cdb0cd9b45d5f51264f5"
+  if [[ ! -d "${WORK_DIR_ABS}/${BOOST_DIRNAME}/boost" ]]; then
+    curl --fail --location --retry 3 \
+      --output "${WORK_DIR_ABS}/${BOOST_DIRNAME}.tar.bz2" "${BOOST_URL}" >&2
+    got_sha="$(shasum -a 256 "${WORK_DIR_ABS}/${BOOST_DIRNAME}.tar.bz2" | awk '{print $1}')"
+    [[ "${got_sha}" == "${BOOST_SHA256}" ]] || { printf 'Boost SHA mismatch\n' >&2; exit 1; }
+    tar -xjf "${WORK_DIR_ABS}/${BOOST_DIRNAME}.tar.bz2" -C "${WORK_DIR_ABS}"
+  fi
+  BOOST_ARG="-DBoost_INCLUDE_DIR=${WORK_DIR_ABS}/${BOOST_DIRNAME}"
 fi
 
 log "Configuring host build"
