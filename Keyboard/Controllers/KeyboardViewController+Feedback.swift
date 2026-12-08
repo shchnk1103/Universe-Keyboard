@@ -195,9 +195,13 @@ extension KeyboardViewController {
     }
 
     func refreshCachedSettings(source: String = "unspecified") {
-        let defaults = sharedDefaults
+        // One snapshot per refresh: every consumer below reads this in-memory
+        // copy, never the App Group defaults key by key.
+        let snapshot = makeSettingsSnapshot(sharedDefaults)
+        lastSettingsSnapshotValueCount = snapshot.count
         let previewEnabled: Bool
-        if let value = defaults?.object(forKey: KeyboardInputSettingsKey.clipboardPreviewEnabled) as? NSNumber,
+        if let value = snapshot.object(forKey: KeyboardInputSettingsKey.clipboardPreviewEnabled)
+            as? NSNumber,
             CFGetTypeID(value) == CFBooleanGetTypeID()
         {
             previewEnabled = value.boolValue
@@ -214,31 +218,29 @@ extension KeyboardViewController {
             applyDebugKeyHitboxOverlaySetting()
         #endif
 
-        let rawSound = defaults?.object(forKey: KeyboardFeedbackSettingsKey.keyClickEnabled)
-        let rawHaptic = defaults?.object(forKey: KeyboardFeedbackSettingsKey.hapticEnabled)
-        let rawHapticLevel = defaults?.object(forKey: KeyboardFeedbackSettingsKey.hapticLevel)
-        let rawPairedSymbolCompletion = defaults?.object(
+        let rawSound = snapshot.object(forKey: KeyboardFeedbackSettingsKey.keyClickEnabled)
+        let rawHaptic = snapshot.object(forKey: KeyboardFeedbackSettingsKey.hapticEnabled)
+        let rawHapticLevel = snapshot.object(forKey: KeyboardFeedbackSettingsKey.hapticLevel)
+        let rawPairedSymbolCompletion = snapshot.object(
             forKey: KeyboardInputSettingsKey.pairedSymbolCompletionEnabled
         )
-        let rawPostCommitContinuation = defaults?.object(
+        let rawPostCommitContinuation = snapshot.object(
             forKey: KeyboardInputSettingsKey.postCommitContinuationEnabled
         )
-        let typoExperimentSettings = TypoCorrectionExperimentalSettings.load(from: defaults)
+        let typoExperimentSettings = TypoCorrectionExperimentalSettings.load(from: snapshot)
 
         cachedKeyClickEnabled = rawSound as? Bool ?? true
         // PB-019 PR-2: snapshot the key-popup switch next to the other feedback
         // switches; the press hot path only reads this cache.
         cachedKeyPopupEnabled = KeyboardKeyPopupSettings.isEnabled(
-            stored: defaults?.object(forKey: KeyboardKeyPopupSettings.enabledKey)
+            stored: snapshot.object(forKey: KeyboardKeyPopupSettings.enabledKey)
         )
         cachedHapticEnabled = rawHaptic as? Bool ?? false
         cachedHapticLevel = feedbackLevelValue(rawHapticLevel)
-        cachedHapticIntensity = CGFloat(KeyboardFeedbackSettingsStore.readContinuousIntensity(from: defaults))
+        cachedHapticIntensity = CGFloat(KeyboardFeedbackSettingsStore.readContinuousIntensity(from: snapshot))
         applyHapticHardwareStyle(KeyboardFeedbackIntensity.hardwareStyle(for: Double(cachedHapticIntensity)))
         let storedLiquidGlass =
-            defaults?.bool(
-                forKey: KeyboardAppearanceSettingsKey.liquidGlassMaterialEnabled
-            ) ?? false
+            snapshot.bool(forKey: KeyboardAppearanceSettingsKey.liquidGlassMaterialEnabled)
         #if DEBUG
             let liquidGlassDebugBuild = true
         #else
@@ -250,31 +252,28 @@ extension KeyboardViewController {
         )
         controller.isPairedSymbolCompletionEnabled = rawPairedSymbolCompletion as? Bool ?? true
         controller.mixedScriptSpacingEnabled = MixedScriptSpacing.isEnabled(
-            stored: defaults?.object(forKey: KeyboardInputSettingsKey.mixedScriptSpacingEnabled),
+            stored: snapshot.object(forKey: KeyboardInputSettingsKey.mixedScriptSpacingEnabled),
             hasFullAccess: hasFullAccess
         )
         controller.englishCandidateAutospaceEnabled = EnglishAutospace.isEnabled(
-            stored: defaults?.object(forKey: KeyboardInputSettingsKey.englishCandidateAutospaceEnabled),
+            stored: snapshot.object(forKey: KeyboardInputSettingsKey.englishCandidateAutospaceEnabled),
             hasFullAccess: hasFullAccess
         )
         controller.setPostCommitContinuationEnabled(rawPostCommitContinuation as? Bool ?? true)
         controller.typoCorrectionLearningSnapshot = typoCorrectionLearningStore.snapshot()
         cachedTypingIntelligenceEnabled =
-            defaults?.bool(
-                forKey: TypingStatisticsStorageKey.enabled
-            ) ?? false
+            snapshot.bool(forKey: TypingStatisticsStorageKey.enabled)
         cachedTypingIntelligenceResetEpoch =
-            defaults?.integer(
-                forKey: TypingStatisticsStorageKey.resetEpoch
-            ) ?? 0
+            snapshot.integer(forKey: TypingStatisticsStorageKey.resetEpoch)
 
         // Layout / nine-key readiness: snapshot only — never read UserDefaults on the key path.
         cachedTwentySixKeyNumberPadEnabled =
-            defaults?.bool(forKey: KeyboardInputSettingsKey.twentySixKeyNumberPadEnabled) ?? false
+            snapshot.bool(forKey: KeyboardInputSettingsKey.twentySixKeyNumberPadEnabled)
         cachedShuangpinSublegendEnabled =
-            defaults?.object(forKey: KeyboardLayoutSettingsKey.shuangpinSublegendEnabled) as? Bool ?? true
+            snapshot.object(forKey: KeyboardLayoutSettingsKey.shuangpinSublegendEnabled) as? Bool
+            ?? true
         cachedLayoutStyle = KeyboardLayoutStyle.resolve(
-            defaults?.string(forKey: KeyboardLayoutSettingsKey.layoutStyle)
+            snapshot.string(forKey: KeyboardLayoutSettingsKey.layoutStyle)
         )
         // PB-017 PR-3：智能纠错实验编辑按激活 schema 门卫——双拼两键一音使
         // 插入/换位的音节假设失真，激活双拼时 fail-closed 清空；全拼 / T9 / 未知
@@ -283,7 +282,7 @@ extension KeyboardViewController {
             typoExperimentSettings.experimentalEdits,
             activeSchemaID: typoGateActiveSchemaID(
                 layoutStyle: cachedLayoutStyle,
-                defaults: defaults
+                snapshot: snapshot
             )
         )
         var sharedDataDir: String?
@@ -294,19 +293,19 @@ extension KeyboardViewController {
         }
         // Each registered scheme contributes its own marker key and source fingerprint.
         // Fog bindings still resolve through the legacy contract inside `resolveRegistered`.
-        let snapshot = RimeRuntimeSelectionBridge.registeredSnapshot(
-            defaults: defaults,
+        let runtimeSnapshot = RimeRuntimeSelectionBridge.registeredSnapshot(
+            snapshot: snapshot,
             sharedDataDir: sharedDataDir
         )
         let selection = RimeRuntimeSelection.resolveRegistered(
-            baseSchemaID: defaults?.string(forKey: "rime_active_schema"),
-            layoutRawValue: defaults?.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
-            readinessMarker: snapshot.fogMarker,
-            onDiskFingerprint: snapshot.fogFingerprint,
-            schemeBinding26: defaults?.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26),
-            schemeBinding9: defaults?.string(forKey: KeyboardLayoutSettingsKey.schemeBinding9),
-            readinessBySchema: snapshot.readinessBySchema,
-            installedFamilies: snapshot.installedFamilies
+            baseSchemaID: snapshot.string(forKey: "rime_active_schema"),
+            layoutRawValue: snapshot.string(forKey: KeyboardLayoutSettingsKey.layoutStyle),
+            readinessMarker: runtimeSnapshot.fogMarker,
+            onDiskFingerprint: runtimeSnapshot.fogFingerprint,
+            schemeBinding26: snapshot.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26),
+            schemeBinding9: snapshot.string(forKey: KeyboardLayoutSettingsKey.schemeBinding9),
+            readinessBySchema: runtimeSnapshot.readinessBySchema,
+            installedFamilies: runtimeSnapshot.installedFamilies
         )
         cachedT9ReadinessMatched = selection.t9ReadinessMatched
         cachedShuangpinLegendTable =
@@ -338,13 +337,13 @@ extension KeyboardViewController {
     /// `schemeBinding26` 判定。绑定缺失时返回 `nil`，门卫保持原值（fail-open）。
     func typoGateActiveSchemaID(
         layoutStyle: KeyboardLayoutStyle,
-        defaults: UserDefaults?
+        snapshot: SettingsSnapshot
     ) -> String? {
         switch layoutStyle {
         case .nineKey:
-            return defaults?.string(forKey: KeyboardLayoutSettingsKey.schemeBinding9) ?? "t9"
+            return snapshot.string(forKey: KeyboardLayoutSettingsKey.schemeBinding9) ?? "t9"
         case .twentySixKey:
-            return defaults?.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26)
+            return snapshot.string(forKey: KeyboardLayoutSettingsKey.schemeBinding26)
         }
     }
 

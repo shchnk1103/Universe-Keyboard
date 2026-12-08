@@ -247,6 +247,14 @@ class KeyboardViewController: UIInputViewController {
     var returnButton: UIButton!
     /// 所有字母键按钮的引用，用于 Shift 状态下批量刷新标题
     var letterButtons: [UIButton] = []
+    /// PERF-106-PHASE2-001 (item 3): builds the one immutable settings snapshot
+    /// an appearance reads. Injectable so a test can count how often the
+    /// App Group defaults are actually consulted.
+    var makeSettingsSnapshot: (UserDefaults?) -> SettingsSnapshot = {
+        SettingsSnapshot(defaults: $0)
+    }
+    /// Number of keys in the most recent settings snapshot (test visibility).
+    var lastSettingsSnapshotValueCount = 0
     /// PERF-106-PHASE2-001 (item 2): key buttons recycled by `clearAllRows`
     /// and handed back out by `makeKeyButton` on the next page/mode switch.
     var recycledKeyButtonPool: [KeyboardKeyButton] = []
