@@ -193,4 +193,16 @@ final class KeyboardHeightSettingsTests: XCTestCase {
         XCTAssertLessThanOrEqual(74 + 4 * Double(clamped), 844 * 0.5)
         XCTAssertEqual(override100.savedRowHeight, 100)
     }
+
+    func testClampHostAvailableRowHeightRaisesBelowMinimum() {
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(39.9), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(0), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(-12), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(.nan), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(.infinity), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(40), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(40.9), 40)
+        XCTAssertEqual(KeyboardHeightSettings.clampHostAvailableRowHeight(51.2), 51)
+    }
+
 }

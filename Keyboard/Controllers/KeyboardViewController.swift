@@ -562,6 +562,8 @@ class KeyboardViewController: UIInputViewController {
     var keyboardUncompressedHeight: CGFloat?
     var keyboardHeightConstraints: [KeyboardRowHeightConstraint] = []
     var keyboardHeightStatus: String?
+    var keyboardHeightFallbackApplied = false
+    var keyboardHeightInvisibleLayoutPasses = 0
     var isUpdatingKeyboardHeight = false
     /// 行间垂直间距（点）。8pt 对齐网格，接近原生键盘行间距。
     let keySpacing: CGFloat = 8
@@ -1072,7 +1074,10 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if isKeyboardHeightManaged { synchronizeKeyboardHeightLayout(isHostLayout: true) }
+        if isKeyboardHeightManaged {
+            healKeyboardHeightVisibilityIfNeeded()
+            synchronizeKeyboardHeightLayout(isHostLayout: true)
+        }
         #if DEBUG && KEYBOARD_QUERY_COST_PROBE
             layoutQueryCostProbeControls()
         #endif

@@ -440,20 +440,21 @@ nonisolated final class KeyboardHeightAdjustmentTests: XCTestCase {
     }
 
     @MainActor
-    func testSubminimumHostBudgetKeepsP2HideBehaviorAndCannotSave() {
+    func testSubminimumHostBudgetClampsVisibleAndAllowsResolveOnConfirm() {
         let owner = makeOwner(saved: 70)
         var writes = 0
         owner.keyboardRowHeightSink = { _ in writes += 1 }
         _ = enter(owner)
         owner.keyboardAcceptedHeight = 216
         owner.synchronizeKeyboardHeightLayout()
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
-        XCTAssertEqual(owner.view.alpha, 0)
-        XCTAssertFalse(owner.keyboardHeightConstraint?.isActive ?? true)
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertTrue(owner.keyboardHeightConstraint?.isActive ?? false)
+        XCTAssertEqual(owner.keyHeight, CGFloat(KeyboardHeightSettings.minimumRowHeight))
         owner.confirmKeyboardHeightAdjustment()
-        XCTAssertTrue(owner.isKeyboardHeightAdjusting)
-        XCTAssertEqual(writes, 0)
-        owner.finishKeyboardHeightAdjustment(.cancelled)
+        // Confirm re-resolves successfully under fail-open; session saves its preview intent.
+        XCTAssertFalse(owner.isKeyboardHeightAdjusting)
+        XCTAssertEqual(writes, 1)
         XCTAssertEqual(owner.keyboardHeightSettings.savedRowHeight, 70)
     }
 
