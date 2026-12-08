@@ -242,7 +242,7 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
             spacing: snapshot.metrics.horizontalSpacing
         )
         return KeyboardSurfaceComposer.assembleEdgeWrappedRow(
-            leading: makeKey(.shift("⇧"), snapshot: snapshot),
+            leading: makeKey(.shift, snapshot: snapshot),
             middle: letters,
             trailing: makeKey(.delete, snapshot: snapshot),
             spacing: KeyboardSurfaceComposer.functionRowSpacing,

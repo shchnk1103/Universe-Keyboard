@@ -455,7 +455,7 @@ extension KeyboardViewController {
     // MARK: === 第三行（Shift + 字母 + 删除）===
 
     func makeLetterThirdRow() -> UIStackView {
-        shiftButton = makeChromeKeyButton(.shift(shiftButtonTitle), action: #selector(toggleShift(_:)))
+        shiftButton = makeChromeKeyButton(.shift, action: #selector(toggleShift(_:)))
         let letterRow = makeLetterRow(["z", "x", "c", "v", "b", "n", "m"])
         let deleteButton = makeDeleteButton()
         let row = KeyboardSurfaceComposer.assembleEdgeWrappedRow(

@@ -107,9 +107,19 @@ extension KeyboardViewController {
         return shift == .singleUse || shift == .capsLock
     }
 
-    /// Shift 键图标：Caps Lock 时显示 "⇪"（带锁），其他情况显示 "⇧"。
-    var shiftButtonTitle: String {
-        controller.state.shiftState == .capsLock ? "⇪" : "⇧"
+    /// Shift / Caps Lock SF Symbol name for the 26-key chrome key (Option 1).
+    /// `.off` uses the outline `shift`; `.singleUse` uses solid `shift.fill`;
+    /// `.capsLock` uses solid `capslock.fill` so the two active states stay
+    /// distinct without relying on accent color.
+    var shiftButtonSymbolName: String {
+        switch controller.state.shiftState {
+        case .off:
+            return "shift"
+        case .singleUse:
+            return "shift.fill"
+        case .capsLock:
+            return "capslock.fill"
+        }
     }
 }
 
@@ -135,30 +145,28 @@ extension KeyboardViewController {
         updateShiftButtonAppearance()
     }
 
-    /// 更新 Shift 键的外观。
+    /// 更新 Shift 键的外观（SF Symbol + plate）。
     ///
-    /// 三种 Shift 状态对应的视觉效果：
-    ///   - .off（关闭）：functionKeyColor 背景（灰色功能键风格）
-    ///   - .singleUse（一次性大写）：characterKeyColor 背景（白色字符键风格）
-    ///     表示"下一个按键将是大写"。
-    ///   - .capsLock（大写锁定）：active 风格，深色背景 + 白色文字。
-    ///     模仿原生 iOS 键盘 — Caps Lock 激活时 Shift 键显示白色填充箭头。
+    /// Option 1 (native-style) three-state contract:
+    ///   - `.off`: outline `shift` on function-key plate + label tint
+    ///   - `.singleUse`: solid `shift.fill` on bright character-key plate + `.label` tint
+    ///   - `.capsLock`: solid `capslock.fill` on bright character-key plate + `.label` tint
+    /// Single-use vs Caps Lock are distinguished by symbol (`shift.fill` vs
+    /// `capslock.fill`), not by accent / active plate color.
     func updateShiftButtonAppearance() {
         guard let shiftButton else { return }
-        shiftButton.setTitle(shiftButtonTitle, for: .normal)
 
         switch controller.state.shiftState {
         case .off:
             applyKeyStyle(.function, to: shiftButton)
-        case .singleUse:
-            // 普通按键外观 — 暗示"一次性使用后恢复"
-            shiftButton.backgroundColor = characterKeyColor
+        case .singleUse, .capsLock:
+            // Bright character-key plate; symbol differentiates the two active states.
+            applyKeyStyle(.character, to: shiftButton)
             shiftButton.setTitleColor(.label, for: .normal)
             shiftButton.tintColor = .label
-        case .capsLock:
-            // 激活外观 — 深色背景白字
-            applyKeyStyle(.active, to: shiftButton)
         }
+        // Apply the symbol last so style helpers cannot leave a leftover title.
+        applyFunctionKeySymbol(shiftButtonSymbolName, to: shiftButton)
     }
 
     /// 更新回车键的外观。

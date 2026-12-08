@@ -159,11 +159,16 @@ nonisolated final class KeyViewReuseTests: XCTestCase {
         let button = KeyboardKeyButton(type: .system)
         button.isHidden = true
         button.isUserInteractionEnabled = false
+        button.setImage(UIImage(systemName: "shift.fill"), for: .normal)
+        button.setPreferredSymbolConfiguration(
+            UIImage.SymbolConfiguration(pointSize: 22, weight: .regular), forImageIn: .normal)
         button.prepareForReuse()
         XCTAssertFalse(button.isHidden)
         XCTAssertTrue(button.isUserInteractionEnabled)
         XCTAssertTrue(button.isEnabled)
         XCTAssertEqual(button.alpha, 1)
+        XCTAssertNil(button.image(for: .normal))
+        XCTAssertNil(button.preferredSymbolConfigurationForImage(in: .normal))
     }
 
     @MainActor

@@ -1159,10 +1159,15 @@ nonisolated final class CharacterKeyControllerIntegrationTests: XCTestCase {
         XCTAssertFalse(chrome.isEmpty)
         XCTAssertEqual(sut.returnButton.titleLabel?.font.pointSize, 15)
         XCTAssertEqual(delete.titleLabel?.font.pointSize, 15)
-        XCTAssertEqual(sut.shiftButton.titleLabel?.font.pointSize, 15)
+        XCTAssertNil(sut.shiftButton.title(for: .normal))
         XCTAssertEqual(space.titleLabel?.font.pointSize, 14)
         let symbol = try XCTUnwrap(delete.preferredSymbolConfigurationForImage(in: .normal))
         XCTAssertEqual(symbol, UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
+        let shiftSymbol = try XCTUnwrap(sut.shiftButton.preferredSymbolConfigurationForImage(in: .normal))
+        XCTAssertEqual(shiftSymbol, UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
+        XCTAssertEqual(
+            sut.shiftButton.image(for: .normal)?.pngData(),
+            UIImage(systemName: "shift")?.withRenderingMode(.alwaysTemplate).pngData())
     }
 
     @MainActor

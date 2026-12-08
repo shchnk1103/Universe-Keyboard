@@ -128,9 +128,10 @@ extension KeyboardKeyFace {
 
     // MARK: 26 键
 
-    public static func shift(_ title: String) -> KeyboardKeyFace {
-        KeyboardKeyFace(identifier: "shift", title: title, style: .function)
-    }
+    /// 26-key Shift / Caps Lock face. Default outline `shift` matches `.off`;
+    /// the live keyboard refreshes fill variants in `updateShiftButtonAppearance`.
+    public static let shift = KeyboardKeyFace(
+        identifier: "shift", title: "", style: .function, systemSymbol: "shift")
     /// 26 键字符页的布局规则：中文跟 `.chinese26`，英文跟 `.english26`。
     public static func letterLayout(chinese: Bool) -> CharacterKeyStyle.Layout {
         chinese ? .chinese26 : .english26
@@ -163,6 +164,10 @@ public enum KeyboardKeyFaceApplier {
             KeyboardKeyFaceFactory.applyFunctionSymbol(
                 symbol, to: button, pointSize: metrics.symbolPointSize)
         } else {
+            // Recycled chrome keys may still carry an SF Symbol; clear it before
+            // drawing a title-based face so Shift→letter reuse stays clean.
+            button.setImage(nil, for: .normal)
+            button.setPreferredSymbolConfiguration(nil, forImageIn: .normal)
             let title =
                 face.layout.map {
                     keyStyle.displayTitle(face.title, layout: $0, shifted: shifted)
