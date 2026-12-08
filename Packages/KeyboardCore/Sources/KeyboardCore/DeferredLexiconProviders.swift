@@ -29,10 +29,10 @@ public final class DeferredEnglishCandidateProvider: EnglishCandidateProviding, 
     }
 
     /// Test hook: exposes the currently loaded underlying provider so tests
-    /// can verify the table is truly deallocated after a memory-pressure
-    /// release instead of staying alive behind a shared static.
-    var underlyingForTesting: (any EnglishCandidateProviding)? {
-        lock.withLock { $0.underlying }
+    /// can verify by identity that a release actually dropped the table and
+    /// the next load decodes a fresh instance instead of reusing a static.
+    var underlyingProviderForTesting: BundledEnglishCandidateProvider? {
+        lock.withLock { $0.underlying as? BundledEnglishCandidateProvider }
     }
 
     /// Process-wide instance used as the `KeyboardController.init` default.

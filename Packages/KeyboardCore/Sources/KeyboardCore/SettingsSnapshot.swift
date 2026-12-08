@@ -13,17 +13,17 @@ import Foundation
 ///
 /// Conforms to `NineKeySettingsStore` so the readiness probes can consume it
 /// without changing their signatures. Writes are rejected: a snapshot is
-/// read-only by contract. The stored values are restricted to `Sendable`
-/// payloads (`UserDefaults`/plist types), so the struct is safely `Sendable`
-/// without an `@unchecked` escape hatch (the lightweight checks ratchet that
-/// annotation to zero).
-public struct SettingsSnapshot: NineKeySettingsStore, Sendable {
-    private let values: [String: any Sendable]
+/// read-only by contract. Values are captured once and never mutated; the
+/// snapshot stays on the main actor that built it, so no `@unchecked Sendable`
+/// annotation is needed (the lightweight checks ratchet that annotation to
+/// zero).
+public final class SettingsSnapshot: NineKeySettingsStore {
+    private let values: [String: Any]
 
     /// Captures the current contents of `defaults`. `nil` yields an empty
     /// snapshot, which makes every lookup fall back to its default value.
     public init(defaults: UserDefaults?) {
-        values = (defaults?.dictionaryRepresentation() ?? [:]).compactMapValues { $0 as? any Sendable }
+        values = defaults?.dictionaryRepresentation() ?? [:]
     }
 
     public var isEmpty: Bool { values.isEmpty }
