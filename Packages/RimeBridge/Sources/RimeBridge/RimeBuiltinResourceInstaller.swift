@@ -257,6 +257,27 @@ public struct RimeBuiltinResourceInstaller {
                 sharedRoot: sharedRoot
             )
         {
+            // Only the manifest move/copy work is skipped (the ~30 MB rewrite).
+            // The commit callback still runs: derived-schema caching is a
+            // separate optimization (Q3), so overlays and the derived T9 file
+            // keep their existing transactional semantics here.
+            if let afterInstallingResources {
+                try afterInstallingResources()
+            } else {
+                let overlayReceiptURL = rimeRoot.appendingPathComponent(
+                    Self.overlayReceiptFileName)
+                if fileManager.fileExists(atPath: overlayReceiptURL.path) {
+                    try fileManager.removeItem(at: overlayReceiptURL)
+                }
+            }
+            // Refresh the receipt so a skip still leaves a valid, current one.
+            let receipt = ResourceReceipt(
+                formatVersion: 1,
+                manifestSHA256: manifestSHA256,
+                manifest: manifest
+            )
+            let receiptData = try Self.sortedJSONEncoder().encode(receipt)
+            try receiptData.write(to: receiptURL, options: .atomic)
             return InstallationResult(
                 generationID: manifest.generationID,
                 fileCount: manifest.entries.count,
