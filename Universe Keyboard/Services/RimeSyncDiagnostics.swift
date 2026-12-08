@@ -76,14 +76,38 @@ nonisolated final class RimeSyncDiagnosticSession: Sendable {
         requestedPhases: [DiagnosticEvent.RimeSyncPhase],
         diagnostics: any RimeSyncDiagnosing = RimeSyncDiagnostics.live
     ) {
-        precondition(
-            !requestedPhases.isEmpty && Set(requestedPhases).count == requestedPhases.count,
-            "RIME sync diagnostic phases must be non-empty and unique"
-        )
+        // BUG-105-APP-LAUNCH-CRASH-001 P1: this initializer is reachable from the launch
+        // task. A caller slip (empty or duplicated phases) must degrade to a logged
+        // warning instead of trapping in Release, where `precondition` is not stripped.
         context = .init(operationID: operationID, source: source)
-        self.requestedPhases = requestedPhases
-        requestedPhaseSet = Set(requestedPhases)
+        self.requestedPhases = Self.sanitizedPhases(requestedPhases)
+        requestedPhaseSet = Set(self.requestedPhases)
         self.diagnostics = diagnostics
+    }
+
+    /// Order-preserving de-duplication. Diagnostics never decide sync control flow, so a
+    /// malformed phase list is repaired rather than fatal.
+    private static func sanitizedPhases(
+        _ phases: [DiagnosticEvent.RimeSyncPhase]
+    ) -> [DiagnosticEvent.RimeSyncPhase] {
+        var seen = Set<DiagnosticEvent.RimeSyncPhase>()
+        var sanitized: [DiagnosticEvent.RimeSyncPhase] = []
+        for phase in phases where seen.insert(phase).inserted {
+            sanitized.append(phase)
+        }
+        if sanitized.isEmpty {
+            Logger.shared.warning(
+                "RIME sync diagnostics requested with no phases; recording invoked only",
+                category: .config
+            )
+        } else if sanitized.count != phases.count {
+            Logger.shared.warning(
+                "RIME sync diagnostics requested with duplicate phases; duplicates dropped "
+                    + "requested=\(phases.count) kept=\(sanitized.count)",
+                category: .config
+            )
+        }
+        return sanitized
     }
 
     func begin() {

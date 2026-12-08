@@ -121,6 +121,9 @@ final class RimeSettingsStore {
 
     private let schemaManager: SchemaManager
     private let persistence: any RimeSettingsPersisting
+    /// Per installed build budget of automatic deployment attempts. Written before any
+    /// deployment work starts, so a killed launch can only consume attempts.
+    private let attemptLedger: RimeDeploymentAttemptLedger
     /// Invalidates an in-flight `triggerDeployment()` so a cancelled attempt
     /// cannot overwrite a later retry or an interrupted-failure UI state.
     private var deploymentUIGeneration = UUID()
@@ -153,11 +156,16 @@ final class RimeSettingsStore {
     init(
         schemaManager: SchemaManager = SchemaManager(),
         persistence: any RimeSettingsPersisting = SharedDefaultsRimeSettingsPersistence(),
-        userDictionaryBackupService: any RimeUserDictionaryBackingUp = AppGroupRimeUserDictionaryBackupService()
+        userDictionaryBackupService: any RimeUserDictionaryBackingUp = AppGroupRimeUserDictionaryBackupService(),
+        buildIdentifier: String = RimeDeploymentAttemptLedger.currentBuildIdentifier()
     ) {
         self.schemaManager = schemaManager
         self.persistence = persistence
         self.userDictionaryBackupService = userDictionaryBackupService
+        self.attemptLedger = RimeDeploymentAttemptLedger(
+            persistence: persistence,
+            buildIdentifier: buildIdentifier
+        )
         // REL-105-D3A (G-A1): install the App-side schema-switch anchor sink so
         // RimeBridge anchors land on the main-App v1 journal instead of being
         // silently dropped. Idempotent across store instances.
@@ -894,6 +902,10 @@ final class RimeSettingsStore {
         }
     }
 
+    /// Manual "apply and redeploy" from keyboard settings.
+    ///
+    /// A human decision always wins over the automatic budget: the per-build attempt
+    /// counter is reset so the new intent gets the same bounded protection again.
     func triggerDeployment() async {
         guard deploymentState != .triggered, deploymentState != .deploying else {
             // REL-105-D3A (G-A2): a skipped trigger must never silently drop the
@@ -902,6 +914,72 @@ final class RimeSettingsStore {
             noteDeploymentTriggerSkippedWhileInFlight()
             return
         }
+        attemptLedger.resetBudget()
+        beginDeploymentAttempt()
+        await runDeploymentAttempt()
+    }
+
+    /// Automatic entry used by launch, preference changes and scene transitions.
+    func triggerPendingDeploymentIfNeeded() async {
+        guard hasPendingDeploymentIntent else { return }
+        guard !persistence.bool(forKey: DeploymentRetry.automaticRetrySuppressedKey) else { return }
+        guard deploymentState != .triggered, deploymentState != .deploying else { return }
+        guard beginAutomaticDeploymentAttempt() else { return }
+        await runDeploymentAttempt()
+    }
+
+    /// Consumes one automatic attempt for the installed build *before* any staging,
+    /// hashing or librime work starts.
+    ///
+    /// Returns `false` when this build already used its automatic budget. The retry is
+    /// then latched suppressed with `deploymentState == .failed`, which keeps the manual
+    /// redeploy entry in keyboard settings and stops the launch from re-arming itself.
+    /// A process killed inside the transaction can only ever consume attempts, never
+    /// restore them, so the loop is bounded no matter where the kill lands.
+    @discardableResult
+    func beginAutomaticDeploymentAttempt() -> Bool {
+        guard !attemptLedger.isAutomaticBudgetExhausted else {
+            latchAutomaticRetrySuppressedForExhaustedBudget()
+            return false
+        }
+        beginDeploymentAttempt()
+        return true
+    }
+
+    /// Single pre-deploy write shared by the manual and automatic entries.
+    private func beginDeploymentAttempt() {
+        let attempt = attemptLedger.recordAttemptBeforeDeploy()
+        Logger.shared.warning(
+            "DEPLOY attempt begin build=\(attemptLedger.buildIdentifier) "
+                + "attempt=\(attempt)/\(RimeDeploymentAttemptLedger.maximumAutomaticAttemptsPerBuild)",
+            category: .deployment
+        )
+    }
+
+    /// Last-resort latch: the build exhausted its budget but the flags still say "needs
+    /// deploy". Automatic retry stops here; the manual entry stays available.
+    private func latchAutomaticRetrySuppressedForExhaustedBudget() {
+        persistence.set(true, forKey: DeploymentRetry.automaticRetrySuppressedKey)
+        persistence.set(true, forKey: "rime_needs_deploy")
+        persistence.set(false, forKey: "rime_deploying")
+        persistence.set(false, forKey: "rime_deployed")
+        persistence.synchronize()
+        schemaManager.settings.set(true, forKey: DeploymentRetry.automaticRetrySuppressedKey)
+        schemaManager.settings.set(false, forKey: "rime_deploying")
+        schemaManager.settings.set(true, forKey: "rime_needs_deploy")
+        schemaManager.settings.set(false, forKey: "rime_deployed")
+        schemaManager.settings.synchronize()
+        guard deploymentState != .deploying else { return }
+        deploymentState = .failed
+        deploymentLog = [String(localized: "✗ 部署失败，请在主 App 中重试")]
+        Logger.shared.error(
+            "DEPLOY automatic retry suppressed build=\(attemptLedger.buildIdentifier) "
+                + "attempts=\(attemptLedger.attemptsForCurrentBuild)",
+            category: .deployment
+        )
+    }
+
+    private func runDeploymentAttempt() async {
         let attemptID = UUID()
         deploymentUIGeneration = attemptID
         deploymentState = .triggered
@@ -921,28 +999,35 @@ final class RimeSettingsStore {
         deploymentState = .deploying
         appendDeploymentLog(String(localized: "→ 主 App 正在编译配置和词库…"))
         persistDeploymentInProgress()
+        LaunchBreadcrumbs.record(.rimeDeployBegin)
 
         let succeeded = await schemaManager.deployRimeConfig()
+        LaunchBreadcrumbs.record(.rimeDeployEnd, fields: succeeded ? "result=ok" : "result=failed")
         guard deploymentUIGeneration == attemptID else { return }
 
         if succeeded {
+            // A verified deployment restores the automatic budget: the next build-level
+            // intent this version creates gets the same bounded protection again.
+            attemptLedger.resetBudget()
             persistence.set(false, forKey: DeploymentRetry.automaticRetrySuppressedKey)
             persistence.synchronize()
             deploymentState = .deployed
             appendDeploymentLog(String(localized: "✓ 部署成功，键盘可直接使用"))
         } else {
+            // A returned failure is a completed attempt, not an interruption: the
+            // in-progress marker must not survive as an orphan for the next launch.
+            persistence.set(false, forKey: "rime_deploying")
+            persistence.set(false, forKey: "rime_deployed")
+            persistence.set(true, forKey: "rime_needs_deploy")
             persistence.set(true, forKey: DeploymentRetry.automaticRetrySuppressedKey)
             persistence.synchronize()
+            schemaManager.settings.set(false, forKey: "rime_deploying")
+            schemaManager.settings.set(false, forKey: "rime_deployed")
+            schemaManager.settings.set(true, forKey: "rime_needs_deploy")
+            schemaManager.settings.synchronize()
             deploymentState = .failed
             appendDeploymentLog(String(localized: "✗ 部署失败，请在主 App 中重试"))
         }
-    }
-
-    func triggerPendingDeploymentIfNeeded() async {
-        guard hasPendingDeploymentIntent else { return }
-        guard !persistence.bool(forKey: DeploymentRetry.automaticRetrySuppressedKey) else { return }
-        guard deploymentState != .triggered, deploymentState != .deploying else { return }
-        await triggerDeployment()
     }
 
     func triggerFuzzyDeploymentIfNeeded() async {
@@ -966,7 +1051,12 @@ final class RimeSettingsStore {
         case .triggered, .deploying:
             deploymentUIGeneration = UUID()
             schemaManager.cancelActiveRimeDeployment()
-            markCurrentDeploymentInterrupted(reason: String(localized: "已取消部署，可在主 App 中重试"))
+            // An explicit cancel is a human decision: automatic retry stops immediately
+            // instead of spending the rest of the build's budget.
+            markCurrentDeploymentInterrupted(
+                reason: String(localized: "已取消部署，可在主 App 中重试"),
+                suppressesAutomaticRetry: true
+            )
         case .idle, .needsDeploy, .deployed:
             break
         }
@@ -985,9 +1075,10 @@ final class RimeSettingsStore {
         } else if persistence.bool(forKey: "rime_deploying"), schemaManager.hasLiveRimeDeployment {
             deploymentState = .deploying
         } else if persistence.bool(forKey: "rime_needs_deploy") {
-            deploymentState =
+            let automaticRetryStopped =
                 persistence.bool(forKey: DeploymentRetry.automaticRetrySuppressedKey)
-                ? .failed : .needsDeploy
+                || attemptLedger.isAutomaticBudgetExhausted
+            deploymentState = automaticRetryStopped ? .failed : .needsDeploy
         }
     }
 
@@ -1214,20 +1305,41 @@ final class RimeSettingsStore {
 
     /// Process death or an explicit cancel can leave `rime_deploying` set with
     /// no live task. Never restore a spinner that cannot be cancelled.
+    ///
+    /// BUG-105-APP-LAUNCH-CRASH-001: an interrupted attempt consumes one unit of the
+    /// per-build budget. Retrying is still allowed until that budget is exhausted, so a
+    /// single kill does not permanently wedge deployment; the third one latches the
+    /// suppression and stops the loop. Interrupted state left by a build that predates the
+    /// ledger (no recorded attempt at all) stays fail-closed.
     private func reconcileOrphanedInProgressDeploymentIfNeeded() {
         let persistedInProgress =
             persistence.bool(forKey: "rime_deploying") || schemaManager.isDeploymentMarkedInProgress
         guard persistedInProgress, !schemaManager.hasLiveRimeDeployment else { return }
-        markCurrentDeploymentInterrupted(reason: String(localized: "上次部署被中断，请在主 App 中重试"))
+        let attempts = attemptLedger.attemptsForCurrentBuild
+        let suppressesAutomaticRetry = attempts == 0 || attemptLedger.isAutomaticBudgetExhausted
+        Logger.shared.warning(
+            "DEPLOY interrupted attempt recovered build=\(attemptLedger.buildIdentifier) "
+                + "attempts=\(attempts) suppressAutomaticRetry=\(suppressesAutomaticRetry)",
+            category: .deployment
+        )
+        markCurrentDeploymentInterrupted(
+            reason: String(localized: "上次部署被中断，请在主 App 中重试"),
+            suppressesAutomaticRetry: suppressesAutomaticRetry
+        )
     }
 
-    private func markCurrentDeploymentInterrupted(reason: String) {
+    private func markCurrentDeploymentInterrupted(reason: String, suppressesAutomaticRetry: Bool) {
         schemaManager.markDeploymentInterrupted()
         persistence.set(false, forKey: "rime_deploying")
         persistence.set(true, forKey: "rime_needs_deploy")
         persistence.set(false, forKey: "rime_deployed")
-        persistence.set(true, forKey: DeploymentRetry.automaticRetrySuppressedKey)
+        persistence.set(suppressesAutomaticRetry, forKey: DeploymentRetry.automaticRetrySuppressedKey)
         persistence.synchronize()
+        if !suppressesAutomaticRetry {
+            // Keep the mirrored handle in step: SchemaManager wrote `true` above.
+            schemaManager.settings.set(false, forKey: DeploymentRetry.automaticRetrySuppressedKey)
+            schemaManager.settings.synchronize()
+        }
         deploymentState = .failed
         deploymentLog = ["✗ \(reason)"]
     }

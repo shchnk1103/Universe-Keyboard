@@ -35,10 +35,10 @@ final class ThirdPartyLicenseCatalogTests: XCTestCase {
         XCTAssertEqual(descriptor.projectName, "双拼方案模板（rime-double-pinyin）")
         XCTAssertEqual(descriptor.licenseName, "GPL-3.0")
         XCTAssertEqual(
-            descriptor.sourceURL.absoluteString,
+            descriptor.sourceURL?.absoluteString,
             "https://github.com/rime/rime-double-pinyin")
         XCTAssertEqual(
-            descriptor.licenseURL.absoluteString,
+            descriptor.licenseURL?.absoluteString,
             "https://github.com/rime/rime-double-pinyin/blob/master/LICENSE")
     }
 
@@ -62,7 +62,9 @@ final class ThirdPartyLicenseCatalogTests: XCTestCase {
         var plainHTTP: [String] = []
         for descriptor in allDescriptors {
             for url in [descriptor.sourceURL, descriptor.licenseURL] {
-                if url.scheme != "https" {
+                // Disclosure URLs are optional (BUG-105-APP-LAUNCH-CRASH-001 P1); an entry
+                // that fails to parse counts as a missing link, not a secure one.
+                if url?.scheme != "https" {
                     plainHTTP.append(descriptor.id)
                 }
             }
@@ -151,11 +153,11 @@ final class ThirdPartyLicenseCatalogTests: XCTestCase {
         XCTAssertTrue(descriptor.usageNote.contains("en_50k.txt"))
         XCTAssertTrue(descriptor.usageNote.contains("english_wordlist_v2"))
         XCTAssertEqual(
-            descriptor.sourceURL.absoluteString,
+            descriptor.sourceURL?.absoluteString,
             "https://github.com/hermitdave/FrequencyWords")
         XCTAssertTrue(
-            descriptor.licenseURL.absoluteString.contains(
-                "525f9b560de45753a5ea01069454e72e9aa541c6"),
+            descriptor.licenseURL?.absoluteString.contains(
+                "525f9b560de45753a5ea01069454e72e9aa541c6") ?? false,
             "the licence URL must pin the upstream commit")
         XCTAssertEqual(
             descriptor.offlineDocuments.map(\.resourceName),

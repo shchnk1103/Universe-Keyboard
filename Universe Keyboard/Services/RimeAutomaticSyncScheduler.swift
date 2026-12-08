@@ -176,7 +176,34 @@ nonisolated final class RimeAutomaticSyncTaskLifecycle: Sendable {
 @MainActor
 final class RimeAutomaticSyncScheduler {
     static let shared = RimeAutomaticSyncScheduler()
-    static let taskIdentifier = "com.DoubleShy0N.Universe-Keyboard.rime-standard-sync"
+
+    /// Suffix declared by `config/Info.plist` as
+    /// `$(PRODUCT_BUNDLE_IDENTIFIER).rime-standard-sync`.
+    ///
+    /// A bundle-id or target change used to leave the frozen literal out of step with that
+    /// declaration, which makes `register` raise `NSInternalInconsistencyException` while
+    /// `App.init` is still running — a total, immediate launch crash
+    /// (BUG-105-APP-LAUNCH-CRASH-001 P1). Derive the identifier instead.
+    private nonisolated static let taskIdentifierSuffix = "rime-standard-sync"
+
+    nonisolated static func taskIdentifier(bundle: Bundle = .main) -> String? {
+        guard let bundleIdentifier = bundle.bundleIdentifier, !bundleIdentifier.isEmpty else { return nil }
+        return "\(bundleIdentifier).\(taskIdentifierSuffix)"
+    }
+
+    /// The identifier is only usable when the app's `Info.plist` permits it. Registering an
+    /// unpermitted identifier throws an Objective-C exception, so this check must happen
+    /// before `register`, not in a `do/catch`.
+    nonisolated static func permittedTaskIdentifier(bundle: Bundle = .main) -> String? {
+        guard
+            let identifier = taskIdentifier(bundle: bundle),
+            let permitted = bundle.object(
+                forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers"
+            ) as? [String],
+            permitted.contains(identifier)
+        else { return nil }
+        return identifier
+    }
 
     /// 注册闭包继承 `MainActor` 隔离，因此系统必须从主队列进入该同步边界。
     /// 实际同步仍由 `handle(_:)` 创建的可取消异步任务执行。
@@ -188,10 +215,19 @@ final class RimeAutomaticSyncScheduler {
 
     func registerBackgroundTask() {
         guard !hasRegisteredTask else { return }
+        guard let identifier = Self.permittedTaskIdentifier() else {
+            // Not fatal and intentionally not retried: without the Info.plist entry the
+            // system would never deliver the task anyway.
+            Logger.shared.warning(
+                "rimeSync automatic background task registration skipped reason=identifier_not_permitted",
+                category: .config
+            )
+            return
+        }
         hasRegisteredTask = true
 
         BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: Self.taskIdentifier,
+            forTaskWithIdentifier: identifier,
             using: Self.launchHandlerQueue
         ) { task in
             guard let processingTask = task as? BGProcessingTask else {
@@ -207,14 +243,15 @@ final class RimeAutomaticSyncScheduler {
         // UI-only fixtures must not read production preferences or cancel real
         // pending background work on the shared Simulator.
         guard isEnabled else { return }
+        guard let identifier = Self.permittedTaskIdentifier() else { return }
 
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskIdentifier)
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
 
         guard let earliestBeginDate = nextEligibleDate(defaults: defaults) else {
             return
         }
 
-        let request = BGProcessingTaskRequest(identifier: Self.taskIdentifier)
+        let request = BGProcessingTaskRequest(identifier: identifier)
         request.requiresNetworkConnectivity = true
         request.requiresExternalPower = false
         request.earliestBeginDate = earliestBeginDate

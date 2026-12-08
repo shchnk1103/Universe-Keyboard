@@ -12,8 +12,10 @@ struct ThirdPartyLicenseDescriptor: Codable, Equatable, Identifiable, Sendable {
     let attribution: String
     let usageNote: String
     let modificationNotice: String?
-    let sourceURL: URL
-    let licenseURL: URL
+    /// Optional on purpose: a malformed disclosure literal must drop one external link,
+    /// never trap while the catalog is first built (BUG-105-APP-LAUNCH-CRASH-001 P1).
+    let sourceURL: URL?
+    let licenseURL: URL?
     let summaryItems: [String]
     let offlineDocuments: [ThirdPartyNoticeDocument]
     let acceptanceRevision: String
@@ -34,8 +36,8 @@ enum ThirdPartyLicenseCatalog {
         attribution: "版权归 iDvel/rime-ice 项目及其贡献者所有。",
         usageNote: "Universe Keyboard 仅在用户主动请求后，从南京大学开源镜像或上游 GitHub Release 下载该输入方案。",
         modificationNotice: "下载后会在设备本地筛除不适用于当前 iOS RIME 运行环境的文件，并进行兼容性后处理；这些修改不代表上游项目认可或背书。",
-        sourceURL: URL(string: "https://github.com/iDvel/rime-ice")!,
-        licenseURL: URL(string: "https://github.com/iDvel/rime-ice/blob/main/LICENSE")!,
+        sourceURL: parseURL("https://github.com/iDvel/rime-ice"),
+        licenseURL: parseURL("https://github.com/iDvel/rime-ice/blob/main/LICENSE"),
         summaryItems: [
             "允许在 GPL-3.0-only 条件下使用、研究、修改和再分发。",
             "修改或再分发时需要保留许可证、来源和相应的修改说明。",
@@ -54,8 +56,8 @@ enum ThirdPartyLicenseCatalog {
         attribution: "作品来源：amzxyz/rime-wanxiang 项目及其贡献者。",
         usageNote: "Universe Keyboard 仅在用户主动请求后，从 CNB 国内源或上游 GitHub Release 下载 base 输入方案。",
         modificationNotice: "下载后会在设备本地筛除桌面端或非当前产品范围文件，并生成适用于 Universe Keyboard 的部署配置；这些修改不代表上游项目认可或背书。",
-        sourceURL: URL(string: "https://github.com/amzxyz/rime-wanxiang")!,
-        licenseURL: URL(string: "https://github.com/amzxyz/rime-wanxiang/blob/wanxiang/LICENSE")!,
+        sourceURL: parseURL("https://github.com/amzxyz/rime-wanxiang"),
+        licenseURL: parseURL("https://github.com/amzxyz/rime-wanxiang/blob/wanxiang/LICENSE"),
         summaryItems: [
             "允许在遵守 CC BY 4.0 条件的前提下共享和改编。",
             "使用时需要提供适当署名、许可证链接，并说明是否进行过修改。",
@@ -74,8 +76,8 @@ enum ThirdPartyLicenseCatalog {
         attribution: "版权归 Rime Developers 及相关词典数据贡献者所有；详细来源保留在随 App 分发的词典头部。",
         usageNote: "作为 Universe Keyboard 的内置基础输入方案和九宫格合法拼音目录来源。",
         modificationNotice: "Universe Keyboard 会生成仅包含合法拼音拼写的派生索引，不改变原始词典的版权归属。",
-        sourceURL: URL(string: "https://github.com/rime/rime-luna-pinyin")!,
-        licenseURL: URL(string: "https://github.com/rime/rime-luna-pinyin/blob/master/LICENSE")!,
+        sourceURL: parseURL("https://github.com/rime/rime-luna-pinyin"),
+        licenseURL: parseURL("https://github.com/rime/rime-luna-pinyin/blob/master/LICENSE"),
         summaryItems: [
             "内置词典保留 Rime Developers 及上游数据来源说明。",
             "派生的九宫格拼音索引只包含合法拼音拼写，不包含完整中文词条。",
@@ -301,12 +303,23 @@ enum ThirdPartyLicenseCatalog {
             attribution: "版权和贡献者信息以对应上游项目的许可证及源码记录为准。",
             usageNote: usage,
             modificationNotice: nil,
-            sourceURL: URL(string: source)!,
-            licenseURL: URL(string: licenseURL)!,
+            sourceURL: parseURL(source),
+            licenseURL: parseURL(licenseURL),
             summaryItems: ["完整版权声明和法律条款请查看上游许可证原文。"],
             offlineDocuments: documents,
             acceptanceRevision: "notice-\(id)-v1"
         )
+    }
+
+    /// Total URL construction for disclosure literals.
+    ///
+    /// The catalog is built lazily on first use, which can be the first launch of a new
+    /// install. A single malformed literal must degrade to one missing external link, not
+    /// trap the process before the UI exists (BUG-105-APP-LAUNCH-CRASH-001 P1).
+    nonisolated static func parseURL(_ string: String) -> URL? {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return URL(string: trimmed)
     }
 
     private static func document(_ title: String, _ resourceName: String) -> ThirdPartyNoticeDocument {

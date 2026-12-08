@@ -62,6 +62,11 @@ struct Universe_KeyboardApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // P2 of BUG-105-APP-LAUNCH-CRASH-001: first launch breadcrumb, so a user report
+        // shows whether launch even reached the App body.
+        LaunchBreadcrumbs.record(.appLaunchBegin)
+        // Diagnostic-only subscriber; adds no work to the launch path.
+        AppMetricKitDiagnostics.shared.start()
         #if T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
             T9DevicePreflightRunCoordinator.handleLaunchEnvironment()
         #endif

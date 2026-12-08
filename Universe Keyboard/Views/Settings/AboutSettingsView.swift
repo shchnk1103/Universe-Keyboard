@@ -38,12 +38,14 @@ struct AboutSettingsView: View {
                 }
                 .contentShape(Rectangle())
 
-                Button {
-                    openURL(AppAboutContact.xiaohongshuURL)
-                } label: {
-                    Label(String(localized: "小红书"), systemImage: "link")
+                if let xiaohongshuURL = AppAboutContact.xiaohongshuURL {
+                    Button {
+                        openURL(xiaohongshuURL)
+                    } label: {
+                        Label(String(localized: "小红书"), systemImage: "link")
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
             } header: {
                 Text(String(localized: "联系我们"))
             } footer: {
@@ -80,10 +82,12 @@ struct AboutSettingsView: View {
                 Text(String(localized: "本机记录、分类与高级排查。排查问题时再打开即可。"))
             }
 
-            if let filingNumber = AppAboutContact.icpFilingDisplayText(AppAboutContact.icpFilingNumber) {
+            if let filingNumber = AppAboutContact.icpFilingDisplayText(AppAboutContact.icpFilingNumber),
+                let filingLookupURL = AppAboutContact.icpFilingLookupURL
+            {
                 Section {
                     Button {
-                        openURL(AppAboutContact.icpFilingLookupURL)
+                        openURL(filingLookupURL)
                     } label: {
                         LabeledContent(String(localized: "ICP 备案号"), value: filingNumber)
                     }

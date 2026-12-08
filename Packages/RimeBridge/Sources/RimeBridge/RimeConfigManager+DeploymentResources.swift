@@ -20,10 +20,21 @@ extension RimeConfigManager {
             Logger.shared.error("App Group 容器不可用", category: .config)
             throw RimeBuiltinResourceInstaller.InstallationError.fileOperationFailed
         }
+        // BUG-105-APP-LAUNCH-CRASH-001: breadcrumbs in the App Group diagnostics log mark
+        // how far the launch resource transaction got, so a watchdog report from a user
+        // device names the stage instead of only "app closed".
+        Logger.shared.info("launch rime.closure.stage stage=begin", category: .config)
         // Reconstruct and verify the complete bundle before creating or changing
         // anything in the shared container. A corrupt App bundle must leave the
         // last known-good runtime byte-for-byte untouched.
-        let resourceRoot = try stageBundledResourceClosure(from: resourceBundle)
+        let resourceRoot: URL
+        do {
+            resourceRoot = try stageBundledResourceClosure(from: resourceBundle)
+        } catch {
+            Logger.shared.error("launch rime.closure.stage stage=failed", category: .config)
+            throw error
+        }
+        Logger.shared.info("launch rime.closure.stage stage=validated", category: .config)
         defer { try? FileManager.default.removeItem(at: resourceRoot) }
 
         let rimeRoot = containerURL.appendingPathComponent("Rime", isDirectory: true)
@@ -37,18 +48,26 @@ extension RimeConfigManager {
             atomically: true,
             encoding: .utf8
         )
-        let result = try RimeBuiltinResourceInstaller().install(
-            sourceRoot: resourceRoot,
-            rimeRoot: rimeRoot,
-            afterInstallingResources: {
-                // One do/catch lives inside commit: derived backup, materialize, overlay sync.
-                try LunaT9ProductionDeploymentSupport.commitInInstallerCallback(
-                    defaults: UserDefaults(suiteName: deploymentResourcesAppGroupID),
-                    rimeRoot: rimeRoot,
-                    pendingSchemaID: pendingSchemaID
-                )
-            }
-        )
+        Logger.shared.info("launch rime.install.begin", category: .config)
+        let result: RimeBuiltinResourceInstaller.InstallationResult
+        do {
+            result = try RimeBuiltinResourceInstaller().install(
+                sourceRoot: resourceRoot,
+                rimeRoot: rimeRoot,
+                afterInstallingResources: {
+                    // One do/catch lives inside commit: derived backup, materialize, overlay sync.
+                    try LunaT9ProductionDeploymentSupport.commitInInstallerCallback(
+                        defaults: UserDefaults(suiteName: deploymentResourcesAppGroupID),
+                        rimeRoot: rimeRoot,
+                        pendingSchemaID: pendingSchemaID
+                    )
+                }
+            )
+        } catch {
+            Logger.shared.error("launch rime.install.end result=failed", category: .config)
+            throw error
+        }
+        Logger.shared.info("launch rime.install.end result=ok", category: .config)
         Logger.shared.info(
             "Built-in RIME resources installed fileCount=\(result.fileCount) "
                 + "byteCount=\(result.byteCount)",

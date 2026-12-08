@@ -99,8 +99,17 @@ extension SchemaManager {
 
         let directories: SchemaDeploymentDirectories
         do {
-            directories = try archiveInstaller.deploymentDirectories(pendingSchemaID: pendingSchemaID)
+            // BUG-105-APP-LAUNCH-CRASH-001: staging and double SHA-256 validation of the
+            // ~30 MB built-in closure must never run on `@MainActor` during the launch
+            // window — that is the classic 0x8badf00d watchdog signature. The production
+            // installer runs this on a detached `.utility` task.
+            LaunchBreadcrumbs.record(.rimeInstallBegin)
+            directories = try await archiveInstaller.deploymentDirectoriesOffMain(
+                pendingSchemaID: pendingSchemaID
+            )
+            LaunchBreadcrumbs.record(.rimeInstallEnd, fields: "result=ok")
         } catch {
+            LaunchBreadcrumbs.record(.rimeInstallEnd, fields: "result=failed")
             // Keep the log content-free while distinguishing preparation from
             // the later librime deployment transaction.
             Logger.shared.error(

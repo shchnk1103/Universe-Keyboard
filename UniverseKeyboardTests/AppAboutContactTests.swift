@@ -13,8 +13,18 @@ final class AppAboutContactTests: XCTestCase {
     }
 
     func testICPFilingLookupURL() {
-        XCTAssertEqual(AppAboutContact.icpFilingLookupURL.host, "beian.miit.gov.cn")
-        XCTAssertEqual(AppAboutContact.icpFilingLookupURL.scheme, "https")
+        // BUG-105-APP-LAUNCH-CRASH-001 P1: total parsing — the URL is optional, not force unwrapped.
+        XCTAssertEqual(AppAboutContact.icpFilingLookupURL?.host, "beian.miit.gov.cn")
+        XCTAssertEqual(AppAboutContact.icpFilingLookupURL?.scheme, "https")
+    }
+
+    func testParseURLIsTotal() {
+        XCTAssertNil(AppAboutContact.parseURL(""))
+        XCTAssertNil(AppAboutContact.parseURL("   "))
+        XCTAssertEqual(
+            AppAboutContact.parseURL("  https://beian.miit.gov.cn/ \n")?.host,
+            "beian.miit.gov.cn"
+        )
     }
 
     func testICPFilingNumberIsDisplayed() {
@@ -45,7 +55,7 @@ final class AppAboutContactTests: XCTestCase {
 
     func testXiaohongshuURLMatchesTheLockedShortLink() {
         XCTAssertEqual(
-            AppAboutContact.xiaohongshuURL.absoluteString,
+            AppAboutContact.xiaohongshuURL?.absoluteString,
             "https://xhslink.cn/o/7lEn4EM0BtP"
         )
     }
