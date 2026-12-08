@@ -24,7 +24,7 @@ nonisolated final class ShiftCapsLockIconTests: XCTestCase {
         XCTAssertNil(shift.title(for: .normal))
         XCTAssertEqual(
             shift.preferredSymbolConfigurationForImage(in: .normal),
-            UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
+            UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
         XCTAssertEqual(shift.accessibilityLabel, "大写")
         // Initial build refreshes accessibilityValue for .off.
         XCTAssertEqual(shift.accessibilityValue, "关闭")

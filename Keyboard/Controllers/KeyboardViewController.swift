@@ -577,6 +577,9 @@ class KeyboardViewController: UIInputViewController {
     let primaryFunctionKeyWidth: CGFloat = KeyboardSurfaceComposer.functionKeyWidth
     /// 功能键 SF Symbol 字号（Delete / Return / Globe / 表情）。与文字标题字号分离。
     let functionKeySymbolPointSize: CGFloat = KeyboardSurfaceComposer.functionSymbolPointSize
+    /// UI-106-SHIFT-ICON-SIZE-001: Shift / Caps Lock symbols are intentionally
+    /// smaller than the other function-key glyphs (delete.left / globe stay 22pt).
+    let shiftKeySymbolPointSize: CGFloat = 18
     /// 字母键文字字号（26 键字母、九键 ABC… 字母组）。
     var characterKeyStyle = CharacterKeyStyle()
     var characterKeyStyleNeedsRead = true

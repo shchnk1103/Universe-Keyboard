@@ -1203,7 +1203,7 @@ nonisolated final class CharacterKeyControllerIntegrationTests: XCTestCase {
         let symbol = try XCTUnwrap(delete.preferredSymbolConfigurationForImage(in: .normal))
         XCTAssertEqual(symbol, UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
         let shiftSymbol = try XCTUnwrap(sut.shiftButton.preferredSymbolConfigurationForImage(in: .normal))
-        XCTAssertEqual(shiftSymbol, UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
+        XCTAssertEqual(shiftSymbol, UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
         XCTAssertEqual(
             sut.shiftButton.image(for: .normal)?.pngData(),
             UIImage(systemName: "shift")?.withRenderingMode(.alwaysTemplate).pngData())
