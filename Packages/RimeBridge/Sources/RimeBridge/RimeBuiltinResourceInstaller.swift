@@ -129,6 +129,7 @@ public struct RimeBuiltinResourceInstaller {
         "opencc/t2s.json",
         "opencc/t2tw.json",
         "pinyin.yaml",
+        "predict.db",
         "punctuation.yaml",
         "stroke.dict.yaml",
         "stroke.schema.yaml",
@@ -142,21 +143,26 @@ public struct RimeBuiltinResourceInstaller {
         "luna_pinyin.custom.yaml",
     ]
     private static let requiredSourcePinKeys: Set<String> = [
-        "essay", "lunaPinyin", "opencc", "prelude", "stroke",
+        "essay", "lunaPinyin", "opencc", "predict", "prelude", "stroke",
     ]
-    private static let requiredGeneratorKeys: Set<String> = ["opencc", "rimeDeployer"]
+    private static let requiredGeneratorKeys: Set<String> = [
+        "opencc", "predictBuilder", "rimeDeployer",
+    ]
     private static let requiredToolchainKeys: Set<String> = [
-        "bash", "cmake", "cxxCompiler", "generationScript", "openccPython", "python3",
+        "bash", "cmake", "cxxCompiler", "generationScript", "openccPython", "predictBuilder",
+        "python3",
     ]
     private static let requiredSourceRepositories: [String: String] = [
         "essay": "https://github.com/rime/rime-essay.git",
         "lunaPinyin": "https://github.com/rime/rime-luna-pinyin.git",
         "opencc": "https://github.com/BYVoid/OpenCC.git",
+        "predict": "https://github.com/rime/librime-predict.git",
         "prelude": "https://github.com/rime/rime-prelude.git",
         "stroke": "https://github.com/rime/rime-stroke.git",
     ]
     private static let requiredSourceInputPaths: [String: Set<String>] = [
         "essay": ["essay.txt"],
+        "predict": ["LICENSE", "src/predict_db.cc", "src/predict_db.h", "tools/build_predict.cc"],
         "lunaPinyin": [
             "luna_pinyin.dict.yaml", "luna_pinyin.schema.yaml", "pinyin.yaml",
         ],
@@ -870,6 +876,9 @@ public struct RimeBuiltinResourceInstaller {
     private static func expectedRole(for path: String) -> String {
         if path.hasSuffix(".bin") { return "generated-rime" }
         if path.hasSuffix(".ocd2") { return "generated-opencc" }
+        // PREDICT-PHASE2-001: keep .db ahead of any config fallback so the
+        // generated predict database gets its own role.
+        if path == "predict.db" { return "generated-predict" }
         if path.hasSuffix(".json") { return "opencc-config" }
         if path == "essay.txt" { return "preset-vocabulary" }
         return "source"

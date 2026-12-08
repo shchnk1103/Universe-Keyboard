@@ -35,7 +35,10 @@ extension KeyboardViewController {
             initialState.addressLikeSession = AddressLikeSessionState(originalMode: .chinese)
             initialState.inputMode = .english
         }
-        controller = KeyboardController(state: initialState)
+        controller = KeyboardController(
+            state: initialState,
+            continuationSuggestionProvider: makeContinuationProvider()
+        )
         // PB-016 PR-1: quick-menu session command gateway. Dispatch re-queries
         // the dual gates and owner readiness on every call; the §3.2 release
         // hooks below drop any in-flight selection without owner round-trips.

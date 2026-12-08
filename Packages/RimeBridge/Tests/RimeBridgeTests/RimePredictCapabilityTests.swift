@@ -167,6 +167,39 @@ final class RimePredictCapabilityTests: XCTestCase {
         reader.close()
     }
 
+    // MARK: - PREDICT-PHASE2-001 hardening
+
+    func testTruncatedHeaderIsRejectedWithoutThrowing() throws {
+        let directory = try Fixture.directory()
+        let truncated = directory.appendingPathComponent("truncated-tmp.db")
+        defer { try? FileManager.default.removeItem(at: truncated) }
+        // 10 bytes: shorter than the 14-byte "Rime::Predict/" prefix.
+        try Data("Rime::Pred".utf8).write(to: truncated)
+        let reader = RimePredictDbReader()
+        XCTAssertFalse(reader.loadFile(atPath: truncated.path))
+        XCTAssertFalse(reader.isLoaded)
+        XCTAssertEqual(reader.lookupCandidates(forKey: "键盘", limit: 8), [])
+    }
+
+    func testCorruptDatabaseLookupReturnsEmptyAndKeepsProcessAlive() throws {
+        let reader = RimePredictDbReader()
+        // The corrupt fixture passes the header probe but fails deeper in Load.
+        _ = reader.loadFile(atPath: try Fixture.path(Fixture.corrupt))
+        XCTAssertEqual(reader.lookupCandidates(forKey: "键盘", limit: 8), [])
+        XCTAssertEqual(reader.lookupCandidates(forKey: "", limit: 8), [])
+    }
+
+    func testCloseThenLookupReturnsEmptyAndReopenWorks() throws {
+        let reader = RimePredictDbReader()
+        XCTAssertTrue(reader.loadFile(atPath: try Fixture.path(Fixture.happy)))
+        reader.close()
+        XCTAssertFalse(reader.isLoaded)
+        XCTAssertEqual(reader.lookupCandidates(forKey: "键盘", limit: 8), [])
+        XCTAssertTrue(reader.loadFile(atPath: try Fixture.path(Fixture.happy)))
+        XCTAssertEqual(reader.lookupCandidates(forKey: "键盘", limit: 8), ["布局"])
+        reader.close()
+    }
+
     // MARK: - Rejection paths
 
     func testEmptyPathReturnsNo() {
