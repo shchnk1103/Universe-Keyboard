@@ -251,13 +251,22 @@ public struct RimeBuiltinResourceInstaller {
             // Prelude recovery joins the same mutation ledger so any later
             // install failure restores the exact pre-transaction bytes.
             if priorReceiptData != nil {
-                priorManifest = try validateInstalledResourcesAllowingKnownPreludePollution(
+                // Closed-set upgrades (e.g. pre-#597 26-entry receipts after
+                // predict.db landed) fail current validateManifest with
+                // manifestInvalid / resourceSetMismatch. Treat that prior as
+                // superseded so install can replace it; keep priorReceiptData
+                // for atomic rollback if the new generation later fails.
+                if let authorized = try validateInstalledResourcesAllowingKnownPreludePollution(
                     rimeRoot: rimeRoot,
                     sourceRoot: sourceRoot,
                     sharedRoot: sharedRoot,
                     backupRoot: backupRoot,
                     mutations: &mutations
-                ).manifest
+                ) {
+                    priorManifest = authorized.manifest
+                } else {
+                    priorManifest = nil
+                }
             }
             try fileManager.createDirectory(at: stagedShared, withIntermediateDirectories: true)
             try copyManifestAndEntries(manifest, from: sourceRoot, to: stagedShared)
@@ -400,15 +409,27 @@ public struct RimeBuiltinResourceInstaller {
         }
     }
 
+    /// Returns the authorized prior receipt, or `nil` when a decodable prior
+    /// receipt fails current closed-set checks and is therefore superseded by
+    /// the bundled generation. Undecodable/corrupt receipts and byte/checksum
+    /// mismatches stay fail-closed (except known Prelude `default.yaml`
+    /// recovery).
     private func validateInstalledResourcesAllowingKnownPreludePollution(
         rimeRoot: URL,
         sourceRoot: URL,
         sharedRoot: URL,
         backupRoot: URL,
         mutations: inout [Mutation]
-    ) throws -> ResourceReceipt {
+    ) throws -> ResourceReceipt? {
         do {
             return try validateInstalledResources(rimeRoot: rimeRoot)
+        } catch let error as InstallationError
+            where error == .manifestInvalid || error == .resourceSetMismatch
+        {
+            guard isSupersededClosedSetReceipt(rimeRoot: rimeRoot) else {
+                throw error
+            }
+            return nil
         } catch let error as InstallationError
             where error == .byteCountMismatch || error == .checksumMismatch
         {
@@ -423,6 +444,29 @@ public struct RimeBuiltinResourceInstaller {
             }
             mutations.append(recoveryMutation)
             return try validateInstalledResources(rimeRoot: rimeRoot)
+        }
+    }
+
+    /// True when the on-disk receipt decodes and its embedded manifest fails
+    /// only because current closed-set / provenance rules rejected it.
+    private func isSupersededClosedSetReceipt(rimeRoot: URL) -> Bool {
+        let receiptURL = rimeRoot.appendingPathComponent(Self.resourceReceiptFileName)
+        guard
+            let data = try? Data(contentsOf: receiptURL),
+            let receipt = try? JSONDecoder().decode(ResourceReceipt.self, from: data),
+            receipt.formatVersion == 1
+        else {
+            return false
+        }
+        do {
+            try validateManifest(receipt.manifest)
+            return false
+        } catch let error as InstallationError
+            where error == .manifestInvalid || error == .resourceSetMismatch
+        {
+            return true
+        } catch {
+            return false
         }
     }
 

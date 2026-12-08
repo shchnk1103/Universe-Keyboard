@@ -163,7 +163,7 @@ extension RimeConfigManager {
         let expected = Set(
             manifest.entries.compactMap { $0.path.split(separator: "/").last.map(String.init) }
         ).union([RimeBuiltinResourceInstaller.manifestFileName])
-        let closureExtensions: Set<String> = ["bin", "json", "ocd2", "txt", "yaml"]
+        let closureExtensions: Set<String> = ["bin", "db", "json", "ocd2", "txt", "yaml"]
         let enumerator = FileManager.default.enumerator(
             at: resourceURL,
             includingPropertiesForKeys: [
