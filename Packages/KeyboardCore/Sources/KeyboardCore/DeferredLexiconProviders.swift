@@ -28,11 +28,20 @@ public final class DeferredEnglishCandidateProvider: EnglishCandidateProviding, 
         lock.withLock { $0.isLoaded }
     }
 
+    /// Test hook: exposes the currently loaded underlying provider so tests
+    /// can verify by identity that a release actually dropped the table and
+    /// the next load decodes a fresh instance instead of reusing a static.
+    var underlyingProviderForTesting: BundledEnglishCandidateProvider? {
+        lock.withLock { $0.underlying as? BundledEnglishCandidateProvider }
+    }
+
     /// Process-wide instance used as the `KeyboardController.init` default.
     /// The bundled decode happens inside `loader`, i.e. only when the deferred
-    /// background load actually runs.
+    /// background load actually runs. PERF-106-PHASE2-001 (item 4): the loader
+    /// decodes a fresh copy each time so `releaseForMemoryPressure()` truly
+    /// frees the table instead of holding a process-wide static alive.
     public static let shared = DeferredEnglishCandidateProvider {
-        BundledEnglishCandidateProvider.shared
+        BundledEnglishCandidateProvider.makeBundledProvider()
     }
 
     public init(loader: @escaping @Sendable () -> any EnglishCandidateProviding) {

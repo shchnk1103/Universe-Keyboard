@@ -33,10 +33,22 @@ public enum RimeT9Readiness {
         public static let legacyReady = "rime_t9_ready"
     }
 
+    /// PERF-106-PHASE2-001 (item 3): snapshot variant — same decoding rules,
+    /// reads the in-memory copy instead of the App Group defaults.
+    public static func load(from snapshot: SettingsSnapshot?) -> RimeT9ReadinessMarker? {
+        guard let snapshot else { return nil }
+        if let data = snapshot.data(forKey: SettingsKey.marker),
+            let marker = try? JSONDecoder().decode(RimeT9ReadinessMarker.self, from: data)
+        {
+            return marker
+        }
+        return nil
+    }
+
     public static func load(from defaults: UserDefaults?) -> RimeT9ReadinessMarker? {
         guard let defaults else { return nil }
         if let data = defaults.data(forKey: SettingsKey.marker),
-           let marker = try? JSONDecoder().decode(RimeT9ReadinessMarker.self, from: data)
+            let marker = try? JSONDecoder().decode(RimeT9ReadinessMarker.self, from: data)
         {
             return marker
         }

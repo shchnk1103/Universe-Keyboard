@@ -31,14 +31,27 @@ public struct TypoCorrectionExperimentalSettings: Equatable, Sendable {
         return edits
     }
 
+    /// PERF-106-PHASE2-001 (item 3): snapshot variant — same defaults, read
+    /// from the one in-memory copy taken per appearance.
+    public static func load(from snapshot: SettingsSnapshot) -> TypoCorrectionExperimentalSettings {
+        #if DEBUG
+            TypoCorrectionExperimentalSettings(
+                insertionEnabled: snapshot.bool(forKey: insertionEnabledKey),
+                transpositionEnabled: snapshot.bool(forKey: transpositionEnabledKey)
+            )
+        #else
+            TypoCorrectionExperimentalSettings()
+        #endif
+    }
+
     public static func load(from defaults: UserDefaults?) -> TypoCorrectionExperimentalSettings {
         #if DEBUG
-        TypoCorrectionExperimentalSettings(
-            insertionEnabled: defaults?.bool(forKey: insertionEnabledKey) ?? false,
-            transpositionEnabled: defaults?.bool(forKey: transpositionEnabledKey) ?? false
-        )
+            TypoCorrectionExperimentalSettings(
+                insertionEnabled: defaults?.bool(forKey: insertionEnabledKey) ?? false,
+                transpositionEnabled: defaults?.bool(forKey: transpositionEnabledKey) ?? false
+            )
         #else
-        TypoCorrectionExperimentalSettings()
+            TypoCorrectionExperimentalSettings()
         #endif
     }
 }

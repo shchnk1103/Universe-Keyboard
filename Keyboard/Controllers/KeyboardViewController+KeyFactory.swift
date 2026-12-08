@@ -82,10 +82,30 @@ extension KeyboardViewController {
     ///   - action: touchUpInside 时触发的业务方法
     /// - Returns: 配置完成的 KeyboardKeyButton
     func makeKeyButton(title: String, action: Selector) -> UIButton {
-        // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton
-        // 以获得扩展的触控区域
-        let button = KeyboardSurfaceComposer.makeKeyButton(
-            title: title, characterPointSize: characterKeyTitlePointSize, bold: characterKeyStyle.bold)
+        // PERF-106-PHASE2-001 (item 2): reuse a pooled key button when one is
+        // available. `clearAllRows` recycles every key button into the pool;
+        // `prepareForReuse` resets title, actions, gestures and accessibility,
+        // so the rest of this factory re-applies the same configuration a
+        // freshly allocated button would receive.
+        let button: KeyboardKeyButton
+        if let pooled = recycledKeyButtonPool.popLast() {
+            pooled.prepareForReuse()
+            pooled.setTitle(
+                title,
+                for: .normal)
+            pooled.titleLabel?.font = .systemFont(
+                ofSize: characterKeyTitlePointSize, weight: characterKeyStyle.bold ? .bold : .regular)
+            // Same vertical compression policy as a fresh button: the row
+            // height constraint must always win over key content (see
+            // KeyboardKeyFaceFactory.makeButton).
+            pooled.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+            button = pooled
+        } else {
+            // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton
+            // 以获得扩展的触控区域
+            button = KeyboardSurfaceComposer.makeKeyButton(
+                title: title, characterPointSize: characterKeyTitlePointSize, bold: characterKeyStyle.bold)
+        }
         if action == #selector(insertKey(_:)) {
             KeyboardKeyFaceFactory.configureInsertKeyTitle(button, identifier: title)
         }

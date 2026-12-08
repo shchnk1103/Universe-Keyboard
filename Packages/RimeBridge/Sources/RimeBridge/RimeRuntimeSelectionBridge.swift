@@ -21,13 +21,23 @@ public enum RimeRuntimeSelectionBridge {
         defaults: UserDefaults?,
         sharedURL: URL?
     ) -> Bool {
+        isFamilyInstalled(familyID, snapshot: defaults.map(SettingsSnapshot.init), sharedURL: sharedURL)
+    }
+
+    /// PERF-106-PHASE2-001 (item 3): snapshot variant — reads the in-memory
+    /// copy instead of touching the App Group defaults again.
+    static func isFamilyInstalled(
+        _ familyID: String,
+        snapshot: SettingsSnapshot?,
+        sharedURL: URL?
+    ) -> Bool {
         if familyID == "luna_pinyin" {
             return sharedURL.map {
                 FileManager.default.fileExists(
                     atPath: $0.appendingPathComponent("luna_pinyin.schema.yaml").path)
             } ?? false
         }
-        return defaults?.bool(forKey: "\(familyID)_installed") == true
+        return snapshot?.bool(forKey: "\(familyID)_installed") == true
     }
 
     /// Reads each registry marker key and that scheme's source fingerprint.
@@ -36,11 +46,22 @@ public enum RimeRuntimeSelectionBridge {
         defaults: UserDefaults?,
         sharedDataDir: String?
     ) -> RegisteredSnapshot {
+        registeredSnapshot(
+            snapshot: defaults.map(SettingsSnapshot.init), sharedDataDir: sharedDataDir)
+    }
+
+    /// PERF-106-PHASE2-001 (item 3): snapshot variant. The readiness loop no
+    /// longer costs one keyed defaults read per registered scheme; every probe
+    /// reads the one snapshot taken at the start of the appearance.
+    public static func registeredSnapshot(
+        snapshot: SettingsSnapshot?,
+        sharedDataDir: String?
+    ) -> RegisteredSnapshot {
         let sharedURL = sharedDataDir.map { URL(fileURLWithPath: $0, isDirectory: true) }
         var readinessBySchema: [String: Bool] = [:]
         var installedFamilies = Set<String>()
         for scheme in NineKeySchemeRegistry.entries {
-            let marker = NineKeyReadiness.load(schemaID: scheme.schemaID, defaults: defaults)
+            let marker = NineKeyReadiness.load(schemaID: scheme.schemaID, defaults: snapshot)
             let fingerprint = sharedURL.flatMap {
                 NineKeyReadiness.fingerprint(schemaID: scheme.schemaID, sharedDirectory: $0)
             }
@@ -49,7 +70,7 @@ public enum RimeRuntimeSelectionBridge {
                 marker: marker,
                 fingerprint: fingerprint
             )
-            if isFamilyInstalled(scheme.familyID, defaults: defaults, sharedURL: sharedURL) {
+            if isFamilyInstalled(scheme.familyID, snapshot: snapshot, sharedURL: sharedURL) {
                 installedFamilies.insert(scheme.familyID)
             }
         }
@@ -61,7 +82,7 @@ public enum RimeRuntimeSelectionBridge {
         return RegisteredSnapshot(
             readinessBySchema: readinessBySchema,
             installedFamilies: installedFamilies,
-            fogMarker: RimeT9Readiness.load(from: defaults),
+            fogMarker: RimeT9Readiness.load(from: snapshot),
             fogFingerprint: fogFingerprint
         )
     }

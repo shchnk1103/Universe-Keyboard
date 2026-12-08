@@ -142,6 +142,25 @@ public enum KeyboardFeedbackSettingsStore {
     }
 
     /// Prefers the continuous key. Missing key falls back to the stored discrete level.
+    /// PERF-106-PHASE2-001 (item 3): snapshot variant of the intensity read.
+    public static func readContinuousIntensity(from snapshot: SettingsSnapshot) -> Double {
+        if snapshot.object(forKey: KeyboardFeedbackSettingsKey.hapticIntensityContinuous) != nil {
+            return KeyboardFeedbackIntensity.clamped(
+                snapshot.double(forKey: KeyboardFeedbackSettingsKey.hapticIntensityContinuous)
+            )
+        }
+        let raw = snapshot.object(forKey: KeyboardFeedbackSettingsKey.hapticLevel)
+        let level: KeyboardFeedbackLevel
+        if let raw = raw as? Int {
+            level = KeyboardFeedbackLevel.clamped(raw)
+        } else if let raw = raw as? NSNumber {
+            level = KeyboardFeedbackLevel.clamped(raw.intValue)
+        } else {
+            level = .defaultLevel
+        }
+        return level.hapticIntensity
+    }
+
     public static func readContinuousIntensity(from defaults: UserDefaults?) -> Double {
         if defaults?.object(forKey: KeyboardFeedbackSettingsKey.hapticIntensityContinuous) != nil {
             return KeyboardFeedbackIntensity.clamped(
