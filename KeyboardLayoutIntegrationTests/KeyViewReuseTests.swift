@@ -113,6 +113,47 @@ nonisolated final class KeyViewReuseTests: XCTestCase {
         XCTAssertLessThanOrEqual(numbersCount, initialCount)
     }
 
+    /// B1 (code-r2): a nine-key -> 26-key round trip must not leave a recycled
+    /// chrome button carrying the nine-key disabled/dimmed state. The nine-key
+    /// select-pinyin button is legitimately disabled at 0.45 alpha when its
+    /// pinyin path list is empty; the controller keeps a reference to it, so a
+    /// pool that recycles it hands that state to a visible 26-key row.
+    @MainActor
+    func testNineKeyRoundTripLeavesVisibleKeysFullyInteractive() throws {
+        let owner = ReuseLayoutController()
+        owner.loadViewIfNeeded()
+        var state = KeyboardState()
+        state.inputMode = .chinese
+        owner.controller = KeyboardController(state: state)
+        owner.controller.usesT9InputSemantics = true
+        owner.cachedLayoutStyle = .nineKey
+        owner.cachedT9ReadinessMatched = true
+        owner.view.frame = CGRect(x: 0, y: 0, width: 390, height: owner.preferredKeyboardHeight)
+        owner.setupRootStack()
+        owner.reloadKeyboard()
+        let nineKeyButtons = keyButtons(in: owner.rootStack)
+        XCTAssertFalse(nineKeyButtons.isEmpty, "the nine-key page must build keys")
+
+        // The nine-key page leaves its select-pinyin button disabled/dimmed
+        // (no pinyin paths in this fixture); that state is legitimate there.
+        XCTAssertTrue(
+            nineKeyButtons.contains { !$0.isEnabled || $0.alpha < 1 },
+            "precondition: the nine-key chrome leaves a disabled/dimmed key")
+
+        owner.cachedLayoutStyle = .twentySixKey
+        owner.controller.usesT9InputSemantics = false
+        owner.reloadKeyboard()
+        let after = keyButtons(in: owner.rootStack)
+        XCTAssertFalse(after.isEmpty, "the 26-key page must build keys")
+
+        for key in after where !key.isUserInteractionEnabled || key.alpha != 1 {
+            XCTFail(
+                "a visible 26-key button kept the nine-key chrome state: "
+                    + "\(key.accessibilityIdentifier ?? key.title(for: .normal) ?? "?") "
+                    + "enabled=\(key.isEnabled) alpha=\(key.alpha)")
+        }
+    }
+
     @MainActor
     private func keyButtons(in root: UIView) -> [KeyboardKeyButton] {
         descendants(root).compactMap { $0 as? KeyboardKeyButton }

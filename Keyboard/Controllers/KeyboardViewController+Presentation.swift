@@ -326,8 +326,17 @@ extension KeyboardViewController {
     /// Collects every `KeyboardKeyButton` under `view` into the reuse pool.
     /// The pool is bounded so an unusually large layout cannot grow it without
     /// limit; the bound is well above the largest page this keyboard builds.
+    ///
+    /// PERF-106-PHASE2-001 code-r2 (B1, option b): buttons the controller keeps
+    /// a stored reference to are NEVER pooled. Their references would otherwise
+    /// outlive the row they were built for, so a later T9 state refresh
+    /// (`updateSelectPinyinButtonAvailability`, the input-recovery presentation)
+    /// could disable or dim a recycled button already sitting in a visible
+    /// 26-key row. Dropping them with the row lets the weak references nil out
+    /// and keeps the strong ones (next/shift/return) owned by their own row.
     func recycleKeyButtons(in view: UIView) {
         if let button = view as? KeyboardKeyButton {
+            guard !isControllerOwnedKeyButton(button) else { return }
             if recycledKeyButtonPool.count < KeyboardViewController.keyButtonPoolLimit {
                 recycledKeyButtonPool.append(button)
             }
@@ -336,6 +345,17 @@ extension KeyboardViewController {
         for subview in view.subviews {
             recycleKeyButtons(in: subview)
         }
+    }
+
+    /// True for key buttons the controller stores a reference to across row
+    /// lifetimes. Such a button must not enter the reuse pool (B1).
+    func isControllerOwnedKeyButton(_ button: KeyboardKeyButton) -> Bool {
+        if button === nextKeyboardButton || button === shiftButton || button === returnButton {
+            return true
+        }
+        if let selectPinyin = t9SelectPinyinButton, button === selectPinyin { return true }
+        if let space = t9SpaceButton, button === space { return true }
+        return false
     }
 
     func removeContentRows() {
