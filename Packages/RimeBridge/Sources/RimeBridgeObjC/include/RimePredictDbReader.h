@@ -2,6 +2,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// PREDICT-PHASE2-001: the reader is safe to share across threads. Swift sees
+/// it as `Sendable` via NS_SWIFT_SENDABLE; the implementation guards its only
+/// mutable state (the snapshot pointer) with `os_unfair_lock` and reads the
+/// immutable mmap outside the lock.
+NS_SWIFT_SENDABLE
+
 /// Read-only accessor for a librime-predict `predict.db` file.
 ///
 /// PREDICT Phase 1b: the reader never mutates the database and never feeds the
