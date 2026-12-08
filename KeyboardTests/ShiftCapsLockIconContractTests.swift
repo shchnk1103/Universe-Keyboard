@@ -68,7 +68,12 @@ final class ShiftCapsLockIconContractTests: XCTestCase {
     }
 
     @MainActor
-    private func assertSymbol(_ button: UIButton, named name: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertSymbol(
+        _ button: UIButton,
+        named name: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         let expected = UIImage(systemName: name)?.withRenderingMode(.alwaysTemplate)
         XCTAssertEqual(
             button.image(for: .normal)?.pngData(),
