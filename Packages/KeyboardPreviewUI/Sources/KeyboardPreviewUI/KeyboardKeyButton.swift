@@ -82,6 +82,8 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         }
         setTitle(nil, for: .normal)
         setAttributedTitle(nil, for: .normal)
+        setImage(nil, for: .normal)
+        setPreferredSymbolConfiguration(nil, forImageIn: .normal)
         accessibilityIdentifier = nil
         accessibilityLabel = nil
         accessibilityHint = nil
