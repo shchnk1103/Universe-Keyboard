@@ -155,6 +155,18 @@ nonisolated final class KeyViewReuseTests: XCTestCase {
     }
 
     @MainActor
+    func testPrepareForReuseClearsHiddenAndReenablesInteraction() {
+        let button = KeyboardKeyButton(type: .system)
+        button.isHidden = true
+        button.isUserInteractionEnabled = false
+        button.prepareForReuse()
+        XCTAssertFalse(button.isHidden)
+        XCTAssertTrue(button.isUserInteractionEnabled)
+        XCTAssertTrue(button.isEnabled)
+        XCTAssertEqual(button.alpha, 1)
+    }
+
+    @MainActor
     private func keyButtons(in root: UIView) -> [KeyboardKeyButton] {
         descendants(root).compactMap { $0 as? KeyboardKeyButton }
     }

@@ -133,8 +133,17 @@ extension KeyboardViewController {
     }
 
     func installKeyboardUIIfNeeded() {
-        guard !isKeyboardHeightManaged || resolveKeyboardRowHeight(pathHeight: presentedT9PinyinPathBarHeight) else {
-            return
+        if isKeyboardHeightManaged {
+            let resolved = resolveKeyboardRowHeight(pathHeight: presentedT9PinyinPathBarHeight)
+            if !resolved {
+                let geometryKnown = currentKeyboardHeightGeometry() != nil
+                if !(geometryKnown || keyboardHeightFallbackApplied) {
+                    return
+                }
+                if !keyboardHeightFallbackApplied {
+                    applyKeyboardHeightFallback(reason: "heightFallbackApplied")
+                }
+            }
         }
         guard !isKeyboardUIInstalled else { return }
         isKeyboardUIInstalled = true

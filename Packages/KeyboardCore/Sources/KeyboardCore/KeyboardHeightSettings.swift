@@ -3,6 +3,17 @@ public struct KeyboardHeightSettings: Equatable, Sendable {
     public static let defaultRowHeight = 45
     public static let minimumRowHeight = 40
 
+    /// Clamps a host-derived per-row budget up to `minimumRowHeight` when the
+    /// available space would otherwise be unusable. Non-finite values fall back
+    /// to the minimum rather than hiding the keyboard surface.
+    public static func clampHostAvailableRowHeight(_ available: Double) -> Int {
+        guard available.isFinite else { return minimumRowHeight }
+        let rounded = available.rounded(.down)
+        if rounded < Double(minimumRowHeight) { return minimumRowHeight }
+        guard rounded < Double(Int.max) else { return Int.max }
+        return Int(rounded)
+    }
+
     /// Maps the settings preview well to the portrait row-height budget.
     public static func rowHeight(wellHeight: Double, sceneHeight: Double) throws -> Int {
         guard wellHeight.isFinite, sceneHeight.isFinite, sceneHeight > 0 else {

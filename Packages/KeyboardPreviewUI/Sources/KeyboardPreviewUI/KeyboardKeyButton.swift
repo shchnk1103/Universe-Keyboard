@@ -101,6 +101,8 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         // Visual state the previous page may have left behind (menu overlays
         // dim or disable key rows; a shift press keeps a highlighted state).
         isEnabled = true
+        isHidden = false
+        isUserInteractionEnabled = true
         alpha = 1
         isHighlighted = false
         isSelected = false

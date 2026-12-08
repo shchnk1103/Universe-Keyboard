@@ -96,13 +96,17 @@ extension KeyboardViewController {
             // 采样前只计算请求，不先改行约束再夹回，避免制造额外布局循环。
             if requestOnly { return true }
             var effective = CGFloat(desired)
+            var status = "ready"
             if let accepted = keyboardAcceptedHeight {
                 let available = ((accepted - fixedHeight) / 4).rounded(.down)
-                guard available >= CGFloat(KeyboardHeightSettings.minimumRowHeight) else {
-                    deferKeyboardHeightLayout(reason: "hostBudgetBelowMinimum")
-                    return false
+                let clamped = CGFloat(
+                    KeyboardHeightSettings.clampHostAvailableRowHeight(Double(available)))
+                if available < CGFloat(KeyboardHeightSettings.minimumRowHeight) {
+                    effective = clamped
+                    status = "hostBudgetClampedToMinimum"
+                } else {
+                    effective = min(effective, available)
                 }
-                effective = min(effective, available)
             }
             keyHeight = effective
             keyboardHeightConstraints.removeAll { $0.constraint == nil }
@@ -110,7 +114,8 @@ extension KeyboardViewController {
                 let height = effective * entry.rows + entry.extraHeight
                 if entry.constraint?.constant != height { entry.constraint?.constant = height }
             }
-            recordKeyboardHeightStatus("ready")
+            recordKeyboardHeightStatus(status)
+            keyboardHeightFallbackApplied = false
             return true
         } catch {
             deferKeyboardHeightLayout(reason: "invalidOrInsufficientGeometry")
@@ -118,9 +123,9 @@ extension KeyboardViewController {
         }
     }
 
-    /// 几何尚不可用时既不请求默认高度，也不展示旧宿主留下的行高。
+    /// Geometry may be unavailable; fail open by keeping the surface visible.
+    /// Row installation is gated separately on geometry-known or fallback-applied.
     private func deferKeyboardHeightLayout(reason: String) {
-        view.alpha = 0
         keyboardHeightConstraint?.isActive = false
         recordKeyboardHeightStatus(reason)
     }
@@ -165,6 +170,17 @@ extension KeyboardViewController {
     private func observeKeyboardHostHeight() {
         guard let requested = keyboardUncompressedHeight, view.bounds.height > 0 else { return }
         let actual = view.bounds.height
+        // A one-time shrink larger than one row must not poison later appearances.
+        if let accepted = keyboardAcceptedHeight {
+            let oneRow = max(keyHeight, CGFloat(KeyboardHeightSettings.minimumRowHeight))
+            if actual + oneRow < accepted {
+                keyboardAcceptedHeight = nil
+                stopKeyboardHeightBudgetFrames()
+                keyboardHeightBudgetRequest = nil
+                keyboardHeightBudgetObservationExhausted = false
+                keyboardHeightBudgetExhaustedHeight = nil
+            }
+        }
         if actual >= requested {
             stopKeyboardHeightBudgetFrames()
             keyboardHeightBudgetRequest = nil
@@ -256,6 +272,51 @@ extension KeyboardViewController {
             self.keyboardHeightBudgetRequest = recovery
             self.observeKeyboardHostHeight()
         }
+    }
+
+    /// Install default 45 pt rows and restore visibility when resolution stays dark.
+    func applyKeyboardHeightFallback(reason: String = "heightFallbackApplied") {
+        keyHeight = CGFloat(KeyboardHeightSettings.defaultRowHeight)
+        keyboardHeightFallbackApplied = true
+        let total = Self.defaultKeyboardHeightWithoutPath + presentedT9PinyinPathBarHeight
+        keyboardUncompressedHeight = total
+        keyboardHeightConstraints.removeAll { $0.constraint == nil }
+        for entry in keyboardHeightConstraints {
+            let height = keyHeight * entry.rows + entry.extraHeight
+            if entry.constraint?.constant != height { entry.constraint?.constant = height }
+        }
+        if let constraint = keyboardHeightConstraint {
+            if constraint.constant != total { constraint.constant = total }
+            constraint.isActive = true
+        } else {
+            let constraint = view.heightAnchor.constraint(equalToConstant: total)
+            constraint.priority = .defaultHigh
+            constraint.isActive = true
+            keyboardHeightConstraint = constraint
+        }
+        recordKeyboardHeightStatus(reason)
+        view.alpha = 1
+    }
+
+    /// Two consecutive layout passes while attached and invisible/missing rows self-heal.
+    func healKeyboardHeightVisibilityIfNeeded() {
+        guard view.window != nil else {
+            keyboardHeightInvisibleLayoutPasses = 0
+            return
+        }
+        let rowsMissing = !isKeyboardUIInstalled
+        let invisible = view.alpha == 0 || rowsMissing
+        if invisible {
+            keyboardHeightInvisibleLayoutPasses += 1
+        } else {
+            keyboardHeightInvisibleLayoutPasses = 0
+            return
+        }
+        guard keyboardHeightInvisibleLayoutPasses >= 2 else { return }
+        applyKeyboardHeightFallback(reason: "heightFallbackApplied")
+        installKeyboardUIIfNeeded()
+        view.alpha = 1
+        keyboardHeightInvisibleLayoutPasses = 0
     }
 
     func resetKeyboardHeightBudgetTrust() {

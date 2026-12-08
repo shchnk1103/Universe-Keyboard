@@ -172,15 +172,15 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testImpossibleHostBudgetIsReportedWithoutLoweringMinimum() {
+    func testImpossibleHostBudgetClampsToMinimumAndStaysVisible() {
         let owner = makeOwner(saved: 70)
         install(owner)
         owner.keyboardAcceptedHeight = 216
         owner.synchronizeKeyboardHeightLayout()
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
-        XCTAssertEqual(owner.view.alpha, 0)
-        XCTAssertFalse(owner.keyboardHeightConstraint?.isActive ?? true)
-        XCTAssertGreaterThanOrEqual(owner.keyHeight, CGFloat(KeyboardHeightSettings.minimumRowHeight))
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertTrue(owner.keyboardHeightConstraint?.isActive ?? false)
+        XCTAssertEqual(owner.keyHeight, CGFloat(KeyboardHeightSettings.minimumRowHeight))
         XCTAssertEqual(owner.keyboardHeightSettings.savedRowHeight, 70)
     }
 
@@ -281,10 +281,10 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         owner.view.bounds.size.height = 216
         owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
         owner.heightBudgetFrames.settle()
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
-        XCTAssertEqual(owner.view.alpha, 0)
-        XCTAssertFalse(request.isActive)
-        XCTAssertGreaterThanOrEqual(owner.keyHeight, 40)
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertTrue(request.isActive)
+        XCTAssertEqual(owner.keyHeight, 40)
         XCTAssertEqual(owner.keyboardHeightSettings.savedRowHeight, 60)
         XCTAssertEqual(writes, 0)
     }
@@ -378,8 +378,8 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         owner.view.bounds.size.height = 216
         owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
         owner.heightBudgetFrames.settle()
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
-        XCTAssertEqual(owner.view.alpha, 0)
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
         owner.view.bounds.size.height = 354
         owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
         XCTAssertEqual(owner.keyboardHeightStatus, "ready")
@@ -433,9 +433,9 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
             } else {
                 owner.heightBudgetFrames.settle()
                 XCTAssertEqual(owner.keyboardAcceptedHeight, 246)
-                XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
-                XCTAssertEqual(owner.view.alpha, 0)
-                XCTAssertFalse(owner.keyboardHeightConstraint?.isActive ?? true)
+                XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
+                XCTAssertEqual(owner.view.alpha, 1)
+                XCTAssertTrue(owner.keyboardHeightConstraint?.isActive ?? false)
             }
         }
     }
@@ -487,8 +487,8 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         XCTAssertEqual(owner.view.alpha, 1)
         owner.heightBudgetFrames.advance(to: start + 0.08)
         XCTAssertEqual(owner.keyboardAcceptedHeight, 216)
-        XCTAssertEqual(owner.view.alpha, 0)
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
     }
 
     @MainActor
@@ -554,8 +554,8 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         XCTAssertNil(owner.keyboardAcceptedHeight)
         owner.heightBudgetFrames.advance(to: settledStart + 0.03)
         XCTAssertEqual(owner.keyboardAcceptedHeight, 246)
-        XCTAssertEqual(owner.view.alpha, 0)
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
         XCTAssertNil(owner.keyboardHeightBudgetFrameObservation)
         let observations = owner.heightBudgetFrames.observations.count
         for _ in 0..<100 { owner.synchronizeKeyboardHeightLayout(isHostLayout: true) }
@@ -595,8 +595,8 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         owner.heightBudgetFrames.advance(to: start + 0.225)
         owner.heightBudgetFrames.advance(to: start + 0.285)
         XCTAssertEqual(owner.keyboardAcceptedHeight, 246)
-        XCTAssertEqual(owner.view.alpha, 0)
-        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertEqual(owner.keyboardHeightStatus, "hostBudgetClampedToMinimum")
         XCTAssertNil(owner.keyboardHeightBudgetFrameObservation)
     }
 
@@ -708,6 +708,87 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         XCTAssertEqual(owner.keyHeight, 43)
         XCTAssertEqual(owner.view.alpha, 1)
         XCTAssertEqual(owner.view.bounds.height, 280)
+    }
+
+    @MainActor
+    func testAppearanceWithNilGeometryThenAttachedInstallsVisibleSurface() {
+        let owner = makeOwner(saved: 60)
+        owner.keyboardHeightGeometrySource = { nil }
+        owner.prepareKeyboardHeightForAppearance()
+        owner.installKeyboardUIIfNeeded()
+        XCTAssertFalse(owner.isKeyboardUIInstalled)
+        XCTAssertEqual(owner.view.alpha, 0)
+        XCTAssertEqual(owner.keyboardHeightStatus, "waitingForWindowScene")
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
+        let host = UIViewController()
+        window.rootViewController = host
+        host.view.addSubview(owner.view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        owner.hostLifecycleRecoveryGate.noteViewWillAppear(context: nil)
+        owner.hostLifecycleRecoveryGate.noteViewDidAppear(hasWindow: true)
+        owner.keyboardHeightGeometrySource = { .init(screenHeight: 844, isLandscape: false) }
+        owner.view.bounds.size = CGSize(width: 390, height: 254)
+        owner.viewDidLayoutSubviews()
+        owner.viewDidLayoutSubviews()
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertTrue(owner.isKeyboardUIInstalled)
+        XCTAssertGreaterThan(owner.keyHeight, 0)
+        owner.controller.state.inputMode = .chinese
+        owner.controller.usesT9InputSemantics = true
+        owner.cachedLayoutStyle = .nineKey
+        owner.cachedT9ReadinessMatched = true
+        owner.controller.state.currentPage = .numbers
+        owner.reloadKeyboard()
+        let keys = descendants(owner.rootStack).compactMap { $0 as? KeyboardKeyButton }
+        XCTAssertFalse(keys.isEmpty, "T9 numeric pad keys must be installed and visible")
+        XCTAssertTrue(keys.contains { !$0.isHidden && $0.alpha > 0 })
+    }
+
+    @MainActor
+    func testHostShrinkThenRestoreDoesNotLeavePersistentAlphaZero() {
+        let (owner, window) = makeRotationOwner()
+        defer { window.isHidden = true }
+        owner.view.bounds.size.height = 314
+        owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
+        owner.heightBudgetFrames.settle()
+        XCTAssertEqual(owner.view.alpha, 1)
+        owner.view.bounds.size.height = 200
+        owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
+        owner.heightBudgetFrames.settle()
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertNotEqual(owner.keyboardHeightStatus, "hostBudgetBelowMinimum")
+        // Shrink by more than one row must clear sticky accepted height.
+        XCTAssertTrue(
+            owner.keyboardAcceptedHeight == nil
+                || owner.keyboardHeightStatus == "hostBudgetClampedToMinimum"
+                || owner.keyboardHeightStatus == "ready")
+        owner.view.bounds.size.height = 354
+        owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
+        owner.heightBudgetFrames.settle()
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertTrue(owner.isKeyboardUIInstalled)
+    }
+
+    @MainActor
+    func testAcceptedHeightClearsWhenHostShrinksMoreThanOneRow() {
+        let owner = makeOwner(saved: 60)
+        install(owner)
+        owner.keyboardAcceptedHeight = 314
+        owner.keyHeight = 60
+        owner.keyboardUncompressedHeight = 354
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
+        let host = UIViewController()
+        window.rootViewController = host
+        host.view.addSubview(owner.view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        owner.hostLifecycleRecoveryGate.noteViewWillAppear(context: nil)
+        owner.hostLifecycleRecoveryGate.noteViewDidAppear(hasWindow: true)
+        owner.view.bounds.size = CGSize(width: 390, height: 200)
+        owner.synchronizeKeyboardHeightLayout(isHostLayout: true)
+        XCTAssertNil(owner.keyboardAcceptedHeight)
     }
 
     @MainActor
