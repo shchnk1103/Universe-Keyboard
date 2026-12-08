@@ -166,7 +166,11 @@ extension KeyboardViewController {
             shiftButton.tintColor = .label
         }
         // Apply the symbol last so style helpers cannot leave a leftover title.
-        applyFunctionKeySymbol(shiftButtonSymbolName, to: shiftButton)
+        applyFunctionKeySymbol(
+            shiftButtonSymbolName,
+            to: shiftButton,
+            pointSize: shiftKeySymbolPointSize
+        )
     }
 
     /// 更新回车键的外观。

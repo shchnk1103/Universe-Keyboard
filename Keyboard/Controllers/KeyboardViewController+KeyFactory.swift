@@ -152,8 +152,9 @@ extension KeyboardViewController {
     }
 
     /// Applies a template SF Symbol used by Delete / Return / Globe-style function keys.
-    func applyFunctionKeySymbol(_ systemName: String, to button: UIButton) {
-        KeyboardKeyFaceFactory.applyFunctionSymbol(systemName, to: button, pointSize: functionKeySymbolPointSize)
+    func applyFunctionKeySymbol(_ systemName: String, to button: UIButton, pointSize: CGFloat? = nil) {
+        KeyboardKeyFaceFactory.applyFunctionSymbol(
+            systemName, to: button, pointSize: pointSize ?? functionKeySymbolPointSize)
     }
 
     /// 创建删除键按钮（按住会话：单击松手、水平擦除、长按重复）。
