@@ -311,12 +311,31 @@ extension KeyboardViewController {
         invalidateOrdinaryKeyRollover()
         candidateCellSizeCache.removeAll(keepingCapacity: true)
         (rootStack as? KeyboardInputHitAreaStackView)?.invalidateKeyTouchGeometry()
+        // PERF-106-PHASE2-001 (item 2): recycle key buttons into the pool
+        // before the row tree is torn down, so the next page/mode switch can
+        // reuse them instead of allocating a fresh set.
+        recycleKeyButtons(in: rootStack)
         for view in rootStack.arrangedSubviews {
             rootStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
         expandedPanelScrollView = nil
         expandedCandidateCollectionView = nil
+    }
+
+    /// Collects every `KeyboardKeyButton` under `view` into the reuse pool.
+    /// The pool is bounded so an unusually large layout cannot grow it without
+    /// limit; the bound is well above the largest page this keyboard builds.
+    func recycleKeyButtons(in view: UIView) {
+        if let button = view as? KeyboardKeyButton {
+            if recycledKeyButtonPool.count < KeyboardViewController.keyButtonPoolLimit {
+                recycledKeyButtonPool.append(button)
+            }
+            return
+        }
+        for subview in view.subviews {
+            recycleKeyButtons(in: subview)
+        }
     }
 
     func removeContentRows() {

@@ -57,6 +57,39 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         activeRolloverTouchID != nil
     }
 
+    /// PERF-106-PHASE2-001 (item 2): reset every piece of per-layout state so a
+    /// pooled button can be handed to a different key on the next page/mode
+    /// switch. Target-action pairs, gesture recognizers and the shuangpin
+    /// sublegend are cleared here; the key factory then re-applies title,
+    /// style, accessibility and actions exactly like a fresh button.
+    public func prepareForReuse() {
+        removeTarget(nil, action: nil, for: .touchUpInside)
+        removeTarget(nil, action: nil, for: .touchDown)
+        removeTarget(nil, action: nil, for: .touchUpOutside)
+        removeTarget(nil, action: nil, for: .touchDragExit)
+        removeTarget(nil, action: nil, for: .touchCancel)
+        gestureRecognizers?.forEach { removeGestureRecognizer($0) }
+        viewWithTag(KeyboardKeyFaceFactory.shuangpinSublegendTag)?.removeFromSuperview()
+        setTitle(nil, for: .normal)
+        setAttributedTitle(nil, for: .normal)
+        accessibilityIdentifier = nil
+        accessibilityLabel = nil
+        accessibilityHint = nil
+        accessibilityValue = nil
+        appliedKeyFace = nil
+        isOrdinaryRolloverParticipant = false
+        supportsOrdinaryLongPressVariants = false
+        ordinaryLongPressTarget = nil
+        ordinaryLongPressAction = nil
+        ordinaryLongPressDelegate = nil
+        ordinaryRolloverGapControl = nil
+        localTouchBounds = nil
+        expandedTouchOutsets = .zero
+        activeRolloverTouchID = nil
+        didEmitRolloverDragExit = false
+        isSuppressingTrackingTouchUpInsideInsert = false
+    }
+
     public var ordinaryRolloverSourceButton: KeyboardKeyButton? {
         self
     }

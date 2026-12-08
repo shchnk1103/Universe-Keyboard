@@ -247,6 +247,10 @@ class KeyboardViewController: UIInputViewController {
     var returnButton: UIButton!
     /// 所有字母键按钮的引用，用于 Shift 状态下批量刷新标题
     var letterButtons: [UIButton] = []
+    /// PERF-106-PHASE2-001 (item 2): key buttons recycled by `clearAllRows`
+    /// and handed back out by `makeKeyButton` on the next page/mode switch.
+    var recycledKeyButtonPool: [KeyboardKeyButton] = []
+    static let keyButtonPoolLimit = 120
     var ordinaryRolloverStateMachine = OrdinaryKeyRolloverStateMachine<ObjectIdentifier, ObjectIdentifier>()
     var ordinaryRolloverButtonsByID: [ObjectIdentifier: KeyboardKeyButton] = [:]
     lazy var ordinaryLongPressDelegate = OrdinaryKeyLongPressDelegate(owner: self)
