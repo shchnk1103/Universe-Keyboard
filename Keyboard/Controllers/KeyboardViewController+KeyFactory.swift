@@ -95,6 +95,10 @@ extension KeyboardViewController {
                 for: .normal)
             pooled.titleLabel?.font = .systemFont(
                 ofSize: characterKeyTitlePointSize, weight: characterKeyStyle.bold ? .bold : .regular)
+            // Same vertical compression policy as a fresh button: the row
+            // height constraint must always win over key content (see
+            // KeyboardKeyFaceFactory.makeButton).
+            pooled.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
             button = pooled
         } else {
             // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton

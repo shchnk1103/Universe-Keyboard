@@ -81,32 +81,20 @@ nonisolated final class AppearanceSettingsSnapshotTests: XCTestCase {
 
 }
 
-/// Counts snapshot loads (whole-dictionary reads) separately from key-by-key reads.
-private final class SnapshotReadProbe: @unchecked Sendable {
-    private let lock = NSLock()
+/// Counts snapshot loads (whole-dictionary reads) separately from key-by-key
+/// reads. Only touched from the main-actor test body.
+@MainActor
+private final class SnapshotReadProbe {
     private let defaults: UserDefaults
-
-    private var snapshotLoadCount = 0
-    private var keyedReadCount = 0
+    private(set) var snapshotLoads = 0
+    private(set) var keyedReads = 0
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 
-    var snapshotLoads: Int {
-        get { lock.lock(); defer { lock.unlock() }; return snapshotLoadCount }
-        set { lock.lock(); defer { lock.unlock() }; snapshotLoadCount = newValue }
-    }
-
-    var keyedReads: Int {
-        get { lock.lock(); defer { lock.unlock() }; return keyedReadCount }
-        set { lock.lock(); defer { lock.unlock() }; keyedReadCount = newValue }
-    }
-
     func keyedValue(forKey key: String) -> Any? {
-        lock.lock()
-        keyedReadCount += 1
-        lock.unlock()
+        keyedReads += 1
         return defaults.object(forKey: key)
     }
 }

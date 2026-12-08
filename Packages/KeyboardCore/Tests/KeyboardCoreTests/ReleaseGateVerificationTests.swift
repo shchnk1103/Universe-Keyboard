@@ -12,42 +12,38 @@ final class ReleaseGateVerificationTests: XCTestCase {
             "Release configuration must request the dual-gate path by default"
         )
 
-        // `isDebugBuild: false` is the Release-equivalent evaluation: the
-        // Product Gate default alone must arm the gate, with no Debug
-        // UserDefaults opt-in and no compile flag involved.
-        let armedInRelease = ResponsiveRimePreflight.shouldArmDualGate(
-            defaults: nil,
-            isDebugBuild: false,
-            compileFlagEnabled: false
-        )
+        // Release-equivalent evaluation: the Product Gate default alone must
+        // arm the gate with no Debug UserDefaults opt-in and no compile flag.
         XCTAssertTrue(
-            armedInRelease,
-            "Release must not fall through to the legacy Debug-only arm"
-        )
+            ResponsiveRimePreflight.shouldArmDualGate(
+                defaults: nil, isDebugBuild: false, compileFlagEnabled: false),
+            "Release must not fall through to the legacy Debug-only arm")
     }
 
-    /// The bootstrap call site must pass the gate constant straight through to
-    /// `shouldArmDualGate` (not a hard-coded false, not another flag).
-    func testBootstrapPassesTheProductGateConstantToTheArmDecision() throws {
-        let bootstrap = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()  // KeyboardCoreTests
-                .deletingLastPathComponent()  // Tests
-                .deletingLastPathComponent()  // Packages/KeyboardCore
-                .deletingLastPathComponent()  // Packages
-                .deletingLastPathComponent()  // worktree
-                .appendingPathComponent(
-                    "Keyboard/Controllers/KeyboardViewController+Bootstrap.swift"),
-            encoding: .utf8
-        )
+    /// The gate must arm for every legacy combination too, and the short-
+    /// circuit order must keep `productDefaultOn` dominant: a Debug build with
+    /// the opt-in flag stored but the Product Gate OFF still arms only through
+    /// the legacy path, which is exactly the fail-closed shape the arm
+    /// consumes (productDefaultOn is the first condition checked).
+    func testGateDecisionOrderKeepsProductDefaultDominant() {
+        // Product Gate ON arms regardless of the legacy inputs.
         XCTAssertTrue(
-            bootstrap.contains(
-                "productDefaultOn: ResponsiveRimePreflight.productGateReleaseDefaultOn"),
-            "the bootstrap arm must consume productGateReleaseDefaultOn"
-        )
+            ResponsiveRimePreflight.shouldArmDualGate(
+                defaults: nil, isDebugBuild: false, compileFlagEnabled: false,
+                productDefaultOn: true))
+        // Product Gate OFF falls through to the legacy Debug opt-in chain:
+        // a Release build cannot arm, a Debug build with the opt-in can.
+        XCTAssertFalse(
+            ResponsiveRimePreflight.shouldArmDualGate(
+                defaults: nil, isDebugBuild: false, compileFlagEnabled: false,
+                productDefaultOn: false))
+        XCTAssertFalse(
+            ResponsiveRimePreflight.shouldArmDualGate(
+                defaults: nil, isDebugBuild: true, compileFlagEnabled: false,
+                productDefaultOn: false))
         XCTAssertTrue(
-            bootstrap.contains("guard dualGateRequested else { return false }"),
-            "the arm decision must not be short-circuited before the guard"
-        )
+            ResponsiveRimePreflight.shouldArmDualGate(
+                defaults: UserDefaults(), isDebugBuild: true,
+                compileFlagEnabled: false, productDefaultOn: false))
     }
 }

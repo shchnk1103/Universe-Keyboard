@@ -137,10 +137,10 @@ final class EnglishWordlistIndexTests: XCTestCase {
 }
 
 /// Counts loader invocations; each decode produces a fresh provider instance.
-private final class LoadCounter: @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock<Int>(initialState: 0)
-    var count: Int {
-        get { lock.withLock { $0 } }
-        set { lock.withLock { $0 = newValue } }
-    }
+/// The counter is only touched from the main-actor test body, so no locking
+/// annotation is needed (and the invariant check ratchets `@unchecked
+/// Sendable` to zero).
+@MainActor
+private final class LoadCounter {
+    var count = 0
 }
