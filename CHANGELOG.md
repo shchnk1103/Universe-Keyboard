@@ -1,3 +1,20 @@
+## [1.0.6] - 候选发布（build 1；基线 `9a2f05f3`；封版提交 / Tag `appstore/1.0.6-20261208` 待合入后回填）
+
+- 状态：汇总 `appstore/1.0.5-20261207`（peeled `a73b7c20`）之后至 `9a2f05f3` 合入 `main` 的 1.0.6 改动。2026-12-08 Human 在 `9a2f05f34efdec3c250053cb3ef5498034bfdeca` 完成真机验收通过并授权发布与打 `appstore/` tag；封版提交与 Tag `appstore/1.0.6-20261208` 待本版本号递增合入后回填。工程版本 `1.0.6 (1)`：Human 2026-12-08 新规，每个新版本首次构建 build 号从 `1` 开始计算，后续同版本再累加（`CURRENT_PROJECT_VERSION = 1`）。版本档案见 [docs/releases/v1.0.6.md](docs/releases/v1.0.6.md)。
+- `rime-double-pinyin` GPL-3.0 许可与作者声明（PR #583 `163bfad`）：内置上游 LICENSE 与 AUTHORS 原文并登记到第三方许可目录，闭环 1.0.5 延后的 `rime-double-pinyin-license-attribution-followup`。
+- 英文本地化（PR #587 `4130590`）：主 App 与键盘扩展新增 String Catalog（源语言 zh-Hans），补齐英文翻译；中文界面保持不变。
+- 英文候选排序（PR #586 `164982b`）：内置英文词表升级为 v2，按 SCOWL 词频带与词频排序，`word/work/world` 等常用词优先出现在候选栏。
+- 中文 26 键 Caps Lock 英文候选（PB-007，PR #585 `80c4664`）：Caps Lock 下输入的字母走英文前缀候选，并优先显示在候选栏。
+- `librime-predict` 与内置 `predict.db`（Phase 1a：PR #590 `1bbb5e1`、PR #593 `0c15df3`；Phase 1b：PR #594 `38265b7`；PR #597 `6bab6da`）：新增 predict 构建与装配脚本、vendor 清单指向 predict 发布、只读 `predict.db` 读取器；内置 `predict.db` 作为联想续写的优先来源，缺失时回退到内置 JSON 词库。
+- 首键延迟 v7 埋点与 Phase 1/2 优化（PR #589 `150e693`、设计 r3 PR #588 `cf2a441`、PR #596 `5d48f3e`、PR #598 `fbfcb05`、PR #599 `25939b2`）：Release 路径首键延迟埋点 v7 与内存/温度遥测；内置词库解码延后到首帧之后；复用按键视图、单次设置快照、更紧凑的英文词表索引；键盘高度解析 fail-open、自愈与按键复用重置。
+- 键盘高度拖动跟手修复（PR #591 `178f29a`）：高度拖动直接跟随手指，去除隐式动画，调整会话内固定外层高度，修正拖动引导线基准。
+- 主 App 启动崩溃加固（BUG-105-APP-LAUNCH-CRASH-001，PR #600 `bcc95c5`）：首次启动部署重试按构建计数并在三次后停止自动重试，目录准备与 Rime 内置资源校验移出主线程。
+- 九宫格数字键盘展开/收起动画与快捷符号扩充（PR #603 `5d86ddd`）：收起动画更平滑，数字快捷符号扩充至 30 个。
+- 快捷菜单阴影修复（PR #604 `2be5025`）：快捷菜单打开时，被遮挡按键的阴影归零。
+- Shift / Caps Lock 原生 SF Symbols（PR #602 `774f072`），26 键 Shift / Caps Lock 图标缩小到 `18pt`（PR #606 `50010ee`）。
+- `darts.h` 编译告警静默（PR #605 `14cd4c8`）：通过 pragma 静默 `shorten-64-to-32` 告警。
+- 内置 Rime 资源回执软迁移（PR #607 `9a2f05f`）：predict 闭集升级后对既有内置资源回执做软迁移，避免升级部署失败。
+
 ## [1.0.5] - 已封版并提交 App Store 审核（build 8；`a73b7c20`，Tag `appstore/1.0.5-20261207`）
 
 - 状态：2026-12-07 以 `a73b7c20af611bc26a1a7b1b3be408ea64189bf4` 封版（PR #581，push CI run `47673215585` 九 job 全绿），Tag `appstore/1.0.5-20261207` 触发 Xcode Cloud Build `209`，当前 App Store 状态 In Review。2026-12-06 Human 真机实测通过（`1.0.5 (7)` 候选）。唯一延后项：键盘高度拖动阈值手感问题，登记为 `height-drag-device-threshold-feel-followup`，延后至 1.0.5 之后处理；`rime-double-pinyin` 许可缺口按 Human Option B 延期到 1.0.6（`rime-double-pinyin-license-attribution-followup`）。历史：build 4 于 2026-11-29 以 `5c955aaa` 封版（`1.0.5 (4)`）。
