@@ -13,7 +13,14 @@
 // same trick the octagram shim uses.
 #ifdef RIME_HAS_PREDICT
 #include "private_include/rime/common.h"
+#pragma clang diagnostic push
+// The verbatim upstream darts-clone header (private_include/darts.h,
+// reached via predict_db.h) narrows std::size_t to id_type. Silence the
+// resulting -Wshorten-64-to-32 warnings here instead of editing darts.h,
+// so its PREDICT-PROVENANCE.md checksum stays intact.
+#pragma clang diagnostic ignored "-Wshorten-64-to-32"
 #include "private_include/predict_db.h"
+#pragma clang diagnostic pop
 #endif
 
 // @unchecked Sendable, by contract rather than by accident:
