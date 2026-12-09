@@ -7,7 +7,7 @@
 - 时点与负责人：PR 合并、核对合并结果时，由该任务的 Executor 列出本任务创建的 worktree 与分支。
 - 清理前检查：拉取最新远端后，确认已并入 `origin/main`、未提交改动为 0、不受保护。复查不满足的对象跳过，其余继续；任何删除命令失败或被拒，立即停止整批并保留检查点。
 - 授权方式：Human 一条消息授权一批，点名清单与 SHA。
-- 执行方式：安全删除（`worktree remove` 不加 `--force`、`branch -d`、`push --delete`）。禁止强制删除。PR 未合并、检查失败或远端状态无法确认时，保留本地和远端分支。
+- 执行方式：安全删除（`worktree remove` 不加 `--force`、普通合并用 `branch -d`、squash 合并按 [O123 协议](#squash-合并后双验安全删本地分支协议o123)三验通过后直接 `branch -D`、远端分支 `push --delete`）。禁止强制删除。PR 未合并、检查失败或远端状态无法确认时，保留本地和远端分支。
 - 记录：外置回执写明对象、删前 SHA、检查结果与实际结果。
 - 受保护对象：B-001 工作区与分支、`preserve/`、`local/`、`backup`、有未提交改动的、进行中任务的、其它工具目录。
 - 远程分支是否在合并时自动删除，取决于 GitHub 仓库设置（由 Human 决定）。
@@ -89,8 +89,24 @@ PF-023 收尾顺序：worktree/分支清理 → **删除该任务 `scratch/` 下
 
 ## squash 合并后双验安全删本地分支协议（O123）
 
-PR 采用 squash merge 后，本地功能分支提交不在远端主干祖先链上，`git branch -d` 必然被拒绝。此时仅在**同时满足以下三条硬条件**后，才允许对**该单一已合并功能分支**带证据执行删除；未通过双验前，全局禁止 `git branch -D`：
+PR 采用 squash merge 后，本地功能分支提交不在远端主干祖先链上，`git branch -d` 必然被拒绝。因此对 squash 合并的分支**不必先跑一次注定失败的 `git branch -d`**：确认本次是 squash 合并、且**同时满足以下三条硬条件**后，直接对**该单一已合并功能分支**带证据执行一次 `git branch -D <branch>` 即可；未通过三验前，全局禁止 `git branch -D`：
 
 1. **PR 合并可达**：`gh pr view <PR> --json state,mergeCommit` 核实状态为 `MERGED`，且拉取远端主干后确认 `mergeCommit` 可从远端主干到达；
 2. **内容级零残留**：`git diff <branch> <mergeCommit> -- <本分支涉及文件清单>` 输出为空（文件清单以 PR 实际改动文件集合为界，避免合并后主干其他 PR 引入无关差异造成误判），确认无未合并增量；
 3. **单支带证据删除**：受保护对象（`preserve/`、`local/`、`backup`、未提交改动、在用分支）仍严格豁免；清理回执必须记录 PR 号、`mergeCommit` SHA 及 diff 为空证据，逐支核对、逐支删除，失败立即停止整批。
+
+操作顺序（squash 场景，三验与删除各一次）：
+
+```bash
+gh pr view <PR> --json state,mergeCommit      # 条件 1：state == MERGED，记下 mergeCommit
+git fetch origin main
+git merge-base --is-ancestor <mergeCommit> origin/main   # 条件 1：exit 0 才算可达
+git diff <branch> <mergeCommit> -- <PR 的改动文件清单>    # 条件 2：必须无输出
+git branch -D <branch>                        # 三验通过后直接删，不再先跑 -d
+```
+
+适用范围与例外：
+
+- 本条只适用于**squash 合并**的分支；fast-forward 或普通 merge commit 合并的分支仍必须先用 `git branch -d`，`-d` 被拒即停止并交回 PM，不得改用 `-D` 绕过。
+- 仍禁止批量或盲目 `-D`：一次只删一个已完成三验的分支，逐支记录证据；任何一步失败立即停止整批。
+- 拿不准本次是否为 squash 合并时，按未确认处理：保留分支并交回 PM，不放宽为 `-D`。
