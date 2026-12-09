@@ -18,7 +18,6 @@ enum KeyboardHeightGuideDiagnostics {
     /// paid in normal runs. `os.Logger` cannot interpolate arbitrary expressions, so the
     /// message is built first and logged with `privacy: .public`.
     static func trace(_ message: @escaping @autoclosure () -> String) {
-        guard logger.isEnabled(type: .debug) else { return }
         logger.debug("\(message(), privacy: .public)")
     }
 

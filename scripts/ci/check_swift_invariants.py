@@ -68,6 +68,18 @@ UNCHECKED_SENDABLE_RE = re.compile(r"@unchecked\s+Sendable\b")
 NONISOLATED_UNSAFE_RE = re.compile(r"\bnonisolated\(unsafe\)")
 SYNCHRONIZE_RE = re.compile(r"\.synchronize\(\)")
 
+# BUG-106-IOS18-DYLD-LOGGER-001: `Logger.isEnabled(type:)` is an iOS 26+ SDK
+# symbol. With a lower deployment target it stays a non-weak dyld import, so
+# the main app and the keyboard extension abort at launch on iOS 18.7.
+LOGGER_IS_ENABLED_TYPE_RE = re.compile(r"\bisEnabled\s*\(\s*type\s*:")
+IOS_DEPLOYMENT_TARGET_RES = (
+    re.compile(r"\bIPHONEOS_DEPLOYMENT_TARGET\s*=\s*([0-9]+(?:\.[0-9]+)*)"),
+    re.compile(r"\.iOS\(\s*\"([0-9]+(?:\.[0-9]+)*)\"\s*\)"),
+    re.compile(r"\.iOS\(\s*\.v([0-9]+(?:_[0-9]+)*)\s*\)"),
+)
+LOGGER_IS_ENABLED_MIN_IOS = (26,)
+DEPLOYMENT_TARGET_GLOBS = ("*.xcodeproj/project.pbxproj", "Packages/*/Package.swift")
+
 
 def strip_comments_and_strings(text: str) -> str:
     """Remove single-line comments and string literals to avoid doc/comment false positives."""
@@ -77,6 +89,27 @@ def strip_comments_and_strings(text: str) -> str:
         code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
         lines.append(code)
     return "\n".join(lines)
+
+
+def _parse_version(raw: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.split(r"[._]", raw))
+
+
+def min_ios_deployment_target(root: pathlib.Path) -> tuple[int, ...] | None:
+    """Return the lowest declared iOS deployment target, or None if undeclared."""
+    versions: list[tuple[int, ...]] = []
+    for pattern in DEPLOYMENT_TARGET_GLOBS:
+        for path in root.glob(pattern):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for regex in IOS_DEPLOYMENT_TARGET_RES:
+                versions.extend(_parse_version(m) for m in regex.findall(text))
+    return min(versions) if versions else None
+
+
+def _logger_is_enabled_banned(root: pathlib.Path) -> bool:
+    """Ban `isEnabled(type:)` unless every declared iOS deployment target is >= 26."""
+    target = min_ios_deployment_target(root)
+    return target is None or target < LOGGER_IS_ENABLED_MIN_IOS
 
 
 def scan_repo(root: pathlib.Path) -> list[str]:
@@ -90,6 +123,7 @@ def scan_repo(root: pathlib.Path) -> list[str]:
         root / "UniverseKeyboardTests",
         root / "KeyboardLayoutIntegrationTests",
     ]
+    logger_guard_active = _logger_is_enabled_banned(root)
     for base in swift_roots:
         if not base.exists():
             continue
@@ -135,6 +169,15 @@ def scan_repo(root: pathlib.Path) -> list[str]:
                 if "#filePath" in code and "contentsOf:" in code:
                     violations.append(
                         f"{rel}: new Swift tests must test behavior/API, not read source text via #filePath + contentsOf:"
+                    )
+
+            if logger_guard_active:
+                logger_count = len(LOGGER_IS_ENABLED_TYPE_RE.findall(code))
+                if logger_count:
+                    violations.append(
+                        f"{rel}: found {logger_count} 'isEnabled(type:' call(s); "
+                        "os.Logger.isEnabled(type:) requires iOS 26+ and crashes at launch "
+                        "when the deployment target is lower (dyld missing symbol)"
                     )
     return violations
 
