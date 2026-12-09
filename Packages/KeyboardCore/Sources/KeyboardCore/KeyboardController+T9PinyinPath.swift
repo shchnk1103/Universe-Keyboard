@@ -266,9 +266,42 @@ extension KeyboardController {
         let previousComposition = state.currentComposition
         let previousPathState = state.t9PinyinPathState
 
-        let result = engine.replaceInput(path.replacementRawInput)
+        var result = engine.replaceInput(path.replacementRawInput)
+        var appliedReplacementRaw = path.replacementRawInput
 
-        if isExactSuccessfulT9Refinement(result: result, requestedPath: path) {
+        if !isExactSuccessfulT9Refinement(result: result, requestedPath: path),
+            isSilentT9Rejection(result)
+        {
+            // BUG-106-T9-SELECT-PINYIN-FIX-001: a schema that only accepts digit
+            // spellings (xlit A-Z/2-9) answers the letter replacement with an
+            // empty composition and no candidates. Letter spellings stay first
+            // priority; only that silent rejection triggers the digit retry, so
+            // a usable-but-different refinement still follows the normal path.
+            // `replaceInput` is an absolute set_input, so retrying the digit
+            // spelling needs no intermediate restore; a failed retry falls
+            // through to the existing rollback, which owns recovery.
+            let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
+            if let digitRaw = T9PinyinPathExtractor.digitReplacement(
+                for: path,
+                sourceRaw: sourceRaw
+            ), digitRaw != path.replacementRawInput {
+                let digitResult = engine.replaceInput(digitRaw)
+                if isExactSuccessfulT9Refinement(
+                    result: digitResult,
+                    requestedPath: path,
+                    expectedRaw: digitRaw
+                ) {
+                    result = digitResult
+                    appliedReplacementRaw = digitRaw
+                }
+            }
+        }
+
+        if isExactSuccessfulT9Refinement(
+            result: result,
+            requestedPath: path,
+            expectedRaw: appliedReplacementRaw
+        ) {
             // Prefix-lock only when the *current focus* still has multiple digits
             // (e.g. `28` → `b`). A single remaining focus digit after prior
             // confirmations (`n` + `4` → `g`) is a segment choice, not a lock.
@@ -2303,6 +2336,16 @@ extension KeyboardController {
         return out.isEmpty ? nil : out
     }
 
+    /// A schema that rejects the letter spelling answers with no composition,
+    /// no candidates and no raw echo — distinct from a usable-but-mismatched
+    /// refinement, which must keep its normal failure/rollback path.
+    private func isSilentT9Rejection(_ result: RimeOutput) -> Bool {
+        if let committed = result.committedText, !committed.isEmpty { return false }
+        if let raw = result.rawInput, !raw.isEmpty { return false }
+        if let composition = result.composition, !composition.preeditText.isEmpty { return false }
+        return result.candidates.isEmpty
+    }
+
     private func isUsableT9SessionOutput(_ result: RimeOutput) -> Bool {
         if let committed = result.committedText, !committed.isEmpty {
             return false
@@ -2319,11 +2362,20 @@ extension KeyboardController {
         return true
     }
 
-    private func isExactSuccessfulT9Refinement(result: RimeOutput, requestedPath: T9PinyinPath) -> Bool {
+    /// - Parameter expectedRaw: replacement actually issued to the engine. The
+    ///   digit fallback (BUG-106) compares against the digit spelling instead of
+    ///   the path's letter spelling.
+    private func isExactSuccessfulT9Refinement(
+        result: RimeOutput,
+        requestedPath: T9PinyinPath,
+        expectedRaw: String? = nil
+    ) -> Bool {
         guard isUsableT9SessionOutput(result) else { return false }
         let refinedRaw = result.rawInput ?? ""
         let normalizedResult = T9PinyinPathExtractor.normalizeRawIdentity(refinedRaw)
-        let normalizedPath = T9PinyinPathExtractor.normalizeRawIdentity(requestedPath.replacementRawInput)
+        let normalizedPath = T9PinyinPathExtractor.normalizeRawIdentity(
+            expectedRaw ?? requestedPath.replacementRawInput
+        )
         return !normalizedResult.isEmpty && normalizedResult == normalizedPath
     }
 
