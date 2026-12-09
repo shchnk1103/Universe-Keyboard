@@ -474,7 +474,7 @@ public struct RimeBuiltinResourceInstaller {
     /// the built-in generation in `Rime/shared`.
     @discardableResult
     func validateInstalledResources(rimeRoot: URL) throws -> ResourceReceipt {
-        let receipt = try validatedResourceReceipt(rimeRoot: rimeRoot)
+        let receipt = try validatedResourceReceipt(rimeRoot: rimeRoot).receipt
         try validateDeployedEntries(
             receipt.manifest,
             under: rimeRoot.appendingPathComponent("shared", isDirectory: true)
@@ -526,20 +526,46 @@ public struct RimeBuiltinResourceInstaller {
         )
     }
 
+    /// Read-only Extension authorization outcome. `priorGeneration` means an
+    /// intact superseded closed set was accepted for runtime use only; the
+    /// install path still requires the current generation.
+    enum RuntimeAuthorizationKind: Equatable, Sendable {
+        case currentGeneration
+        case priorGeneration
+    }
+
     /// Lightweight Extension-side authorization. The main App already hashes
     /// the full immutable closure before publishing receipts; startup only
     /// verifies that the resource and overlay receipts still form one identity
     /// and that the small dynamic overlays retain their recorded hashes.
-    func validateInstalledRuntimeAuthorization(rimeRoot: URL, userDataURL: URL) throws {
-        let resourceReceipt = try validatedResourceReceipt(rimeRoot: rimeRoot)
+    /// Intact prior-generation receipts may authorize read-only runtime use
+    /// when every recorded entry still exists with a matching byte count.
+    @discardableResult
+    func validateInstalledRuntimeAuthorization(
+        rimeRoot: URL,
+        userDataURL: URL
+    ) throws -> RuntimeAuthorizationKind {
+        let validated = try validatedResourceReceipt(
+            rimeRoot: rimeRoot,
+            acceptPriorGenerationForReadOnly: true
+        )
         try validateOverlayAuthorization(
-            resourceReceipt: resourceReceipt,
+            resourceReceipt: validated.receipt,
             rimeRoot: rimeRoot,
             userDataURL: userDataURL
         )
+        return validated.kind
     }
 
-    private func validatedResourceReceipt(rimeRoot: URL) throws -> ResourceReceipt {
+    private struct ValidatedResourceReceipt {
+        let receipt: ResourceReceipt
+        let kind: RuntimeAuthorizationKind
+    }
+
+    private func validatedResourceReceipt(
+        rimeRoot: URL,
+        acceptPriorGenerationForReadOnly: Bool = false
+    ) throws -> ValidatedResourceReceipt {
         let receiptURL = rimeRoot.appendingPathComponent(Self.resourceReceiptFileName)
         let receipt: ResourceReceipt
         do {
@@ -548,11 +574,75 @@ public struct RimeBuiltinResourceInstaller {
             throw InstallationError.manifestInvalid
         }
         guard receipt.formatVersion == 1 else { throw InstallationError.manifestInvalid }
-        try validateManifest(receipt.manifest)
         guard try Self.manifestSHA256(receipt.manifest) == receipt.manifestSHA256 else {
             throw InstallationError.checksumMismatch
         }
-        return receipt
+        do {
+            try validateManifest(receipt.manifest)
+            return ValidatedResourceReceipt(receipt: receipt, kind: .currentGeneration)
+        } catch let error as InstallationError
+            where error == .manifestInvalid || error == .resourceSetMismatch
+        {
+            guard acceptPriorGenerationForReadOnly else { throw error }
+            try acceptIntactPriorGenerationReceiptForReadOnlyAuthorization(
+                receipt,
+                rimeRoot: rimeRoot
+            )
+            return ValidatedResourceReceipt(receipt: receipt, kind: .priorGeneration)
+        }
+    }
+
+    /// Structural prior-generation gate for Extension read-only authorization.
+    /// Does not weaken `validateManifest` or the install path; unknown paths,
+    /// missing files, byte-count drift, and empty provenance stay fail-closed.
+    private func acceptIntactPriorGenerationReceiptForReadOnlyAuthorization(
+        _ receipt: ResourceReceipt,
+        rimeRoot: URL
+    ) throws {
+        let manifest = receipt.manifest
+        guard !manifest.generationID.isEmpty else {
+            throw InstallationError.manifestInvalid
+        }
+        let pinKeys = Set(manifest.sourcePins.keys)
+        guard !pinKeys.isEmpty, pinKeys.isSubset(of: Self.requiredSourcePinKeys) else {
+            throw InstallationError.manifestInvalid
+        }
+
+        let paths = manifest.entries.map(\.path)
+        guard Set(paths).count == paths.count else {
+            throw InstallationError.duplicatePath
+        }
+        let pathSet = Set(paths)
+        guard pathSet.isSubset(of: Self.requiredRelativePaths) else {
+            throw InstallationError.resourceSetMismatch
+        }
+
+        let sharedRoot = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        for entry in manifest.entries {
+            guard
+                Self.isSafeRelativePath(entry.path),
+                entry.byteCount > 0,
+                Self.isSHA256(entry.sha256),
+                entry.role == Self.expectedRole(for: entry.path)
+            else {
+                throw InstallationError.manifestInvalid
+            }
+            let url = sharedRoot.appendingPathComponent(entry.path)
+            let values: URLResourceValues
+            do {
+                values = try url.resourceValues(forKeys: [
+                    .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                ])
+            } catch {
+                throw InstallationError.resourceNotRegularFile
+            }
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw InstallationError.resourceNotRegularFile
+            }
+            guard Int64(values.fileSize ?? -1) == entry.byteCount else {
+                throw InstallationError.byteCountMismatch
+            }
+        }
     }
 
     private func validateOverlayAuthorization(

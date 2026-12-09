@@ -383,7 +383,26 @@ extension KeyboardViewController {
     /// `viewDidLoad` 可能只是系统的预创建阶段，而非真正展示键盘。
     /// 此处只解析只读路径并安装内存回退引擎，绝不打开 librime 用户词典。
     private func prepareRimeRuntimeAvailability() {
-        guard let (sharedDir, userDir) = RimeConfigManager.runtimeDirectories() else {
+        applyResolvedRimeRuntimeDirectories(RimeConfigManager.runtimeDirectories())
+    }
+
+    /// When the first resolution left no pending dirs, re-check App Group on
+    /// appearance so a Main App deploy can arm `RimeEngineImpl` without killing
+    /// the Extension process. Never runs after the visible runtime is active.
+    private func reResolveRimeRuntimeAvailabilityIfNeeded() {
+        let resolution = RimeRuntimeAppearanceReResolve.resolvePendingDirectories(
+            pendingDirectoriesAreNil: pendingRimeRuntimeDirectories == nil,
+            hasActivatedVisibleRimeRuntime: hasActivatedVisibleRimeRuntime,
+            resolve: { RimeConfigManager.runtimeDirectories() }
+        )
+        guard resolution.didAttempt else { return }
+        applyResolvedRimeRuntimeDirectories(resolution.directories)
+    }
+
+    private func applyResolvedRimeRuntimeDirectories(
+        _ directories: (sharedDir: String, userDir: String)?
+    ) {
+        guard let (sharedDir, userDir) = directories else {
             controller.enableDefaultRimeEngine()
             Logger.shared.warning(
                 "RIME runtime data is unavailable; finish deployment in the main app before typing",
@@ -403,6 +422,7 @@ extension KeyboardViewController {
     /// 只有键盘已经跨过首帧提交后，才允许 librime 打开用户词典和创建 session。
     /// 若系统在预创建后直接挂起，前面的回退引擎不持有文件锁，因此可安全终止。
     func activateRimeRuntimeAfterKeyboardPresentation() {
+        reResolveRimeRuntimeAvailabilityIfNeeded()
         guard !hasActivatedVisibleRimeRuntime, pendingRimeRuntimeDirectories != nil else { return }
 
         let hasWindow = view.window != nil
