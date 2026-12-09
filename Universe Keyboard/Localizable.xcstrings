@@ -3805,6 +3805,22 @@
         }
       }
     },
+    "加入 TestFlight 测试版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join TestFlight Beta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入 TestFlight 测试版"
+          }
+        }
+      }
+    },
     "加粗": {
       "localizations": {
         "en": {
@@ -11284,6 +11300,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "浅色、深色与跟随系统"
+          }
+        }
+      }
+    },
+    "测试版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测试版"
+          }
+        }
+      }
+    },
+    "测试版通过 TestFlight 分发，安装前需要先加入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The beta is distributed through TestFlight, so you need to join first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测试版通过 TestFlight 分发，安装前需要先加入。"
           }
         }
       }

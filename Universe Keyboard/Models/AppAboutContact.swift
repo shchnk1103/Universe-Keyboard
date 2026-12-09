@@ -4,6 +4,8 @@ import Foundation
 enum AppAboutContact: Sendable {
     nonisolated static let emailAddress = "doubleshy0n@gmail.com"
     nonisolated static let xiaohongshuURLString = "https://xhslink.cn/o/7lEn4EM0BtP"
+    /// Public TestFlight invite for the 1.0.7 beta line (UI-107-TESTFLIGHT-LINK-001).
+    nonisolated static let testFlightURLString = "https://testflight.apple.com/join/t48JR3Q3"
     // 号码来自工信部备案。
     nonisolated static let icpFilingNumber: String? = "浙ICP备2026098735号"
     nonisolated static let icpFilingLookupURLString = "https://beian.miit.gov.cn/"
@@ -29,6 +31,10 @@ enum AppAboutContact: Sendable {
 
     nonisolated static var xiaohongshuURL: URL? {
         parseURL(xiaohongshuURLString)
+    }
+
+    nonisolated static var testFlightURL: URL? {
+        parseURL(testFlightURLString)
     }
 
     nonisolated static func feedbackMailSubject(version: String, build: String) -> String {

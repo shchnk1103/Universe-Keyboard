@@ -59,4 +59,11 @@ final class AppAboutContactTests: XCTestCase {
             "https://xhslink.cn/o/7lEn4EM0BtP"
         )
     }
+
+    func testTestFlightURLMatchesThePublicInvite() {
+        XCTAssertEqual(
+            AppAboutContact.testFlightURL?.absoluteString,
+            "https://testflight.apple.com/join/t48JR3Q3"
+        )
+    }
 }
