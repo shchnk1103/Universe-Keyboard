@@ -185,6 +185,31 @@ final class SharedContainerSchemaArchiveInstaller: SchemaArchiveInstalling {
             }
             try fileManager.copyItem(at: fileURL, to: destinationURL)
         }
+
+        installOptionalPrebuilt(sourceRoot: extractDir, sharedDirectory: sharedDirectory)
+    }
+
+    /// P6b: optional `prebuilt-manifest.json` at the extracted archive root (P6a
+    /// output layout: sidecar beside `build/`). Verified artifacts are copied into
+    /// `shared/build/` only. Absent sidecar: nothing extra. Any mismatch refuses
+    /// the prebuilt set; the install itself is never failed by it and no existing
+    /// compiled artifact is deleted. `user/build/` copies stay authoritative.
+    func installOptionalPrebuilt(sourceRoot: URL, sharedDirectory: URL) {
+        let sidecar = sourceRoot.appendingPathComponent(RimePrebuiltToolchain.manifestFileName)
+        guard (try? FileManager.default.attributesOfItem(atPath: sidecar.path)) != nil else { return }
+        let userDirectory =
+            sharedDirectory.deletingLastPathComponent()
+            .appendingPathComponent("user", isDirectory: true)
+        let outcome = RimePrebuiltSidecarAcceptance.acceptIfPresent(
+            sourceRoot: sourceRoot,
+            sharedDataURL: sharedDirectory,
+            userDataURL: userDirectory,
+            expectations: RimePrebuiltCatalogExpectations.all()
+        )
+        Logger.shared.info(
+            "installSchemaFiles: prebuilt sidecar \(RimePrebuiltSidecarAcceptance.logText(outcome))",
+            category: .deployment
+        )
     }
 
     /// Copies the prior plan-owned generation aside before live replace.
@@ -444,6 +469,44 @@ final class SharedContainerSchemaArchiveInstaller: SchemaArchiveInstalling {
             plan: view,
             sharedRoot: sharedDirectory,
             fileManager: fileManager
+        )
+    }
+}
+
+/// Reviewed scheme identities for prebuilt sidecar acceptance, read from the
+/// App catalog (the same pins the download pipeline verifies against).
+enum RimePrebuiltCatalogExpectations {
+    static func all() -> [RimePrebuiltSchemeExpectation] {
+        RimeSchemeCatalog.downloadableEntries.compactMap { entry in
+            guard let plan = entry.installationPlan, let manifest = entry.distribution?.manifest,
+                let staged = manifest.stagedIdentities.first
+            else { return nil }
+            return RimePrebuiltSchemeExpectation(
+                schemeID: manifest.schemeID,
+                planRevision: plan.revision,
+                archiveSHA256s: Set(manifest.sourceVariants.map(\.archiveSHA256)),
+                stagedContentSHA256WithLua: staged.stagedContentSHA256WithLua,
+                stagedContentSHA256WithoutLua: staged.stagedContentSHA256WithoutLua
+            )
+        }
+    }
+}
+
+extension SchemaManager {
+    /// Deploy-time prebuilt acceptance. Never changes deploy control flow.
+    func installOptionalPrebuiltForDeployment(directories: SchemaDeploymentDirectories) {
+        let sidecar = directories.sharedDataURL.appendingPathComponent(
+            RimePrebuiltToolchain.manifestFileName)
+        guard (try? FileManager.default.attributesOfItem(atPath: sidecar.path)) != nil else { return }
+        let outcome = RimePrebuiltSidecarAcceptance.acceptIfPresent(
+            sourceRoot: directories.sharedDataURL,
+            sharedDataURL: directories.sharedDataURL,
+            userDataURL: directories.userDataURL,
+            expectations: RimePrebuiltCatalogExpectations.all()
+        )
+        Logger.shared.info(
+            "deployRimeConfig: prebuilt sidecar \(RimePrebuiltSidecarAcceptance.logText(outcome))",
+            category: .deployment
         )
     }
 }
