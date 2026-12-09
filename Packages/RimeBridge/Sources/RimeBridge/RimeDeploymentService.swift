@@ -195,7 +195,11 @@ public actor RimeDeploymentService: RimeDeploymentServicing {
     private let schemaSmokeOperation: SchemaSmokeOperation
     private let luaSmokeOperation: LuaSmokeOperation
 
-    public init() {
+    /// RIME-PERF-107-P5-U1-SPIKE-001: `fullCheck` is explicit but stays true
+    /// here. The incremental flag is evaluated by the P5 experiment matrix and
+    /// is not enabled for production until Architecture reviews the results.
+    public init(fullCheck: Bool = true) {
+        let fullCheckValue = fullCheck
         deployOperation = { sharedDataDir, userDataDir in
             let deployer = RimeDeployer()
             let version = RimeDeploymentIdentity.normalizedVersion(
@@ -203,7 +207,8 @@ public actor RimeDeploymentService: RimeDeploymentServicing {
             )
             let succeeded = deployer.deploy(
                 withSharedDataDir: sharedDataDir,
-                userDataDir: userDataDir
+                userDataDir: userDataDir,
+                fullCheck: fullCheckValue
             )
             return MaintenanceResult(succeeded: succeeded, librimeVersion: version)
         }
@@ -244,7 +249,8 @@ public actor RimeDeploymentService: RimeDeploymentServicing {
             )
         #if DEBUG
             case .testFixtureMaintenanceOnly:
-                let result = deployOperation(request.sharedDataURL.path, request.userDataURL.path)
+                let result = deployOperation(
+                    request.sharedDataURL.path, request.userDataURL.path)
                 let librimeVersion = RimeDeploymentIdentity.normalizedVersion(
                     from: result.librimeVersion
                 )

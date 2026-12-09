@@ -50,6 +50,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)deployWithSharedDataDir:(NSString *)sharedDir
                     userDataDir:(NSString *)userDir;
 
+/// RIME-PERF-107-P5-U1-SPIKE-001: 部署并显式指定 `full_check`。
+/// 既有两参数入口等价于 `fullCheck:YES`；本包不改变生产默认值。
+/// @param fullCheck NO 时跳过全量校验（实验用，生产默认仍为 YES）
+- (BOOL)deployWithSharedDataDir:(NSString *)sharedDir
+                    userDataDir:(NSString *)userDir
+                      fullCheck:(BOOL)fullCheck;
+
 /// 返回 librime 版本号
 - (NSString *)librimeVersion;
 
