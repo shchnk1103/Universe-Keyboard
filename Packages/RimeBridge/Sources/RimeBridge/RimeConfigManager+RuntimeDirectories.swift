@@ -3,6 +3,36 @@ import KeyboardCore
 
 private let runtimeDirectoriesAppGroupID = "group.com.DoubleShy0N.Universe-Keyboard"
 
+/// Pure appearance-path re-resolve decision for Extension runtime directories.
+/// When the first `viewDidLoad` resolution left the keyboard on the fake engine,
+/// a later appearance can re-check App Group availability without writing files.
+public enum RimeRuntimeAppearanceReResolve: Sendable {
+    public static func shouldReResolve(
+        pendingDirectoriesAreNil: Bool,
+        hasActivatedVisibleRimeRuntime: Bool
+    ) -> Bool {
+        pendingDirectoriesAreNil && !hasActivatedVisibleRimeRuntime
+    }
+
+    /// Attempts a read-only directory resolve when the keyboard still has no
+    /// pending runtime and has never activated the visible RIME engine.
+    public static func resolvePendingDirectories(
+        pendingDirectoriesAreNil: Bool,
+        hasActivatedVisibleRimeRuntime: Bool,
+        resolve: () -> (sharedDir: String, userDir: String)?
+    ) -> (didAttempt: Bool, directories: (sharedDir: String, userDir: String)?) {
+        guard
+            shouldReResolve(
+                pendingDirectoriesAreNil: pendingDirectoriesAreNil,
+                hasActivatedVisibleRimeRuntime: hasActivatedVisibleRimeRuntime
+            )
+        else {
+            return (false, nil)
+        }
+        return (true, resolve())
+    }
+}
+
 extension RimeConfigManager {
     /// Resolves existing deployed runtime directories without writing files.
     ///
@@ -27,10 +57,16 @@ extension RimeConfigManager {
         // authorized as one resource + overlay identity. This intentionally
         // avoids full-closure hashing on keyboard startup.
         do {
-            try RimeBuiltinResourceInstaller().validateInstalledRuntimeAuthorization(
+            let kind = try RimeBuiltinResourceInstaller().validateInstalledRuntimeAuthorization(
                 rimeRoot: containerURL.appendingPathComponent("Rime", isDirectory: true),
                 userDataURL: userDir
             )
+            if kind == .priorGeneration {
+                Logger.shared.info(
+                    "RIME runtime prior-generation receipt accepted for read-only authorization",
+                    category: .config
+                )
+            }
         } catch {
             Logger.shared.error("RIME runtime receipt authorization failed", category: .config)
             return nil
