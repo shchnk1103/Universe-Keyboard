@@ -35,7 +35,113 @@ public enum LunaT9ProductionDeploymentSupport {
         "schemaID=luna_pinyin_t9 step=\(step.step) reason=\(step.reason)"
     }
 
-    /// Single installer callback body: backup derived schema, materialize, sync overlays.
+    static let derivedSchemaFileName = "luna_pinyin_t9.schema.yaml"
+    static let derivedOverlayFileName = "luna_pinyin_t9.custom.yaml"
+
+    /// Q3 skip proof: the byte identities the last successful callback left
+    /// behind. Every skip re-hashes all of them, so a stale receipt can never
+    /// authorize a no-op on its own.
+    struct DerivedReceipt: Codable, Equatable, Sendable {
+        struct OverlayFile: Codable, Equatable, Sendable {
+            let path: String
+            let sha256: String
+        }
+
+        static let formatVersion = 1
+        static let fileName = ".luna-t9-derived-receipt.json"
+
+        let formatVersion: Int
+        let derivedSHA256: String
+        let baseSchemaSHA256: String
+        let overlayReceiptSHA256: String
+        let overlays: [OverlayFile]
+    }
+
+    struct DerivedSnapshot: Equatable, Sendable {
+        let derivedSHA256: String
+        let baseSchemaSHA256: String
+        let overlayReceiptSHA256: String
+        let overlays: [DerivedReceipt.OverlayFile]
+    }
+
+    /// Overlay files the derived compile reads. The overlay receipt records only
+    /// the two pinned paths, so the gate hashes the files instead of trusting it.
+    static var gatedOverlayPaths: [String] {
+        Set(RimeBuiltinResourceInstaller.requiredOverlayPaths)
+            .union([derivedOverlayFileName])
+            .sorted()
+    }
+
+    /// Reads the four byte identities the skip decision compares. Any unreadable
+    /// member returns nil, which always means "take the full path".
+    static func derivedSnapshot(rimeRoot: URL) -> DerivedSnapshot? {
+        let shared = rimeRoot.appendingPathComponent("shared", isDirectory: true)
+        let user = rimeRoot.appendingPathComponent("user", isDirectory: true)
+        guard
+            let derived = fileSHA256(shared.appendingPathComponent(derivedSchemaFileName)),
+            let base = fileSHA256(shared.appendingPathComponent("luna_pinyin.schema.yaml")),
+            let overlayReceipt = fileSHA256(
+                rimeRoot.appendingPathComponent(
+                    RimeBuiltinResourceInstaller.overlayReceiptFileName))
+        else { return nil }
+        var overlays: [DerivedReceipt.OverlayFile] = []
+        for path in gatedOverlayPaths {
+            guard let sha = fileSHA256(user.appendingPathComponent(path)) else { return nil }
+            overlays.append(DerivedReceipt.OverlayFile(path: path, sha256: sha))
+        }
+        return DerivedSnapshot(
+            derivedSHA256: derived,
+            baseSchemaSHA256: base,
+            overlayReceiptSHA256: overlayReceipt,
+            overlays: overlays
+        )
+    }
+
+    /// Q3 gate. All three must hold: the derived file still hashes to the frozen
+    /// constant, the overlay receipt is byte-identical to the recorded one, and
+    /// the base letter schema hash is unchanged. A missing or unreadable receipt
+    /// is never a match.
+    static func derivedSkipProof(rimeRoot: URL) -> (receipt: DerivedReceipt, snapshot: DerivedSnapshot)? {
+        guard
+            let data = try? Data(
+                contentsOf: rimeRoot.appendingPathComponent(DerivedReceipt.fileName)),
+            let receipt = try? JSONDecoder().decode(DerivedReceipt.self, from: data),
+            receipt.formatVersion == DerivedReceipt.formatVersion,
+            let snapshot = derivedSnapshot(rimeRoot: rimeRoot),
+            snapshot.derivedSHA256 == LunaT9SchemaCompatibility.outputSHA256,
+            snapshot.derivedSHA256 == receipt.derivedSHA256,
+            snapshot.baseSchemaSHA256 == receipt.baseSchemaSHA256,
+            snapshot.overlayReceiptSHA256 == receipt.overlayReceiptSHA256,
+            snapshot.overlays == receipt.overlays
+        else { return nil }
+        return (receipt, snapshot)
+    }
+
+    /// Best effort by design: a failed write only costs the next callback the
+    /// full path, and the gate re-validates bytes either way.
+    static func recordDerivedReceipt(rimeRoot: URL, snapshot: DerivedSnapshot) {
+        let receipt = DerivedReceipt(
+            formatVersion: DerivedReceipt.formatVersion,
+            derivedSHA256: snapshot.derivedSHA256,
+            baseSchemaSHA256: snapshot.baseSchemaSHA256,
+            overlayReceiptSHA256: snapshot.overlayReceiptSHA256,
+            overlays: snapshot.overlays
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(receipt) else { return }
+        try? data.write(
+            to: rimeRoot.appendingPathComponent(DerivedReceipt.fileName), options: .atomic)
+    }
+
+    private static func fileSHA256(_ url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return sha256Hex(data)
+    }
+
+    /// Single installer callback body: back up the derived schema, then either
+    /// materialize it or prove the bytes already on disk are the right ones, and
+    /// always sync the overlays.
     /// Any failure restores the previous derived file (or deletes a fresh one) and rethrows.
     public static func commitInInstallerCallback(
         defaults: UserDefaults?,
@@ -44,12 +150,14 @@ public enum LunaT9ProductionDeploymentSupport {
     ) throws {
         let fileManager = FileManager.default
         let shared = rimeRoot.appendingPathComponent("shared", isDirectory: true)
-        let derived = shared.appendingPathComponent("luna_pinyin_t9.schema.yaml")
+        let user = rimeRoot.appendingPathComponent("user", isDirectory: true)
+        let derived = shared.appendingPathComponent(derivedSchemaFileName)
+        let sourceURL = shared.appendingPathComponent("luna_pinyin.schema.yaml")
         let backupRoot = rimeRoot.appendingPathComponent(
             ".luna-t9-txn-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: backupRoot) }
-        let backup = backupRoot.appendingPathComponent("luna_pinyin_t9.schema.yaml")
+        let backup = backupRoot.appendingPathComponent(derivedSchemaFileName)
         var hadOld = false
         var materialized = false
         var staged: URL?
@@ -59,28 +167,35 @@ public enum LunaT9ProductionDeploymentSupport {
                 hadOld = true
                 try fileManager.copyItem(at: derived, to: backup)
             }
-            let user = rimeRoot.appendingPathComponent("user", isDirectory: true)
-            try clearDerivedBuildCaches(sharedDataURL: shared, userDataURL: user)
-            let sourceURL = shared.appendingPathComponent("luna_pinyin.schema.yaml")
-            let rewritten = try LunaT9SchemaCompatibility.rewrite(Data(contentsOf: sourceURL))
-            guard sha256Hex(rewritten) == LunaT9SchemaCompatibility.outputSHA256 else {
-                throw ProductionError(message: "rewrite output hash mismatch")
+            // Q3 decision, taken on bytes before anything is deleted or written.
+            let proof = derivedSkipProof(rimeRoot: rimeRoot)
+
+            func materializeDerived() throws {
+                try clearDerivedBuildCaches(sharedDataURL: shared, userDataURL: user)
+                let rewritten = try LunaT9SchemaCompatibility.rewrite(Data(contentsOf: sourceURL))
+                guard sha256Hex(rewritten) == LunaT9SchemaCompatibility.outputSHA256 else {
+                    throw ProductionError(message: "rewrite output hash mismatch")
+                }
+                try debugHit(.sourceWrite)
+                let temporary = shared.appendingPathComponent(".luna-t9-tmp-\(UUID().uuidString)")
+                staged = temporary
+                try rewritten.write(to: temporary, options: .atomic)
+                guard try Data(contentsOf: temporary) == rewritten else {
+                    throw ProductionError(message: "staged derived bytes mismatch")
+                }
+                try debugHit(.sourceReplace)
+                if fileManager.fileExists(atPath: derived.path) {
+                    _ = try fileManager.replaceItemAt(derived, withItemAt: temporary)
+                } else {
+                    try fileManager.moveItem(at: temporary, to: derived)
+                }
+                staged = nil
+                materialized = true
             }
-            try debugHit(.sourceWrite)
-            let temporary = shared.appendingPathComponent(".luna-t9-tmp-\(UUID().uuidString)")
-            staged = temporary
-            try rewritten.write(to: temporary, options: .atomic)
-            guard try Data(contentsOf: temporary) == rewritten else {
-                throw ProductionError(message: "staged derived bytes mismatch")
+
+            if proof == nil {
+                try materializeDerived()
             }
-            try debugHit(.sourceReplace)
-            if fileManager.fileExists(atPath: derived.path) {
-                _ = try fileManager.replaceItemAt(derived, withItemAt: temporary)
-            } else {
-                try fileManager.moveItem(at: temporary, to: derived)
-            }
-            staged = nil
-            materialized = true
             guard
                 RimeConfigManager.syncCustomYamlFiles(
                     defaults: defaults,
@@ -89,6 +204,18 @@ public enum LunaT9ProductionDeploymentSupport {
                 )
             else {
                 throw ProductionError(message: "syncCustomYamlFiles failed")
+            }
+            let afterSync = derivedSnapshot(rimeRoot: rimeRoot)
+            // The sync that just ran owns the overlays. When it moved their bytes
+            // (a settings edit), the compiled cache no longer describes them, so
+            // the skip is withdrawn and the full path finishes the work.
+            if let proof, afterSync != proof.snapshot {
+                try materializeDerived()
+                if let refreshed = derivedSnapshot(rimeRoot: rimeRoot) {
+                    recordDerivedReceipt(rimeRoot: rimeRoot, snapshot: refreshed)
+                }
+            } else if let afterSync {
+                recordDerivedReceipt(rimeRoot: rimeRoot, snapshot: afterSync)
             }
         } catch {
             try debugHit(.restoreSource)
