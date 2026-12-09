@@ -157,6 +157,13 @@ static NSString *RimeLogDirectory(NSString *userDir) {
 
 - (BOOL)deployWithSharedDataDir:(NSString *)sharedDir
                     userDataDir:(NSString *)userDir {
+    // Existing callers keep the full-check default (production behaviour).
+    return [self deployWithSharedDataDir:sharedDir userDataDir:userDir fullCheck:YES];
+}
+
+- (BOOL)deployWithSharedDataDir:(NSString *)sharedDir
+                    userDataDir:(NSString *)userDir
+                      fullCheck:(BOOL)fullCheck {
     if (!_api) return NO;
     RimeEnsureLuaModuleLinked();
     RimeEnsureOctagramModuleLinked();
@@ -221,7 +228,7 @@ static NSString *RimeLogDirectory(NSString *userDir) {
     [defs synchronize];
 
     // 4. 全量部署
-    BOOL ok = _api->start_maintenance(/*full_check=*/True);
+    BOOL ok = _api->start_maintenance(/*full_check=*/fullCheck ? True : False);
     if (ok) {
         _api->join_maintenance_thread();
     }
