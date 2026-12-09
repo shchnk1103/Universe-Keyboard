@@ -27,7 +27,10 @@ extension KeyboardViewController {
             keyboardHeightNeedsRead = false
             resetKeyboardHeightBudgetTrust()
             keyboardHeightGeometry = nil
-            view.alpha = 0
+            // Keep the surface visible for a new appearance: hiding it here
+            // (`view.alpha = 0`) and restoring it after height resolution or UI
+            // installation produced the open-presentation flash. Height resolution,
+            // row-installation gating, and the missing-rows self-heal are unchanged.
         }
         _ = resolveKeyboardRowHeight(pathHeight: presentedT9PinyinPathBarHeight)
     }
