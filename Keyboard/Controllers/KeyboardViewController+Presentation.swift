@@ -84,7 +84,24 @@ extension KeyboardViewController {
         ])
     }
 
+    /// UI-107-REMOVE-OPEN-FLASH-001: every rebuild path (open, Chinese/English,
+    /// T9/26-key/Numpad switches, quick menu, style preview) routes through this
+    /// single entry, so the implicit-animation prohibition lives here instead of
+    /// at each caller. The body runs with UIView implicit animations disabled
+    /// and a CATransaction that suppresses layer actions: recycled buttons get
+    /// their titles/icons re-applied in the same frame, never cross-fading.
+    /// User-triggered animations elsewhere (callout fade, panel expand) are
+    /// separate transactions and unaffected.
     func reloadKeyboard() {
+        UIView.performWithoutAnimation {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            reloadKeyboardBody()
+            CATransaction.commit()
+        }
+    }
+
+    private func reloadKeyboardBody() {
         // PB-016 §3.2 #5: a direct keyboard rebuild releases any in-flight
         // quick-menu selection so the gate never outlives the chrome it was
         // opened against; the owner result is discarded on arrival (#2).

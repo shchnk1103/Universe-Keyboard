@@ -113,12 +113,19 @@ final class QuickMenuUIContractTests: XCTestCase {
     }
 
     func testReloadKeyboardForceDismissesTheMenu() throws {
-        let reloadBody = try body(
-            ofFunction: "func reloadKeyboard()",
-            file: "Keyboard/Controllers/KeyboardViewController+Presentation.swift")
+        // UI-107-REMOVE-OPEN-FLASH-001: reloadKeyboard() is now a thin wrapper
+        // (no-animation transaction) around reloadKeyboardBody(), which carries
+        // the original contract including the quick-menu teardown.
+        let source = try sourceFile("Keyboard/Controllers/KeyboardViewController+Presentation.swift")
+        let reloadBody = try body(ofFunction: "func reloadKeyboardBody", in: source)
         XCTAssertTrue(
             reloadBody.contains("forceDismissQuickMenu()"),
             "direct reload must tear the panel down"
+        )
+        let wrapperBody = try body(ofFunction: "func reloadKeyboard()", in: source)
+        XCTAssertTrue(
+            wrapperBody.contains("reloadKeyboardBody()"),
+            "the wrapper must delegate to the contract-bearing body"
         )
     }
 

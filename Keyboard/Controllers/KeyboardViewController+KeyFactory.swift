@@ -89,16 +89,24 @@ extension KeyboardViewController {
         // freshly allocated button would receive.
         let button: KeyboardKeyButton
         if let pooled = recycledKeyButtonPool.popLast() {
-            pooled.prepareForReuse()
-            pooled.setTitle(
-                title,
-                for: .normal)
-            pooled.titleLabel?.font = .systemFont(
-                ofSize: characterKeyTitlePointSize, weight: characterKeyStyle.bold ? .bold : .regular)
-            // Same vertical compression policy as a fresh button: the row
-            // height constraint must always win over key content (see
-            // KeyboardKeyFaceFactory.makeButton).
-            pooled.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+            // UI-107-REMOVE-OPEN-FLASH-001: reuse re-applies title/style inside
+            // a no-animation transaction so a mid-animation caller can never
+            // make the recycled glyph fade between frames.
+            UIView.performWithoutAnimation {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                pooled.prepareForReuse()
+                pooled.setTitle(
+                    title,
+                    for: .normal)
+                pooled.titleLabel?.font = .systemFont(
+                    ofSize: characterKeyTitlePointSize, weight: characterKeyStyle.bold ? .bold : .regular)
+                // Same vertical compression policy as a fresh button: the row
+                // height constraint must always win over key content (see
+                // KeyboardKeyFaceFactory.makeButton).
+                pooled.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+                CATransaction.commit()
+            }
             button = pooled
         } else {
             // 使用 KeyboardKeyButton（自定义子类）而非标准 UIButton

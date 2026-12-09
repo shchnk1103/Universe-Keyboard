@@ -8,6 +8,43 @@ import XCTest
 /// instead of being rebuilt from scratch, and the visible key-cap set must
 /// match a fresh rebuild exactly (titles, accessibility labels, state).
 nonisolated final class KeyViewReuseTests: XCTestCase {
+    /// UI-107-REMOVE-OPEN-FLASH-001: a rebuild routed through an active UIKit
+    /// animation transaction must not leave implicit animations on the reused
+    /// key buttons, and animations must stay enabled for unrelated callers.
+    @MainActor
+    func testReloadKeyboardInsideAnimationTransactionLeavesNoImplicitAnimations() throws {
+        let owner = ReuseLayoutController()
+        owner.loadViewIfNeeded()
+        var state = KeyboardState()
+        state.inputMode = .english
+        owner.controller = KeyboardController(state: state)
+        owner.cachedLayoutStyle = .twentySixKey
+        owner.cachedT9ReadinessMatched = true
+        owner.view.frame = CGRect(x: 0, y: 0, width: 390, height: owner.preferredKeyboardHeight)
+        owner.setupRootStack()
+        owner.reloadKeyboard()
+        let firstPage = keyButtons(in: owner.rootStack)
+        XCTAssertFalse(firstPage.isEmpty)
+
+        XCTAssertTrue(UIView.areAnimationsEnabled)
+        // The rebuild runs inside the caller's animation block; the wrapper
+        // restores the caller's animation state on exit, so the observable
+        // invariant is: no lingering layer animations on any rebuilt key.
+        UIView.animate(withDuration: 0.3) {
+            owner.controller.state.currentPage = .numbers
+            owner.reloadKeyboard()
+        }
+        XCTAssertTrue(UIView.areAnimationsEnabled)
+
+        let after = keyButtons(in: owner.rootStack)
+        XCTAssertFalse(after.isEmpty)
+        for button in after {
+            XCTAssertNil(button.layer.animationKeys(), "no layer animations may linger on a key button")
+            let titleLabel = try XCTUnwrap(button.titleLabel)
+            XCTAssertNil(titleLabel.layer.animationKeys(), "no layer animations may linger on a key label")
+        }
+    }
+
     @MainActor
     func testKeyViewsAreReusedAcrossPageSwitchAndMatchFreshRebuild() throws {
         let owner = ReuseLayoutController()
