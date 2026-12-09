@@ -97,7 +97,11 @@ extension SchemaManager {
         // `deploymentDirectories` still leaves both markers unready.
         T9DeploymentSupport.invalidateAllReadiness(settings: settings)
 
+        var stageMilliseconds: [DiagnosticEvent.DeployStage: Int] = [:]
+        defer { emitDeployStageTimers(stageMilliseconds) }
+
         let directories: SchemaDeploymentDirectories
+        let prepareStarted = CFAbsoluteTimeGetCurrent()
         do {
             // BUG-105-APP-LAUNCH-CRASH-001: staging and double SHA-256 validation of the
             // ~30 MB built-in closure must never run on `@MainActor` during the launch
@@ -116,10 +120,22 @@ extension SchemaManager {
                 "deployRimeConfig: 内置资源验证或 App Group 准备失败",
                 category: .deployment
             )
+            if let ms = DiagnosticEvent.firstKeyMilliseconds(
+                fromSeconds: CFAbsoluteTimeGetCurrent() - prepareStarted
+            ) {
+                stageMilliseconds[.prepare] = ms
+            }
             return false
         }
 
-        guard isActiveRimeDeployment(deploymentID) else { return false }
+        guard isActiveRimeDeployment(deploymentID) else {
+            if let ms = DiagnosticEvent.firstKeyMilliseconds(
+                fromSeconds: CFAbsoluteTimeGetCurrent() - prepareStarted
+            ) {
+                stageMilliseconds[.prepare] = ms
+            }
+            return false
+        }
         Logger.shared.info("deployRimeConfig: 开始主 App 端全量部署", category: .deployment)
 
         // `deploymentDirectories()` commits immutable resources and dynamic
@@ -168,12 +184,22 @@ extension SchemaManager {
             }
         }
 
+        if let ms = DiagnosticEvent.firstKeyMilliseconds(
+            fromSeconds: CFAbsoluteTimeGetCurrent() - prepareStarted
+        ) {
+            stageMilliseconds[.prepare] = ms
+        }
+
         guard isActiveRimeDeployment(deploymentID) else { return false }
         settings.set(true, forKey: "rime_deploying")
         settings.set(false, forKey: "rime_deployed")
         settings.synchronize()
 
         do {
+            // Soft measurement caveat: `RimeDeploymentService.deploy` still owns
+            // schema/lua smoke inside the same call; those milliseconds land in
+            // maintenance_ms until a later packet can split the service.
+            let maintenanceStarted = CFAbsoluteTimeGetCurrent()
             let result = try await deploymentService.deploy(
                 RimeDeploymentRequest(
                     mode: .fullCheck,
@@ -182,6 +208,11 @@ extension SchemaManager {
                     runtimeSmokeSchemaID: activeSchemaIDForDeployment
                 )
             )
+            if let ms = DiagnosticEvent.firstKeyMilliseconds(
+                fromSeconds: CFAbsoluteTimeGetCurrent() - maintenanceStarted
+            ) {
+                stageMilliseconds[.maintenance] = ms
+            }
             guard isActiveRimeDeployment(deploymentID) else { return false }
             Logger.shared.info(
                 "deployRimeConfig: deployment service completed "
@@ -246,6 +277,8 @@ extension SchemaManager {
                     forKey: RimeAdvancedInputSettings.deployedSignatureKey
                 )
                 settings.synchronize()
+
+                let smokeStarted = CFAbsoluteTimeGetCurrent()
                 if wanxiangNineKeyInstalled {
                     let check = WanxiangT9DeploymentSupport.recheckCompiled(
                         sharedDataURL: directories.sharedDataURL,
@@ -266,7 +299,14 @@ extension SchemaManager {
                         category: .deployment
                     )
                 }
+                if let ms = DiagnosticEvent.firstKeyMilliseconds(
+                    fromSeconds: CFAbsoluteTimeGetCurrent() - smokeStarted
+                ) {
+                    stageMilliseconds[.smoke] = ms
+                }
+
                 if publishNineKeyReadiness {
+                    let publishStarted = CFAbsoluteTimeGetCurrent()
                     _ = publishIndependentNineKeyReadiness(
                         sharedDataURL: directories.sharedDataURL,
                         userDataURL: directories.userDataURL,
@@ -274,6 +314,11 @@ extension SchemaManager {
                         suppressSchemaIDs: suppressWanxiangNineKeyMarker
                             ? [WanxiangT9DeploymentSupport.schemaID] : []
                     )
+                    if let ms = DiagnosticEvent.firstKeyMilliseconds(
+                        fromSeconds: CFAbsoluteTimeGetCurrent() - publishStarted
+                    ) {
+                        stageMilliseconds[.publish] = ms
+                    }
                 }
                 return true
             } else {
@@ -291,6 +336,22 @@ extension SchemaManager {
 
         settings.synchronize()
         return false
+    }
+
+    /// Main-App-only emission of closed deploy-stage duration fields. Never
+    /// blocks deploy control flow; journal drops remain invisible to callers.
+    private func emitDeployStageTimers(_ timings: [DiagnosticEvent.DeployStage: Int]) {
+        let fields: [DiagnosticEvent.Field] = DiagnosticEvent.DeployStage.allCases.compactMap { stage in
+            guard let milliseconds = timings[stage] else { return nil }
+            return .duration(stage.durationMetric, milliseconds)
+        }
+        guard !fields.isEmpty else { return }
+        SchemaSwitchDiagnostics.live.runtime.record(
+            code: .deployStageTimed,
+            level: .info,
+            category: .deployment,
+            fields: fields
+        )
     }
 
     /// After a shared deploy: per installed family, rewrite check, select+smoke, marker.

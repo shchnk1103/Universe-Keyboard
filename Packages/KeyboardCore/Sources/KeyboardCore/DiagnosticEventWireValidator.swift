@@ -108,6 +108,11 @@ enum DiagnosticEventWireValidator {
             if DiagnosticEvent.t9Codes.contains(code) { return .unsupportedCode }
             if event.keys.contains("t9Payload") { return .invalidPayloadPairing }
         }
+        if code == .deployStageTimed,
+            !DiagnosticEvent.supportsDeployStageTimers(schemaVersion: version)
+        {
+            return .unsupportedCode
+        }
         if !DiagnosticEvent.supportsWakeMarkers(schemaVersion: version),
             v4PayloadKeys.contains(where: event.keys.contains)
         {
@@ -368,7 +373,21 @@ enum DiagnosticEventWireValidator {
                     nameIsKnown = false
                 }
             case "duration":
-                nameIsKnown = DiagnosticEvent.DurationMetric(rawValue: rawName) != nil
+                if let metric = DiagnosticEvent.DurationMetric(rawValue: rawName) {
+                    if DiagnosticEvent.deployStageDurationMetrics.contains(metric) {
+                        nameIsKnown = DiagnosticEvent.supportsDeployStageTimers(
+                            schemaVersion: version
+                        )
+                    } else if DiagnosticEvent.firstKeyDurationMetrics.contains(metric) {
+                        nameIsKnown = DiagnosticEvent.supportsFirstKeyDiagnostics(
+                            schemaVersion: version
+                        )
+                    } else {
+                        nameIsKnown = true
+                    }
+                } else {
+                    nameIsKnown = false
+                }
             case "flag":
                 nameIsKnown = DiagnosticEvent.Flag(rawValue: rawName) != nil
             default:
