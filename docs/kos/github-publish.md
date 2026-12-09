@@ -1,6 +1,6 @@
 # GitHub 发布、认证对照与真机前核对
 
-本文件从 `AGENTS.md`「GitHub 发布与分支清理」下沉操作细节。以下红线仍绑定在 `AGENTS.md`，本文不放宽：未通过适用门禁不得请求合并；含 `.swift` 的提交/推送无格式豁免；远端状态无法确认时保留本地和远端分支；禁止用强制删除掩盖未合并状态；技能不能扩展外部动作权限。squash 双验与 `git branch -D` 禁令见 `AGENTS.md` 与 [pf-023-cleanup.md](pf-023-cleanup.md)。
+本文件从 `AGENTS.md`「GitHub 发布与分支清理」下沉操作细节。以下红线仍绑定在 `AGENTS.md`，本文不放宽：未通过适用门禁不得请求合并；含 `.swift` 的提交/推送无格式豁免；远端状态无法确认时保留本地和远端分支；禁止用强制删除掩盖未合并状态；技能不能扩展外部动作权限。squash 三验与 `git branch -D` 禁令见 `AGENTS.md` 与 [pf-023-cleanup.md](pf-023-cleanup.md)：确认 squash 合并且三项硬条件通过后，直接 `git branch -D <branch>`，不再先跑注定失败的 `git branch -d`；非 squash 合并仍必须先用 `-d`，仍禁止批量或盲目 `-D`。
 
 ## 沙箱认证
 

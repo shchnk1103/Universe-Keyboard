@@ -107,7 +107,7 @@ Quality 的核对不止 sha：必须在受审 head 的构建产物上重读同�
 
 Executor 或 Human 可使用 `scripts/kos/pr_flow.py` 的 `open` 与 `land`；PM 会话不运行 `open`，也不运行带 `--merge` 的 `land`。合并只在 Human 明确授权或亲自运行时加 `--merge`。区分 PR 合并与主检出快进：快进条件不满足时记录 `ff=skipped:<原因>` 并通知 Human，不能因此称 PR 未合并；fetch 或 ff 命令失败记 `ff=failed:<原因>` 并停止后续删除。
 
-`pr_flow land --merge` 已与分类矩阵和清理顺序对齐：它按 `classify_changes.py` 的证据逐类核对 `classify-change`、`lightweight-checks`、`final-quality-gate`、`GitGuardian Security Checks` 及该类必需重型项，只放行最终成功与矩阵未选中的最终 `skipped`；`skipping`、进行中、失败、取消、缺失、未知与 `not watching` 均不放行。合并后先 `fetch origin main` 验证合并提交与任务提交可达，再清理 worktree（`Packages/RimeBridge/Vendor` 必须是符号链接才移除，真实目录或其他改动则停止），条件满足才在 `main` 上 `ff-only`，随后 `branch -d` 删除本地分支（严禁 `-D`），最后查询远端分支（不存在记 `already_deleted_on_origin`，存在且授权才删除）。清理未成功时以 `cleanup-stopped` 停止，不继续快进或删除。工具的自动判断仍是启发式：CI 状态与分类证据由外部输入提供，PM 核对时须以记录的 `payload`、日志与真实远端状态为准，不得仅凭退出码宣称完成。
+`pr_flow land --merge` 已与分类矩阵和清理顺序对齐：它按 `classify_changes.py` 的证据逐类核对 `classify-change`、`lightweight-checks`、`final-quality-gate`、`GitGuardian Security Checks` 及该类必需重型项，只放行最终成功与矩阵未选中的最终 `skipped`；`skipping`、进行中、失败、取消、缺失、未知与 `not watching` 均不放行。合并后先 `fetch origin main` 验证合并提交与任务提交可达，再清理 worktree（`Packages/RimeBridge/Vendor` 必须是符号链接才移除，真实目录或其他改动则停止），条件满足才在 `main` 上 `ff-only`，随后删除本地分支：普通合并（fast-forward / merge commit）用 `branch -d`；squash 合并按 [pf-023-cleanup.md](pf-023-cleanup.md) 的 O123 三条件核验通过后，直接对该单一分支执行 `git branch -D <branch>`，不再先跑注定失败的 `-d`；仍禁止批量或盲目 `-D`，最后查询远端分支（不存在记 `already_deleted_on_origin`，存在且授权才删除）。清理未成功时以 `cleanup-stopped` 停止，不继续快进或删除。工具的自动判断仍是启发式：CI 状态与分类证据由外部输入提供，PM 核对时须以记录的 `payload`、日志与真实远端状态为准，不得仅凭退出码宣称完成。
 
 
 ## 身份核对（提交后）
@@ -144,7 +144,7 @@ Executor 或 Human 可使用 `scripts/kos/pr_flow.py` 的 `open` 与 `land`；PM
 1. 合并后记录 PR 实际结果与合并 SHA，`git fetch origin main`，确认该任务提交可从最新 `origin/main` 到达；失败或状态不明立即停止清理。
 2. 检查指定 worktree 状态与保护名单。若有获准清理的未跟踪 `Packages/RimeBridge/Vendor`，先 `test -L` 确认是符号链接，只移除此链接；真实目录、其他改动或无法确认时停止。`git worktree remove` 不加 `--force`，失败即停止。
 3. 主检出必须在 `main`、无本地改动或未跟踪文件，且 HEAD 是已 fetch 的 `origin/main` 祖先，才执行 `git merge --ff-only origin/main` 并记录新旧 SHA；条件不满足不动主检出，记 `ff=skipped:<原因>` 并通知 Human；命令失败记 `ff=failed`，停止后续删除。包须明确授权主检出工作区、index/HEAD 与必要 Git 元数据。
-4. 确认分支不受保护且提交可从最新默认分支到达，使用 `git branch -d <branch>`，严禁 `-D`；失败停止并保留分支。快进跳过后若安全删除失败，交 PM 处理。
+4. 确认分支不受保护。普通合并（fast-forward / merge commit）用 `git branch -d <branch>`，被拒即停止、保留分支并交 PM；squash 合并按 [pf-023-cleanup.md](pf-023-cleanup.md) 的 O123 三条件核验（PR 状态 `MERGED`、`mergeCommit` 可从 `origin/main` 到达、按 PR 文件清单 `git diff <branch> <mergeCommit>` 为空）通过后，直接对该单一分支执行 `git branch -D <branch>`，不再先跑注定失败的 `-d`；仍禁止批量或盲目 `-D`。快进跳过后若安全删除失败，交 PM 处理。
 5. 精确查询远端分支；确认不存在记 `already_deleted_on_origin`；存在时仅在可达性及删除授权成立后用 `git push origin --delete <branch>`。查询失败或状态不明不得删除。回执记录合并 SHA、远端查询及每步结果。
 
 ## 发布差异、manifest 与工具预检（publish）
