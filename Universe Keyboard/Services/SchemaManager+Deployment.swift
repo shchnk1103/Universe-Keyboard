@@ -191,6 +191,12 @@ extension SchemaManager {
             stageMilliseconds[.prepare] = ms
         }
 
+        // P6b: optional prebuilt sidecar at the shared root (P6a layout: sidecar
+        // beside `build/`). Runs after the managed overlays so schema-input hashes
+        // see the bytes librime will compile. Absent sidecar or any mismatch:
+        // nothing extra, the normal full deploy below runs unchanged.
+        installOptionalPrebuiltForDeployment(directories: directories)
+
         guard isActiveRimeDeployment(deploymentID) else { return false }
         settings.set(true, forKey: "rime_deploying")
         settings.set(false, forKey: "rime_deployed")
@@ -813,13 +819,27 @@ enum NineKeyFamilySmokeFingerprint {
         }
     }
 
+    /// P6b: `.reverse.bin` is included when present so a reverse-lookup artifact
+    /// change cannot hide behind unchanged table/prism bytes.
     static func compiledArtifactNames(for scheme: NineKeyScheme) -> [String] {
         let id = scheme.schemaID
         return [
             "build/\(id).schema.yaml",
             "build/\(id).table.bin",
             "build/\(id).prism.bin",
+            "build/\(id).reverse.bin",
         ]
+    }
+
+    /// P6b binding labels. They are not file paths, so they cannot collide with
+    /// a hashed artifact; a vendor or plan change invalidates the receipt.
+    static let vendorPinLabel = "vendor-pin"
+    static let planRevisionLabel = "plan-revision"
+    static let builtinPlanRevision = "builtin"
+
+    static func planRevision(for scheme: NineKeyScheme) -> String {
+        RimeSchemeCatalog.entry(for: scheme.familyID)?.installationPlan?.revision
+            ?? builtinPlanRevision
     }
 
     /// Prefer user/build over shared/build when both exist (librime load order).
@@ -870,6 +890,9 @@ enum NineKeyFamilySmokeFingerprint {
         // Compiled outputs are required in the fingerprint so a corrupt bin cannot
         // hide behind an unchanged schema/dict hash.
         guard sawCompiled else { return nil }
+
+        parts.append((vendorPinLabel, Data(RimePrebuiltToolchain.vendorPin.utf8)))
+        parts.append((planRevisionLabel, Data(planRevision(for: scheme).utf8)))
 
         parts.sort { $0.0 < $1.0 }
         var hasher = SHA256()
