@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import KeyboardCore
 
 /// Validates and installs the immutable RIME closure bundled by the main App.
 public struct RimeBuiltinResourceInstaller {
@@ -241,6 +242,48 @@ public struct RimeBuiltinResourceInstaller {
         } else {
             priorReceiptData = nil
         }
+        // RIME-PERF-107-P2-NOOP-001 (Q1): unchanged-generation no-op. Every
+        // skip is fail-closed: the prior receipt must decode, agree with the
+        // staged generation, describe bytes that still validate, and be joined
+        // by a compatible derived T9 file plus an overlay receipt that matches
+        // the on-disk overlays. Anything else falls through to the full
+        // transactional path below.
+        if let priorReceiptData,
+            try canSkipUnchangedGeneration(
+                priorReceiptData: priorReceiptData,
+                stagedManifest: manifest,
+                stagedManifestSHA256: manifestSHA256,
+                rimeRoot: rimeRoot,
+                sharedRoot: sharedRoot
+            )
+        {
+            // Only the manifest move/copy work is skipped (the ~30 MB rewrite).
+            // The commit callback still runs: derived-schema caching is a
+            // separate optimization (Q3), so overlays and the derived T9 file
+            // keep their existing transactional semantics here.
+            if let afterInstallingResources {
+                try afterInstallingResources()
+            } else {
+                let overlayReceiptURL = rimeRoot.appendingPathComponent(
+                    Self.overlayReceiptFileName)
+                if fileManager.fileExists(atPath: overlayReceiptURL.path) {
+                    try fileManager.removeItem(at: overlayReceiptURL)
+                }
+            }
+            // Refresh the receipt so a skip still leaves a valid, current one.
+            let receipt = ResourceReceipt(
+                formatVersion: 1,
+                manifestSHA256: manifestSHA256,
+                manifest: manifest
+            )
+            let receiptData = try Self.sortedJSONEncoder().encode(receipt)
+            try receiptData.write(to: receiptURL, options: .atomic)
+            return InstallationResult(
+                generationID: manifest.generationID,
+                fileCount: manifest.entries.count,
+                byteCount: manifest.entries.reduce(0) { $0 + $1.byteCount }
+            )
+        }
         var mutations: [Mutation] = []
         var priorManifest: Manifest?
 
@@ -250,7 +293,16 @@ public struct RimeBuiltinResourceInstaller {
             // byte must validate before it may authorize removals. A known
             // Prelude recovery joins the same mutation ledger so any later
             // install failure restores the exact pre-transaction bytes.
-            if priorReceiptData != nil {
+            if let priorReceiptData {
+                // A receipt that decodes and whose embedded manifest validates,
+                // but whose own `manifestSHA256` field no longer matches that
+                // manifest, is a tampered receipt. It cannot authorize stale
+                // path removals, but it must not block repairing the live
+                // generation: run the full transactional install and keep
+                // priorReceiptData as the rollback anchor.
+                if isSelfInconsistentReceipt(priorReceiptData) {
+                    priorManifest = nil
+                } else
                 // Closed-set upgrades (e.g. pre-#597 26-entry receipts after
                 // predict.db landed) fail current validateManifest with
                 // manifestInvalid / resourceSetMismatch. Treat that prior as
@@ -407,6 +459,98 @@ public struct RimeBuiltinResourceInstaller {
             try fileManager.copyItem(at: backupURL, to: liveURL)
             throw error
         }
+    }
+
+    /// Q1 skip decision. Returns true only when the live generation is
+    /// byte-identical to the staged generation and every auxiliary artifact
+    /// (derived T9 schema, overlays) still matches its receipt.
+    private func canSkipUnchangedGeneration(
+        priorReceiptData: Data,
+        stagedManifest: Manifest,
+        stagedManifestSHA256: String,
+        rimeRoot: URL,
+        sharedRoot: URL
+    ) throws -> Bool {
+        // A present but undecodable receipt is unknown ownership: fail closed
+        // instead of skipping (acceptance: truncated receipt -> throws).
+        guard let receipt = try? JSONDecoder().decode(ResourceReceipt.self, from: priorReceiptData)
+        else { throw InstallationError.manifestInvalid }
+        guard receipt.formatVersion == 1,
+            receipt.manifestSHA256 == stagedManifestSHA256,
+            (try? validateManifest(receipt.manifest)) != nil,
+            (try? Self.manifestSHA256(receipt.manifest)) == receipt.manifestSHA256,
+            receipt.manifest == stagedManifest
+        else { return false }
+
+        // Every currently owned byte must still validate.
+        guard (try? validateDeployedEntries(receipt.manifest, under: sharedRoot)) != nil else {
+            return false
+        }
+
+        // The derived T9 schema is not part of the manifest closure; a stale
+        // or missing derived file would survive a skip, so it gates the skip.
+        let derivedPath = LunaT9DeploymentSupport.derivedPath
+        let derivedURL = rimeRoot.appendingPathComponent(derivedPath)
+        guard
+            fileManager.fileExists(atPath: derivedURL.path),
+            let values = try? derivedURL.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey,
+            ]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true,
+            let derivedSHA256 = try? Self.sha256(of: derivedURL),
+            derivedSHA256 == LunaT9SchemaCompatibility.outputSHA256
+        else { return false }
+
+        return try overlayReceiptMatchesOnDisk(
+            resourceReceipt: receipt,
+            rimeRoot: rimeRoot
+        )
+    }
+
+    /// The overlay receipt must describe the required overlay set with the
+    /// bytes currently on disk. Drift (edited or replaced overlays) forces the
+    /// full install path, which re-syncs them through the commit callback.
+    private func overlayReceiptMatchesOnDisk(
+        resourceReceipt: ResourceReceipt,
+        rimeRoot: URL
+    ) throws -> Bool {
+        let overlayReceiptURL = rimeRoot.appendingPathComponent(Self.overlayReceiptFileName)
+        guard let data = try? Data(contentsOf: overlayReceiptURL),
+            let overlay = try? JSONDecoder().decode(OverlayReceipt.self, from: data),
+            overlay.formatVersion == 1,
+            overlay.generationID == resourceReceipt.manifest.generationID,
+            overlay.manifestSHA256 == resourceReceipt.manifestSHA256,
+            overlay.policyIdentifier == resourceReceipt.manifest.overlayPolicy.identifier,
+            Set(overlay.entries.map(\.path)) == Self.requiredOverlayPaths
+        else { return false }
+
+        let userRoot = rimeRoot.appendingPathComponent("user", isDirectory: true)
+        for entry in overlay.entries {
+            guard Self.isSafeRelativePath(entry.path) else { return false }
+            let url = userRoot.appendingPathComponent(entry.path)
+            guard
+                let values = try? url.resourceValues(forKeys: [
+                    .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                ]),
+                values.isRegularFile == true,
+                values.isSymbolicLink != true,
+                Int64(values.fileSize ?? -1) == entry.byteCount,
+                (try? Self.sha256(of: url)) == entry.sha256
+            else { return false }
+        }
+        return true
+    }
+
+    /// True for a decodable receipt whose embedded manifest validates but
+    /// whose own manifest hash no longer matches it (tampered receipt).
+    private func isSelfInconsistentReceipt(_ data: Data) -> Bool {
+        guard let receipt = try? JSONDecoder().decode(ResourceReceipt.self, from: data),
+            receipt.formatVersion == 1,
+            (try? validateManifest(receipt.manifest)) != nil,
+            let actual = try? Self.manifestSHA256(receipt.manifest)
+        else { return false }
+        return actual != receipt.manifestSHA256
     }
 
     /// Returns the authorized prior receipt, or `nil` when a decodable prior
