@@ -51,6 +51,12 @@ upload package**, not the About-page code:
   `1.0` → `1.1`) under a release Product Decision. Every such release still
   needs a unique increasing build.
 
+- **Build numbering across marketing versions (Human 2026-12-08):** each new
+  `MARKETING_VERSION` starts its first build at `CURRENT_PROJECT_VERSION = 1`
+  (for example `1.0.6 (1)`); only a re-seal of the *same* marketing version
+  increments the build (`1.0.5 (2)` … `1.0.5 (8)`). Build numbers therefore
+  reset at a marketing-version boundary rather than carrying over.
+
 Record the frozen marketing version and build of the exact upload package in
 the release acceptance record. This section does not authorize TestFlight
 upload, external assignment, or App Store production submission.
