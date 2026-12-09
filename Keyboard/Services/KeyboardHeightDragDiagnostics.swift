@@ -14,7 +14,6 @@ enum KeyboardHeightDragDiagnostics {
     )
 
     static func trace(_ message: @escaping @autoclosure () -> String) {
-        guard logger.isEnabled(type: .debug) else { return }
         logger.debug("\(message(), privacy: .public)")
     }
 }
