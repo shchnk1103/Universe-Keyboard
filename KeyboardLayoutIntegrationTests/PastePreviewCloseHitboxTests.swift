@@ -27,8 +27,8 @@ nonisolated final class PastePreviewCloseHitboxTests: XCTestCase {
         // (the public API has no point-size getter).
         XCTAssertNotNil(close.image(for: .normal))
         XCTAssertNotNil(
-            close.imageView?.preferredSymbolConfiguration ?? close.configuration?
-                .preferredSymbolConfigurationForImage,
+            close.imageView?.preferredSymbolConfiguration
+                ?? close.configuration?.preferredSymbolConfigurationForImage,
             "the xmark must carry the explicit symbol configuration")
 
         // The text stack ends 4 pt before the close target.
