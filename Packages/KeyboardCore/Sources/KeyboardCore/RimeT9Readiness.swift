@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 /// Versioned T9 readiness marker written only by the main App after install/deploy/verify.
 public struct RimeT9ReadinessMarker: Codable, Sendable, Equatable {
@@ -95,6 +96,81 @@ public enum RimeT9Readiness {
     public static func fingerprint(ofFileAt url: URL) -> String? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return sha256Hex(data)
+    }
+
+    // MARK: - Stat-keyed fingerprint cache (PERF-107-IOS17-P1-CACHE-001)
+
+    /// A readiness fingerprint depends only on a file's bytes. Recomputing the
+    /// full SHA-256 on every appearance (viewDidLoad, viewWillAppear, quick
+    /// menu) is pure waste when the file did not move. The cache keyed on
+    /// (path, mtime, size, generation) returns the previous hash for an
+    /// unchanged file and recomputes when the file changes or a deployment
+    /// bumps `generation`.
+    struct FingerprintCacheKey: Hashable {
+        let path: String
+        let modificationMillis: Int64
+        let size: Int64
+        let generation: String
+    }
+
+    /// Bounded store so a long-lived extension cannot grow the cache without
+    /// limit across many redeploys.
+    private static let fingerprintCacheLimit = 64
+    private struct FingerprintCacheState: Sendable {
+        var values: [FingerprintCacheKey: String] = [:]
+        /// Insertion order for eviction (oldest first).
+        var order: [FingerprintCacheKey] = []
+    }
+    private static let fingerprintCache = OSAllocatedUnfairLock<FingerprintCacheState>(
+        initialState: FingerprintCacheState()
+    )
+    private static let fingerprintCacheComputations = OSAllocatedUnfairLock<Int>(initialState: 0)
+
+    /// Number of full SHA-256 computations performed since the last reset
+    /// (test visibility).
+    public static var fingerprintCacheComputationCount: Int {
+        fingerprintCacheComputations.withLock { $0 }
+    }
+
+    /// Clears the cache and its counter (tests and redeploy hooks).
+    public static func resetFingerprintCache() {
+        fingerprintCache.withLock { $0 = FingerprintCacheState() }
+        fingerprintCacheComputations.withLock { $0 = 0 }
+    }
+
+    /// Stat-keyed replacement for `fingerprint(ofFileAt:)`. Returns the cached
+    /// hash when (path, mtime, size, generation) is unchanged, otherwise reads
+    /// the file and stores the result.
+    public static func cachedFingerprint(ofFileAt url: URL, generation: String = "") -> String? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let modificationMillis: Int64 = {
+            guard let date = attributes?[.modificationDate] as? Date else { return 0 }
+            return Int64(date.timeIntervalSince1970 * 1000)
+        }()
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
+        let key = FingerprintCacheKey(
+            path: url.path,
+            modificationMillis: modificationMillis,
+            size: size,
+            generation: generation
+        )
+        if let cached = fingerprintCache.withLock({ $0.values[key] }) {
+            return cached
+        }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let hash = sha256Hex(data)
+        fingerprintCacheComputations.withLock { $0 += 1 }
+        fingerprintCache.withLock { state in
+            if state.values[key] == nil {
+                state.values[key] = hash
+                state.order.append(key)
+                while state.order.count > fingerprintCacheLimit {
+                    let evicted = state.order.removeFirst()
+                    state.values[evicted] = nil
+                }
+            }
+        }
+        return hash
     }
 
     private static func sha256Hex(_ data: Data) -> String {

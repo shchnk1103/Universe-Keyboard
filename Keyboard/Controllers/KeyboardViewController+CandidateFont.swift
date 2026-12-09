@@ -5,12 +5,14 @@ import UIKit
 extension KeyboardViewController {
     /// bootstrap与willAppear共用；只依赖存储和trait，不依赖尚未创建的Core控制器。
     /// 主线程内先发布快照、失效缓存、重配可见cell，再返回到既有展示/高度流程。
-    func prepareCandidateFontForAppearance() {
+    func prepareCandidateFontForAppearance(settingsSnapshot: SettingsSnapshot? = nil) {
         let settings: CandidateFontSettings
         if candidateFontNeedsRead {
             let raw: Any?
             if let source = candidateFontValueSource {
                 raw = source()
+            } else if let settingsSnapshot {
+                raw = settingsSnapshot.object(forKey: CandidateFontSettings.storageKey)
             } else {
                 raw = sharedDefaults?.object(forKey: CandidateFontSettings.storageKey)
             }

@@ -671,15 +671,19 @@ class KeyboardViewController: UIInputViewController {
         }
         commitTrace.enabled = Logger.isLiveCategoryEnabled(.display)
         controller.t9DiagnosticCaptureEnabled = Logger.isLiveCategoryEnabled(.engine)
+        // PERF-107-IOS17-P1-CACHE-001: one App Group snapshot per appearance.
+        // Character style, candidate font and height settings all read the same
+        // in-memory copy instead of issuing three separate defaults queries.
+        let appearanceSnapshot = makeSettingsSnapshot(sharedDefaults)
         if characterKeyStyleNeedsRead {
-            let updated = CharacterKeyStyle(defaults: sharedDefaults)
+            let updated = CharacterKeyStyle(snapshot: appearanceSnapshot)
             characterKeyStyleNeedsRead = false
             if updated != characterKeyStyle {
                 characterKeyStyle = updated
                 reloadKeyboard()
             }
         }
-        prepareCandidateFontForAppearance()
+        prepareCandidateFontForAppearance(settingsSnapshot: appearanceSnapshot)
         keyboardHeightAdjustmentAcceptsMarkers = true
         #if DEBUG && KEYBOARD_WAKE_OWNER_PROBE
             wakeOwnerProbeWillAppear()
@@ -733,7 +737,9 @@ class KeyboardViewController: UIInputViewController {
             startRimeSyncActivityHeartbeat()
         }
         // 行高快照由 bootstrap 初始化；可见性回调只刷新已初始化的管理状态。
-        if isKeyboardHeightManaged { prepareKeyboardHeightForAppearance() }
+        if isKeyboardHeightManaged {
+            prepareKeyboardHeightForAppearance(settingsSnapshot: appearanceSnapshot)
+        }
         beginT9PinyinPresentationIfNeeded()
         installKeyboardUIIfNeeded()
         synchronizeKeyboardHeightLayout()

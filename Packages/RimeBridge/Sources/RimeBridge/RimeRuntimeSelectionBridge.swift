@@ -58,12 +58,19 @@ public enum RimeRuntimeSelectionBridge {
         sharedDataDir: String?
     ) -> RegisteredSnapshot {
         let sharedURL = sharedDataDir.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        // PERF-107-IOS17-P1-CACHE-001: fingerprint reads are stat-keyed; the
+        // deployment generation (when present) also invalidates them.
+        let fingerprintGeneration = snapshot?.string(forKey: "rime_deploy_generation") ?? ""
         var readinessBySchema: [String: Bool] = [:]
         var installedFamilies = Set<String>()
         for scheme in NineKeySchemeRegistry.entries {
             let marker = NineKeyReadiness.load(schemaID: scheme.schemaID, defaults: snapshot)
             let fingerprint = sharedURL.flatMap {
-                NineKeyReadiness.fingerprint(schemaID: scheme.schemaID, sharedDirectory: $0)
+                NineKeyReadiness.fingerprint(
+                    schemaID: scheme.schemaID,
+                    sharedDirectory: $0,
+                    generation: fingerprintGeneration
+                )
             }
             readinessBySchema[scheme.schemaID] = NineKeyReadiness.isMatched(
                 schemaID: scheme.schemaID,
@@ -75,8 +82,9 @@ public enum RimeRuntimeSelectionBridge {
             }
         }
         let fogFingerprint = sharedURL.flatMap {
-            RimeT9Readiness.fingerprint(
-                ofFileAt: $0.appendingPathComponent("t9.schema.yaml")
+            RimeT9Readiness.cachedFingerprint(
+                ofFileAt: $0.appendingPathComponent("t9.schema.yaml"),
+                generation: fingerprintGeneration
             )
         }
         return RegisteredSnapshot(

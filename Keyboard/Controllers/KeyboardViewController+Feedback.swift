@@ -194,10 +194,14 @@ extension KeyboardViewController {
         playHaptic(intensity: 1.0)
     }
 
-    func refreshCachedSettings(source: String = "unspecified") {
+    func refreshCachedSettings(
+        source: String = "unspecified",
+        settingsSnapshot: SettingsSnapshot? = nil
+    ) {
         // One snapshot per refresh: every consumer below reads this in-memory
-        // copy, never the App Group defaults key by key.
-        let snapshot = makeSettingsSnapshot(sharedDefaults)
+        // copy, never the App Group defaults key by key. Callers that already
+        // built an appearance snapshot pass it in (PERF-107).
+        let snapshot = settingsSnapshot ?? makeSettingsSnapshot(sharedDefaults)
         lastSettingsSnapshotValueCount = snapshot.count
         let previewEnabled: Bool
         if let value = snapshot.object(forKey: KeyboardInputSettingsKey.clipboardPreviewEnabled)

@@ -117,9 +117,16 @@ public enum NineKeyReadiness {
         }
     }
 
-    public static func fingerprint(schemaID: String, sharedDirectory: URL) -> String? {
+    public static func fingerprint(
+        schemaID: String,
+        sharedDirectory: URL,
+        generation: String = ""
+    ) -> String? {
         guard let scheme = NineKeySchemeRegistry.scheme(schemaID) else { return nil }
-        return RimeT9Readiness.fingerprint(ofFileAt: sharedDirectory.appendingPathComponent(scheme.schemaFileName))
+        return RimeT9Readiness.cachedFingerprint(
+            ofFileAt: sharedDirectory.appendingPathComponent(scheme.schemaFileName),
+            generation: generation
+        )
     }
 
     public static func isMatched(schemaID: String, marker: RimeT9ReadinessMarker?, fingerprint: String?) -> Bool {
