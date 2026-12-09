@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import KeyboardCore
 import RimeBridgeObjC
@@ -79,6 +80,101 @@ public struct RimeDeploymentResult: Sendable {
 
 public protocol RimeDeploymentServicing: Sendable {
     func deploy(_ request: RimeDeploymentRequest) async throws -> RimeDeploymentResult
+}
+
+/// Q2/U5: fingerprint gate for the Ice-family Lua smoke.
+///
+/// Hashes `rime.lua` plus every file under `lua/` (sorted paths). Never uses
+/// wall-clock time. A matching on-disk receipt authorizes skipping the Lua
+/// probe; the active-schema runtime smoke always still runs.
+enum RimePostDeploySmokeFingerprint {
+    static let luaReceiptFileName = ".rime-lua-smoke-fingerprint.json"
+    static let formatVersion = 1
+
+    struct LuaReceipt: Codable, Equatable, Sendable {
+        var formatVersion: Int
+        var fingerprint: String
+        var passed: Bool
+    }
+
+    static func isIceFamily(schemaID: String) -> Bool {
+        RimeSchemeCapabilityMatrix.normalizeSchemaID(schemaID) == "rime_ice"
+    }
+
+    /// Stable SHA-256 over lua assets under shared data. `nil` when nothing is readable.
+    static func luaAssetsFingerprint(sharedDataURL: URL, fileManager: FileManager = .default) -> String? {
+        var parts: [(String, Data)] = []
+        let rootLua = sharedDataURL.appendingPathComponent("rime.lua")
+        if let data = try? Data(contentsOf: rootLua) {
+            parts.append(("rime.lua", data))
+        }
+        let luaRoot = sharedDataURL.appendingPathComponent("lua", isDirectory: true)
+        if let enumerator = fileManager.enumerator(
+            at: luaRoot,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for case let fileURL as URL in enumerator {
+                var isDirectory: ObjCBool = false
+                guard fileManager.fileExists(atPath: fileURL.path, isDirectory: &isDirectory),
+                    !isDirectory.boolValue,
+                    let data = try? Data(contentsOf: fileURL)
+                else { continue }
+                let relative = fileURL.path.replacingOccurrences(of: sharedDataURL.path + "/", with: "")
+                parts.append((relative, data))
+            }
+        }
+        guard !parts.isEmpty else { return nil }
+        parts.sort { $0.0 < $1.0 }
+        var hasher = SHA256()
+        for (path, data) in parts {
+            hasher.update(data: Data(path.utf8))
+            hasher.update(data: Data([0]))
+            hasher.update(data: data)
+            hasher.update(data: Data([0]))
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func loadLuaReceipt(sharedDataURL: URL) -> LuaReceipt? {
+        let url = sharedDataURL.appendingPathComponent(luaReceiptFileName)
+        guard let data = try? Data(contentsOf: url),
+            let receipt = try? JSONDecoder().decode(LuaReceipt.self, from: data),
+            receipt.formatVersion == formatVersion,
+            receipt.passed,
+            !receipt.fingerprint.isEmpty
+        else { return nil }
+        return receipt
+    }
+
+    static func writeLuaReceipt(sharedDataURL: URL, fingerprint: String, passed: Bool) {
+        guard passed, !fingerprint.isEmpty else {
+            let url = sharedDataURL.appendingPathComponent(luaReceiptFileName)
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let receipt = LuaReceipt(formatVersion: formatVersion, fingerprint: fingerprint, passed: true)
+        guard let data = try? JSONEncoder().encode(receipt) else { return }
+        try? data.write(
+            to: sharedDataURL.appendingPathComponent(luaReceiptFileName),
+            options: .atomic
+        )
+    }
+
+    /// Run Lua smoke only for Ice-family when assets changed (or no prior pass).
+    static func shouldRunLuaSmoke(schemaID: String, sharedDataURL: URL) -> (
+        run: Bool, fingerprint: String?
+    ) {
+        guard isIceFamily(schemaID: schemaID) else { return (false, nil) }
+        let fingerprint = luaAssetsFingerprint(sharedDataURL: sharedDataURL)
+        guard let fingerprint else { return (true, nil) }
+        if let receipt = loadLuaReceipt(sharedDataURL: sharedDataURL),
+            receipt.fingerprint == fingerprint
+        {
+            return (false, fingerprint)
+        }
+        return (true, fingerprint)
+    }
 }
 
 /// Serializes full RIME deployments away from the keyboard input session.
@@ -224,20 +320,41 @@ public actor RimeDeploymentService: RimeDeploymentServicing {
             )
         }
         var luaRuntimeSmokePassed: Bool?
-        if deploymentSucceeded, runtimeSmokePassed == true, request.runtimeSmokeSchemaID == "rime_ice" {
-            let smokeResult = luaSmokeOperation(
-                request.sharedDataURL.path,
-                request.userDataURL.path,
-                "rime_ice"
+        if deploymentSucceeded, runtimeSmokePassed == true, let schemaID = request.runtimeSmokeSchemaID {
+            let luaGate = RimePostDeploySmokeFingerprint.shouldRunLuaSmoke(
+                schemaID: schemaID,
+                sharedDataURL: request.sharedDataURL
             )
-            luaRuntimeSmokePassed = smokeResult.passed
-            Logger.shared.info(
-                "deployRimeConfig: lua smoke completed passed=\(smokeResult.passed) "
-                    + "registered=\(smokeResult.luaModuleRegistered) "
-                    + "caseCount=\(smokeResult.caseResults.count) "
-                    + "dynamicCaseCount=\(smokeResult.caseResults.filter(\.dynamicCandidateFound).count)",
-                category: .deployment
-            )
+            if luaGate.run {
+                let smokeSchemaID = RimeSchemeCapabilityMatrix.normalizeSchemaID(schemaID)
+                let smokeResult = luaSmokeOperation(
+                    request.sharedDataURL.path,
+                    request.userDataURL.path,
+                    smokeSchemaID
+                )
+                luaRuntimeSmokePassed = smokeResult.passed
+                if let fingerprint = luaGate.fingerprint {
+                    RimePostDeploySmokeFingerprint.writeLuaReceipt(
+                        sharedDataURL: request.sharedDataURL,
+                        fingerprint: fingerprint,
+                        passed: smokeResult.passed
+                    )
+                }
+                Logger.shared.info(
+                    "deployRimeConfig: lua smoke completed passed=\(smokeResult.passed) "
+                        + "registered=\(smokeResult.luaModuleRegistered) "
+                        + "caseCount=\(smokeResult.caseResults.count) "
+                        + "dynamicCaseCount=\(smokeResult.caseResults.filter(\.dynamicCandidateFound).count)",
+                    category: .deployment
+                )
+            } else if RimePostDeploySmokeFingerprint.isIceFamily(schemaID: schemaID) {
+                // Unchanged Ice-family lua assets: skip probe; prior receipt still authorizes.
+                luaRuntimeSmokePassed = true
+                Logger.shared.info(
+                    "deployRimeConfig: lua smoke skipped fingerprint_unchanged",
+                    category: .deployment
+                )
+            }
         }
         let succeeded = deploymentSucceeded && librimeVersion != nil && runtimeSmokePassed == true
         return RimeDeploymentResult(

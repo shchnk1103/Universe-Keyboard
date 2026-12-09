@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import KeyboardCore
 import RimeBridge
@@ -367,15 +368,65 @@ extension SchemaManager {
     ) -> Bool {
         let ordered = schemes ?? NineKeySchemeRegistry.entries
         var openedEngine = false
+        var publishFailed = false
+        let priorReceipt = NineKeyFamilySmokeFingerprint.loadReceipt(sharedDataURL: sharedDataURL)
         for scheme in ordered where nineKeyFamilyInstalled(scheme, pendingSchemaID: pendingSchemaID) {
             if suppressSchemaIDs.contains(scheme.schemaID) { continue }
+            // Missing compiled output: leave unready (historical soft skip).
+            // Dirty/corrupt compiled output: fail publish and clear any receipt,
+            // even when a previous fingerprint would otherwise have matched.
+            let compiledPresent = NineKeyFamilySmokeFingerprint.hasCompiledArtifact(
+                scheme: scheme,
+                sharedDataURL: sharedDataURL,
+                userDataURL: userDataURL
+            )
+            let compiledClean = nineKeyCompiledSchemaIsClean(
+                scheme,
+                sharedDataURL: sharedDataURL,
+                userDataURL: userDataURL
+            )
+            guard compiledPresent, compiledClean else {
+                if compiledPresent && !compiledClean {
+                    publishFailed = true
+                    NineKeyFamilySmokeFingerprint.clearSchema(
+                        scheme.schemaID,
+                        sharedDataURL: sharedDataURL
+                    )
+                }
+                continue
+            }
             guard
-                nineKeyCompiledSchemaIsClean(
-                    scheme,
+                let generationFingerprint = NineKeyFamilySmokeFingerprint.fingerprint(
+                    scheme: scheme,
                     sharedDataURL: sharedDataURL,
                     userDataURL: userDataURL
                 )
-            else { continue }
+            else {
+                publishFailed = true
+                continue
+            }
+            let upstreamFamily = scheme.familyID == "rime_ice" ? "rime_ice" : scheme.familyID
+            if priorReceipt.bySchemaID[scheme.schemaID] == generationFingerprint {
+                // Same verified generation: skip family smoke; restore marker from
+                // that generation's prior verify (never infer on failure/corruption).
+                guard
+                    let markerFingerprint = T9DeploymentSupport.resourceFingerprint(
+                        schemaID: scheme.schemaID,
+                        sharedDataURL: sharedDataURL
+                    )
+                else {
+                    publishFailed = true
+                    continue
+                }
+                T9DeploymentSupport.writeMatchedReadiness(
+                    schemaID: scheme.schemaID,
+                    fingerprint: markerFingerprint,
+                    upstreamVersion: installedVersion(for: upstreamFamily),
+                    settings: settings
+                )
+                continue
+            }
+
             let input = NineKeySchemeRegistry.smokeInput(for: scheme.schemaID) ?? ""
             openedEngine = true
             let smoked =
@@ -391,27 +442,44 @@ extension SchemaManager {
                     schemaID: scheme.schemaID,
                     input: input
                 )
+            guard smoked else {
+                publishFailed = true
+                NineKeyFamilySmokeFingerprint.clearSchema(
+                    scheme.schemaID,
+                    sharedDataURL: sharedDataURL
+                )
+                continue
+            }
             guard
-                smoked,
-                let fingerprint = T9DeploymentSupport.resourceFingerprint(
+                let markerFingerprint = T9DeploymentSupport.resourceFingerprint(
                     schemaID: scheme.schemaID,
                     sharedDataURL: sharedDataURL
                 )
-            else { continue }
-            let upstreamFamily = scheme.familyID == "rime_ice" ? "rime_ice" : scheme.familyID
+            else {
+                publishFailed = true
+                continue
+            }
             T9DeploymentSupport.writeMatchedReadiness(
                 schemaID: scheme.schemaID,
-                fingerprint: fingerprint,
+                fingerprint: markerFingerprint,
                 upstreamVersion: installedVersion(for: upstreamFamily),
                 settings: settings
             )
+            NineKeyFamilySmokeFingerprint.recordVerified(
+                schemaID: scheme.schemaID,
+                fingerprint: generationFingerprint,
+                sharedDataURL: sharedDataURL
+            )
         }
-        guard openedEngine else { return true }
+        if publishFailed && !openedEngine {
+            return false
+        }
+        guard openedEngine else { return !publishFailed }
         let restored = restoreNineKeyEngineRoute(sharedDataURL: sharedDataURL, userDataURL: userDataURL)
         if !restored {
             T9DeploymentSupport.persistLayout(.twentySixKey, settings: settings)
         }
-        return restored
+        return restored && !publishFailed
     }
 
     func lunaPinyinFilesExist(in sharedDataURL: URL? = nil) -> Bool {
@@ -713,6 +781,155 @@ extension SchemaManager {
         RimeSchemeCapabilityMatrix.profile(for: schemaID).supportsProductAdvancedInput
             ? Set(RimeAdvancedInputFeature.allCases)
             : []
+    }
+}
+
+/// Q2/U5: per-family compiled + schema/dict fingerprint for nine-key publish smokes.
+///
+/// Readiness markers still use the existing schema-file fingerprint contract.
+/// This receipt only decides whether a family smoke may be skipped; markers are
+/// written only after a real verify for the current fingerprint generation, or
+/// restored when that same verified generation is still on disk. Corruption
+/// never restores a ready marker.
+enum NineKeyFamilySmokeFingerprint {
+    static let receiptFileName = ".nine-key-smoke-fingerprints.json"
+    static let formatVersion = 1
+
+    struct Receipt: Codable, Equatable, Sendable {
+        var formatVersion: Int
+        var bySchemaID: [String: String]
+    }
+
+    static func dictFileNames(for scheme: NineKeyScheme) -> [String] {
+        switch scheme.familyID {
+        case "rime_ice":
+            return ["t9.dict.yaml", "rime_ice.dict.yaml"]
+        case "wanxiang":
+            return ["wanxiang.dict.yaml", "\(scheme.schemaID).dict.yaml"]
+        case "luna_pinyin":
+            return ["luna_pinyin.dict.yaml", "\(scheme.schemaID).dict.yaml"]
+        default:
+            return ["\(scheme.schemaID).dict.yaml"]
+        }
+    }
+
+    static func compiledArtifactNames(for scheme: NineKeyScheme) -> [String] {
+        let id = scheme.schemaID
+        return [
+            "build/\(id).schema.yaml",
+            "build/\(id).table.bin",
+            "build/\(id).prism.bin",
+        ]
+    }
+
+    /// Prefer user/build over shared/build when both exist (librime load order).
+    static func resolvedCompiledURL(
+        relativePath: String,
+        sharedDataURL: URL,
+        userDataURL: URL,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        let userURL = userDataURL.appendingPathComponent(relativePath)
+        if fileManager.fileExists(atPath: userURL.path) { return userURL }
+        let sharedURL = sharedDataURL.appendingPathComponent(relativePath)
+        if fileManager.fileExists(atPath: sharedURL.path) { return sharedURL }
+        return nil
+    }
+
+    static func fingerprint(
+        scheme: NineKeyScheme,
+        sharedDataURL: URL,
+        userDataURL: URL,
+        fileManager: FileManager = .default
+    ) -> String? {
+        var parts: [(String, Data)] = []
+        let schemaURL = sharedDataURL.appendingPathComponent(scheme.schemaFileName)
+        guard let schemaData = try? Data(contentsOf: schemaURL) else { return nil }
+        parts.append((scheme.schemaFileName, schemaData))
+
+        for name in dictFileNames(for: scheme) {
+            let url = sharedDataURL.appendingPathComponent(name)
+            if let data = try? Data(contentsOf: url) {
+                parts.append((name, data))
+            }
+        }
+
+        var sawCompiled = false
+        for relative in compiledArtifactNames(for: scheme) {
+            guard
+                let url = resolvedCompiledURL(
+                    relativePath: relative,
+                    sharedDataURL: sharedDataURL,
+                    userDataURL: userDataURL,
+                    fileManager: fileManager
+                ), let data = try? Data(contentsOf: url)
+            else { continue }
+            parts.append((relative, data))
+            sawCompiled = true
+        }
+        // Compiled outputs are required in the fingerprint so a corrupt bin cannot
+        // hide behind an unchanged schema/dict hash.
+        guard sawCompiled else { return nil }
+
+        parts.sort { $0.0 < $1.0 }
+        var hasher = SHA256()
+        for (path, data) in parts {
+            hasher.update(data: Data(path.utf8))
+            hasher.update(data: Data([0]))
+            hasher.update(data: data)
+            hasher.update(data: Data([0]))
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func loadReceipt(sharedDataURL: URL) -> Receipt {
+        let url = sharedDataURL.appendingPathComponent(receiptFileName)
+        guard let data = try? Data(contentsOf: url),
+            let receipt = try? JSONDecoder().decode(Receipt.self, from: data),
+            receipt.formatVersion == formatVersion
+        else {
+            return Receipt(formatVersion: formatVersion, bySchemaID: [:])
+        }
+        return receipt
+    }
+
+    static func saveReceipt(_ receipt: Receipt, sharedDataURL: URL) {
+        var trimmed = receipt
+        trimmed.formatVersion = formatVersion
+        guard let data = try? JSONEncoder().encode(trimmed) else { return }
+        try? data.write(
+            to: sharedDataURL.appendingPathComponent(receiptFileName),
+            options: .atomic
+        )
+    }
+
+    static func hasCompiledArtifact(
+        scheme: NineKeyScheme,
+        sharedDataURL: URL,
+        userDataURL: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        compiledArtifactNames(for: scheme).contains { relative in
+            resolvedCompiledURL(
+                relativePath: relative,
+                sharedDataURL: sharedDataURL,
+                userDataURL: userDataURL,
+                fileManager: fileManager
+            ) != nil
+        }
+    }
+
+    static func clearSchema(_ schemaID: String, sharedDataURL: URL) {
+        var receipt = loadReceipt(sharedDataURL: sharedDataURL)
+        receipt.bySchemaID.removeValue(forKey: schemaID)
+        saveReceipt(receipt, sharedDataURL: sharedDataURL)
+    }
+
+    static func recordVerified(schemaID: String, fingerprint: String, sharedDataURL: URL) {
+        guard !fingerprint.isEmpty else { return }
+        var receipt = loadReceipt(sharedDataURL: sharedDataURL)
+        receipt.bySchemaID[schemaID] = fingerprint
+        saveReceipt(receipt, sharedDataURL: sharedDataURL)
     }
 }
 
