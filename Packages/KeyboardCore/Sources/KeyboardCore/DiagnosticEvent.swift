@@ -30,6 +30,13 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         schemaVersion == 7
     }
 
+    /// RIME-PERF-107 P1: closed deploy-stage timers exist only in schema v7.
+    /// Older readers must reject the record (incomplete) instead of partially
+    /// reading unknown duration names.
+    public static func supportsDeployStageTimers(schemaVersion: Int) -> Bool {
+        schemaVersion == 7
+    }
+
     static func supportsTypoRecall(schemaVersion: Int) -> Bool {
         schemaVersion == 5 || schemaVersion == 6 || schemaVersion == 7
     }
@@ -100,6 +107,8 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case hapticCompletionImpact = "haptic.completion_impact"
         /// REL-105-D3B: keyboard-extension playHaptic impactOccurred invocation.
         case hapticExtensionImpact = "haptic.extension_impact"
+        /// RIME-PERF-107 P1: main-App deploy-stage timers (prepare/maintenance/smoke/publish).
+        case deployStageTimed = "deploy.stage_timed"
     }
 
     public enum Reason: String, Codable, CaseIterable, Sendable {
@@ -228,6 +237,35 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         /// Reserved: librime owns the load and exposes no timer, so this field is
         /// currently always unavailable and must never be reported as 0.
         case dictionaryLoad = "dictionary_load_ms"
+
+        // MARK: RIME-PERF-107 P1 deploy-stage timers (schema v7 only, main-App)
+
+        /// Builtin closure / App Group prepare before librime maintenance.
+        case prepare = "prepare_ms"
+        /// librime `start_maintenance` / join (and today the deployment-service
+        /// schema/lua smoke that still runs inside the same `deploy()` call).
+        case maintenance = "maintenance_ms"
+        /// Post-maintenance verifies owned by the main-App deploy path.
+        case smoke = "smoke_ms"
+        /// Independent nine-key readiness publish after a successful deploy.
+        case publish = "publish_ms"
+    }
+
+    /// Shared deploy-stage vocabulary so timer names cannot drift from the runbook.
+    public enum DeployStage: String, Codable, CaseIterable, Sendable {
+        case prepare
+        case maintenance
+        case smoke
+        case publish
+
+        public var durationMetric: DurationMetric {
+            switch self {
+            case .prepare: return .prepare
+            case .maintenance: return .maintenance
+            case .smoke: return .smoke
+            case .publish: return .publish
+            }
+        }
     }
 
     public enum TypoRecallCandidateBucket: String, Codable, CaseIterable, Sendable {
@@ -1688,7 +1726,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
         case .engineSchema: return 12
         case .dictionaryLoad: return 13
         case .traceFirstWrite, .traceWindow, .traceSincePrevious, .elapsedMilliseconds,
-            .presentationAgeMilliseconds:
+            .presentationAgeMilliseconds, .prepare, .maintenance, .smoke, .publish:
             return nil
         }
     }
@@ -1699,6 +1737,59 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
     public static func firstKeyMilliseconds(fromSeconds seconds: Double) -> Int? {
         guard seconds.isFinite, seconds >= 0 else { return nil }
         return Int((seconds * 1_000).rounded())
+    }
+
+    // MARK: - RIME-PERF-107 P1 deploy-stage timers (schema v7 only, main-App)
+
+    public static let deployStageDurationMetrics: Set<DurationMetric> = [
+        .prepare, .maintenance, .smoke, .publish,
+    ]
+
+    /// Typed v7 factory for main-App deploy-stage timers. Rejects extension
+    /// origin, non-deploy codes, free-text, negative durations and out-of-
+    /// vocabulary fields at construction time.
+    public static func makeV7DeployStageTimerEvent(
+        fields: [Field],
+        utcTimestamp: Date,
+        monotonicNanoseconds: UInt64,
+        origin: Origin,
+        processInstanceID: UUID,
+        localSequence: UInt64
+    ) -> DiagnosticEvent? {
+        guard supportsDeployStageTimers(schemaVersion: 7), origin == .mainApp else { return nil }
+        guard !fields.isEmpty else { return nil }
+
+        var accepted: [Field] = []
+        accepted.reserveCapacity(fields.count)
+        var seen: Set<DurationMetric> = []
+        for field in fields {
+            guard case let .duration(name, milliseconds) = field else { return nil }
+            guard milliseconds >= 0, deployStageDurationMetrics.contains(name) else { return nil }
+            guard seen.insert(name).inserted else { return nil }
+            accepted.append(.duration(name, milliseconds))
+        }
+
+        return DiagnosticEvent(
+            schemaVersion: 7,
+            utcTimestamp: utcTimestamp,
+            monotonicNanoseconds: monotonicNanoseconds,
+            origin: origin,
+            processInstanceID: processInstanceID,
+            localSequence: localSequence,
+            appearanceID: nil,
+            actionSequence: nil,
+            code: .deployStageTimed,
+            level: .info,
+            category: .deployment,
+            fields: accepted,
+            schemeDeliveryPayload: nil,
+            runtimeRoutePayload: nil,
+            rimeSyncPayload: nil,
+            keyboardLifecyclePayload: nil,
+            rimeResumePayload: nil,
+            textProxyPayload: nil,
+            t9Payload: nil
+        )
     }
 
     // MARK: S0 process-start anchor (design §S0, resolution (b))
@@ -2187,6 +2278,7 @@ public struct DiagnosticEvent: Codable, Sendable, Equatable {
             return !v5OnlyReasons.contains(reason) && !firstKeyReasons.contains(reason)
         case .duration(let name, _):
             return !firstKeyDurationMetrics.contains(name)
+                && !deployStageDurationMetrics.contains(name)
         case .flag(let name, _):
             return !firstKeyFlags.contains(name)
         case .typoRecallQuery, .deviceClass:
