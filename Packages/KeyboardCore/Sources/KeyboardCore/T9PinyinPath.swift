@@ -182,6 +182,97 @@ public enum T9PinyinPathExtractor {
     /// Keeps discovery independent of an unusually long unresolved digit tail.
     public static let completeSyllableMaximumDigits = 6
 
+    /// BUG-106-T9-SELECT-PINYIN-FIX-001: digit identity of one ASCII letter on
+    /// the T9 keypad (a–c → 2 … w–z → 9). Nil for anything else.
+    public static func t9Digit(forLetter letter: Character) -> Character? {
+        guard let scalar = letter.unicodeScalars.first, isASCIILetter(scalar) else { return nil }
+        let lower = Character(lowercaseASCIILetter(scalar))
+        for (digit, group) in t9Groups where group.contains(lower) {
+            return digit
+        }
+        return nil
+    }
+
+    /// Pure ASCII letters mapped to their T9 digit identity (`ji` → `54`).
+    /// Nil when any character is not an ASCII letter (digits/separators must
+    /// use `digitReplacement(for:sourceRaw:)`, which preserves them).
+    public static func digitIdentity(forLetters letters: String) -> String? {
+        guard !letters.isEmpty else { return nil }
+        var out = ""
+        for character in letters {
+            guard let digit = t9Digit(forLetter: character) else { return nil }
+            out.append(digit)
+        }
+        return out
+    }
+
+    /// Digit projection of a raw input: letters mapped to keypad digits, digits
+    /// kept, separators dropped (`ni4` → `644`). Nil on any non-ASCII scalar.
+    public static func digitProjection(ofRawInput rawInput: String?) -> String? {
+        guard let rawInput, !rawInput.isEmpty else { return nil }
+        var out = ""
+        for scalar in rawInput.unicodeScalars {
+            if isASCIILetter(scalar) {
+                guard let digit = t9Digit(forLetter: Character(lowercaseASCIILetter(scalar))) else {
+                    return nil
+                }
+                out.append(digit)
+            } else if isASCIIDigit(scalar) {
+                out.append(Character(scalar))
+            } else if !isASCIISeparator(scalar) {
+                return nil
+            }
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// Digit-spelling fallback for a path's replacement input.
+    ///
+    /// Digit-only schemas (e.g. `xlit/A-Z/2-9/`) accept `54` but reject `ji`;
+    /// the same path is reissued with letters mapped to digits while existing
+    /// digits and apostrophes are preserved (`qiu'53` → `748'53`). The mapped
+    /// spelling must align with the source digits at the same position (equal,
+    /// or a strict prefix followed only by trailing digits), so an out-of-focus
+    /// or group-mismatched path can never synthesise a digit guess.
+    public static func digitReplacement(
+        for path: T9PinyinPath,
+        sourceRaw: String?
+    ) -> String? {
+        guard let sourceDigits = digitProjection(ofRawInput: sourceRaw) else { return nil }
+        var mapped = ""
+        var mappedDigits = ""
+        var sawLetter = false
+        for scalar in path.replacementRawInput.unicodeScalars {
+            if isASCIILetter(scalar) {
+                guard let digit = t9Digit(forLetter: Character(lowercaseASCIILetter(scalar))) else {
+                    return nil
+                }
+                mapped.append(digit)
+                mappedDigits.append(digit)
+                sawLetter = true
+            } else if isASCIIDigit(scalar) {
+                mapped.append(Character(scalar))
+                mappedDigits.append(Character(scalar))
+            } else if isApostrophe(scalar) {
+                mapped.append(Character(scalar))
+            } else {
+                return nil
+            }
+        }
+        guard sawLetter, isValidT9RawInput(mapped) else { return nil }
+        if mappedDigits == sourceDigits {
+            return mapped
+        }
+        // Shorter path on a refined raw: the remaining source digits must be
+        // trailing digits only (mirrors `isCompatible`'s prefix rule).
+        if sourceDigits.hasPrefix(mappedDigits),
+            sourceDigits.dropFirst(mappedDigits.count).allSatisfy({ $0.isNumber })
+        {
+            return mapped
+        }
+        return nil
+    }
+
     private static let t9Groups: [Character: [Character]] = [
         "2": Array("abc"),
         "3": Array("def"),

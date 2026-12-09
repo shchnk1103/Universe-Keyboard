@@ -2,6 +2,17 @@ import UIKit
 
 @MainActor
 final public class PastePreviewView: UIControl {
+    /// UI-107-PASTE-CLOSE-HITBOX-001 (design Part A): fixed close hit target.
+    /// Deliberately not derived from the candidate-bar height: a later bar
+    /// height change must not silently shrink this touch area.
+    enum CloseTarget {
+        static let width: CGFloat = 44
+        static let height: CGFloat = 46
+        static let glyphPointSize: CGFloat = 14
+        static let trailingInset: CGFloat = 0
+        static let textSpacing: CGFloat = 4
+    }
+
     private let titleLabel = UILabel()
     private let summaryLabel = UILabel()
     private let closeButton = UIButton(type: .system)
@@ -30,7 +41,8 @@ final public class PastePreviewView: UIControl {
         closeButton.accessibilityIdentifier = "keyboard.paste.preview.close"
         closeButton.accessibilityLabel = "关闭预览"
         closeButton.setPreferredSymbolConfiguration(
-            UIImage.SymbolConfiguration(pointSize: 12, weight: .medium), forImageIn: .normal)
+            UIImage.SymbolConfiguration(pointSize: CloseTarget.glyphPointSize, weight: .medium),
+            forImageIn: .normal)
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [titleLabel, summaryLabel])
         stack.axis = .vertical
@@ -48,12 +60,14 @@ final public class PastePreviewView: UIControl {
             image.widthAnchor.constraint(equalToConstant: 28),
             image.heightAnchor.constraint(equalToConstant: 28),
             stack.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 8),
-            stack.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -6),
+            stack.trailingAnchor.constraint(
+                equalTo: closeButton.leadingAnchor, constant: -CloseTarget.textSpacing),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            closeButton.trailingAnchor.constraint(
+                equalTo: trailingAnchor, constant: -CloseTarget.trailingInset),
             closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            closeButton.widthAnchor.constraint(equalToConstant: 28),
-            closeButton.heightAnchor.constraint(equalToConstant: 28),
+            closeButton.widthAnchor.constraint(equalToConstant: CloseTarget.width),
+            closeButton.heightAnchor.constraint(equalToConstant: CloseTarget.height),
         ])
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
             (view: PastePreviewView, _: UITraitCollection) in
