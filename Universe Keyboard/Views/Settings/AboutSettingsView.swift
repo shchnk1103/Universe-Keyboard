@@ -53,6 +53,21 @@ struct AboutSettingsView: View {
             }
 
             Section {
+                if let testFlightURL = AppAboutContact.testFlightURL {
+                    Button {
+                        openURL(testFlightURL)
+                    } label: {
+                        Label(String(localized: "加入 TestFlight 测试版"), systemImage: "paperplane")
+                    }
+                    .contentShape(Rectangle())
+                }
+            } header: {
+                Text(String(localized: "测试版"))
+            } footer: {
+                Text(String(localized: "测试版通过 TestFlight 分发，安装前需要先加入。"))
+            }
+
+            Section {
                 NavigationLink {
                     PrivacyDataView()
                 } label: {
