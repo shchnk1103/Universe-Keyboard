@@ -47,7 +47,8 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         owner.installKeyboardUIIfNeeded()
         XCTAssertNil(owner.keyboardHeightConstraint)
         XCTAssertFalse(owner.isKeyboardUIInstalled)
-        XCTAssertEqual(owner.view.alpha, 0)
+        // UI-107: appearance preparation no longer hides the surface (open flash).
+        XCTAssertEqual(owner.view.alpha, 1)
         XCTAssertEqual(owner.keyboardHeightStatus, "waitingForWindowScene")
         owner.keyboardHeightGeometrySource = { .init(screenHeight: 844, isLandscape: false) }
         owner.synchronizeKeyboardHeightLayout()
@@ -717,7 +718,8 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         owner.prepareKeyboardHeightForAppearance()
         owner.installKeyboardUIIfNeeded()
         XCTAssertFalse(owner.isKeyboardUIInstalled)
-        XCTAssertEqual(owner.view.alpha, 0)
+        // UI-107: appearance preparation no longer hides the surface (open flash).
+        XCTAssertEqual(owner.view.alpha, 1)
         XCTAssertEqual(owner.keyboardHeightStatus, "waitingForWindowScene")
 
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
@@ -744,6 +746,51 @@ nonisolated final class KeyboardHeightControllerTests: XCTestCase {
         let keys = descendants(owner.rootStack).compactMap { $0 as? KeyboardKeyButton }
         XCTAssertFalse(keys.isEmpty, "T9 numeric pad keys must be installed and visible")
         XCTAssertTrue(keys.contains { !$0.isHidden && $0.alpha > 0 })
+    }
+
+    /// UI-107: the keyboard must stay visible (`alpha == 1`) through every
+    /// appearance-preparation step, including a re-open after disappearance
+    /// (`keyboardHeightNeedsRead = true`) and the deferred nil-geometry path,
+    /// so there is no `alpha 0 -> 1` open flash. Height resolution is unchanged.
+    @MainActor
+    func testAppearancePreparationKeepsSurfaceVisibleWithoutAlphaFlash() {
+        let owner = makeOwner(saved: 60)
+        XCTAssertEqual(owner.view.alpha, 1)
+
+        // First appearance (bootstrap order).
+        owner.prepareKeyboardHeightForAppearance()
+        XCTAssertEqual(owner.view.alpha, 1)
+        owner.installPreferredKeyboardHeight()
+        XCTAssertEqual(owner.view.alpha, 1)
+        owner.installKeyboardUIIfNeeded()
+        XCTAssertEqual(owner.view.alpha, 1)
+        owner.synchronizeKeyboardHeightLayout()
+        XCTAssertTrue(owner.isKeyboardUIInstalled)
+        XCTAssertEqual(owner.keyHeight, 60)
+        XCTAssertEqual(owner.keyboardHeightConstraint?.constant, 314)
+
+        // Re-open after the keyboard disappeared.
+        owner.keyboardHeightNeedsRead = true
+        owner.prepareKeyboardHeightForAppearance()
+        XCTAssertEqual(owner.view.alpha, 1, "re-appearance preparation must not hide the keyboard")
+        owner.installKeyboardUIIfNeeded()
+        XCTAssertEqual(owner.view.alpha, 1)
+        owner.synchronizeKeyboardHeightLayout()
+        XCTAssertTrue(owner.isKeyboardUIInstalled)
+        XCTAssertEqual(owner.view.alpha, 1)
+        XCTAssertEqual(owner.keyHeight, 60)
+        XCTAssertEqual(owner.keyboardHeightConstraint?.constant, 314)
+
+        // Deferred geometry: still visible while rows wait for the window scene.
+        let deferred = makeOwner(saved: 60)
+        deferred.keyboardHeightGeometrySource = { nil }
+        deferred.prepareKeyboardHeightForAppearance()
+        deferred.installKeyboardUIIfNeeded()
+        XCTAssertFalse(deferred.isKeyboardUIInstalled)
+        XCTAssertEqual(deferred.view.alpha, 1)
+        deferred.keyboardHeightNeedsRead = true
+        deferred.prepareKeyboardHeightForAppearance()
+        XCTAssertEqual(deferred.view.alpha, 1)
     }
 
     @MainActor
