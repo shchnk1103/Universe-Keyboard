@@ -81,6 +81,51 @@ final class QuickMenuSessionReleaseContractTests: XCTestCase {
         XCTAssertTrue(source.contains("func abandonInFlightSelection()"))
     }
 
+    /// BUG-106 Fix B: appearance activation re-resolves pending dirs before the
+    /// activation guard so a Main App deploy can arm the real engine without
+    /// killing the Extension.
+    func testActivatePathReResolvesBeforeGuardingPendingDirectories() throws {
+        let source = try sourceFile(
+            "Keyboard/Controllers/KeyboardViewController+Bootstrap.swift"
+        )
+        let activateRange = try rangeOfFunction(
+            "func activateRimeRuntimeAfterKeyboardPresentation()",
+            in: source
+        )
+        let body = String(source[activateRange])
+        XCTAssertTrue(
+            body.contains("reResolveRimeRuntimeAvailabilityIfNeeded()"),
+            "appearance activation must re-resolve when pending dirs are still nil"
+        )
+        let reResolveIndex = body.range(of: "reResolveRimeRuntimeAvailabilityIfNeeded()")!
+        let guardIndex = body.range(
+            of: "guard !hasActivatedVisibleRimeRuntime, pendingRimeRuntimeDirectories != nil"
+        )!
+        XCTAssertLessThan(
+            reResolveIndex.lowerBound,
+            guardIndex.lowerBound,
+            "re-resolve must run before the pending-directories activation guard"
+        )
+    }
+
+    func testReResolveUsesSharedHelperAndNeverCallsInstall() throws {
+        let source = try sourceFile(
+            "Keyboard/Controllers/KeyboardViewController+Bootstrap.swift"
+        )
+        let reResolveRange = try rangeOfFunction(
+            "private func reResolveRimeRuntimeAvailabilityIfNeeded()",
+            in: source
+        )
+        let body = String(source[reResolveRange])
+        XCTAssertTrue(body.contains("RimeRuntimeAppearanceReResolve.resolvePendingDirectories("))
+        XCTAssertTrue(body.contains("pendingRimeRuntimeDirectories == nil"))
+        XCTAssertTrue(body.contains("hasActivatedVisibleRimeRuntime"))
+        XCTAssertFalse(
+            body.contains(".install("),
+            "Extension re-resolve must never call the builtin installer"
+        )
+    }
+
     private func rangeOfFunction(_ signature: String, in source: String) throws -> Range<
         String.Index
     > {
