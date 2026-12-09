@@ -14,7 +14,10 @@ import XCTest
 /// `MATRIX` row per case (wall-clock ms, compiled-artifact digest, candidate
 /// list) so the report can state exactly where, if anywhere, `full_check = NO`
 /// diverges. The production default stays `fullCheck: true`.
-final class RimeDeploymentIncrementalMatrixTests: XCTestCase {
+/// Named to sort last in the suite: the matrix cycles librime's process-wide
+/// runtime (`setup`/`initialize`/`finalize`) once per deploy, and XCTest runs
+/// classes in name order, so later classes must not inherit a finalized state.
+final class ZZRimeDeploymentIncrementalMatrixTests: XCTestCase {
 
     private var repository: URL {
         URL(fileURLWithPath: #filePath)
