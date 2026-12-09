@@ -28,6 +28,7 @@ import KeyboardCore
 import KeyboardPreviewUI
 import RimeBridge
 import UIKit
+import os
 
 /// `CADisplayLink` 会强引用 target；用弱代理避免系统跳过可见性回调时，
 /// 尚未触发的首帧门控反过来保活整个键盘控制器。
@@ -97,11 +98,13 @@ class KeyboardViewController: UIInputViewController {
 
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+        appearanceTerminationWriter.attach(journal: diagnosticsJournal)
         installSchemaSwitchAnchorSink()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        appearanceTerminationWriter.attach(journal: diagnosticsJournal)
         installSchemaSwitchAnchorSink()
     }
 
@@ -141,6 +144,32 @@ class KeyboardViewController: UIInputViewController {
     var diagnosticsAppearanceID: UUID?
     /// PREDICT-PHASE2-001: retains the predict/JSON continuation graph.
     var predictContinuationComposition: PredictContinuationComposition?
+    /// PERF-107-IOS17-P0-FIX-001 (P0-b): durable appearance-boundary marker.
+    /// `nil` when the App Group suite is unavailable — the keyboard then simply
+    /// has no termination visibility, and nothing else changes.
+    ///
+    /// Built eagerly so that `deinit` can always write the "appearance ended"
+    /// record, even when the view was never loaded. Swift 6 does not
+    /// guarantee that `deinit` runs on the main actor, so the marker is
+    /// reached through an atomic snapshot instead of a lazy main-actor
+    /// property.
+    let appearanceTerminationMarkerSnapshot: KeyboardAppearanceTerminationMarker? =
+        KeyboardAppearanceTerminationMarker.makeAppGroupMarker(suiteName: KeyboardViewController.appGroupID)
+    /// PERF-107-IOS17-P0-FIX-001 (P0-b): identity of this extension process.
+    /// One UUID per process, so a "began"/"ended" pair can never mix two
+    /// processes.
+    let appearanceTerminationProcessInstanceID = UUID().uuidString
+    /// PERF-107-IOS17-P0-FIX-001 (P0-b): the current appearance already wrote
+    /// its "ended" record, so `deinit` must not write a second one.
+    let didRecordAppearanceEnded = OSAllocatedUnfairLock(initialState: false)
+    /// PERF-107-IOS17-P0-FIX-001 (P0-b): the previous session's outcome was
+    /// already reported on this cold start.
+    let didReportPreviousTerminationOutcome = OSAllocatedUnfairLock(initialState: false)
+    /// PERF-107-IOS17-P0-FIX-001 (P0-b): the bounded writer for the
+    /// appearance-boundary diagnostic entries. It publishes into this
+    /// controller's journal runtime and is safe to use from `deinit`, which
+    /// Swift 6 does not guarantee to run on the main actor.
+    let appearanceTerminationWriter = KeyboardAppearanceTerminationWriter()
     // MARK: - REL-106 first-key latency (Tier A, release path)
 
     /// Per-appearance caps: <=1 appeared, <=1 engine-ready, <=1 input.action,
@@ -620,6 +649,12 @@ class KeyboardViewController: UIInputViewController {
             highFidelityExpirationTask?.cancel()
             candidateVisibilityDiagnosticsTask?.cancel()
         #endif
+        // PERF-107-IOS17-P0-FIX-001 (P0-b): the extension is going away for
+        // good. Write the bounded "appearance ended" record so the next cold
+        // start can tell a normal teardown from a watchdog/JetSam kill. The
+        // write is idempotent: `viewWillDisappear` already recorded the end,
+        // and `deinit` then skips it.
+        recordAppearanceEndedIfNeeded(reason: .controllerDeinit)
         NotificationCenter.default.removeObserver(self)
         // Swift 6 的 deinit 不保证运行在 MainActor；可见性结束时已清理心跳。
         // 若系统直接销毁扩展，最后一条心跳会在 75 秒后自然失效，宁可多跳过一次同步。
@@ -657,6 +692,14 @@ class KeyboardViewController: UIInputViewController {
             resetCandidateTouchDiagnosticCorrelation()
         #endif
         diagnosticsAppearanceID = UUID()
+        // PERF-107-IOS17-P0-FIX-001 (P0-b): the bounded "appearance ended"
+        // entries carry this id so the "began"/"ended" halves of a pair can be
+        // correlated in the journal.
+        appearanceTerminationWriter.setAppearanceID(diagnosticsAppearanceID)
+        // PERF-107-IOS17-P0-FIX-001 (P0-b): the appearance begins. The record
+        // is the "open" half of the pair; `viewWillDisappear`/`deinit` write
+        // the matching "appearance ended" half.
+        recordAppearanceBegan()
         KeyboardWakeDiagnosticProducer.recordKeyboardLifecycle(
             .viewWillAppear,
             journal: diagnosticsJournal,
@@ -753,6 +796,10 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         previewSignalObserver = nil
+        // PERF-107-IOS17-P0-FIX-001 (P0-b): the keyboard is leaving the
+        // screen. Write the bounded "appearance ended" record so the next cold
+        // start can tell a normal exit from a watchdog/JetSam kill.
+        recordAppearanceEndedIfNeeded(reason: .viewWillDisappear)
         // PB-013 退出矩阵：键盘隐藏退出标点续接态（进程内存态，随隐藏清理）。
         _ = controller.clearPunctuationContinuation()
         pasteSession.discardPreview()

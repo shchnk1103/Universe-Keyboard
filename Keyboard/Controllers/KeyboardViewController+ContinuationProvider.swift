@@ -12,6 +12,12 @@ import UIKit
 /// Memory pressure only closes the database snapshot. The next lookup reopens
 /// it lazily; `releaseRecoverableResourcesAfterMemoryWarning` (owned by
 /// PERF-106) is not touched.
+///
+/// PERF-107-IOS17-P0-FIX-001 (P0-a): the predict database is now opened on a
+/// background queue. The first post-commit lookup therefore returns an empty
+/// page while the snapshot is still opening. The provider's one-shot
+/// `onLoaded` hook hops back to the main actor and refreshes the visible
+/// continuation candidates exactly once.
 @MainActor
 final class PredictContinuationComposition {
     let provider: any ContinuationSuggestionProviding
@@ -34,6 +40,14 @@ final class PredictContinuationComposition {
         }
     }
 
+    /// PERF-107-IOS17-P0-FIX-001 (P0-a): installs the refresh hook. The
+    /// callback fires on the provider's background load queue, so the hop to
+    /// the main actor happens here — the provider itself never touches UI.
+    func installLoadRefreshHook(_ refresh: @escaping @MainActor @Sendable () -> Void) {
+        predictProvider.setOnLoaded {
+            Task { @MainActor in refresh() }
+        }
+    }
 }
 
 extension KeyboardViewController {
@@ -50,5 +64,19 @@ extension KeyboardViewController {
         let composition = PredictContinuationComposition(databasePaths: databasePaths)
         predictContinuationComposition = composition
         return composition.provider
+    }
+
+    /// PERF-107-IOS17-P0-FIX-001 (P0-a): wires the background load completion
+    /// to a candidate refresh. Called once the controller exists, because the
+    /// refresh needs the controller's continuation state.
+    func installPredictLoadRefreshHook() {
+        guard let composition = predictContinuationComposition else { return }
+        composition.installLoadRefreshHook { [weak self] in
+            guard let self else { return }
+            self.controller.onContinuationSourcesLoaded?()
+            let effects = self.controller.refreshContinuationSuggestions()
+            guard !effects.isEmpty else { return }
+            self.syncUI(with: effects)
+        }
     }
 }
