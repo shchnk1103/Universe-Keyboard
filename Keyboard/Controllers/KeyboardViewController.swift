@@ -541,6 +541,9 @@ class KeyboardViewController: UIInputViewController {
         session.onPresentationChanged = { [weak self] in self?.refreshPasteToolbar() }
         return session
     }()
+    #if DEBUG
+        lazy var pasteProbeRunner = PasteProbeRunner()
+    #endif
     var cachedTypingIntelligenceEnabled = false
     var cachedTypingIntelligenceResetEpoch = 0
     var cachedHapticLevel: KeyboardFeedbackLevel = .defaultLevel

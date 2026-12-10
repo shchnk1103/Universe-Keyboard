@@ -76,6 +76,12 @@ struct DiagnosticsSettingsView: View {
         )
         private var experimentalTranspositionEnabled = false
 
+        @AppStorage(
+            PasteProbeSettings.modeKey,
+            store: UserDefaults(suiteName: universeAppGroupID)
+        )
+        private var pasteProbeModeRaw = PasteProbeMode.off.rawValue
+
         @State private var learnedCorrectionCount = 0
         @State private var learnedSelectionCount = 0
     #endif
@@ -271,6 +277,14 @@ struct DiagnosticsSettingsView: View {
                     description: String(localized: "开启后键盘扩展会尝试使用系统公开材质层；如可读性或性能不稳定，可关闭回到统一 tint surface。"),
                     isOn: $liquidGlassMaterialEnabled
                 )
+                Picker(String(localized: "剪贴板 Pill 探针模式"), selection: $pasteProbeModeRaw) {
+                    ForEach(PasteProbeMode.allCases, id: \.rawValue) { mode in
+                        Text(mode.displayTitle).tag(mode.rawValue)
+                    }
+                }
+                Text(String(localized: "仅 Debug 构建生效：每次键盘出现执行一次所选 UIPasteboard API，并写入 DISP 诊断日志（paste.probe）。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Text(String(localized: "仅 Debug 构建显示并生效，用于本机真机验证。Release 构建会忽略这些开关，不会影响普通用户或测试人员。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)

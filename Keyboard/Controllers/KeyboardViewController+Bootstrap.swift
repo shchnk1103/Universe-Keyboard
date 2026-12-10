@@ -315,6 +315,9 @@ extension KeyboardViewController {
         Logger.shared.debug("viewDidAppear: bounds=\(view.bounds)", category: .display)
         // 结果 X：清理完旧组字后再武装，避免返回时的清理被当成第一次输入。
         pasteSession.noteAppearance()
+        #if DEBUG
+            pasteProbeRunner.runIfEnabled(defaults: sharedDefaults)
+        #endif
         // m1: 键盘重新出现无法证明仍是进入时的同一字段；丢弃地址类临时快照（fail-safe）。
         // 同一地址类字段继续输入时类型回调不变、会话已不重建，已生效英文保持。
         controller?.clearAddressLikeSessionSnapshot()
