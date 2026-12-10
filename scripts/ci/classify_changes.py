@@ -45,6 +45,16 @@ def is_kos_tools_path(raw_path: str) -> bool:
     return len(path.parts) >= 3 and path.parts[0] == "scripts" and path.parts[1] == "kos"
 
 
+# Localization catalogs are pure string resources. Only the two checked-in
+# catalogs are covered; any other resource path keeps its owning module's
+# family, so unknown resource locations still require the full gate.
+_LOCALIZATION_PATHS = frozenset(
+    {
+        "Universe Keyboard/Localizable.xcstrings",
+        "Keyboard/Localizable.xcstrings",
+    }
+)
+
 # Family tokens identify the single code area a path belongs to. A diff whose
 # paths all fall inside one known combination of families can skip the
 # heavyweight jobs and run only the package-level checks it actually touches.
@@ -54,6 +64,19 @@ _CONTROLLED_TIERS = {
     frozenset({"app"}): "app_only",
     frozenset({"keyboardcore"}): "keyboardcore_only",
     frozenset({"keyboardcore", "rimebridge"}): "keyboardcore_rimebridge",
+    # The keyboard UI and the app both link KeyboardCore. A combined change
+    # must keep Core's own tests plus the app/keyboard contract tests and the
+    # release build that packages Core into both targets.
+    frozenset({"keyboard_ui", "keyboardcore"}): "keyboard_ui_keyboardcore",
+    frozenset({"app", "keyboardcore"}): "app_keyboardcore",
+    # The keyboard extension links RimeBridge; keep RimeBridge's tests and the
+    # app/keyboard contract tests.
+    frozenset({"keyboard_ui", "rimebridge"}): "keyboard_ui_rimebridge",
+    # String catalogs only: canonical-layout check plus a release compile.
+    frozenset({"localization"}): "localization_only",
+    # A catalog next to code of its owning target keeps that target's tests.
+    frozenset({"localization", "app"}): "app_only",
+    frozenset({"localization", "keyboard_ui"}): "keyboard_ui_only",
     # scripts/ci tooling may ride along with a package-only change without
     # forcing the full gate; on its own it still falls through to fail closed.
     frozenset({"keyboardcore", "ci_tooling"}): "keyboardcore_only",
@@ -102,6 +125,14 @@ JOB_MATRIX = {
     # Package-only tiers that skip the heavy app/keychain/release jobs.
     "keyboardcore_only": (1, 1, 0, 0, 0, 0),
     "keyboardcore_rimebridge": (1, 1, 1, 0, 0, 0),
+    # Mixed UI/Core and UI/RimeBridge changes: Core or RimeBridge tests, the
+    # app/keyboard contract tests and the release build, but no Keychain job.
+    "keyboard_ui_keyboardcore": (1, 1, 0, 1, 0, 1),
+    "app_keyboardcore": (1, 1, 0, 1, 0, 1),
+    "keyboard_ui_rimebridge": (1, 0, 1, 1, 0, 1),
+    # String-only changes: canonical .xcstrings check lives in format-swift;
+    # build-release compiles the catalog. No app logic changed.
+    "localization_only": (1, 0, 0, 0, 0, 1),
 }
 
 
@@ -126,6 +157,10 @@ def _family(raw_path: str) -> str:
         or not path.parts
     ):
         return "full"
+    # Exact catalog paths only; validate before normalizing so lookalikes such
+    # as "Localizable.OLD.xcstrings" stay with their owning module.
+    if path.as_posix() in _LOCALIZATION_PATHS:
+        return "localization"
     if path.parts[0] in {
         "Keyboard",
         "KeyboardTests",

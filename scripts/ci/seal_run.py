@@ -100,6 +100,7 @@ _FAMILY_JOBS = {
     "rimebridge": ("format", "rimebridge", "app_keyboard", "build_release"),
     "keyboardcore": ("format", "keyboardcore"),
     "app": ("format", "app_keyboard", "build_release"),
+    "localization": ("format", "build_release"),
     "ci-tooling": (),
     "other": tuple(CLASSIFY.JOB_KEYS),
     "docs-or-tools": (),
@@ -149,6 +150,7 @@ def _module_of(path: str) -> str:
         "rimebridge": "rimebridge",
         "keyboardcore": "keyboardcore",
         "app": "app",
+        "localization": "localization",
         "ci_tooling": "ci-tooling",
     }.get(family, "other")
 
