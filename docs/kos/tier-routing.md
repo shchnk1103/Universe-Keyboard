@@ -13,7 +13,7 @@
 
 `scripts/kos/kos_handoff.py` 的 `relay-exec` / `relay-quality` 两处直通已按部门池出块，只写部门名（Executor（代码）部门 / Executor（文档）部门 / Quality 部门），并附 `kos-board.py claim --role <code|doc|quality> --task <TASK-ID>`；前序参与者只出现在 `--exclude` 提示里，不再指定接班人。这两处直通不再调用 `kos-board.py pick`，也不以 `PICK [` 为出块门禁。
 
-合并动作另有路径闸，与本表的站点顺序正交：产品路径和诊断交付在 CI 绿之后仍要 Human 真机批文才合并，见 [merge-gate.md](merge-gate.md)。`ui-tweak` 若改到产品路径，同样先真机再合并。
+交付另有路径闸，与本表的站点顺序正交：产品路径和诊断交付须先本地构建、安装并取得 Human 真机批文，才能 push 跑 CI，CI 全绿后合并；纯工具文档可正常 push 跑 CI。详见 [merge-gate.md](merge-gate.md)。`ui-tweak` 若改到产品路径，同样先真机再 push。
 
 **Lane A 的直通门（Human 2026-12-03）**：Lane A 任务在 `reports/human-verify.md` 达到
 `VERDICT: APPROVED` 之前，不得出 `relay-quality` 直通块；执行者拿到 `DONE` 就直通 Quality
