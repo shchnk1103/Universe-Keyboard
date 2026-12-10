@@ -1462,6 +1462,76 @@ def autoreg_suggestions(report_path: str, rel: str = "", enabled: bool = True) -
           f"unparsed={len(res['unparsed'])}")
 
 
+# KOS-RECORDS-001：销账成功后把终态报告累计进战绩账 RECORDS.json。复用同级
+# kos-records.py 的读写路径（record_report），不建第二套台账。战绩累计永远
+# 只是 ack 的副作用，不是门禁：失败只打可见警告（RECORDS-SKIPPED），退出码
+# 与冻结哈希一律不动。RECORDS.json 缺失时正常累计建文件（单文件部署场景）。
+RECORDS_OK = "RECORDS"
+RECORDS_SKIPPED = "RECORDS-SKIPPED"
+_RECORDS_AUTOREG_CACHE: dict = {}
+
+
+def _records_module(root: str):
+    """Load the sibling kos-records.py (cached per data root).
+
+    Same-directory import, kos_suggest.py autoreg convention. The module's
+    data root follows this tool's workspace (`KOS_HOME` when set, else this
+    tool's `KOS_WORK_DIR`) so a redirected/sandboxed workspace can never
+    write the live `RECORDS.json`. Returns None when the sibling is missing
+    or unloadable.
+    """
+    if root in _RECORDS_AUTOREG_CACHE:
+        return _RECORDS_AUTOREG_CACHE[root]
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "kos-records.py")
+    module = None
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_records_autoreg",
+                                                      path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - a broken sibling must not break ack
+        print(f"WARN: {RECORDS_SKIPPED} cannot load {path}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        module = None
+    if module is not None:
+        module.KOS_HOME = root
+        module.DATA = os.path.join(root, "RECORDS.json")
+        module.LOCK = os.path.join(root, "RECORDS.lock")
+    _RECORDS_AUTOREG_CACHE[root] = module
+    return module
+
+
+def record_ack(report_path: str, rel: str, status: str, sha256: str) -> None:
+    """Accumulate one acked report into RECORDS.json (best-effort, no raise).
+
+    Mirrors autoreg_suggestions: a side effect of a successful freeze, never
+    a gate. Missing RECORDS.json is created on the first record; corrupt
+    data or an unparsable member name prints RECORDS-SKIPPED (visible, but
+    the ack exit code and frozen hash stay untouched).
+    """
+    root = _suggest_root()
+    module = _records_module(root)
+    if module is None:
+        print(f"WARN: {RECORDS_SKIPPED} sibling kos-records.py unavailable; "
+              f"record of {report_path} was not accumulated", file=sys.stderr)
+        return
+    try:
+        res = module.record_report(
+            report_path, rel, status, sha256, _task_id_from_rel(rel))
+    except Exception as exc:  # noqa: BLE001 - records must never gate ack
+        print(f"WARN: {RECORDS_SKIPPED} {report_path}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    if res.get("recorded"):
+        print(f"{RECORDS_OK} {rel} recorded=1")
+    elif res.get("reason") == "duplicate":
+        print(f"{RECORDS_OK} {rel} recorded=0 (duplicate)")
+    elif res.get("reason") == "member-unparsed":
+        print(f"WARN: {RECORDS_SKIPPED} {report_path}: member name not "
+              f"parsable from report line 2", file=sys.stderr)
+
+
 def cmd_ack(report_arg: str | None, ack_all: bool = False,
             reack: bool = False, no_lint_gate: bool = False,
             force_while_working: bool = False, suggest: bool = True) -> int:
@@ -1557,6 +1627,9 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
     # KOS-SUGGEST-AUTOREG-001：冻结完成后再自动登记意见（只写 SUGGESTIONS.json，
     # 不碰 REPORT_ACK.json；幂等，失败可见但不改变退出码）。
     autoreg_suggestions(report_path, rel, enabled=suggest)
+    # KOS-RECORDS-001：同样挂在冻结后 —— 终态报告累计进战绩账（幂等，
+    # 失败可见但不改变退出码）。ACK-NOOP 不重计（sha 未变，走 duplicate）。
+    record_ack(report_path, rel, status, digest)
     return 0
 
 
@@ -1609,6 +1682,15 @@ def _cmd_ack_all(suggest: bool = True) -> int:
             print(f"  skipped {rel}")
     for rel in newly:
         autoreg_suggestions(os.path.join(KOS_WORK_DIR, rel), rel, enabled=suggest)
+        # KOS-RECORDS-001：批量路径同样只对本次新销账逐份累计战绩（历史上
+        # 已销账的报告不在批量路径回填，与 autoreg 同口径）。sha 取冻结记录，
+        # status 重读首行（与收集循环同一词表）。
+        _path = os.path.join(KOS_WORK_DIR, rel)
+        _rec = book["acked"].get(rel)
+        _sha = _rec.get("sha256", "") if isinstance(_rec, dict) else ""
+        _status = report_status(_path)
+        if _sha and _status is not None:
+            record_ack(_path, rel, _status, _sha)
     return 0
 
 

@@ -26,7 +26,13 @@ PM 登记派发的瞬间工人尚未开工，看板不得把「已登记待转�
 真正开工的旧版行误显示为待转达，故废除（与 kos-seat-preflight.py 的
 FREE=牌已释放 且 无在途任务口径一致：待转达席位不算 free）。"""
 import sys, os, re, time, argparse, json, fcntl, glob, shutil
+import importlib.util
 from contextlib import contextmanager
+
+# KOS-RECORDS-001: cached loader state for the board-tail records segment;
+# None = not loaded yet, False = load failed (omit segment, never retry per
+# run), otherwise the loaded kos-records module.
+_RECORDS_MODULE = None
 
 # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：终态词汇表改为从唯一权威源导入，
 # 本文件不再内联硬编码一份（此前 _task_has_terminal_report 只认 DONE/PASS，
@@ -304,6 +310,38 @@ def _compose_note(text, done_raw, claim_raw=None):
         out = f"{out} claim={claim_raw}".strip()
     return out
 
+def _records_segment(name: str):
+    """KOS-RECORDS-001: the tail segment ``战绩=完成N/一次通过P%/返修R``.
+
+    None when there is nothing to show: no RECORDS.json, corrupt data, or
+    no record for this member — the board line then simply omits the
+    segment (same degrade-quietly precedent as _parallel_limit). A loaded
+    kos-records module is cached so `show` reads the file only once.
+    """
+    global _RECORDS_MODULE
+    if _RECORDS_MODULE is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "kos-records.py")
+        try:
+            spec = importlib.util.spec_from_file_location("_kos_records_board",
+                                                          path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.KOS_HOME = HOME
+            module.DATA = os.path.join(HOME, "RECORDS.json")
+            module.LOCK = os.path.join(HOME, "RECORDS.lock")
+            _RECORDS_MODULE = module
+        except Exception:  # noqa: BLE001 - display must never break the board
+            _RECORDS_MODULE = False
+    module = _RECORDS_MODULE
+    if module is None or module is False:
+        return None
+    try:
+        return module.segment(name)
+    except Exception:  # noqa: BLE001 - corrupt/missing data omits the segment
+        return None
+
+
 def cmd_show(r):
     rows = load(r)
     for n in names(r):
@@ -328,7 +366,8 @@ def cmd_show(r):
                     flag = "  ⚠ 已暂停 STOPPED，确认旧会话已停再释：" + os.path.basename(selected)
                 else:
                     flag = "  ⚠ 该任务已有终态报告，可能忘了交卸：" + os.path.basename(selected)
-        print(f"{n:6} {_badge_display(c):4} {c[2]} {c[3]}{flag}")
+        seg = _records_segment(n) or ""
+        print(f"{n:6} {_badge_display(c):4} {c[2]} {c[3]}{flag}{seg}")
 
 _QUEUE_TOKEN_BOUNDARY = r'(?<![A-Za-z0-9._/\-]){}(?![A-Za-z0-9._/\-])'
 

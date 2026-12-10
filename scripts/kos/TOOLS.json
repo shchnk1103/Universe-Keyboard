@@ -437,6 +437,23 @@
       "deprecated_names": []
     },
     {
+      "id": "records",
+      "verbs": [],
+      "script": "kos-records.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "records"
+      ],
+      "mutating_precondition": "Caller authorized ack flow: record_report() runs only after a successful REPORT_ACK freeze in kos-pm-poll.py; the CLI is read-only (show/--json)",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_records_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
       "id": "impact",
       "script": "kos-impact.py",
       "kind": "impl",

@@ -187,8 +187,8 @@ class BridgeContractTests(unittest.TestCase):
 
     def test_expected_scripts_bumped(self):
         src = (KOS / "tests" / "test_tool_index_001.py").read_text(encoding="utf-8")
-        self.assertIn("EXPECTED_SCRIPTS = 48", src,
-                      "EXPECTED_SCRIPTS must be bumped 47 -> 48")
+        self.assertIn("EXPECTED_SCRIPTS = 49", src,
+                      "EXPECTED_SCRIPTS must be bumped 48 -> 49")
 
     def test_dual_interpreter_help_runs(self):
         """--help must exit 0 on both interpreters once the script exists."""
