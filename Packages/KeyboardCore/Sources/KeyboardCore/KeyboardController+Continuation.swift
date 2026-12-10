@@ -48,4 +48,27 @@ extension KeyboardController {
         state.continuation = ContinuationState()
         return .continuationChanged
     }
+
+    /// PERF-107-IOS17-P0-FIX-001 (P0-a): recomputes the continuation
+    /// suggestions against the *current* context without committing anything.
+    ///
+    /// The predict database is now opened on a background queue, so the first
+    /// lookup after a commit can legitimately return an empty page. This
+    /// refresh runs once the database is ready and republishes the visible
+    /// candidates for the context the user already produced.
+    @discardableResult
+    public func refreshContinuationSuggestions() -> KeyboardEffect {
+        guard isPostCommitContinuationEnabled, state.inputMode == .chinese else { return [] }
+        // PB-013：标点续接态与普通联想二选一。续接武装期间不写联想 context。
+        guard state.punctuationContinuation == nil else { return [] }
+        let context = state.continuation.context
+        guard !context.isEmpty else { return [] }
+        let suggestions = continuationSuggestionProvider.suggestions(
+            for: context,
+            limit: ContinuationState.maximumSuggestionCount
+        )
+        guard suggestions != state.continuation.suggestions else { return [] }
+        state.continuation = ContinuationState(context: context, suggestions: suggestions)
+        return .continuationChanged
+    }
 }

@@ -1,3 +1,4 @@
+import Foundation
 import RimeBridgeObjC
 import XCTest
 
@@ -6,6 +7,11 @@ import XCTest
 
 /// PREDICT-PHASE2-001: the adapter's suffix walk, composition fallback and
 /// lifecycle. Uses the same 5,492-byte `predict-fixture.db` as the reader tests.
+///
+/// PERF-107-IOS17-P0-FIX-001 (P0-a): the first open moved to a background
+/// queue, so a lookup that arrives before the load finished returns an empty
+/// page instead of blocking. The tests below wait for the load and then assert
+/// the unchanged suffix-walk semantics.
 final class PredictContinuationAdapterTests: XCTestCase {
 
     private enum Fixture {
@@ -25,8 +31,25 @@ final class PredictContinuationAdapterTests: XCTestCase {
         }
     }
 
+    /// PERF-107-IOS17-P0-FIX-001 (P0-a): waits for the background load to land.
+    /// The provider owns the queue, so the test only observes `isLoaded`.
+    @discardableResult
+    private func waitForLoad(
+        _ provider: PredictContinuationProvider,
+        timeout: TimeInterval = 10
+    ) -> Bool {
+        provider.openInBackground()
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if provider.isLoaded { return true }
+            usleep(1_000)
+        }
+        return provider.isLoaded
+    }
+
     func testLongestSuffixWins() {
         let provider = PredictContinuationProvider(databasePaths: [Fixture.database])
+        _ = waitForLoad(provider)
         // "我键盘": 3-char suffix misses, 2-char "键盘" hits.
         XCTAssertEqual(provider.suggestions(for: "我键盘", limit: 8), ["布局"])
         // "我苹果电": 4 and 3 miss, 3-char "苹果电" hits.
@@ -35,6 +58,7 @@ final class PredictContinuationAdapterTests: XCTestCase {
 
     func testExactKeyMissFallsThroughToJSONProvider() {
         let predict = PredictContinuationProvider(databasePaths: [Fixture.database])
+        _ = waitForLoad(predict)
         let composite = CompositeContinuationSuggestionProvider([
             predict, StaticProvider(values: ["甲", "乙"]),
         ])
@@ -44,6 +68,7 @@ final class PredictContinuationAdapterTests: XCTestCase {
 
     func testCompositeDeduplicatesAndCapsAtEight() {
         let predict = PredictContinuationProvider(databasePaths: [Fixture.database])
+        _ = waitForLoad(predict)
         let json = StaticProvider(values: ["布局", "一", "二", "三", "四", "五", "六", "七", "八"])
         let composite = CompositeContinuationSuggestionProvider([predict, json])
         let merged = composite.suggestions(for: "键盘", limit: 8)
@@ -62,8 +87,14 @@ final class PredictContinuationAdapterTests: XCTestCase {
 
     func testCloseThenLookupReopensLazily() {
         let provider = PredictContinuationProvider(databasePaths: [Fixture.database])
+        _ = waitForLoad(provider)
         XCTAssertEqual(provider.suggestions(for: "键盘", limit: 8), ["布局"])
         provider.close()
+        // PERF-107-IOS17-P0-FIX-001 (P0-a): the reopen is scheduled on the
+        // background queue too, so the first lookup after the close is empty
+        // and the next one (after the load) answers again.
+        XCTAssertEqual(provider.suggestions(for: "键盘", limit: 8), [])
+        _ = waitForLoad(provider)
         XCTAssertEqual(provider.suggestions(for: "键盘", limit: 8), ["布局"])
     }
 
@@ -71,6 +102,7 @@ final class PredictContinuationAdapterTests: XCTestCase {
         let provider = PredictContinuationProvider(databasePaths: [
             Fixture.missing, Fixture.database,
         ])
+        _ = waitForLoad(provider)
         XCTAssertEqual(provider.suggestions(for: "键盘", limit: 8), ["布局"])
     }
 
@@ -117,6 +149,7 @@ final class PredictContinuationAdapterTests: XCTestCase {
 
     func testHundredConcurrentLookupsNeverTear() {
         let provider = PredictContinuationProvider(databasePaths: [Fixture.database])
+        _ = waitForLoad(provider)
         let expected = ["布局"]
         DispatchQueue.concurrentPerform(iterations: 100) { _ in
             XCTAssertEqual(provider.suggestions(for: "键盘", limit: 8), expected)

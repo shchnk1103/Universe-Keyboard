@@ -20,10 +20,17 @@ extension KeyboardViewController {
         CGFloat(KeyboardHeightSettings.defaultRowHeight) * 4 + 74
     }
 
-    func prepareKeyboardHeightForAppearance() {
+    func prepareKeyboardHeightForAppearance(settingsSnapshot: SettingsSnapshot? = nil) {
         isKeyboardHeightManaged = true
         if keyboardHeightNeedsRead {
-            keyboardHeightSettings = KeyboardHeightSettings(savedRowHeight: keyboardRowHeightSource())
+            let savedRowHeight: Int? = {
+                if let settingsSnapshot {
+                    return KeyboardHeightPreferenceStore(defaults: .standard)
+                        .read(sharedSnapshot: settingsSnapshot)
+                }
+                return keyboardRowHeightSource()
+            }()
+            keyboardHeightSettings = KeyboardHeightSettings(savedRowHeight: savedRowHeight)
             keyboardHeightNeedsRead = false
             resetKeyboardHeightBudgetTrust()
             keyboardHeightGeometry = nil

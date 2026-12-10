@@ -19,6 +19,11 @@ extension KeyboardViewController {
     func bootstrapKeyboard() {
         let startupTime = CACurrentMediaTime()
         captureFirstKeyProcessAnchors(monotonicAtBootstrap: startupTime)
+        // PERF-107-IOS17-P0-FIX-001 (P0-b): compare the previous session's
+        // appearance record with this process. A previous process that began
+        // an appearance and never ended it was terminated by the system
+        // (watchdog / JetSam) instead of exiting gracefully.
+        reportPreviousAppearanceTerminationOutcomeIfNeeded()
         prepareCandidateFontForAppearance()
 
         // Request a compact keyboard height while keeping the system-provided outer container.
@@ -39,6 +44,10 @@ extension KeyboardViewController {
             state: initialState,
             continuationSuggestionProvider: makeContinuationProvider()
         )
+        // PERF-107-IOS17-P0-FIX-001 (P0-a): the predict database opens on a
+        // background queue, so the first post-commit lookup can return an
+        // empty page. The load completion refreshes the visible candidates.
+        installPredictLoadRefreshHook()
         // PB-016 PR-1: quick-menu session command gateway. Dispatch re-queries
         // the dual gates and owner readiness on every call; the §3.2 release
         // hooks below drop any in-flight selection without owner round-trips.

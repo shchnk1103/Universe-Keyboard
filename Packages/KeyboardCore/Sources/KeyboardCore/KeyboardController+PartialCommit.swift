@@ -944,8 +944,18 @@ extension KeyboardController {
             && hasActiveCompositionForSymbolInput
     }
 
+    /// Every spelling of the pinyin syllable separator the 26-key pages can emit.
+    ///
+    /// The Chinese symbols page emits U+2018, the English numbers/symbols page
+    /// emits U+2019, and ASCII `'` reaches the controller from external keyboards.
+    /// RIME's own punctuator treats U+2018/U+2019 as one pair
+    /// (`RimeConfigTemplateGenerator`), so all three must continue the active
+    /// composition instead of committing the first candidate and appending the
+    /// quote. `rimeInputKey(for:)` normalizes all three to ASCII `'`.
+    static let chineseCompositionSeparators: Set<String> = ["‘", "’", "'"]
+
     func isChineseCompositionSeparator(_ text: String) -> Bool {
-        text == "‘"
+        Self.chineseCompositionSeparators.contains(text)
     }
 
     private func shouldReturnToLettersAfterSymbolInput(_ text: String) -> Bool {

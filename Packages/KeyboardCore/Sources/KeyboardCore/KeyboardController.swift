@@ -261,6 +261,13 @@ public final class KeyboardController {
     /// the extension UI to refresh visible candidates.
     public var onDeferredLexiconsLoaded: (() -> Void)?
 
+    /// PERF-107-IOS17-P0-FIX-001 (P0-a): invoked on the main actor once the
+    /// `predict.db` snapshot finished its background load. Used by the
+    /// extension UI to refresh the visible continuation candidates, because
+    /// the first post-commit lookup may have returned an empty page while the
+    /// database was still opening.
+    public var onContinuationSourcesLoaded: (() -> Void)?
+
     /// Schedules the one-shot background lexicon decode, but only when the
     /// lazy default providers are installed. Explicitly injected providers
     /// (tests, custom wordlists) are untouched. Idempotent and reload-safe:

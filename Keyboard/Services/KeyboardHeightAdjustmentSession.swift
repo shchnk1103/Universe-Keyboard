@@ -21,6 +21,16 @@ struct KeyboardHeightPreferenceStore {
         return nil
     }
 
+    /// PERF-107-IOS17-P1-CACHE-001: read the App Group copy from an existing
+    /// appearance snapshot instead of touching `sharedDefaults` again. Falls
+    /// back to the private copy when the snapshot has no value.
+    func read(sharedSnapshot: SettingsSnapshot) -> Int? {
+        if let shared = sharedSnapshot.object(forKey: Self.rowHeightKey) as? Int {
+            return shared
+        }
+        return defaults.object(forKey: Self.rowHeightKey) as? Int
+    }
+
     func write(_ value: Int?) {
         if let value {
             defaults.set(value, forKey: Self.rowHeightKey)

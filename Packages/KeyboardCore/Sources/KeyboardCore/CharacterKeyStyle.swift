@@ -31,6 +31,24 @@ public struct CharacterKeyStyle: Equatable, Sendable {
         english26 = defaults?.string(forKey: Self.english26Key).flatMap(EnglishCase.init(rawValue:)) ?? .followShift
     }
 
+    /// PERF-107-IOS17-P1-CACHE-001: build from a single appearance snapshot so
+    /// the character style shares the one `dictionaryRepresentation()` read with
+    /// the candidate font and height settings instead of touching the App Group
+    /// defaults again.
+    public init(snapshot: SettingsSnapshot) {
+        size = CandidateFontSettings(savedValue: snapshot.object(forKey: Self.sizeKey)).tier
+        if let value = snapshot.object(forKey: Self.boldKey) as? NSNumber,
+            CFGetTypeID(value) == CFGetTypeID(kCFBooleanTrue)
+        {
+            bold = value.boolValue
+        } else {
+            bold = false
+        }
+        chinese26 = snapshot.string(forKey: Self.chinese26Key).flatMap(ChineseCase.init(rawValue:)) ?? .upper
+        chinese9 = snapshot.string(forKey: Self.chinese9Key).flatMap(ChineseCase.init(rawValue:)) ?? .upper
+        english26 = snapshot.string(forKey: Self.english26Key).flatMap(EnglishCase.init(rawValue:)) ?? .followShift
+    }
+
     /// In-memory style for a live preview. Does not read or write `UserDefaults`.
     public init(size: Int, bold: Bool, chinese26: ChineseCase, chinese9: ChineseCase, english26: EnglishCase) {
         self.size = size
