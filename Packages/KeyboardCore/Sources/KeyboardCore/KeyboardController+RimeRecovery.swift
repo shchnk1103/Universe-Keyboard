@@ -62,7 +62,16 @@ extension KeyboardController {
         }
         let rimeKey = rimeInputKey(for: key)
         guard let engine = rimeEngine else {
-            return effectsAfterChineseCompositionKey(appendFallbackCompositionKey(rimeKey), originalKey: key)
+            let fallbackEffects = appendFallbackCompositionKey(rimeKey)
+            logChineseCompositionSeparator(
+                stage: "fallback",
+                originalKey: key,
+                rimeKey: rimeKey,
+                rawBefore: nil,
+                rawAfter: state.lastRimeOutput?.rawInput,
+                preedit: state.lastRimeOutput?.composition?.preeditText
+            )
+            return effectsAfterChineseCompositionKey(fallbackEffects, originalKey: key)
         }
 
         if let effects = handleNumberSuffixInputIfNeeded(rimeKey) {
@@ -154,6 +163,12 @@ extension KeyboardController {
                 )
                 affine.scheduleProcessKey(rimeKey)
                 recordResponsiveAcceptMetrics(from: affine.lastAcceptReceipt)
+                logChineseCompositionSeparator(
+                    stage: "affine-deferred",
+                    originalKey: key,
+                    rimeKey: rimeKey,
+                    rawBefore: previousRawForTrace
+                )
                 // Rem-3-Polish: arm L1 ledger + deferred visual (no immediate
                 // composition/Path effects — avoids per-key chrome thrash).
                 applyResponsiveProvisionalL1IfEligible(rimeKey: rimeKey)
@@ -185,6 +200,12 @@ extension KeyboardController {
                 )
                 coordinator.scheduleProcessKey(rimeKey)
                 recordResponsiveAcceptMetrics(from: coordinator.lastAcceptReceipt)
+                logChineseCompositionSeparator(
+                    stage: "coordinator-deferred",
+                    originalKey: key,
+                    rimeKey: rimeKey,
+                    rawBefore: previousRawForTrace
+                )
                 scheduleResponsivePipelineDrain(coordinator)
                 let effects = consumeSingleUseShiftIfNeeded()
                 return effectsAfterChineseCompositionKey(effects, originalKey: key)
@@ -241,10 +262,27 @@ extension KeyboardController {
                 "RIME ignored printable key; fallback shown and recovery will retry",
                 category: .engine
             )
-            return effectsAfterChineseCompositionKey(appendFallbackCompositionKey(rimeKey), originalKey: key)
+            let fallbackEffects = appendFallbackCompositionKey(rimeKey)
+            logChineseCompositionSeparator(
+                stage: "sync-ignored",
+                originalKey: key,
+                rimeKey: rimeKey,
+                rawBefore: previousRawForTrace,
+                rawAfter: state.lastRimeOutput?.rawInput,
+                preedit: state.lastRimeOutput?.composition?.preeditText
+            )
+            return effectsAfterChineseCompositionKey(fallbackEffects, originalKey: key)
         }
 
         applyRimeOutput(augmentRimeOutputIfNeeded(output))
+        logChineseCompositionSeparator(
+            stage: "sync",
+            originalKey: key,
+            rimeKey: rimeKey,
+            rawBefore: previousRawForTrace,
+            rawAfter: state.lastRimeOutput?.rawInput,
+            preedit: state.lastRimeOutput?.composition?.preeditText
+        )
         let retainedFocusedSegment: Bool
         if output.committedText == nil,
             rimeKey.count == 1,
@@ -400,6 +438,43 @@ extension KeyboardController {
 
     func rimeInputKey(for key: String) -> String {
         isChineseCompositionSeparator(key) ? "'" : key
+    }
+
+    /// Content-free trace of one Chinese composition separator press.
+    ///
+    /// Field grammar is fixed and bounded: a stage label, a key kind, the
+    /// normalized RIME key (always ASCII `'` here), whether the press came from
+    /// a symbol page, and the UTF-16 lengths of the raw input before/after plus
+    /// the published preedit. No user text, candidates or host text is logged.
+    func logChineseCompositionSeparator(
+        stage: String,
+        originalKey: String,
+        rimeKey: String,
+        rawBefore: String?,
+        rawAfter: String? = nil,
+        preedit: String? = nil
+    ) {
+        guard isChineseCompositionSeparator(originalKey) else { return }
+        let fromSymbolPage = state.currentPage == .numbers || state.currentPage == .symbols
+        Logger.shared.warning(
+            "composition-separator stage=\(stage)"
+                + " key=\(Self.chineseCompositionSeparatorKind(originalKey))"
+                + " rimeKey=\(rimeKey == "'" ? "ascii" : "other")"
+                + " fromSymbolPage=\(fromSymbolPage)"
+                + " rawBeforeLen=\(rawBefore?.utf16.count ?? -1)"
+                + " rawAfterLen=\(rawAfter?.utf16.count ?? -1)"
+                + " preeditLen=\(preedit?.utf16.count ?? -1)",
+            category: .engine
+        )
+    }
+
+    static func chineseCompositionSeparatorKind(_ key: String) -> String {
+        switch key {
+        case "‘": return "u2018"
+        case "’": return "u2019"
+        case "'": return "ascii"
+        default: return "other"
+        }
     }
 
     func effectsAfterChineseCompositionKey(_ effects: KeyboardEffect, originalKey: String) -> KeyboardEffect {
