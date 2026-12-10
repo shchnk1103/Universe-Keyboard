@@ -187,14 +187,11 @@ final class T9PinyinCatalogControllerTests: XCTestCase {
         let effects = controller.handle(.selectT9PinyinPath(prefixB))
         XCTAssertTrue(effects.contains(.compositionChanged))
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "b'8")
-        XCTAssertEqual(
-            controller.state.t9PinyinPathState.confirmedSegmentValues,
-            ["b"]
-        )
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertEqual(
             controller.state.t9PinyinPathState.compactPaths.map(\.displayText),
-            ["t", "u", "v"]
+            ["bu", "cu", "a", "b", "c"]
         )
         XCTAssertEqual(engine.replaceInputCallCount, 1)
         XCTAssertEqual(engine.candidateWindowCallCount, 0)
