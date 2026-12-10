@@ -36,6 +36,12 @@ class Queue:
 
     def run(self, argv, cwd=None, env=None):
         self.calls.append(argv)
+        # land calls the merge gate after CI is green. These queues script the
+        # old command list, so answer the gate here and leave the next step.
+        if any(str(arg).endswith("kos-merge-gate.py") for arg in argv):
+            return ok(json.dumps({
+                "tier": "tool", "merge_allowed": True, "product_paths": [], "reason": "test stub",
+            }))
         if not self.steps:
             raise AssertionError(argv)
         pred, result = self.steps.pop(0)
