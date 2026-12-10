@@ -1,15 +1,19 @@
 #!/bin/bash
-# kos-block.sh —— 生成"参数文件 + 5 行派发块"，哈希一律由本脚本实测，不手抄。
-# 派发块固定五行（对齐 kos_handoff.format_dispatch_block 的正文骨架，不带 badge 页脚）：
+# kos-block.sh —— 生成"参数文件 + 派发块"，哈希一律由本脚本实测，不手抄。
+# 派发块固定七行 = 五行正文（对齐 kos_handoff.format_dispatch_block 的正文骨架）
+#              + 两行领牌/交牌尾注（badge 页脚，由渲染器自动追加，不可手删）：
 #   任务：<task-id>
 #   角色：<部门>
 #   包路径：<pkg 绝对路径>
 #   SHA-256：<对 pkg 实测的 sha256>
 #   授权，直接执行
+#   领取：本人原子领岗——…（实名领取，禁止代领）
+#   终态报告落盘后立即本人交牌：…（先交牌再转 Quality/下一步）
 # 任务 ID 来自 --task-id；未传时从包路径推导（形如 .../Universe-Keyboard/<TASK-ID>/...），
 # 推导失败即报错退出，绝不写占位符。角色用部门名（--role 传入，或取 who 括号内容去掉实名）。
+# 发送请用 --print 打印块文件全文，不要手抄：手抄容易漏掉两行尾注。
 # 用法：
-#   kos-block.sh <名字（角色）> <步骤说明> <包路径> <参数文件路径> <块文件路径> [--next "<下一步首行>"] [键=值 ...]
+#   kos-block.sh <名字（角色）> <步骤说明> <包路径> <参数文件路径> <块文件路径> [--print] [--next "<下一步首行>"] [键=值 ...]
 # 键名以 _path 结尾的值按文件路径处理：参数文件里写成  键: 路径（SHA-256 实测）；其余键原样写成  键: 值。
 # 例：kos-block.sh "Quinn（Quality·原独立质量会话）" "A3 质量复核 M2" /…/Universe-Keyboard/TASK-X/task-package-quality.md /…/params-q1.txt /…/next-block-q1.txt \
 #       --task-id TASK-X --task-dir /…/Universe-Keyboard/TASK-X --next "下一步：贴给 Quinn（Quality·原独立质量会话）" executor_report_path=/…/executor-report-impl.md commit=3513… N=1 K=1
@@ -17,12 +21,13 @@
 set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 who="$1"; step="$2"; pkg="$3"; params="$4"; block="$5"; shift 5
-next=""; kv=()
+next=""; kv=(); print_only=0
 task_dir=""; task_id=""; active_step=""; role=""; auth_path=""; expect_rev="0"; claim_id=""; updated_by=""
 queue_id=""; queue_why=""; session=""
 resources=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --print) print_only=1; shift;;
     --next) next="$2"; shift 2;;
     --queue-id) queue_id="$2"; shift 2;;
     --queue-why) queue_why="$2"; shift 2;;
@@ -104,7 +109,8 @@ if [ -z "$task_id" ]; then
   fi
   task_id="$_derived"
 fi
-# 派发块固定五行：任务/角色/包路径/SHA-256/授权。--next 仅向后兼容保留，不再改写块首行。
+# 派发块正文固定五行：任务/角色/包路径/SHA-256/授权；共享渲染器随后自动追加
+# 两行领牌/交牌尾注（见 kos_handoff.BADGE_FIRST_*_HINT）。--next 仅向后兼容保留，不再改写块首行。
 # 角色：--role 优先；否则取 who 括号内容（部门），去掉括号外的实名部分；无括号时用 who 整体。
 if [ -n "$role" ]; then
   _role="$role"
@@ -169,4 +175,11 @@ if [ -n "$task_dir" ]; then
     --expect-rev "$expect_rev" \
     "${claim_args[@]+"${claim_args[@]}"}" >/dev/null
 fi
-echo "已写 $params 和 $block"
+if [ "$print_only" = "1" ]; then
+  # 唯一的"可直接发送"出口：stdout 只有块文件全文（保留换行），
+  # 写文件提示走 stderr，避免混进要粘贴的内容。
+  cat "$block"
+  echo "已写 $params 和 $block" >&2
+else
+  echo "已写 $params 和 $block"
+fi
