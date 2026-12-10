@@ -62,6 +62,24 @@ extension KeyboardViewController {
             rootStack.bottomAnchor.constraint(
                 equalTo: keyboardSurfaceView.bottomAnchor, constant: -keyboardContentBottomInset),
         ])
+        #if DEBUG
+            // Read from the extension bundle so the label identifies the running keyboard.
+            let stampURL = Bundle.main.bundleURL.appendingPathComponent("BuildStamp.txt")
+            let stamp = (try? String(contentsOf: stampURL, encoding: .utf8)) ?? "unknown build"
+            let stampLabel = UILabel()
+            stampLabel.text = stamp.trimmingCharacters(in: .whitespacesAndNewlines)
+            stampLabel.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
+            stampLabel.textColor = .white
+            stampLabel.backgroundColor = UIColor.black.withAlphaComponent(0.75)
+            stampLabel.isUserInteractionEnabled = false
+            stampLabel.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(stampLabel)
+            NSLayoutConstraint.activate([
+                stampLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
+                stampLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2),
+                stampLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 2),
+            ])
+        #endif
         #if DEBUG && T9_P3_D1_LIFECYCLE_HARNESS
             p3d1InstallLifecycleAccessibilityElementIfNeeded()
         #endif

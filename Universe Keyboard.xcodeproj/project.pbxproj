@@ -348,6 +348,7 @@
 				793AC8582FB0BE0600DAE835 /* Sources */,
 				793AC8592FB0BE0600DAE835 /* Frameworks */,
 				793AC85A2FB0BE0600DAE835 /* Resources */,
+				FA1070000000000000000001 /* Debug Build Stamp */,
 			);
 			buildRules = (
 			);
@@ -638,6 +639,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		FA1070000000000000000001 /* Debug Build Stamp */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Debug Build Stamp";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = Debug ]; then\n  sha=$(git -C \"$SRCROOT\" rev-parse --short HEAD 2>/dev/null || printf unknown)\n  branch=$(git -C \"$SRCROOT\" branch --show-current 2>/dev/null || printf unknown)\n  git -C \"$SRCROOT\" diff --quiet HEAD -- || sha=\"${sha}+dirty\"\n  printf '%s %s\\n' \"$sha\" \"${branch:-detached}\" > \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BuildStamp.txt\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		793AC8462FB0BDB000DAE835 /* Sources */ = {
@@ -932,6 +948,7 @@
 		793AC8662FB0BE0600DAE835 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Keyboard/Keyboard.entitlements;
 				CODE_SIGN_STYLE = Automatic;
