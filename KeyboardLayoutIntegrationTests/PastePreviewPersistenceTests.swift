@@ -68,7 +68,9 @@ nonisolated final class PastePreviewPersistenceTests: XCTestCase {
 
         // Paste drops the ciphertext but keeps the state marker.
         persistence.markPasted(changeCount: 3, now: now)
-        XCTAssertEqual(persistence.hydrate(now: now, suppressedChangeCount: nil), .suppressed)
+        // BUG-107: tombstones return .none (no displayable content) so the
+        // neutral entry appears; suppression is decided at read time.
+        XCTAssertEqual(persistence.hydrate(now: now, suppressedChangeCount: nil), .none)
         let afterPaste = try Data(contentsOf: recordURL)
         let pasted = try JSONDecoder.pastePreview.decode(PastePreviewEnvelope.self, from: afterPaste)
         XCTAssertEqual(pasted.state, .pasted)
