@@ -54,7 +54,7 @@ def write_report(task: Path, body: str = "1. 某某建议", first_line: str = "D
     (task / "reports").mkdir(parents=True, exist_ok=True)
     report = task / "reports" / "r.md"
     report.write_text(
-        first_line + "\nCole\n\n"
+        first_line + "\nCole (Executor); runtime identity: Codex\n\n"
         # KOS-BADGE-FIRST-TOOLIZE-001: terminal fixtures need the badge-release
         # closing line to pass the report-lint R4 rule.
         + "看板角色：Cole 已交卸。\n\n"

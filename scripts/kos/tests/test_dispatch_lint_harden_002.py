@@ -178,10 +178,10 @@ class RelayBlockCollisionTests(_GitRepoMixin, unittest.TestCase):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.done_report = _write(self.task / "reports" / "exec.md",
-                                  "DONE\nNick（Executor（代码））；运行时身份 Codex。\n"
+                                  "DONE\nNick (Executor); runtime identity: Codex\n"
                                       "看板角色：Nick 已交卸。\n")
         self.precheck_report = _write(self.task / "reports" / "precheck.md",
-                                      "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                                      "PASS\nPete (Preflight); runtime identity: Codex\n跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                                       "看板角色：Pete 已交卸。\n")
         self.pick_stub_path = _write(self.root / "tools" / "kos-board.py",
                                      "print('PICK [Quality]: Quinn（Quality | -）')\n")
@@ -236,10 +236,10 @@ class RelayBusyStartCommandTests(_GitRepoMixin, unittest.TestCase):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.done_report = _write(self.task / "reports" / "exec.md",
-                                  "DONE\nNick（Executor（代码））；运行时身份 Codex。\n"
+                                  "DONE\nNick (Executor); runtime identity: Codex\n"
                                       "看板角色：Nick 已交卸。\n")
         self.precheck_report = _write(self.task / "reports" / "precheck.md",
-                                      "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                                      "PASS\nPete (Preflight); runtime identity: Codex\n跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                                       "看板角色：Pete 已交卸。\n")
         self.pick_stub_path = _write(self.root / "tools" / "kos-board.py",
                                      "print('PICK [Quality]: Quinn（Quality | -）')\n"
@@ -369,7 +369,7 @@ class RealBoardReserveTests(_GitRepoMixin, unittest.TestCase):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.report = _write(self.root / "KOS-SELFTEST-001" / "reports" / "exec.md",
-                             "DONE\nLucy（Executor（代码））；运行时身份 Codex。\n"
+                             "DONE\nLucy (Executor); runtime identity: Codex\n"
                              "看板角色：Lucy 已交卸。\n")
         self.kos_env = {"KOS_HOME": str(self.home)}
 

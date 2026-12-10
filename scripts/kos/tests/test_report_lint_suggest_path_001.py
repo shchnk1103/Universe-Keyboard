@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parents[3]
 FORWARDER = REPO / "tools" / "kos-report-lint.py"
 PY = sys.executable
 
-IDENTITY = "实名：测试员；部门：Executor（代码）；运行时身份：本地；是否使用子代理：无。\n"
+IDENTITY = "Tester (Executor); runtime identity: Local\n"
 
 OBSERVATIONS_SECTION = "## 观察与改进意见\n\n无。\n"
 

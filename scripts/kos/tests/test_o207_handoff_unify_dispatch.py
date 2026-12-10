@@ -285,7 +285,7 @@ class FinalSuggestionDeptTests(_RosterFixtureMixin):
         report = self.root / "KOS-O207-001" / "reports" / "report.md"
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(
-            f"DONE\nLucy（Executor（代码））；运行时身份 Fixture。\n\n"
+            f"DONE\nLucy (Executor); runtime identity: Fixture\n\n"
             # KOS-BADGE-FIRST-TOOLIZE-001: terminal fixtures need the
             # badge-release closing line to satisfy the report-lint R4 rule.
             "看板角色：Lucy 已交卸。\n\n"
@@ -335,7 +335,7 @@ class RelayDeptBlockO207Tests(_RosterFixtureMixin):
                         "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                         "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查。\n")
         report = _write(self.root / "precheck.md",
-                        "PASS\nPete（Preflight）；运行时身份 Fixture。"
+                        "PASS\nPete (Preflight); runtime identity: Fixture"
                         "跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                         "看板角色：Pete 已交卸。\n")
         verify_ok = _write(self.root / "verify_ok.py", "import sys\nsys.exit(0)\n")
@@ -386,7 +386,7 @@ class RelayDeptBlockO207Tests(_RosterFixtureMixin):
                         "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                         "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         report = _write(self.root / "exec.md",
-                        "DONE\nNick（Executor（代码））；运行时身份 Fixture。\n"
+                        "DONE\nNick (Executor); runtime identity: Fixture\n"
                         "看板角色：Nick 已交卸。\n")
         result = self._run_py([
             "relay-quality", "--report", str(report), "--packet", str(packet),

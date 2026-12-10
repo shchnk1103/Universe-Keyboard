@@ -121,7 +121,7 @@ class ReportLintBadgeReleaseRuleTests(unittest.TestCase):
 
     def done_report(self, closing: str = "看板角色：Lucy 已交卸") -> str:
         body = ("DONE\n"
-                "Lucy, Executor（代码）department.\n"
+                "Lucy (Executor); runtime identity: Codex\n"
                 "\n## 交付\n做了事。\n"
                 "\nnext_role: Jack（PM）\nnext_step: 复核\n"
                 + closing + "\n")

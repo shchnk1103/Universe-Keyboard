@@ -68,9 +68,9 @@ COMPLETED_STATUSES = ("DONE", "PASS")
 REWORK_STATUSES = ("CHANGES_REQUESTED", "FAIL")
 NEUTRAL_STATUSES = ("WAITING_CI", "STOPPED", "BLOCKED", "PARTIAL")
 
-# 报告第 2 行的成员名：`Lucy（Executor（代码））`，取「（」前的 ASCII 段。
+# Extract the member before the canonical ASCII or legacy full-width parenthesis.
 # 解析不出 ⇒ None（调用方打 RECORDS-SKIPPED，绝不阻断 ack）。
-_MEMBER_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*)（")
+_MEMBER_LINE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*)\s*[（(]")
 
 
 class RecordsCorrupt(Exception):

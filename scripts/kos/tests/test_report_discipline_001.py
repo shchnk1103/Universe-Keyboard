@@ -26,7 +26,7 @@ R1_ERR = "R1_FIRST_LINE_NOT_BARE_STATUS"
 R2_ERR = "R2_WORKER_DISPATCH_BLOCK"
 R3_ERR = "R3_MISSING_BADGE_RELEASE"
 
-IDENTITY = "实名：测试员；部门：Executor（代码）；运行时身份：本地；是否使用子代理：无。\n"
+IDENTITY = "Tester (Executor); runtime identity: Local\n"
 BADGE_LINE = "看板角色：测试员 已交卸\n"
 SHA64 = "a" * 64
 DISPATCH_BLOCK = (

@@ -187,7 +187,7 @@ class BridgeContractTests(unittest.TestCase):
 
     def test_expected_scripts_bumped(self):
         src = (KOS / "tests" / "test_tool_index_001.py").read_text(encoding="utf-8")
-        self.assertIn("EXPECTED_SCRIPTS = 51", src,
+        self.assertIn("EXPECTED_SCRIPTS = 52", src,
                       "EXPECTED_SCRIPTS must match the current registry size")
 
     def test_dual_interpreter_help_runs(self):

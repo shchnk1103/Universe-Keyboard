@@ -546,14 +546,14 @@ FALLBACK_QUALITY_EXCLUDES = ["Cole", "Pete", "Ivy"]
 
 
 def _identity_name(path: Path) -> Optional[str]:
-    """Extract the role-holder name from a report's line 2 (`Name（role）…`)."""
+    """Extract the role-holder name from canonical or legacy report identity lines."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return None
     if len(lines) < 2:
         return None
-    m = re.match(r"^\s*([A-Za-z][A-Za-z0-9_-]*)（", lines[1].strip())
+    m = re.match(r"^\s*([A-Za-z][A-Za-z0-9_-]*)\s*[（(]", lines[1].strip())
     return m.group(1) if m else None
 
 
@@ -1231,7 +1231,7 @@ def cmd_relay_exec(args):
     report_lines = report.read_text(encoding="utf-8").splitlines()
     if not report_lines or report_lines[0].strip() != "PASS":
         return back("precheck report first line is not PASS")
-    m = re.match(r"^([A-Za-z]+)（", report_lines[1].strip()) if len(report_lines) > 1 else None
+    m = re.match(r"^([A-Za-z][A-Za-z0-9_-]*)\s*[（(]", report_lines[1].strip()) if len(report_lines) > 1 else None
     if not m:
         return back("precheck report line 2 has no identity")
     excludes = [m.group(1)]

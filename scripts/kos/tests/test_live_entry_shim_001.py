@@ -66,7 +66,7 @@ class LiveEntryShimTests(unittest.TestCase):
         path = self.root / "good-report.md"
         path.write_text(
             "DONE\n"
-            "Name: Test (Executor（代码）部门); Runtime identity: Codex; Host user: doubleshy0n; Subagents used: none.\n"
+            "Test (Executor); runtime identity: Codex\n"
             "\n"
             "# Report\n"
             "\n"

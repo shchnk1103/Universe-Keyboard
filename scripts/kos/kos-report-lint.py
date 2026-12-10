@@ -6,7 +6,7 @@
 退出码：0 合规；1 有问题（逐条打印）。只读。"""
 import sys, re, hashlib, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, NEXT_HANDOFF_RE,
+from clauses_spec import (PM_HANDOFF_ROLE, RELAY_SECTION_HEADING, REPORT_IDENTITY_RE, NEXT_HANDOFF_RE,
                          NEXT_HANDOFF_PACKET_TYPES, SUGGEST_SECTION_HEADING,
                          THREE_LINE_FINAL_LABELS)
 # KOS-HYGIENE-POLISH-001: the error text below lists the accepted packet types.
@@ -154,8 +154,10 @@ R5_CUTOVER_ACKED_AT = "2026-11-30T23:59:59+0800"
 # 时的旧格式 ack。找不到 REPORT_ACK.json 锚的报告视为 kos-work 树外的合并前产物
 # （grandfathered）。
 R6_CUTOVER_ACKED_AT = "2026-11-30T23:59:59+0800"
+# Preserve unchanged reports acknowledged before this identity rule was introduced.
+R8_CUTOVER_ACKED_AT = "2026-12-10T12:07:06+0000"
 
-def _grandfathered(report_path, raw_bytes, cutoff_str):
+def _grandfathered(report_path, raw_bytes, cutoff_str, missing_ack_is_old=True):
     """True when the report was acked at or before *cutoff_str* per the nearest
     upstream REPORT_ACK.json. Reports outside any REPORT_ACK.json-rooted tree are
     treated as pre-cutover artifacts (grandfathered). Ack-then-modify (SHA
@@ -182,9 +184,9 @@ def _grandfathered(report_path, raw_bytes, cutoff_str):
                 return False
         parent = os.path.dirname(d)
         if parent == d:
-            return True
+            return missing_ack_is_old
         d = parent
-    return True
+    return missing_ack_is_old
 
 if CHECK_NEXT_HANDOFF and status in ('DONE', 'PASS', 'FAIL') and not _grandfathered(path, raw, R5_CUTOVER_ACKED_AT):
     tail = next((l for l in reversed(lines) if l.strip()), "")
@@ -448,8 +450,18 @@ if CHECK_ENGLISH_ONLY and not _grandfathered(path, raw, R6_CUTOVER_ACKED_AT):
                        "围栏代码块内的机器输出豁免）；"
                        "可用 --no-english-only 关闭本规则")
             break
-if CHECK_IDENTITY_LINE and (len(lines) < 2 or not lines[1].strip()):
-    bad.append("第二行为空：须写明运行时身份与既往")
+if CHECK_IDENTITY_LINE:
+    if len(lines) < 2 or not lines[1].strip():
+        bad.append("第二行缺少身份信息")
+    elif not _grandfathered(path, raw, R8_CUTOVER_ACKED_AT, missing_ack_is_old=False) and not REPORT_IDENTITY_RE.fullmatch(lines[1].strip()):
+        bad.append("R8_IDENTITY_FORMAT：第二行格式错误；示例：Lucy (Executor); runtime identity: Codex")
+if any(re.search(r'交回[：:]|交给|交回给', line) for line in lines) and any(
+        item.startswith(('R4_BADGE_RELEASE_LINE_MISSING', 'R5_NEXT_HANDOFF_MISSING')) for item in bad):
+    import shlex
+    task_guess = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(path))))
+    cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kos-handoff-note.py'),
+           '--task', task_guess, '--report', os.path.abspath(path)]
+    bad.append('生成交接：' + shlex.join(cmd))
 if CHECK_FINAL_BLOCK and has_relay and status in ('DONE', 'PARTIAL', 'BLOCKED', 'STOPPED') and not re.search(r"```text\n交回：", txt):
     bad.append("缺少末尾最终消息三行段（```text 交回：…）")
 print("\n".join(("问题：" + b) for b in bad) if bad else "OK")

@@ -223,7 +223,7 @@ class ReportLintRoleTests(unittest.TestCase):
         src_sha = hashlib.sha256(src.read_bytes()).hexdigest()
         body = (
             "DONE\n"
-            "Cole, Executor; runtime identity: Codex.\n"
+            "Cole (Executor); runtime identity: Codex\n"
             "\n"
             "## Summary\n"
             "\n"

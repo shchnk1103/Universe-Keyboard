@@ -62,7 +62,7 @@ def _ascii_done_report(tail: str | None = _TAIL) -> str:
     """A fully-ASCII DONE report that should pass all lint rules."""
     lines = [
         "DONE",
-        "Lucy, Executor (code) department; runtime identity: Codex.",
+        "Lucy (Executor); runtime identity: Codex.",
         "",
         "## Summary",
         "",
@@ -557,7 +557,7 @@ class R6ProtocolMarkerCompatibilityTests(unittest.TestCase):
         """An all-English report that still carries every mandated CJK marker."""
         return (
             "DONE\n"
-            "Lucy, Executor (code) department; runtime identity: Codex.\n"
+            "Lucy (Executor); runtime identity: Codex.\n"
             "\n"
             "## Summary\n"
             "\n"
@@ -726,7 +726,7 @@ class R6FencedCodeExemptionTests(unittest.TestCase):
         text = "\n".join(
             [
                 "DONE",
-                "Lucy, Executor (code) department; runtime identity: Codex.",
+                "Lucy (Executor); runtime identity: Codex.",
                 "",
                 "## Summary",
                 "",
