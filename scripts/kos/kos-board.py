@@ -342,6 +342,65 @@ def _records_segment(name: str):
         return None
 
 
+_LESSONS_MODULE = None
+
+
+def _lessons_segment(name):
+    """Load kos-lessons.py sibling and return the lesson segment for *name*."""
+    global _LESSONS_MODULE
+    if _LESSONS_MODULE is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "kos-lessons.py")
+        try:
+            spec = importlib.util.spec_from_file_location("_kos_lessons_board",
+                                                          path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.KOS_HOME = HOME
+            module.DATA = os.path.join(HOME, "LESSONS.json")
+            module.LOCK = os.path.join(HOME, "LESSONS.lock")
+            _LESSONS_MODULE = module
+        except Exception:  # noqa: BLE001 - display must never break the board
+            _LESSONS_MODULE = False
+    module = _LESSONS_MODULE
+    if module is None or module is False:
+        return None
+    try:
+        return module.segment(name)
+    except Exception:  # noqa: BLE001 - corrupt/missing data omits the segment
+        return None
+
+
+def cmd_lessons(r, seat=None):
+    """kos-board.py lessons [--seat N]：列出席位教训。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "kos-lessons.py")
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_lessons_cli", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.KOS_HOME = HOME
+        module.DATA = os.path.join(HOME, "LESSONS.json")
+        module.LOCK = os.path.join(HOME, "LESSONS.lock")
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERROR: cannot load kos-lessons.py: {exc}", file=sys.stderr)
+        return 1
+    try:
+        items = module.list_lessons(seat or "")
+    except module.LessonsCorrupt as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    if not items:
+        print("（无教训记录）")
+        return 0
+    for e in items:
+        member = e.get("member", seat or "?")
+        rec = e.get("recurrences", 0)
+        suffix = f" ×{rec + 1}" if rec > 0 else ""
+        print(f"{member}: {e.get('text', '')}{suffix}")
+    return 0
+
+
 def cmd_show(r):
     rows = load(r)
     for n in names(r):
@@ -367,6 +426,7 @@ def cmd_show(r):
                 else:
                     flag = "  ⚠ 该任务已有终态报告，可能忘了交卸：" + os.path.basename(selected)
         seg = _records_segment(n) or ""
+        seg += _lessons_segment(n) or ""
         print(f"{n:6} {_badge_display(c):4} {c[2]} {c[3]}{flag}{seg}")
 
 _QUEUE_TOKEN_BOUNDARY = r'(?<![A-Za-z0-9._/\-]){}(?![A-Za-z0-9._/\-])'
@@ -714,6 +774,15 @@ def main():
         return
     if a and a[0] == "claim":
         cmd_claim(r, a[1:])
+        return
+    if a and a[0] == "lessons":
+        # 可选：--seat <name> 过滤席位
+        seat = None
+        if "--seat" in a:
+            idx = a.index("--seat")
+            if idx + 1 < len(a):
+                seat = a[idx + 1]
+        cmd_lessons(r, seat)
         return
     # --keep-done（KOS-RELAY-UNIFY-TOOLS-001）：PM 手动释放/清理挂牌时保留既有 done= 片段不刷新
     keep_done = "--keep-done" in a

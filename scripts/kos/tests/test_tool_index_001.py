@@ -3,7 +3,7 @@
 Phase 0 只做一件事：让漂移可见，不改变任何既有工具的行为。因此本文件只断言
 登记表/入口/快照三件产物的契约，绝不执行任何被转发的工具：
 
-  * 登记表覆盖 `scripts/kos/` 下全部 47 个顶层 `.py`/`.sh`，无 TOOL-UNREGISTERED、
+  * 登记表覆盖 `scripts/kos/` 下全部 48 个顶层 `.py`/`.sh`，无 TOOL-UNREGISTERED、
     无 TOOL-MISSING、无 TOOL-DUPLICATE-VERB、无 TOOL-TEST-MISSING、
     无 TOOL-LOAD-MISMATCH、无 TOOL-UNDECLARED-WRITE；
   * `scripts/ci/` 与 `scripts/release/` 走显式 exempt 列表，且列表与磁盘逐字一致；
@@ -31,7 +31,7 @@ INDEX = KOS / "TOOLS.json"
 ENTRY = KOS / "kos"
 SNAPSHOT = ROOT / "docs" / "kos" / "tool-drift-2026-12-02.json"
 
-EXPECTED_SCRIPTS = 49
+EXPECTED_SCRIPTS = 50
 # The historical snapshot predates the two hygiene modules and the vendor-link helper.
 SNAPSHOT_SCRIPTS = 44
 EXPECTED_LIVE_SPLIT = {"forwarder": 13, "identical": 2, "divergent": 3}
