@@ -312,18 +312,21 @@ extension KeyboardController {
                 )
                 return max(0, source.count - confirmedLetters)
             }()
-            // Direct taps lock a multi-digit letter prefix. 选拼音 must not: locking
-            // rebuilds the bar around that letter and the next tap can no longer
-            // reach the original later choices.
-            let isMultiDigitPrefixLock =
-                autoAdvance
-                && path.kind == .letterPrefix && remainingFocusDigits > 1
+            let isSingleLetterPrefixLock =
+                path.kind == .letterPrefix
+                && path.displayText.count == 1
+                && remainingFocusDigits > 1
+            // Direct taps lock and rebuild the bar around that letter.
+            // 选拼音 keeps compactPaths order intact while still recording
+            // lockedLetterPrefix to filter candidates.
+            let isMultiDigitPrefixLock = autoAdvance && isSingleLetterPrefixLock
 
-            // Multi-digit letter prefixes lock the focus spelling (e.g. `28` → `b`).
-            // Single-digit m/n/o cycling keeps the full retained sibling set.
-            if isMultiDigitPrefixLock {
+            if isSingleLetterPrefixLock {
                 var transition = previousPathState
                 transition.lockedLetterPrefix = path.displayText
+                if !autoAdvance, transition.selectPinyinCycleOrder == nil {
+                    transition.selectPinyinCycleOrder = previousPathState.compactPaths.map(\.displayText)
+                }
                 transition.selectedPath = path
                 state.t9PinyinPathState = transition
             } else {
@@ -372,16 +375,21 @@ extension KeyboardController {
                 }
             } else if retainsSingleDigitChoices {
                 restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
-                state.t9PinyinPathState.lockedLetterPrefix = nil
+                state.t9PinyinPathState.lockedLetterPrefix =
+                    isSingleLetterPrefixLock ? path.displayText : nil
             } else if retainsSegmentFocus {
                 restoreSegmentFocusSnapshot(previousPathState, selectedPath: path)
-                state.t9PinyinPathState.lockedLetterPrefix = nil
+                state.t9PinyinPathState.lockedLetterPrefix =
+                    isSingleLetterPrefixLock ? path.displayText : nil
             } else if state.t9PinyinPathState.issuedReplacementKeys.contains(
                 path.replacementRawInput
             ) {
                 state.t9PinyinPathState.selectedPath = path
-                state.t9PinyinPathState.lockedLetterPrefix = nil
+                state.t9PinyinPathState.lockedLetterPrefix =
+                    isSingleLetterPrefixLock ? path.displayText : nil
             }
+
+            applyLockedLetterPrefixCandidateFilter()
 
             applySelectedT9PinyinPathDisplay(
                 path,
@@ -389,7 +397,7 @@ extension KeyboardController {
                 tentativePreview: !autoAdvance
             )
 
-            noteT9Cycle(.succeeded, result: result, exact: .yes)
+            noteT9Cycle(.succeeded, result: state.lastRimeOutput ?? result, exact: .yes)
             return .compositionChanged.union(.t9PinyinPathsChanged)
         }
 
@@ -434,7 +442,11 @@ extension KeyboardController {
         let retainsSingleDigit =
             previousPathState.retainedChoiceSourceRawInput != nil
             && previousPathState.compactPaths.contains(where: { $0.displayText == path.displayText })
-        let retainsSegmentFocus = !autoAdvance && isFocusedSegmentChoice(path, in: previousPathState)
+        let sourceForDigits = previousPathState.segmentSourceDigits ?? previousRaw
+        let retainsSegmentFocus =
+            isFocusedSegmentChoice(path, in: previousPathState)
+            || (previousPathState.segmentSourceDigits != nil
+                && T9PinyinPathExtractor.isCompatible(path: path, withRawInput: sourceForDigits))
         guard retainsSingleDigit || retainsSegmentFocus else { return false }
         // 只覆盖「当前焦点就是这一位数字」的点选，或「选拼音」循环到单字母。
         // 多位前缀直接点选走原来的锁定路径。
@@ -444,8 +456,7 @@ extension KeyboardController {
 
         let targetRaw: String
         if retainsSegmentFocus,
-            let sourceRaw = previousPathState.segmentSourceDigits ?? Optional(previousRaw),
-            let digitRaw = T9PinyinPathExtractor.digitReplacement(for: path, sourceRaw: sourceRaw)
+            let digitRaw = T9PinyinPathExtractor.digitReplacement(for: path, sourceRaw: sourceForDigits)
         {
             targetRaw = digitRaw
         } else {
@@ -461,20 +472,128 @@ extension KeyboardController {
             committed.isEmpty
         else { return false }
 
-        applyRimeOutput(augmentRimeOutputIfNeeded(restored))
-        if retainsSingleDigit {
-            restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
-        } else {
-            restoreSegmentFocusSnapshot(previousPathState, selectedPath: path)
+        let confirmedLetters = T9PinyinPathExtractor.letterCount(
+            ofSyllables: previousPathState.confirmedSegmentValues
+        )
+        let remainingFocusDigits = max(0, sourceForDigits.count - confirmedLetters)
+        let shouldLockPrefix = remainingFocusDigits > 1
+        state.t9PinyinPathState.lockedLetterPrefix = shouldLockPrefix ? path.displayText : nil
+        if !autoAdvance, state.t9PinyinPathState.selectPinyinCycleOrder == nil {
+            state.t9PinyinPathState.selectPinyinCycleOrder =
+                previousPathState.compactPaths.map(\.displayText)
         }
-        state.t9PinyinPathState.lockedLetterPrefix = nil
-        state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+
+        applyRimeOutput(augmentRimeOutputIfNeeded(restored))
+        if autoAdvance && shouldLockPrefix {
+            state.t9PinyinPathState.lockedLetterPrefix = path.displayText
+            state.t9PinyinPathState.segmentSourceDigits = previousPathState.segmentSourceDigits
+            state.t9PinyinPathState.focusedSegmentIndex = previousPathState.focusedSegmentIndex
+            state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+            if let source = state.t9PinyinPathState.segmentSourceDigits {
+                let built = buildProgressiveCompactPaths(
+                    sourceDigits: source,
+                    confirmedSyllables: state.t9PinyinPathState.confirmedSegmentValues,
+                    evidence: state.lastRimeOutput?.candidates ?? [],
+                    preferredSelected: path,
+                    lockedLetterPrefix: path.displayText
+                )
+                state.t9PinyinPathState.compactPaths = built.paths
+                state.t9PinyinPathState.selectedPath =
+                    built.paths.first {
+                        $0.kind == .letterPrefix && $0.displayText == path.displayText
+                    } ?? path
+                state.t9PinyinPathState.issuedReplacementKeys = Set(
+                    built.paths.map(\.replacementRawInput)
+                )
+                state.t9PinyinPathState.issuedPathIDs = Set(built.paths.map(\.id))
+                state.t9PinyinPathState.discoveryMayHaveMore = false
+                state.t9PinyinPathState.provisionalPathID = nil
+            }
+        } else {
+            if retainsSingleDigit {
+                restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
+            } else {
+                restoreSegmentFocusSnapshot(previousPathState, selectedPath: path)
+            }
+            state.t9PinyinPathState.lockedLetterPrefix = shouldLockPrefix ? path.displayText : nil
+            state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+        }
+        applyLockedLetterPrefixCandidateFilter()
         applySelectedT9PinyinPathDisplay(
             path,
             preservingVisibleRemainder: preservingVisibleRemainder,
             tentativePreview: !autoAdvance
         )
         return state.t9PinyinPathState.selectedPath?.displayText == path.displayText
+    }
+
+    /// Filter `state.lastRimeOutput` candidates to those whose focused-segment
+    /// comment syllable begins with `lockedLetterPrefix`. Never mutates rawInput
+    /// or engine state, so switching letters or typing further digits works cleanly.
+    func applyLockedLetterPrefixCandidateFilter() {
+        guard let output = state.lastRimeOutput else { return }
+        let focusIndex =
+            state.t9PinyinPathState.focusedSegmentIndex
+            ?? state.t9PinyinPathState.confirmedSegmentValues.count
+        let filtered = filteredRimeOutputByLockedLetterPrefix(
+            output,
+            lockedLetterPrefix: state.t9PinyinPathState.lockedLetterPrefix,
+            focusSegmentIndex: focusIndex
+        )
+        state.lastRimeOutput = filtered
+    }
+
+    private func filteredRimeOutputByLockedLetterPrefix(
+        _ output: RimeOutput,
+        lockedLetterPrefix: String?,
+        focusSegmentIndex: Int
+    ) -> RimeOutput {
+        guard let locked = lockedLetterPrefix?.lowercased(),
+            locked.count == 1,
+            let scalar = locked.unicodeScalars.first,
+            T9PinyinPathExtractor.isASCIILetter(scalar),
+            !output.candidates.isEmpty
+        else { return output }
+
+        let hasAnyComment = output.candidates.contains {
+            T9PinyinPathExtractor.path(fromComment: $0.comment) != nil
+        }
+        guard hasAnyComment else { return output }
+
+        let filtered = output.candidates.filter { candidate in
+            guard let path = T9PinyinPathExtractor.path(fromComment: candidate.comment) else {
+                return false
+            }
+            let segments = path.replacementRawInput
+                .split(separator: "'", omittingEmptySubsequences: true)
+                .map { $0.lowercased() }
+            guard segments.indices.contains(focusSegmentIndex) else { return false }
+            return segments[focusSegmentIndex].hasPrefix(locked)
+        }
+
+        let nextHighlighted: Int
+        if filtered.isEmpty {
+            nextHighlighted = -1
+        } else if output.candidates.indices.contains(output.highlightedIndex),
+            let mapped = filtered.firstIndex(of: output.candidates[output.highlightedIndex])
+        {
+            nextHighlighted = mapped
+        } else {
+            nextHighlighted = 0
+        }
+
+        return RimeOutput(
+            rawInput: output.rawInput,
+            composition: output.composition,
+            candidates: filtered,
+            committedText: output.committedText,
+            hasMorePages: output.hasMorePages,
+            highlightedIndex: nextHighlighted,
+            candidatePageNumber: output.candidatePageNumber,
+            caretPositionInRaw: output.caretPositionInRaw,
+            commitPreviewLength: output.commitPreviewLength,
+            candidateOrigin: output.candidateOrigin
+        )
     }
 
     func clearT9PinyinPathState() {
@@ -713,12 +832,13 @@ extension KeyboardController {
             )
         {
             // Single-digit focus: local catalog with key-group order preserved.
+            let catalogLockedPrefix = selectPinyinCycleOrder == nil ? lockedLetterPrefix : nil
             let built = buildProgressiveCompactPaths(
                 sourceDigits: pureDigits.isEmpty ? normalizedRaw : pureDigits,
                 confirmedSyllables: [],
                 evidence: output.candidates,
                 preferredSelected: previousSelected,
-                lockedLetterPrefix: lockedLetterPrefix
+                lockedLetterPrefix: catalogLockedPrefix
             )
             paths = built.paths.isEmpty ? deterministicPaths : built.paths
             selectedPath = previousSelected.flatMap { selected in
@@ -762,12 +882,13 @@ extension KeyboardController {
             retainedChoiceSourceRawInput = previousRetained
             lockedLetterPrefix = nil
         } else if isWholeMultiDigit {
+            let catalogLockedPrefix = selectPinyinCycleOrder == nil ? lockedLetterPrefix : nil
             let built = buildProgressiveCompactPaths(
                 sourceDigits: pureDigits,
                 confirmedSyllables: [],
                 evidence: output.candidates,
                 preferredSelected: previousSelected,
-                lockedLetterPrefix: lockedLetterPrefix
+                lockedLetterPrefix: catalogLockedPrefix
             )
             paths = built.paths
             discoveryNext = built.discoveryNext
@@ -790,7 +911,7 @@ extension KeyboardController {
             previousConfirmed: previousConfirmed,
             previousCompact: previousCompact,
             previousSelected: previousSelected,
-            lockedLetterPrefix: lockedLetterPrefix
+            lockedLetterPrefix: selectPinyinCycleOrder == nil ? lockedLetterPrefix : nil
         ) {
             // Mixed refined raw (`qiu'53` / `b8`) must not collapse the Path
             // Bar to a single comment-derived label. Reuse the digit identity

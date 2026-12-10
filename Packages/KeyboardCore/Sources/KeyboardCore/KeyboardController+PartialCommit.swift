@@ -1142,13 +1142,15 @@ extension KeyboardController {
                     _ = HotPathSegmentTiming.measure(.pathLocal) {
                         applyT9PinyinPathStateFromNewRimeOutput()
                     }
+                    applyLockedLetterPrefixCandidateFilter()
                     HotPathSegmentTiming.measure(.preedit) {
-                        let visible = t9VisiblePreedit(for: output)
+                        let visible = t9VisiblePreedit(for: state.lastRimeOutput ?? output)
                         updateInlinePreedit(visible, source: .compositionProjection)
                     }
                 #else
                     _ = applyT9PinyinPathStateFromNewRimeOutput()
-                    let visible = t9VisiblePreedit(for: output)
+                    applyLockedLetterPrefixCandidateFilter()
+                    let visible = t9VisiblePreedit(for: state.lastRimeOutput ?? output)
                     updateInlinePreedit(visible, source: .compositionProjection)
                 #endif
                 clearTypoCorrectionSuggestions()
