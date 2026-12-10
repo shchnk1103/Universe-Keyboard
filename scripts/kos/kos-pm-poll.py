@@ -1532,6 +1532,65 @@ def record_ack(report_path: str, rel: str, status: str, sha256: str) -> None:
               f"parsable from report line 2", file=sys.stderr)
 
 
+# KOS-LESSON-001：CHANGES_REQUESTED 时把报告里的 ### 教训（@席位） 小节
+# 写入对应席位的 LESSONS.json。复用同级 kos-lessons.py 的读写路径，
+# 不建第二套台账。lesson 落账永远只是 ack 的副作用，不是门禁：失败只打
+# 可见警告（LESSONS-SKIPPED），退出码与冻结哈希一律不动。
+LESSONS_OK = "LESSONS"
+LESSONS_SKIPPED = "LESSONS-SKIPPED"
+_LESSONS_AUTOREG_CACHE: dict = {}
+
+
+def _lessons_module(root: str):
+    """Load the sibling kos-lessons.py (cached per data root)."""
+    if root in _LESSONS_AUTOREG_CACHE:
+        return _LESSONS_AUTOREG_CACHE[root]
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "kos-lessons.py")
+    module = None
+    try:
+        spec = importlib.util.spec_from_file_location("_kos_lessons_autoreg",
+                                                      path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - a broken sibling must not break ack
+        print(f"WARN: {LESSONS_SKIPPED} cannot load {path}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        module = None
+    if module is not None:
+        module.KOS_HOME = root
+        module.DATA = os.path.join(root, "LESSONS.json")
+        module.LOCK = os.path.join(root, "LESSONS.lock")
+    _LESSONS_AUTOREG_CACHE[root] = module
+    return module
+
+
+def lessons_ack(report_path: str, rel: str, status: str, sha256: str) -> None:
+    """Record lessons from a CHANGES_REQUESTED report (best-effort, no raise).
+
+    Only CHANGES_REQUESTED triggers lesson recording. Missing LESSONS.json is
+    created on first write; corrupt data prints LESSONS-SKIPPED but never
+    changes the ack exit code or frozen hash.
+    """
+    if status != "CHANGES_REQUESTED":
+        return
+    root = _suggest_root()
+    module = _lessons_module(root)
+    if module is None:
+        print(f"WARN: {LESSONS_SKIPPED} sibling kos-lessons.py unavailable; "
+              f"lessons of {report_path} were not recorded", file=sys.stderr)
+        return
+    try:
+        res = module.record_lessons(
+            report_path, rel, sha256, _task_id_from_rel(rel))
+    except Exception as exc:  # noqa: BLE001 - lessons must never gate ack
+        print(f"WARN: {LESSONS_SKIPPED} {report_path}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    if res.get("recorded"):
+        print(f"{LESSONS_OK} {rel} recorded={res['recorded']}")
+
+
 def cmd_ack(report_arg: str | None, ack_all: bool = False,
             reack: bool = False, no_lint_gate: bool = False,
             force_while_working: bool = False, suggest: bool = True) -> int:
@@ -1630,6 +1689,9 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
     # KOS-RECORDS-001：同样挂在冻结后 —— 终态报告累计进战绩账（幂等，
     # 失败可见但不改变退出码）。ACK-NOOP 不重计（sha 未变，走 duplicate）。
     record_ack(report_path, rel, status, digest)
+    # KOS-LESSON-001：CHANGES_REQUESTED 时把报告里的 ### 教训（@席位） 小节
+    # 写入对应席位的 LESSONS.json（幂等，失败可见但不改变退出码）。
+    lessons_ack(report_path, rel, status, digest)
     return 0
 
 
@@ -1691,6 +1753,7 @@ def _cmd_ack_all(suggest: bool = True) -> int:
         _status = report_status(_path)
         if _sha and _status is not None:
             record_ack(_path, rel, _status, _sha)
+            lessons_ack(_path, rel, _status, _sha)
     return 0
 
 

@@ -454,6 +454,23 @@
       "deprecated_names": []
     },
     {
+      "id": "lessons",
+      "verbs": [],
+      "script": "kos-lessons.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "lessons"
+      ],
+      "mutating_precondition": "Caller authorized ack flow: record_lessons() runs only after a successful REPORT_ACK freeze in kos-pm-poll.py with status=CHANGES_REQUESTED; the CLI is read-only (list/--seat)",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_lessons_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
       "id": "impact",
       "script": "kos-impact.py",
       "kind": "impl",
