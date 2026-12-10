@@ -3122,6 +3122,60 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("t9.cycle from=") }, "\(lines)")
     }
 
+    func testT9LetterTapAfterRawJiProducesJBoundaryAndJigouCandidates() throws {
+        let engine = FakeRimeEngine(
+            dictionary: [
+                "5": ["就", "看", "了"],
+                "54": ["里", "及", "即", "离", "理"],
+                "ji": ["及", "即", "既", "计", "急"],
+                "j'4": ["机构", "结果", "坚果"],
+                "j'43": ["价格", "几个"],
+            ],
+            comments: [
+                "5": ["jiu", "kan", "le"],
+                "54": ["li", "ji", "ji", "li", "li"],
+                "ji": ["ji", "ji", "ji", "ji", "ji"],
+                "j'4": ["ji gou", "jie guo", "jian guo"],
+                "j'43": ["jia ge", "ji ge"],
+            ]
+        )
+        engine.appendDigitsToComposition = true
+        engine.seedRuntimeSelection(
+            RimeRuntimeSelection(
+                baseSchemaID: "rime_ice",
+                layoutStyle: .nineKey,
+                t9ReadinessMatched: true
+            )
+        )
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+
+        _ = controller.handle(.insertKey("5"))
+        _ = controller.handle(.insertKey("4"))
+        let jiPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .completeSyllable && $0.displayText == "ji"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(jiPath))
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "ji")
+        XCTAssertEqual(controller.state.t9PinyinPathState.segmentSourceDigits, "54")
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+
+        let jPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "j"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(jPath))
+
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
+        XCTAssertEqual(client.markedText, "j'g")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
+        XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
+    }
+
     private func makeLetterEffectiveR2Engine() -> FakeRimeEngine {
         let engine = FakeRimeEngine(
             dictionary: [
