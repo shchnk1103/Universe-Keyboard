@@ -141,6 +141,19 @@
       "deprecated_names": []
     },
     {
+      "id": "merge-gate",
+      "script": "kos-merge-gate.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [],
+      "owner": "executor",
+      "tests": [
+        "scripts/kos/tests/test_kos_merge_gate.py"
+      ],
+      "deprecated_names": []
+    },
+    {
       "id": "bridge",
       "script": "kos-board-bridge.py",
       "kind": "impl",
