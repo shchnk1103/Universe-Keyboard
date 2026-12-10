@@ -79,6 +79,19 @@ def default_board_roles_dir(kos_root: str) -> str:
     return os.path.join(kos_root, "KOS-ROLES-001")
 
 
+def _board_has_busy_task(roles_dir: str, task: str) -> bool:
+    board = Path(roles_dir) / "BOARD.md"
+    try:
+        lines = board.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        cols = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cols) >= 3 and cols[1] == "工作中" and cols[2] == task:
+            return True
+    return False
+
+
 def parse_board_idle(roles_dir: str) -> dict:
     """Map task -> most recent ``空闲`` board update time for that task.
 
@@ -153,7 +166,8 @@ def collect(kos_root: str, roles_dir: str | None = None,
     if not root.is_dir():
         raise NotADirectoryError(kos_root)
     now_dt = datetime.fromtimestamp(now) if now is not None else datetime.now()
-    idle_board = parse_board_idle(roles_dir) if roles_dir else {}
+    roles_dir = roles_dir or default_board_roles_dir(kos_root)
+    idle_board = parse_board_idle(roles_dir)
     items = []
     scanned = 0
     for task_dir in sorted(p for p in root.iterdir() if p.is_dir()):
@@ -171,8 +185,11 @@ def collect(kos_root: str, roles_dir: str | None = None,
         reasons = []
         if meta["status"] in STATUS_WORDS and not _has_followup(task_dir, latest):
             reasons.append(REASON_AWAITING_RELAY)
+        # An idle timestamp older than this report is normal when the worker
+        # has already claimed the next phase of the same task.
+        active_on_same_task = _board_has_busy_task(roles_dir, task_dir.name)
         idle_dt = idle_board.get(task_dir.name)
-        if idle_dt is not None and latest_dt > idle_dt:
+        if idle_dt is not None and latest_dt > idle_dt and not active_on_same_task:
             reasons.append(REASON_BOARD_IDLE)
         if not reasons:
             continue

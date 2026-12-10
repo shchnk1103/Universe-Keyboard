@@ -539,8 +539,15 @@ def cmd_pick(r, argv):
     parser.add_argument("--exclude", default="", help="逗号分隔排除名单，如 Nick,Alex")
     parser.add_argument("--all", action="store_true", help="同时显示其他职责定位的空闲成员供参考")
     parser.add_argument("--reserve", default="", help="选中后置为已预占并记录该任务号（KOS-BOARD-RESERVE-001）")
+    parser.add_argument("--read-only", action="store_true",
+                        help="严格只读推荐；不清理过期预占、不创建锁文件、不写看板")
     parser.add_argument("--ttl", type=float, default=600.0, help="已预占超时秒数，超时自动释放（默认 600）")
     args = parser.parse_args(argv)
+    # Refuse before the "nobody free" exit. A full board used to return 1 and
+    # never reach this check, so read-only + reserve looked like a normal miss.
+    if args.read_only and args.reserve:
+        print("pick --read-only 拒绝 --reserve：只读推荐不能预占或改写看板", file=sys.stderr)
+        sys.exit(2)
 
     excludes = {x.strip().lower() for x in args.exclude.split(",") if x.strip()}
     excludes.add("jack")  # PM 不参与普通执行/预检派发
@@ -549,21 +556,24 @@ def cmd_pick(r, argv):
     target_kw = target_role.lower()
 
     rows = load(r)
-    now = time.time()
-    released = []
-    for n, c in rows.items():
-        if c[1] != "已预占":
-            continue
-        m_ttl = re.search(r"TTL ([0-9.]+)s", c[4] or "")
-        ttl = float(m_ttl.group(1)) if m_ttl else args.ttl
-        if now - _parse_ts(c[3]) > ttl:
-            c[1] = "空闲"
-            c[3] = time.strftime("%Y-%m-%d %H:%M")
-            # TTL 自动释放不属于完成工作：保留既有 done= 片段，不刷新为 now
-            c[4] = _compose_note("（预占超时自动释放）", _extract_done(c[4]))
-            released.append(n)
-    if released:
-        save(r, rows)
+    # Read-only callers treat every reservation, including expired ones, as
+    # occupied. They neither rewrite the board nor flip rows in memory.
+    if not args.read_only:
+        now = time.time()
+        released = []
+        for n, c in rows.items():
+            if c[1] != "已预占":
+                continue
+            m_ttl = re.search(r"TTL ([0-9.]+)s", c[4] or "")
+            ttl = float(m_ttl.group(1)) if m_ttl else args.ttl
+            if now - _parse_ts(c[3]) > ttl:
+                c[1] = "空闲"
+                c[3] = time.strftime("%Y-%m-%d %H:%M")
+                # TTL 自动释放不属于完成工作：保留既有 done= 片段，不刷新为 now
+                c[4] = _compose_note("（预占超时自动释放）", _extract_done(c[4]))
+                released.append(n)
+        if released:
+            save(r, rows)
     q_owners = _queue_owners()
     matched = []
     fallback = []
@@ -846,10 +856,16 @@ if __name__ == '__main__':
             sys.exit(2)
     else:
         roles_dir = default_roles
+    # Strict read-only pick does not create/acquire a lock file.
+    if a_probe and a_probe[0] == 'pick' and '--read-only' in a_probe:
+        main()
+        sys.exit(0)
     # set/pick mutate rows, so their whole transaction needs an exclusive lock.
     # O120: claim 自持锁（--wait 轮询须在重试间释放锁），入口完全不加锁
     #（外层即便共享锁也会与内部排他锁同进程自死锁）。
     if args and args[0] == 'claim':
+        main()
+    elif args and args[0] == 'pick' and '--read-only' in args:
         main()
     else:
         with board_lock(roles_dir, exclusive=bool(args and args[0] in ('set', 'pick'))):

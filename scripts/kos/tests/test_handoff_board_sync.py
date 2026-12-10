@@ -102,6 +102,14 @@ class HandoffBoardSyncTests(unittest.TestCase):
         ], env=env)
         return result, argv_out
 
+    def test_final_reports_both_boards_and_selected_path(self):
+        roles = self._board("| Lucy | 空闲 | TASK-1 | 2026-11-23 01:00 | |\n")
+        (self.root / "BOARD.md").write_text("legacy board\n", encoding="utf-8")
+        result, _ = self._final(self._report("Jack（PM）"), roles, self._stub())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("检测到两份看板", result.stderr)
+        self.assertIn(str(roles / "BOARD.md"), result.stderr)
+
     def test_busy_named_reviewer_is_reassigned_to_idle_peer(self):
         roles = self._board("| Maya | 工作中 | TASK-1 | 2026-11-23 01:00 | |\n")
         result, argv_out = self._final(

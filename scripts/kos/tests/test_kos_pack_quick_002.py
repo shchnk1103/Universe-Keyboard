@@ -121,6 +121,61 @@ class KosPackQuickTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, "%s: %s" % (kind, r.stdout + r.stderr))
             self.assertIn("`%s`" % expected[kind], out.read_text(encoding="utf-8"))
 
+    def test_dry_run_uses_only_read_only_pick_for_both_roles(self) -> None:
+        self.stub.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "path = sys.argv[0] + '.calls.json'\n"
+            "calls = json.load(open(path)) if __import__('os').path.exists(path) else []\n"
+            "calls.append(sys.argv[1:])\n"
+            "open(path, 'w').write(json.dumps(calls))\n"
+            "print('PICK [Executor（代码）]: Quinn（Executor（代码） | 上次：从未记录 -）')\n",
+            encoding="utf-8")
+        r = self._run(self._quick_args("code-fix") + ["--dry-run", "--preflight-out",
+                                                       str(self.root / "pf.md")])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        calls = json.loads(Path(str(self.stub) + ".calls.json").read_text())
+        self.assertGreaterEqual(len(calls), 2, calls)
+        for args in calls:
+            self.assertIn("--read-only", args)
+            self.assertNotIn("--reserve", args)
+        self.assertIn("```text", r.stdout)
+
+    def test_pack_command_still_reserves_without_dry_run_attribute(self) -> None:
+        # pack has no --dry-run flag. Reading a.dry_run there used to crash
+        # before any pick, so this must reach the board tool and reserve.
+        self.stub.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "path = sys.argv[0] + '.calls.json'\n"
+            "calls = json.load(open(path)) if __import__('os').path.exists(path) else []\n"
+            "calls.append(sys.argv[1:])\n"
+            "open(path, 'w').write(json.dumps(calls))\n"
+            "print('PICK [Executor（代码）]: Quinn（Executor（代码） | 上次：从未记录 -）')\n",
+            encoding="utf-8")
+        r = self._run([
+            "pack",
+            "--task", "KOS-QUICK-001",
+            "--role", "Lucy（Executor（代码））",
+            "--grade", "code-fix",
+            "--title", "Pack still reserves",
+            "--branch", "feat/quick-demo",
+            "--wt", WT,
+            "--out", str(self.out),
+            "--input", str(self.a),
+            "--allow", "scripts/kos/kos_demo.py",
+            "--step", "让 demo 命令能一键出包",
+            "--board-tool", str(self.stub),
+            "--board-role", "code",
+            "--no-lint",
+        ])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("dry_run", r.stderr)
+        calls = json.loads(Path(str(self.stub) + ".calls.json").read_text())
+        self.assertTrue(calls, calls)
+        self.assertIn("--reserve", calls[0])
+        self.assertNotIn("--read-only", calls[0])
+
     def test_quick_preflight_freezes_exec_package_hash(self) -> None:
         pf = self.root / "preflight-quick.md"
         r = self._run(self._quick_args("code-fix") + ["--preflight-out", str(pf)])

@@ -118,6 +118,26 @@ class KosWatchCollectTests(unittest.TestCase):
         self.assertNotIn("awaiting-relay", items[0]["reasons"])
         self.assertEqual(items[0]["status"], "FAIL")
 
+    def test_current_task_busy_after_its_report_skips_idle_newer_report_alert(self) -> None:
+        task = self.root / "T-CURRENT"
+        report_epoch = self.now - 600
+        _write_report(task / "reports" / "quality-r1.md", "FAIL", report_epoch)
+        # A newer packet means the report is no longer the latest action, so
+        # awaiting-relay stays quiet and only the board-idle rule is under test.
+        _touch(task / "instructions" / "packet.md", report_epoch + 60)
+        roles = self.root / "roles"
+        roles.mkdir()
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(report_epoch - 60))
+        idle_stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(report_epoch - 3600))
+        (roles / "BOARD.md").write_text(
+            _board_text([
+                ("Lucy", "空闲", "T-CURRENT", idle_stamp),
+                ("Cole", "工作中", "T-CURRENT", stamp),
+            ]), encoding="utf-8")
+        items = self._watch().collect(
+            str(self.root), roles_dir=str(roles), include_all=True, now=self.now)
+        self.assertEqual(items, [])
+
     def test_board_busy_row_and_stale_report_not_flagged(self) -> None:
         task = self.root / "T-D"
         old = self.now - 9000
