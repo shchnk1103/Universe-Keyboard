@@ -419,8 +419,8 @@ extension KeyboardController {
         return effects
     }
 
-    /// 单数字段的 letterPrefix 点选：字母替换没有被引擎精确收下时，
-    /// 把会话恢复成原来的数字串，并在保留的同键候选上标出选中项。
+    /// 单字母 letterPrefix 点选或「选拼音」循环：字母替换没有被引擎精确收下时，
+    /// 把会话恢复成对应的数字串，并在保留的单键或当前焦点候选集上标出选中项。
     /// 不走 canConfirmAndAdvance，因此不会把单字母当成音节确认。
     private func adoptUnrefinedSingleDigitLetterPrefix(
         _ path: T9PinyinPath,
@@ -430,28 +430,43 @@ extension KeyboardController {
         preservingVisibleRemainder: String?,
         autoAdvance: Bool
     ) -> Bool {
-        // 选拼音失败必须走原来的回滚，不能把没选中的字母锁上去。
-        guard autoAdvance else { return false }
         guard path.kind == .letterPrefix, path.displayText.count == 1 else { return false }
-        guard previousPathState.retainedChoiceSourceRawInput != nil,
-            previousPathState.compactPaths.contains(where: { $0.displayText == path.displayText })
-        else { return false }
-        // 只覆盖「当前焦点就是这一位数字」的点选。多位前缀锁定走原来的成功路径。
+        let retainsSingleDigit =
+            previousPathState.retainedChoiceSourceRawInput != nil
+            && previousPathState.compactPaths.contains(where: { $0.displayText == path.displayText })
+        let retainsSegmentFocus = !autoAdvance && isFocusedSegmentChoice(path, in: previousPathState)
+        guard retainsSingleDigit || retainsSegmentFocus else { return false }
+        // 只覆盖「当前焦点就是这一位数字」的点选，或「选拼音」循环到单字母。
+        // 多位前缀直接点选走原来的锁定路径。
         guard !autoAdvance || !canConfirmAndAdvance(path, in: previousPathState) else {
             return false
         }
 
-        let restored = engine.replaceInput(previousRaw)
+        let targetRaw: String
+        if retainsSegmentFocus,
+            let sourceRaw = previousPathState.segmentSourceDigits ?? Optional(previousRaw),
+            let digitRaw = T9PinyinPathExtractor.digitReplacement(for: path, sourceRaw: sourceRaw)
+        {
+            targetRaw = digitRaw
+        } else {
+            targetRaw = previousRaw
+        }
+
+        let restored = engine.replaceInput(targetRaw)
         let restoredIdentity = T9PinyinPathExtractor.normalizeRawIdentity(restored.rawInput)
-        let previousIdentity = T9PinyinPathExtractor.normalizeRawIdentity(previousRaw)
+        let targetIdentity = T9PinyinPathExtractor.normalizeRawIdentity(targetRaw)
         let committed = restored.committedText ?? ""
         guard !restoredIdentity.isEmpty,
-            restoredIdentity == previousIdentity,
+            restoredIdentity == targetIdentity,
             committed.isEmpty
         else { return false }
 
         applyRimeOutput(augmentRimeOutputIfNeeded(restored))
-        restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
+        if retainsSingleDigit {
+            restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
+        } else {
+            restoreSegmentFocusSnapshot(previousPathState, selectedPath: path)
+        }
         state.t9PinyinPathState.lockedLetterPrefix = nil
         state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
         applySelectedT9PinyinPathDisplay(
