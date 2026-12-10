@@ -20,9 +20,33 @@ final public class PastePreviewView: UIControl {
     /// PB-013 关闭按钮动作回调：由控制器写入 closed 抑制并收栏（不粘贴）。
     public var onClose: (() -> Void)?
 
-    public init(summary: String, isLink: Bool) {
+    /// PASTE-BAR-B-CODE-001：中性未读入口。不显示任何剪贴板内容，只提示
+    /// 「点按粘贴」；点按后由会话执行本外观唯一一次显式读取。
+    public static func makeNeutralEntry() -> PastePreviewView {
+        let view = PastePreviewView(
+            summary: String(localized: "点按粘贴"),
+            isLink: false,
+            detail: String(localized: "读取剪贴板内容"),
+            showsClose: false,
+            identifier: "keyboard.paste.neutral"
+        )
+        view.accessibilityLabel = String(localized: "点按粘贴")
+        return view
+    }
+
+    public convenience init(summary: String, isLink: Bool) {
+        self.init(
+            summary: summary,
+            isLink: isLink,
+            detail: isLink ? String(localized: "点按粘贴链接") : String(localized: "点按粘贴"),
+            showsClose: true,
+            identifier: "keyboard.paste.preview"
+        )
+    }
+
+    private init(summary: String, isLink: Bool, detail: String, showsClose: Bool, identifier: String) {
         super.init(frame: .zero)
-        accessibilityIdentifier = "keyboard.paste.preview"
+        accessibilityIdentifier = identifier
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityLabel = "粘贴，\(summary)"
@@ -32,7 +56,7 @@ final public class PastePreviewView: UIControl {
         image.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17)
         titleLabel.text = summary
         titleLabel.textColor = .label
-        summaryLabel.text = isLink ? "点按粘贴链接" : "点按粘贴"
+        summaryLabel.text = detail
         updateFonts()
         summaryLabel.textColor = KeyboardDesignTokens.CandidateActionAppearance.symbolColor
         summaryLabel.lineBreakMode = .byTruncatingTail
@@ -44,6 +68,8 @@ final public class PastePreviewView: UIControl {
             UIImage.SymbolConfiguration(pointSize: CloseTarget.glyphPointSize, weight: .medium),
             forImageIn: .normal)
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        closeButton.isHidden = !showsClose
+        closeButton.isAccessibilityElement = showsClose
         let stack = UIStackView(arrangedSubviews: [titleLabel, summaryLabel])
         stack.axis = .vertical
         stack.spacing = 0

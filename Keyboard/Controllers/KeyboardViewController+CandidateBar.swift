@@ -408,7 +408,11 @@ extension KeyboardViewController {
         } else if let bar {
             pasteSession.startPreviewIfNeeded()
             switch pasteSession.preview {
-            case .notRead, .reading, .unavailable:
+            case .notRead:
+                // PASTE-BAR-B-CODE-001: neutral entry only. Nothing has been
+                // read and nothing persisted; tapping is the one explicit read.
+                installPasteNeutralEntryIfNeeded(bar)
+            case .reading, .unavailable:
                 (pastePreviewView?.superview as? CandidateBarView)?.clearPasteContent()
                 pastePreviewView = nil
             case .suppressed:
@@ -474,6 +478,20 @@ extension KeyboardViewController {
         let failure =
             pasteSession.pasteFailureVisible ? NSLocalizedString("无法粘贴纯文本", comment: "Keyboard extension UI copy") : nil
         bar?.setPasteFailureNotice(failure)
+    }
+
+    /// 中性入口只在「本外观尚未读取」时出现；它不携带任何剪贴板内容。
+    private func installPasteNeutralEntryIfNeeded(_ bar: CandidateBarView) {
+        if pastePreviewView?.superview === bar { return }
+        let entry = PastePreviewView.makeNeutralEntry()
+        entry.addTarget(self, action: #selector(pasteNeutralEntryTapped), for: .touchUpInside)
+        bar.setPasteContent(entry)
+        pastePreviewView = entry
+    }
+
+    @objc private func pasteNeutralEntryTapped() {
+        pasteSession.requestExplicitLoad()
+        refreshPasteToolbar()
     }
 
     @objc private func pastePreviewTapped() {

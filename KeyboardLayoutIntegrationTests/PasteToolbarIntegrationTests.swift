@@ -61,6 +61,10 @@ nonisolated final class PasteToolbarIntegrationTests: XCTestCase {
         let sut = await owner(reader: reader)
         let baseline = reader.count
         sut.handleKeyboardDidAppear()
+        // PASTE-BAR-B-CODE-001: each appearance exposes the neutral entry; the
+        // user tap is the one read. Same generation ⇒ still one read.
+        sut.pasteSession.requestExplicitLoad()
+        sut.refreshPasteToolbar()
         for _ in 0..<100 where reader.count < baseline + 1 { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(reader.count, baseline + 1)
         sut.refreshPasteToolbar()
@@ -69,6 +73,8 @@ nonisolated final class PasteToolbarIntegrationTests: XCTestCase {
         XCTAssertEqual(reader.count, baseline + 1)
         sut.viewWillDisappear(false)
         sut.handleKeyboardDidAppear()
+        sut.pasteSession.requestExplicitLoad()
+        sut.refreshPasteToolbar()
         for _ in 0..<100 where reader.count < baseline + 2 { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(reader.count, baseline + 2)
     }

@@ -72,6 +72,11 @@ final class KeyAccessibilityContractTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let keyboard = root.appendingPathComponent("Keyboard")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: keyboard, includingPropertiesForKeys: nil))
+        // PASTE-BAR-B-CODE-001: the encrypted preview store is the second, explicit
+        // exception for `FileManager`; it may never touch the pasteboard.
+        let fileManagerAllowed: Set<String> = [
+            "ClipboardPreviewReader.swift", "PastePreviewPersistence.swift",
+        ]
         for case let file as URL in files where ["swift", "m"].contains(file.pathExtension) {
             let source = try String(contentsOf: file, encoding: .utf8)
             if file.lastPathComponent != "ClipboardPreviewReader.swift" {
@@ -80,6 +85,19 @@ final class KeyAccessibilityContractTests: XCTestCase {
                 for forbidden in ["Logger", "print(", "UserDefaults", "FileManager", "App Group"] {
                     XCTAssertFalse(source.contains(forbidden), "Forbidden reader dependency: \(forbidden)")
                 }
+            }
+            if file.lastPathComponent == "PastePreviewPersistence.swift" {
+                XCTAssertFalse(source.contains("UIPasteboard"), file.path)
+                XCTAssertFalse(source.contains("UIPasteControl"), file.path)
+            }
+            // Scope: inside Keyboard/Services only the reader and the encrypted
+            // store may use FileManager (other controllers already did before
+            // this packet).
+            if file.deletingLastPathComponent().lastPathComponent == "Services",
+                !fileManagerAllowed.contains(file.lastPathComponent)
+            {
+                XCTAssertFalse(
+                    source.contains("FileManager"), "FileManager belongs to the two allowed services: \(file.path)")
             }
             XCTAssertFalse(source.contains("UIPasteControl"), file.path)
             if file.lastPathComponent != "UITextDocumentProxyAdapter.swift" {
@@ -94,12 +112,15 @@ final class KeyAccessibilityContractTests: XCTestCase {
         let settings = try sourceFile("Universe Keyboard/Views/Settings/SettingsTab.swift")
         XCTAssertTrue(settings.contains("显示剪贴板预览"))
         XCTAssertTrue(settings.contains("关闭时不读取，也不触发系统弹窗，键盘上不显示粘贴条，也不能从键盘粘贴。"))
-        XCTAssertTrue(settings.contains("粘贴需要系统完全访问。开关和完全访问都开启时，键盘会读取剪贴板文字用于预览，"))
-        XCTAssertTrue(settings.contains("只保存在内存里，不上传。未开启时键盘不显示粘贴条，打字不受影响。"))
+        XCTAssertTrue(settings.contains("粘贴需要系统完全访问。开关和完全访问都开启时，键盘只在你点按「点按粘贴」时读取一次剪贴板，"))
+        XCTAssertTrue(settings.contains("之后同一内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。"))
+        XCTAssertTrue(settings.contains("打开系统设置"))
         XCTAssertFalse(settings.contains("开启开关也不会在未点按粘贴时读取剪贴板"))
         let privacy = try sourceFile("docs/PRIVACY_POLICY.md")
         XCTAssertTrue(privacy.contains("The keyboard reads clipboard text only when both Full Access"))
-        XCTAssertFalse(privacy.contains("Clipboard content is read only after the user taps Paste"))
+        XCTAssertTrue(privacy.contains("Clipboard content is read only after the user taps Paste"))
+        XCTAssertTrue(privacy.contains("stored encrypted on this device"))
+        XCTAssertTrue(privacy.contains("after ten minutes"))
     }
 
     private func sourceFile(_ relativePath: String) throws -> String {

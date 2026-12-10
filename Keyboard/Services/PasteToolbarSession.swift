@@ -67,14 +67,44 @@ final class PasteToolbarSession {
     private var lastReadResult: ClipboardPreviewResult?
     /// PB-013 Level 0 持久抑制注入点（App Group 默认由 KeyboardViewController 装配）。
     var suppressStore: any PastePreviewSuppressStoring = PastePreviewSuppressStore(defaults: nil)
+    /// PASTE-BAR-B-CODE-001 K1：密文持久化注入点（App Group 默认由 KeyboardViewController 装配）。
+    var previewPersistence: any PastePreviewPersisting = NoopPastePreviewPersistence()
+    /// 本外观内是否已由用户显式点按「点按粘贴」。只有它为真才允许整读，
+    /// 新进程出现时不再自动读剪贴板。
+    private var explicitLoadRequested = false
 
     /// 新的一次出现重新武装显示与读取资格。
     func noteAppearance() {
         resetPreview()
+        explicitLoadRequested = false
         deniedThisAppearance = false
         presentation = .armed
         generation += 1
         pendingReturn = false
+        hydratePersistedPreview()
+    }
+
+    /// PASTE-BAR-B-CODE-001：出现时只读密文记录，绝不触碰剪贴板。
+    /// - ready 且在 TTL 内 → 直接展示（origin 为持久化，不再整读）；
+    /// - dismissed/pasted 或 changeCount 已被抑制 → `.suppressed`；
+    /// - 过期 → 删除记录，保持 `.notRead`（中性入口）。
+    private func hydratePersistedPreview() {
+        let hydrated = previewPersistence.hydrate(
+            now: Date(),
+            suppressedChangeCount: suppressStore.suppressedCount()
+        )
+        switch hydrated {
+        case .none:
+            break
+        case .suppressed:
+            preview = .suppressed
+        case .ready(let changeCount, let text, _):
+            let result = ClipboardPreviewFormatter.makeResult(text)
+            guard Self.isCacheableResult(result) else { return }
+            lastReadChangeCount = changeCount
+            lastReadResult = result
+            preview = .ready(result)
+        }
     }
 
     /// 询问未结束时保留当前代；普通 resign 等待返回后重新武装。
@@ -155,7 +185,10 @@ final class PasteToolbarSession {
             // PB-013 Level 0：粘贴成功后抑制当前 changeCount（after 缓存缺失时补采样一次），
             // 此后同 changeCount 的任何出现都命中 Level 0，不再显示预览。
             let suppressedCount = lastReadChangeCount ?? previewReader.changeCount()
-            if let suppressedCount { suppressStore.suppress(suppressedCount, reason: .pasted) }
+            if let suppressedCount {
+                suppressStore.suppress(suppressedCount, reason: .pasted)
+                previewPersistence.markPasted(changeCount: suppressedCount, now: Date())
+            }
         }
         onPresentationChanged()
     }
@@ -165,7 +198,10 @@ final class PasteToolbarSession {
     func closePreview() {
         if previewWasShown {
             let suppressedCount = lastReadChangeCount ?? previewReader.changeCount()
-            if let suppressedCount { suppressStore.suppress(suppressedCount, reason: .closed) }
+            if let suppressedCount {
+                suppressStore.suppress(suppressedCount, reason: .closed)
+                previewPersistence.markDismissed(changeCount: suppressedCount, now: Date())
+            }
         }
         discardPreview()
         onPresentationChanged()
@@ -186,10 +222,24 @@ final class PasteToolbarSession {
 
     /// 五道门（含 `probeSwitchEnabled && probeFullAccess`）先于一切访问：开关或完全访问关闭时
     /// 连 changeCount 采样都不发生，零访问不变量（PB-013）。
+    /// 用户点按中性入口：这是本外观唯一允许整读的入口。
+    func requestExplicitLoad() {
+        guard presentation == .armed, preview == .notRead, isEligible(),
+            probeSwitchEnabled(), probeFullAccess()
+        else { return }
+        explicitLoadRequested = true
+        // Reuse the full appearance logic (probe / in-process cache / plan B)
+        // so the explicit tap only *authorizes* the read, it does not replace it.
+        startPreviewIfNeeded()
+    }
+
     func startPreviewIfNeeded() {
         guard preview == .notRead, presentation == .armed, isEligible(),
             probeSwitchEnabled(), probeFullAccess()
         else { return }
+        // 新进程不再自动整读：没有显式点按就停在 .notRead，由中性入口占位。
+        guard explicitLoadRequested else { return }
+        explicitLoadRequested = false
         // late 预览实验路径保持旧 before/after 采样语义，跳过 probe；方案 B 走整读 + 缓存复用。
         if probeEnabled && !latePreviewEnabled {
             startProbePhase()
@@ -355,6 +405,9 @@ final class PasteToolbarSession {
         if Self.isCacheableResult(pending.result), let before = pending.before, before == pending.after {
             lastReadChangeCount = before
             lastReadResult = pending.result
+            if case .text(let full, _, _) = pending.result {
+                previewPersistence.persistReady(changeCount: before, text: full, now: Date())
+            }
             // PB-013 Level 0（方案 B 整读补口）：本进程缓存为空（如跨进程粘贴/关闭残留）时，
             // probe 与缓存路径都拦不住整读；稳定样本 changeCount 命中持久抑制则不展示——
             // 改置 .suppressed，与 probe 路径 Level 0 语义一致。复用本次整读已采样的 before，
