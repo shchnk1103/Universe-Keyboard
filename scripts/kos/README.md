@@ -229,13 +229,13 @@ python3 -B scripts/kos/kos-pkg-lint.py --start <40位起点SHA> --prev /path/to/
 - **退出码：** 0 无错误（可有提示）；1 有错误。
 - **环境变量：** 派生了 `KOS_HOME` / `KOS_PROJECT` 根目录变量，但当前实现未使用。
 
-### kos-block.sh：生成参数文件与五行派发块
+### kos-block.sh：生成参数文件与七行派发块
 
 ```bash
-bash scripts/kos/kos-block.sh "角色名" "步骤说明" /path/to/task-package.md /path/to/params.txt /path/to/next-block.txt --next "下一步：…" key=value
+bash scripts/kos/kos-block.sh "角色名" "步骤说明" /path/to/task-package.md /path/to/params.txt /path/to/next-block.txt --print --next "下一步：…" key=value
 ```
 
-- **作用：** 实测 SHA-256，写出参数文件与五行派发块；`*_path` 键自动带哈希。**角色先过词表**（`kos_roles.py validate --allow-member`）：正名（`Quality`、`Executor（代码）`）与执行人本名放行，部门池名、职务别名、`Quality 部门` 这类串在写任何文件之前就退出 2，文案给出正名与名册行；`KOS_ROLE_VOCAB_WARN=1` 时降级为告警继续。默认拒绝覆盖已存在输出；`KOS_BLOCK_FORCE=1` 才允许。可选 `--queue-id <ID>` 与 `--queue-why <REASON>` 在写出文件前调用 `kos-q.py gate`；`KOS_Q_GATE=1` 且传了 `--task-id`、未显式传 `--queue-id` 时，用任务 ID 做同一校验。校验失败按 gate 的原退出码退出，不写输出文件。可重复 `--resource sim|main`，可选 `--session <会话>`。未传 `--resource` 时不访问锁目录，行为与原来一致。传入任一 `--resource` 时，queue 门禁通过后、调用 `acquire` 之前，先确认包文件和所有非空 `*_path` 都存在；任一缺失则退出 2，不调用 `acquire`，也不写派发文件。然后 `--task-id` 为空则退出 2；否则调用 `kos-lock.py acquire --task "$task_id" --session "$session_val"`，资源名跟在后面。`$session_val` 优先用 `--session`，否则 `--role`，再否则 `block`。`acquire` 非零（非法资源退出 2，冲突退出 4）时原样退出，不写派发文件。多资源在同一次 acquire 里处理，任一冲突不留半把锁。
+- **作用：** 实测 SHA-256，写出参数文件与七行派发块（五行正文 + 两行领牌/交牌尾注，尾注由 `kos_handoff.format_dispatch_block` 自动追加，不可手删）；`--print` 把块文件全文原样打到 stdout（写文件提示改走 stderr），供直接粘贴，禁止手抄；`*_path` 键自动带哈希。**角色先过词表**（`kos_roles.py validate --allow-member`）：正名（`Quality`、`Executor（代码）`）与执行人本名放行，部门池名、职务别名、`Quality 部门` 这类串在写任何文件之前就退出 2，文案给出正名与名册行；`KOS_ROLE_VOCAB_WARN=1` 时降级为告警继续。默认拒绝覆盖已存在输出；`KOS_BLOCK_FORCE=1` 才允许。可选 `--queue-id <ID>` 与 `--queue-why <REASON>` 在写出文件前调用 `kos-q.py gate`；`KOS_Q_GATE=1` 且传了 `--task-id`、未显式传 `--queue-id` 时，用任务 ID 做同一校验。校验失败按 gate 的原退出码退出，不写输出文件。可重复 `--resource sim|main`，可选 `--session <会话>`。未传 `--resource` 时不访问锁目录，行为与原来一致。传入任一 `--resource` 时，queue 门禁通过后、调用 `acquire` 之前，先确认包文件和所有非空 `*_path` 都存在；任一缺失则退出 2，不调用 `acquire`，也不写派发文件。然后 `--task-id` 为空则退出 2；否则调用 `kos-lock.py acquire --task "$task_id" --session "$session_val"`，资源名跟在后面。`$session_val` 优先用 `--session`，否则 `--role`，再否则 `block`。`acquire` 非零（非法资源退出 2，冲突退出 4）时原样退出，不写派发文件。多资源在同一次 acquire 里处理，任一冲突不留半把锁。
 - **退出码：** 0 成功；2 角色不是名册正名、包/路径不存在、队列未登记、资源非法，或启用 `--resource` 但缺 `--task-id`；3 输出已存在且未设 force，或队列越序且未给理由；4 资源被其他任务占用。
 - **环境变量：** 读 `KOS_BLOCK_FORCE`、`KOS_Q_GATE` 与 `KOS_ROLE_VOCAB_WARN`；队列与锁目录由 `kos-q.py` / `kos-lock.py` 按 `KOS_QUEUE_ROOT` / `KOS_HOME` / `KOS_PROJECT` 解析，名册由 `KOS_ROSTER` / `KOS_HOME` 解析。有可执行位。
 - **KOS-TASK-STATE-VIEW-001 起 fail-closed：** 出现任一派发参数（`--task-id` / `--active-step` / `--auth-path`）却没给 `--task-dir` 时，直接退出 2 并打印 `STOPPED: dispatch requires --task-dir (<任务目录>)；否则 CURRENT 不会被写`——宁可不出块，也不出一个不写 CURRENT 的派发块（那种块之后会被 `kos-state.py` 判成 `STALE no-current`）。不带任何派发参数的老用法照旧工作。
