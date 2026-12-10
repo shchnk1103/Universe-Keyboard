@@ -94,9 +94,7 @@ public protocol KeyboardAppearanceTerminationStore: AnyObject, Sendable {
 
 /// PERF-107-IOS17-P0-FIX-001 (P0-b): in-memory store, used by tests and as
 /// the fallback when the App Group suite is unavailable.
-public final class InMemoryKeyboardAppearanceTerminationStore: KeyboardAppearanceTerminationStore,
-    @unchecked Sendable
-{
+public final class InMemoryKeyboardAppearanceTerminationStore: KeyboardAppearanceTerminationStore {
     private let lock = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
 
     public init() {}
@@ -124,7 +122,7 @@ public let keyboardAppearanceProcessStartUptime = ProcessInfo.processInfo.system
 /// the main actor). All state is confined to one lock, and the store writes
 /// are individually atomic, so a concurrent `deinit` and `viewWillDisappear`
 /// cannot interleave into a torn record.
-public final class KeyboardAppearanceTerminationMarker: @unchecked Sendable {
+public final class KeyboardAppearanceTerminationMarker: Sendable {
     /// The App Group key that holds the last record.
     public static let storageKey = "keyboard_appearance_termination_record"
 
@@ -139,9 +137,9 @@ public final class KeyboardAppearanceTerminationMarker: @unchecked Sendable {
     /// suite is unavailable, so the caller can degrade to "no visibility"
     /// instead of failing the keyboard.
     public static func makeAppGroupMarker(suiteName: String) -> KeyboardAppearanceTerminationMarker? {
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return nil }
+        guard UserDefaults(suiteName: suiteName) != nil else { return nil }
         return KeyboardAppearanceTerminationMarker(
-            store: UserDefaultsKeyboardAppearanceTerminationStore(defaults: defaults))
+            store: UserDefaultsKeyboardAppearanceTerminationStore(suiteName: suiteName))
     }
 
     /// Records that the extension became visible.
@@ -242,19 +240,25 @@ public final class KeyboardAppearanceTerminationMarker: @unchecked Sendable {
 
 /// `UserDefaults`-backed store for the marker.
 public final class UserDefaultsKeyboardAppearanceTerminationStore:
-    KeyboardAppearanceTerminationStore, @unchecked Sendable
+    KeyboardAppearanceTerminationStore
 {
-    private let defaults: UserDefaults
+    /// Only the suite name is stored: it is a `String` (Sendable), while the
+    /// `UserDefaults` instance itself is a thread-safe but non-`Sendable`
+    /// reference. The marker writes at appearance boundaries, so creating the
+    /// handle per access is negligible and keeps the class genuinely `Sendable`.
+    private let suiteName: String
 
-    public init(defaults: UserDefaults) {
-        self.defaults = defaults
+    public init(suiteName: String) {
+        self.suiteName = suiteName
     }
 
+    private var defaults: UserDefaults? { UserDefaults(suiteName: suiteName) }
+
     public func string(forKey key: String) -> String? {
-        defaults.string(forKey: key)
+        defaults?.string(forKey: key)
     }
 
     public func set(_ value: String?, forKey key: String) {
-        defaults.set(value, forKey: key)
+        defaults?.set(value, forKey: key)
     }
 }
