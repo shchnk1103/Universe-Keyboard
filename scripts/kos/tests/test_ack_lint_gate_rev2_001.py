@@ -39,7 +39,7 @@ PY = sys.executable
 # 因此不需要真实任务包。
 # 第二行署名必须与看板行的名字一致：转发器就是靠它定位要代还的牌子。
 CLEAN_BODY = (
-    "DONE\nIvy（Executor（代码））\n\n## 结论\n\n正文。\n\n"
+    "DONE\nIvy (Executor); runtime identity: Codex\n\n## 结论\n\n正文。\n\n"
     "已交牌\n"
     "NEXT-HANDOFF: next_role=Jack（PM） ; packet_type=none ; "
     "input=NO-SUCH-TASK/instructions/code-r1.md+" + "0" * 64 + "\n"
@@ -216,7 +216,7 @@ class LintedFreezeRecordTests(_Sandbox):
     def test_failing_report_message_differs_from_missing_tool(self) -> None:
         """两条失败路径的文案必须可区分：别把安装错误说成报告问题。"""
         report = self.write_report("TASK-REV2-DIRTY",
-                                   "DONE\n署名（Executor（代码））\n\n正文，无交牌行。\n")
+                                   "DONE\nSigner (Executor); runtime identity: Codex\n\n正文，无交牌行。\n")
         proc = self.run_poll("ack", str(report))
         self.assertEqual(proc.returncode, 1)
         self.assertIn("report fails lint", proc.stderr)

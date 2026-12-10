@@ -25,10 +25,10 @@ TOOL = Path(os.environ.get("KOS_TEST_PM_POLL_TOOL", str(KOS / "kos-pm-poll.py"))
 
 # 有效但「脏」的终态报告：缺本人交牌收尾行（R4）——sandbox 内无 REPORT_ACK.json，
 # R5 尾注按 grandfather 跳过，因此 R4 是唯一稳定触发项，正好用来验门禁。
-DIRTY_BODY = "DONE\n署名（Executor（代码））\n\n## 结论\n\n正文，无交牌行。\n"
+DIRTY_BODY = "DONE\nSigner (Executor); runtime identity: Codex\n\n## 结论\n\n正文，无交牌行。\n"
 # 干净报告：补齐本人交牌收尾行；附一个格式合法的 NEXT-HANDOFF 尾注（更贴近真实）。
 CLEAN_BODY = (
-    "DONE\n署名（Executor（代码））\n\n## 结论\n\n正文。\n\n"
+    "DONE\nSigner (Executor); runtime identity: Codex\n\n## 结论\n\n正文。\n\n"
     "已交牌\n"
     "NEXT-HANDOFF: next_role=Jack（PM） ; packet_type=none ; "
     "input=KOS-ACK-LINT-GATE-001/instructions/code-r1.md+" + "0" * 64 + "\n"

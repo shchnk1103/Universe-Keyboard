@@ -205,7 +205,7 @@ class RelayExecUnifiedBlockTests(_RosterEnvMixin):
                              "- **包头档位**：`code-fix`\n"
                              "- **复核重点**：\n  1. 检查。\n")
         self.report = _write(self.root / "precheck.md",
-                             "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+                             "PASS\nPete (Preflight); runtime identity: Codex\n跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                              "看板角色：Pete 已交卸。\n")  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
         self.verify_ok = _write(self.root / "verify_ok.py", "import sys\nsys.exit(0)\n")
         self.lint_ok = _write(self.root / "lint_ok.py", "import sys\nsys.exit(0)\n")
@@ -273,7 +273,7 @@ class RelayQualityUnifiedBlockTests(_RosterEnvMixin):
                              "Executor（代码）；你不是 PM\n\n# 任务包：示例\n\n"
                              "- **包头档位**：`code-fix`\n- **复核重点**：\n  1. 检查一切。\n")
         self.report = _write(self.root / "exec.md",
-                             "DONE\nNick（Executor（代码））；运行时身份 Codex。\n"
+                             "DONE\nNick (Executor); runtime identity: Codex\n"
                              "看板角色：Nick 已交卸。\n")  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
         self.pick = _write(self.root / "pick_stub.py",
                            "print('PICK [Quality]: Quinn（Quality | 上次：-）')\n")

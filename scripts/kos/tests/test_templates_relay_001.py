@@ -143,7 +143,7 @@ class ReportLintFormatTests(unittest.TestCase):
         return _run([PY, "-I", "-B", str(KOS / "kos-report-lint.py"), str(path), *extra])
 
     def test_done_report_with_all_parts_passes(self):
-        p = self._report("DONE", "Lucy（Executor（代码））；身份。", "Maya（Quality）", "复核", final_block=True)
+        p = self._report("DONE", "Lucy (Executor); runtime identity: Codex", "Maya（Quality）", "复核", final_block=True)
         result = self._lint(p)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout.strip(), "OK")

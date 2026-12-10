@@ -60,7 +60,7 @@ class ReportLintConditionalTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_conditional_ok(self) -> None:
-        p = _write(self.root / "c.md", "CONDITIONAL\n短摘要。\n")
+        p = _write(self.root / "c.md", "CONDITIONAL\nLucy (Executor); runtime identity: Codex\n短摘要。\n")
         r = _run_py("kos-report-lint.py", [str(p)])
         self.assertEqual(r.returncode, 0)
         self.assertEqual(r.stdout.strip(), "OK")

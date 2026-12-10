@@ -42,7 +42,7 @@ def write_report(task: Path, body: str = "1. 某某建议") -> Path:
     (task / "reports").mkdir(parents=True, exist_ok=True)
     report = task / "reports" / "r.md"
     report.write_text(
-        "DONE\nCole\n看板角色：Cole 已交卸。\n\n"
+        "DONE\nCole (Executor); runtime identity: Codex\n看板角色：Cole 已交卸。\n\n"
         "## 观察与改进意见（不影响状态，不在本包范围）\n" + body + "\n",
         encoding="utf-8",
     )

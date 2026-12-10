@@ -66,7 +66,7 @@ def init_repo(tmp: Path, status_line: str, keyboard_values: bool = True):
     git("commit", "-m", "base")
     base = git("rev-parse", "HEAD").stdout.strip()
     report = repo / "report.md"
-    report.write_text(f"{status_line}\nCole（Executor）；运行时身份 Codex。\n"
+    report.write_text(f"{status_line}\nCole (Executor); runtime identity: Codex\n"
                       "看板角色：Cole 已交卸。\n")  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
     git("add", ".")
     git("commit", "-m", "report")

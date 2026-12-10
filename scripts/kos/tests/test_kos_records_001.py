@@ -169,6 +169,18 @@ class FirstAckTests(SandboxCase):
         self.assertEqual(len(lucy["events"]), 1, "不计分也要留事件可对账")
         self.assertEqual(lucy["events"][0]["status"], "STOPPED")
 
+    def test_canonical_ascii_identity_is_recorded(self) -> None:
+        """规范身份行 `Lucy (Executor); runtime identity: Codex` 必须入账。"""
+        body = report_body().replace(
+            "Lucy（Executor（代码））",
+            "Lucy (Executor); runtime identity: Codex",
+            1,
+        )
+        report = self.write_report("T4A", body)
+        self.assertEqual(self.run_poll("ack", str(report),
+                                       "--no-lint-gate").returncode, 0)
+        self.assertEqual(self.read_records()["members"]["Lucy"]["completed"], 1)
+
     def test_unparsable_member_is_skipped_visibly(self) -> None:
         """第 2 行提取不到成员名 ⇒ RECORDS-SKIPPED 警告，ack 照常成功。"""
         body = report_body().replace("Lucy（Executor（代码））\n\n", "", 1)

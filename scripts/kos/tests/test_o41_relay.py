@@ -286,14 +286,14 @@ class O41ClausesAndLintTests(unittest.TestCase):
         self.assertNotEqual(freeze.lint_problems(neither), [])
 
     def test_report_lint_o41_relay_section(self) -> None:
-        no_relay = _write(self.root / "no_relay.md", "DONE\nLucy（Executor）；运行时身份 Test\n摘要。\n")
+        no_relay = _write(self.root / "no_relay.md", "DONE\nLucy (Executor); runtime identity: Test\n摘要。\n")
         r1 = _run_py("kos-report-lint.py", ["--require-o41", str(no_relay)])
         self.assertEqual(r1.returncode, 1)
         self.assertIn("缺少 O41 接力节", r1.stdout)
 
         bad_fail = _write(
             self.root / "bad_fail.md",
-            "BLOCKED\nLucy（Executor）；运行时身份 Test\n\n## 下一站接力（O41）\n- next_role: Quinn\n",
+            "BLOCKED\nLucy (Executor); runtime identity: Test\n\n## 下一站接力（O41）\n- next_role: Quinn\n",
         )
         r2 = _run_py("kos-report-lint.py", ["--require-o41", str(bad_fail)])
         self.assertEqual(r2.returncode, 1)
@@ -301,7 +301,7 @@ class O41ClausesAndLintTests(unittest.TestCase):
 
         ok_done = _write(
             self.root / "ok_done.md",
-            "DONE\nLucy（Executor）；运行时身份 Test\n看板角色：Lucy 已交卸。\n\n## 下一站接力（O41）\n- next_role: Pete（Preflight）\n- next_step: 继续预检\n- 状态：块已生成未派发（待 Human 通知）\n\n```text\n交回：Pete（Preflight）\n事项：继续\n```\n",
+            "DONE\nLucy (Executor); runtime identity: Test\n看板角色：Lucy 已交卸。\n\n## 下一站接力（O41）\n- next_role: Pete（Preflight）\n- next_step: 继续预检\n- 状态：块已生成未派发（待 Human 通知）\n\n```text\n交回：Pete（Preflight）\n事项：继续\n```\n",
         )
         r3 = _run_py("kos-report-lint.py", ["--require-o41", str(ok_done)])
         self.assertEqual(r3.returncode, 0, r3.stdout)
@@ -363,7 +363,7 @@ class O41ActivationGapFixTests(unittest.TestCase):
         cid1 = json.loads(rc.stdout)["claim_id"]
 
         # Normal relay to Pete
-        rep_done = _write(self.task_dir / "rep-done.md", "DONE\nWendy（Executor）；运行时身份 Test\n看板角色：Wendy 已交卸。\n\n## 下一站接力（O41）\n- next_role: Pete\n- next_step: step-2\n\n```text\n交回：Pete\n事项：step-2\n```\n")
+        rep_done = _write(self.task_dir / "rep-done.md", "DONE\nWendy (Executor); runtime identity: Test\n看板角色：Wendy 已交卸。\n\n## 下一站接力（O41）\n- next_role: Pete\n- next_step: step-2\n\n```text\n交回：Pete\n事项：step-2\n```\n")
         r_h1 = _run_py("kos_handoff.py", [
             "handoff", "--task-dir", str(self.task_dir), "--task-id", "TASK-FIX",
             "--expect-rev", "2", "--claim-id", cid1, "--updated-by", "Wendy (Test)",
@@ -389,7 +389,7 @@ class O41ActivationGapFixTests(unittest.TestCase):
         rc2 = _run_py("kos_current.py", ["claim", "--task-dir", str(self.task_dir), "--role", "Preflight", "--claimed-by", "Pete (Test)"])
         self.assertEqual(rc2.returncode, 0, rc2.stderr)
         cid2 = json.loads(rc2.stdout)["claim_id"]
-        rep_blk = _write(self.task_dir / "rep-blk.md", "BLOCKED\nPete（Preflight）；运行时身份 Test\n\n## 下一站接力（O41）\n- next_role: Jack（PM）\n- next_step: 人工处理依赖\n\n```text\n交回：Jack（PM）\n事项：依赖\n```\n")
+        rep_blk = _write(self.task_dir / "rep-blk.md", "BLOCKED\nPete (Preflight); runtime identity: Test\n\n## 下一站接力（O41）\n- next_role: Jack（PM）\n- next_step: 人工处理依赖\n\n```text\n交回：Jack（PM）\n事项：依赖\n```\n")
         r_h2 = _run_py("kos_handoff.py", [
             "handoff", "--task-dir", str(self.task_dir), "--task-id", "TASK-FIX",
             "--expect-rev", "4", "--claim-id", cid2, "--updated-by", "Pete (Test)",
@@ -464,7 +464,7 @@ class O41ActivationGapFixTests(unittest.TestCase):
         self.assertEqual(rc.returncode, 0, rc.stderr)
         cid = json.loads(rc.stdout)["claim_id"]
 
-        rep_term = _write(self.task_dir / "rep-term.md", "DONE\nWendy（Executor）；运行时身份 Test\n看板角色：Wendy 已交卸。\n\n## 下一站接力（O41）\n- next_role: Jack（PM）\n- next_step: 收尾确认\n\n```text\n交回：Jack（PM）\n事项：收尾\n```\n")
+        rep_term = _write(self.task_dir / "rep-term.md", "DONE\nWendy (Executor); runtime identity: Test\n看板角色：Wendy 已交卸。\n\n## 下一站接力（O41）\n- next_role: Jack（PM）\n- next_step: 收尾确认\n\n```text\n交回：Jack（PM）\n事项：收尾\n```\n")
         r_term = _run_py("kos_handoff.py", [
             "handoff", "--task-dir", str(self.task_dir), "--task-id", "TASK-FIX",
             "--expect-rev", "2", "--claim-id", cid, "--updated-by", "Wendy (Term)",
@@ -614,7 +614,7 @@ class RelayQualityTests(unittest.TestCase):
     )
     GOOD_REPORT = (
         "DONE\n"
-        "Cole（Executor）；运行时身份 Codex。\n"
+        "Cole (Executor); runtime identity: Codex\n"
         "看板角色：Cole 已交卸。\n\n"  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
         "## 下一站接力（O41）\n- next_role：Quinn（Quality）\n- next_step：复核实现\n"
         "\n```text\n交回：Quinn（Quality）\n事项：复核\n```\n"
@@ -757,9 +757,9 @@ class RelayExecTests(unittest.TestCase):
     def _stub(self, name, text):
         return _write(self.root / name, text)
 
-    PASS_REPORT = ("PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+    PASS_REPORT = ("PASS\nPete (Preflight); runtime identity: Codex\n跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                    "看板角色：Pete 已交卸。\n")  # KOS-BADGE-FIRST-TOOLIZE-001 R4 收尾行
-    FAIL_REPORT = "FAIL\nPete（Preflight）；运行时身份 Codex。\n"
+    FAIL_REPORT = "FAIL\nPete (Preflight); runtime identity: Codex\n"
     PACKET_CODE = (
         "Executor（代码）；你不是 PM\n\n"
         "# 任务包：示例实现\n\n"
@@ -851,7 +851,7 @@ class RelayExecTests(unittest.TestCase):
 
     def test_missing_independence_declaration_falls_back(self) -> None:
         packet, report, verify_ok, lint_ok = self._fixtures(self.PACKET_CODE)
-        report.write_text("PASS\nPete（Preflight）；运行时身份 Codex。\n看板角色：Pete 已交卸。\n", encoding="utf-8")
+        report.write_text("PASS\nPete (Preflight); runtime identity: Codex\n看板角色：Pete 已交卸。\n", encoding="utf-8")
         result = self._run(packet, report, verify_ok, lint_ok)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("跨会话独立性声明", result.stdout + result.stderr)
@@ -923,7 +923,7 @@ class TierProfileGateTests(unittest.TestCase):
             repo = root / "repo"
             repo.mkdir()
             packet = _write(root / "packet.md", "Executor（代码）；你不是 PM\n\n# 任务包\n\n- **包头档位**：`feature`\n")
-            report = _write(root / "precheck.md", "PASS\nPete（Preflight）；身份。\n看板角色：Pete 已交卸。\n")
+            report = _write(root / "precheck.md", "PASS\nPete (Preflight); runtime identity: Codex\n看板角色：Pete 已交卸。\n")
             ok_stub = _write(root / "ok.py", "import sys\nsys.exit(0)\n")
             args = ["relay-exec", "--report", str(report), "--packet", str(packet),
                     "--base", "x" * 40, "--repo", str(repo),
@@ -939,7 +939,7 @@ class TierProfileGateTests(unittest.TestCase):
             repo = root / "repo"
             repo.mkdir()
             packet = _write(root / "packet.md", "Executor（代码）；你不是 PM\n\n# 任务包\n\n- **包头档位**：`doc-rule`\n")
-            report = _write(root / "report.md", "DONE\nCole（Executor）；身份。\n看板角色：Cole 已交卸。\n")
+            report = _write(root / "report.md", "DONE\nCole (Executor); runtime identity: Codex\n看板角色：Cole 已交卸。\n")
             args = ["relay-quality", "--report", str(report), "--packet", str(packet),
                     "--base", "x" * 40, "--repo", str(repo),
                     "--board", sys.executable, "--board-args", json.dumps([str(root / 'ok.py')]) ]
@@ -982,7 +982,7 @@ class HandoffAutoPickTests(unittest.TestCase):
         return stub
 
     def _report(self, next_role: str = "Quality Reviewer",
-                line2: str = "Lucy（Executor（代码））；运行时身份 Codex。",
+                line2: str = "Lucy (Executor); runtime identity: Codex",
                 status: str = "DONE") -> Path:
         report = self.root / "reports" / "report.md"
         report.parent.mkdir(parents=True, exist_ok=True)
@@ -1138,7 +1138,7 @@ class QualityRelayPackageCompletenessTests(unittest.TestCase):
         report = self.root / "reports" / "report.md"
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(
-            "DONE\nLucy（Executor（代码））；运行时身份 Codex。\n看板角色：Lucy 已交卸。\n\n"
+            "DONE\nLucy (Executor); runtime identity: Codex\n看板角色：Lucy 已交卸。\n\n"
             "## 下一站接力（O41）\n- next_role：Quality Reviewer\n- next_step：复核\n\n"
             "```text\n交回：Quality Reviewer\n事项：复核\n```\n",
             encoding="utf-8")

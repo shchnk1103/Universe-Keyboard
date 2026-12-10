@@ -239,6 +239,18 @@
       "deprecated_names": []
     },
     {
+      "id": "handoff-note",
+      "script": "kos-handoff-note.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": ["task-artifacts"],
+      "mutating_precondition": "Create a new report snapshot without overwriting an existing file",
+      "owner": "executor",
+      "tests": ["scripts/kos/tests/test_handoff_note.py"],
+      "deprecated_names": []
+    },
+    {
       "id": "pkg-lint",
       "script": "kos-pkg-lint.py",
       "kind": "impl",

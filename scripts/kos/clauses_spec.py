@@ -2,6 +2,11 @@
 """Shared KOS O41 clause specifications (Single Source of Truth with docs/kos/pm-packet-clauses.md)."""
 import re
 
+REPORT_IDENTITY_RE = re.compile(
+    r'^([A-Za-z][A-Za-z0-9_]*) \([A-Za-z][A-Za-z0-9 /_-]*\); '
+    r'runtime identity: [A-Za-z][A-Za-z0-9 ._/-]*$'
+)
+
 THREE_LINE_FINAL_LABELS = ("结论：", "下一位交付：", "报告：")
 LEGACY_ONE_SENTENCE_PATTERN = r"最终消息只写一句话"
 

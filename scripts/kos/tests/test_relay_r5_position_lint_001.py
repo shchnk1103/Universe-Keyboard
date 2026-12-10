@@ -58,7 +58,7 @@ def report_text(status="DONE", tail=tail_note(), trailing=()):
     """Terminal report; `trailing` lines are appended AFTER the tail note —
     the exact live-incident shape (NEXT-HANDOFF before the closing lines)."""
     lines = [status,
-             "Cole（Executor（代码）部门）；运行时身份 Codex",
+             "Cole (Executor); runtime identity: Codex",
              "",
              "## 结论",
              "",

@@ -74,7 +74,7 @@ def _load(name, path):
     return module
 
 
-ARCH_BODY = "PASS\nAlex（独立 Architecture 审查）；运行时身份 Codex。\n\n结论：三项设计方向均成立。\n"
+ARCH_BODY = "PASS\nAlex (Architecture); runtime identity: Codex\n\n结论：三项设计方向均成立。\n"
 
 FEATURE_PACKET_TMPL = (
     "Executor（代码）；你不是 PM\n\n"
@@ -132,7 +132,7 @@ class FeatureRelayExecGateTests(_GitRepoMixin, unittest.TestCase):
         self.arch = _write(self.root / "arch-report.md", ARCH_BODY)
         self.packet = _write(self.root / "packet.md",
                              _feature_packet(f"`{self.arch}` SHA-256 `{_sha(self.arch)}`"))
-        self.report = _write(self.root / "precheck.md", "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+        self.report = _write(self.root / "precheck.md", "PASS\nPete (Preflight); runtime identity: Codex\n跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                              "看板角色：Pete 已交卸。\n")
         self.ok_stub = _write(self.root / "ok.py", "import sys\nsys.exit(0)\n")
         self.pick_stub = _write(self.root / "pick.py",
@@ -183,7 +183,7 @@ class FeatureRelayExecGateTests(_GitRepoMixin, unittest.TestCase):
         self._expect_pm(self._run(packet), "SHA-256 mismatch")
 
     def test_non_pass_first_line_falls_back(self) -> None:
-        self.arch.write_text("FAIL\nAlex（独立 Architecture 审查）；身份。\n", encoding="utf-8")
+        self.arch.write_text("FAIL\nAlex (Architecture); runtime identity: Codex\n", encoding="utf-8")
         packet = _write(self.root / "fail-arch.md",
                         _feature_packet(f"`{self.arch}` SHA-256 `{_sha(self.arch)}`"))
         self._expect_pm(self._run(packet), "not PASS")
@@ -206,7 +206,7 @@ class RelayQualityRs2BypassTests(_GitRepoMixin, unittest.TestCase):
         self.repo, self.base = self._init_repo(self.root)
         self.arch = _write(self.root / "arch-report.md", ARCH_BODY)
         self.report = _write(self.root / "report.md",
-                             "DONE\nCole（Executor）；运行时身份 Codex。\n看板角色：Cole 已交卸。\n\n"
+                             "DONE\nCole (Executor); runtime identity: Codex\n看板角色：Cole 已交卸。\n\n"
                              "## 下一站接力（O41）\n- next_role：Quinn（Quality）\n- next_step：复核\n\n"
                              "```text\n交回：Quinn（Quality）\n事项：复核\n```\n")
         self.pick_stub = _write(self.root / "pick.py",
@@ -271,7 +271,7 @@ class DocGradeRegressionTests(_GitRepoMixin, unittest.TestCase):
         self.tmp.cleanup()
 
     def _relay_exec(self, grade: str, packet: Path):
-        report = _write(self.root / "precheck.md", "PASS\nPete（Preflight）；运行时身份 Codex。跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
+        report = _write(self.root / "precheck.md", "PASS\nPete (Preflight); runtime identity: Codex\n跨会话独立性声明：本审查与前序参与者跨会话独立。\n"
                              "看板角色：Pete 已交卸。\n")
         return _run_py("kos_handoff.py", [
             "relay-exec",
@@ -391,7 +391,7 @@ class FinalPmSemanticsTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _report(self, next_role: str = "Quality Reviewer",
-                line2: str = "Lucy（Executor（代码））；运行时身份 Codex。") -> Path:
+                line2: str = "Lucy (Executor); runtime identity: Codex") -> Path:
         report = self.root / "reports" / "report.md"
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(

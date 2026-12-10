@@ -30,7 +30,7 @@ BOARD_TOOL_SRC = KOS / "kos-board.py"
 
 # A clean terminal-state report that passes lint.
 CLEAN_BODY = (
-    "DONE\nLucy（Executor（代码））\n\n## 結論\n\n正文。\n\n"
+    "DONE\nLucy (Executor); runtime identity: Codex\n\n## 結論\n\n正文。\n\n"
     "已交牌\n"
     "NEXT-HANDOFF: next_role=Jack（PM） ; packet_type=none ; "
     "input=KOS-ACK-WORKTREE-GUARD-001/instructions/code-r1.md+" + "0" * 64 + "\n"
