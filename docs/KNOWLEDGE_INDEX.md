@@ -31,6 +31,7 @@
 - [输入管线/marked text](architecture/input-pipeline-and-marked-text.md) · [Partial Commit](architecture/partial-commit.md)
 - [Swift 6](architecture/swift6-migration.md) · [RIME artifacts](architecture/rime-artifacts.md) · [OpenCC](architecture/opencc-integration.md)
 - [朙月九宫格（luna_pinyin_t9）知识卡](architecture/luna-nine-key-scheme.md) — 补丁链、planner 放行条件、真引擎事实、已定与待定决定；PR1（#304 / `2277d0d3`）已并入 `main`，PR2 前置门待立项取证
+- [T9 路径对齐计划（BUG-107）](plans/t9-path-alignment.md) — 诊断：选拼音后宿主显示 `j'q` 的根因（字母+数字混合 raw `j4` 被 Rime 切割成两段音节，preedit 泄漏给用户）；`.letterPrefix` 语义正确，问题在显示层；推荐方案 B（修复 markedText 写入，不改 Rime raw）；**待 Human 授权实施**
 - [普通键按下序重叠与完整触区知识卡](architecture/ordinary-key-rollover.md) — 按下序消费、键帽与扩展触区同源统一、长按变体与中断复位、一次性大写与同键多指互斥
 - [ADR](architecture/decisions/) · [架构时间线](ARCHITECTURE_TIMELINE.md)
 - [Build 55 公开外部测试例外提案](product-decisions/RELEASE-2026-09-13-build55-limited-external-trial-exception-proposal.md) — **已接受公开测试例外；不等于 Release Gate Pass**
