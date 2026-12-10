@@ -293,15 +293,26 @@ extension KeyboardController {
 
         // Direct path tap advances when remaining slots exist (complete syllables,
         // or single-digit letter choices in progressive segment mode).
+        let canAdvance = canConfirmAndAdvance(path, in: state.t9PinyinPathState)
         if autoAdvance,
-            isCurrentFocusedChoice,
-            canConfirmAndAdvance(path, in: state.t9PinyinPathState)
+            isCurrentFocusedChoice || (path.kind == .letterPrefix && path.displayText.count == 1),
+            canAdvance
         {
+            Logger.shared.info(
+                "t9.tap.branch=confirmAdvance isFocused=\(isCurrentFocusedChoice)",
+                category: .display,
+                bypassCategoryFilter: true
+            )
             return confirmFocusedT9SegmentAndAdvance(
                 selected: path,
                 from: state.t9PinyinPathState
             )
         }
+        Logger.shared.info(
+            "t9.tap.branch=directReplace autoAdvance=\(autoAdvance) isFocused=\(isCurrentFocusedChoice) canAdvance=\(canAdvance)",
+            category: .display,
+            bypassCategoryFilter: true
+        )
 
         let previousMarked = state.insertedPreeditText
         let previousVisibleRemainder =
