@@ -56,11 +56,18 @@ public enum RimeDeploymentSignature {
             t9 = "t9:\(LunaT9SchemaCompatibility.outputSHA256)"
         }
 
+        // A receipt digest that cannot be produced must fail closed (nil), never
+        // leak an "Optional(...)" debug description into the signature.
+        guard
+            let resourceDigest = sha256Hex(resourceReceipt),
+            let overlayDigest = sha256Hex(overlayReceipt)
+        else { return nil }
+
         let parts = [
             "v1",
             "schema=\(normalized)",
-            "resource=\(sha256Hex(resourceReceipt))",
-            "overlay=\(sha256Hex(overlayReceipt))",
+            "resource=\(resourceDigest)",
+            "overlay=\(overlayDigest)",
             "artifacts=\(artifacts)",
             "sources=\(sourceInputs ?? "none")",
             "options=\(optionFingerprint)",
