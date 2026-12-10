@@ -3056,6 +3056,32 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(client.markedText, "j")
     }
 
+    func testSingleLetterSelectionWithNilFocusedSegmentIndexAdvancesToJG() throws {
+        let engine = makeLetterEffectiveR2Engine()
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+
+        _ = controller.handle(.insertKey("5"))
+        _ = controller.handle(.insertKey("4"))
+        let jPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "j"
+            }
+        )
+        // Simulate single two-digit focus where focusedSegmentIndex is nil.
+        controller.state.t9PinyinPathState.focusedSegmentIndex = nil
+
+        let effects = controller.handle(.selectT9PinyinPath(jPath))
+        XCTAssertFalse(effects.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
+        XCTAssertEqual(client.markedText, "j'g")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
+        XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
+        XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("机") ?? false)
+    }
+
     private func makeLetterEffectiveR2Engine() -> FakeRimeEngine {
         let engine = FakeRimeEngine(
             dictionary: [

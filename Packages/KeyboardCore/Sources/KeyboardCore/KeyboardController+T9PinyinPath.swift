@@ -1899,7 +1899,7 @@ extension KeyboardController {
             let previousOutput = state.lastRimeOutput,
             let previousRaw = previousOutput.rawInput,
             let source = previousPathState.segmentSourceDigits,
-            previousPathState.focusedSegmentIndex != nil,
+            effectiveFocusedSegmentIndex(in: previousPathState) != nil,
             canConfirmAndAdvance(selected, in: previousPathState)
         else { return [] }
 
@@ -2020,10 +2020,20 @@ extension KeyboardController {
         }
     }
 
+    private func effectiveFocusedSegmentIndex(in snapshot: T9PinyinPathState) -> Int? {
+        if let index = snapshot.focusedSegmentIndex { return index }
+        if let source = snapshot.segmentSourceDigits, !source.isEmpty,
+            snapshot.confirmedSegmentValues.isEmpty
+        {
+            return 0
+        }
+        return nil
+    }
+
     /// Current focus choices are exactly the compact paths Core already issued.
     /// Syllable-level and single-letter choices share this set (Amendment B).
     private func focusedSegmentChoices(from snapshot: T9PinyinPathState) -> [T9PinyinPath] {
-        guard snapshot.focusedSegmentIndex != nil,
+        guard effectiveFocusedSegmentIndex(in: snapshot) != nil,
             snapshot.segmentSourceDigits != nil
         else { return [] }
         return snapshot.compactPaths
@@ -2035,7 +2045,7 @@ extension KeyboardController {
         from snapshot: T9PinyinPathState
     ) -> [T9PinyinPath] {
         guard let source = snapshot.segmentSourceDigits,
-            snapshot.focusedSegmentIndex != nil
+            effectiveFocusedSegmentIndex(in: snapshot) != nil
         else { return [] }
         let confirmed = snapshot.confirmedSegmentValues
         let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
