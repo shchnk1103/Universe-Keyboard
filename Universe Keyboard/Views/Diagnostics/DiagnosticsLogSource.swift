@@ -57,6 +57,19 @@ struct SharedDefaultsDiagnosticsLogSource: DiagnosticsLogSource {
             .joined(separator: "\n")
     }
 
+    func loadT9DiagnosticLines() -> [String] {
+        let defaults = UserDefaults(suiteName: appGroupID)
+        guard let log = defaults?.string(forKey: "rime_diag_log"), !log.isEmpty else { return [] }
+        return
+            log
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .reversed()
+            .filter { line in
+                line.contains("t9.tap") || line.contains("t9.cycle")
+            }
+            .map(String.init)
+    }
+
     func clearLog() async -> DiagnosticsLogClearResult {
         guard let defaults = UserDefaults(suiteName: appGroupID) else { return .failed }
         defaults.removeObject(forKey: "rime_diag_log")
@@ -104,7 +117,16 @@ actor CompositeDiagnosticsLogSource: DiagnosticsDatedLogSource, DiagnosticsLiveR
         guard revision == queryRevision else { return nil }
         if journalText != nil || usedV1Result {
             activeSource = .v1
-            return journalText
+            let t9Lines = await SharedDefaultsDiagnosticsLogSource(appGroupID: appGroupID)
+                .loadT9DiagnosticLines()
+            if t9Lines.isEmpty {
+                return journalText
+            }
+            let prefix = t9Lines.joined(separator: "\n")
+            if let journalText, !journalText.isEmpty {
+                return prefix + "\n" + journalText
+            }
+            return prefix
         }
         activeSource = .legacy
         return await SharedDefaultsDiagnosticsLogSource(appGroupID: appGroupID).loadLogText()

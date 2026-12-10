@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import KeyboardCore
 
@@ -3080,6 +3081,45 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("机") ?? false)
+    }
+
+    func testT9TapAndCycleDiagnosticLoggingBypassesCategoryFilter() async throws {
+        let recorded = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let capture = Logger(
+            configuration: LoggerWriterConfiguration(
+                persistence: LoggerPersistence(
+                    isCategoryEnabled: { _ in false },
+                    readLines: { recorded.withLock { $0 } },
+                    persist: { lines, _ in recorded.withLock { $0 = lines } },
+                    clear: { recorded.withLock { $0 = [] } }
+                )
+            )
+        )
+        let original = Logger.shared
+        Logger.replaceSharedForTesting(capture)
+        defer { Logger.replaceSharedForTesting(original) }
+
+        let engine = makeLetterEffectiveR2Engine()
+        let controller = makeController(engine: engine)
+        controller.textClient = FakeTextInputClient()
+
+        _ = controller.handle(.insertKey("5"))
+        _ = controller.handle(.insertKey("4"))
+        let jPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "j"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(jPath))
+        _ = controller.handle(.cycleT9PinyinPath)
+
+        capture.requestFlush()
+        _ = await capture.snapshotForTesting()
+        let lines = recorded.withLock { $0 }
+        XCTAssertTrue(lines.contains { $0.contains("t9.tap kind=letterPrefix display=j") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("t9.tap before raw=54") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("t9.tap after raw=j'4") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("t9.cycle from=") }, "\(lines)")
     }
 
     private func makeLetterEffectiveR2Engine() -> FakeRimeEngine {
