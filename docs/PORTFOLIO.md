@@ -21,6 +21,7 @@
 
 | ID | 优先级 | 任务 | 状态 | 下一步 / 阻塞 | 详情 / 来源 | 核对 |
 |---|---|---|---|---|---|---|
+| PF-075 | P2 | 调节键盘间隙（Keyboard Key Spacing Adjustment） | Waiting Human | Human 2026-12-10 提出，待讨论细节（可调范围、是否需要预设档位、与自定义键盘高度/九宫格自适应的关系）；目标版本 `backlog`（`1.0.8+`，视讨论结果） | [v1.0.8 台账 backlog](releases/v1.0.8.md) | 2026-12-10 |
 | PF-001 | P0 | Main CI 失败（Run #705） | UNKNOWN | `Swift 6 Quality` 在 `e828a99`（run 39736213387）、`64385fe`（run 39747053667）与 `477c042`（run 39772862683）上均为 success（`gh run list` 核对于 2026-10-22）；#705 根因与关闭记录未核实 | 无 | 2026-10-22 |
 | PF-003 | P0 | KOS 全局任务对账（生命周期收尾） | In progress | 批次 1、1b、1c 已合并（PR #223、#224、#225）；剩余：链批次其余三项、A18、A28 / A29、同链 publication 子 Assignment、B 区；2026-10-25 追加：过期句清理（暂存 B1-1，PM 暂存，未入库；外置 GROK-BOT-TRIAL-013 stale-sentences 报告）并入本行下一步，逐条决定修或保留，带日期历史保留（Human 第 2 题答 B） | [lifecycle-closeout](portfolio/lifecycle-closeout.md) | 2026-10-25 |
 | PF-004 | P1 | Dynamic Task Portfolio（完整 MVP） | UNKNOWN | 清单称“新增，待设计与立项”（Human 2026-10-22 提供，仓库内无记录）；其种子——本目录——已合并（PR #226，`b62bde1`），见 `docs/assignments/portfolio-directory-001.md`；完整 MVP 是否立项、范围与位置待 Human 决定 | `docs/assignments/portfolio-directory-001.md`（仅种子） | 2026-10-22 |
@@ -208,5 +209,5 @@
 
 ## 编号水位（2026-11-23 归档时）
 
-- 当前最大编号：`PF-074` / `PB-011`（PB-011 为外置 `PRODUCT-BUGS-INBOX.md` 已登记、尚未入库的下一号；本表已入库最大为 `PB-010B`）。
+- 当前最大编号：`PF-075` / `PB-011`（PB-011 为外置 `PRODUCT-BUGS-INBOX.md` 已登记、尚未入库的下一号；本表已入库最大为 `PB-010B`）。
 - 新增行从水位之后续号，不回收、不重排历史编号。
