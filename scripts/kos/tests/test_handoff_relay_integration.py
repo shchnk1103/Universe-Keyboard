@@ -8,6 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _kos_pm_next_fixture  # noqa: E402  CI has no external kos-pm-next.py
+
 KOS = Path(__file__).resolve().parents[1]
 NOTE = KOS / "kos-handoff-note.py"
 RELAY = KOS / "kos-relay.py"
@@ -16,6 +19,7 @@ TAIL = re.compile(r"^NEXT-HANDOFF: .+$", re.MULTILINE)
 
 class HandoffRelayIntegrationTest(unittest.TestCase):
     def setUp(self):
+        self._pm_next = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.work = Path(self.tmp.name)
         self.report = self.work / "TASK-001" / "report.md"
@@ -31,6 +35,7 @@ class HandoffRelayIntegrationTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+        _kos_pm_next_fixture.uninstall(self._pm_next)
 
     def generate(self):
         result = subprocess.run(

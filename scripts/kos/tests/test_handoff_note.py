@@ -7,6 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _kos_pm_next_fixture  # noqa: E402  CI has no external kos-pm-next.py
+
 KOS = Path(__file__).resolve().parents[1]
 NOTE = KOS / 'kos-handoff-note.py'
 LINT = KOS / 'kos-report-lint.py'
@@ -14,6 +17,8 @@ LINT = KOS / 'kos-report-lint.py'
 
 class HandoffNoteTest(unittest.TestCase):
     def setUp(self):
+        # kos-block.sh validates the dispatch role through the external tool.
+        self._pm_next = _kos_pm_next_fixture.install(set_roster=True)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / 'REPORT_ACK.json').write_text('{"acked": {}}')
@@ -27,6 +32,7 @@ class HandoffNoteTest(unittest.TestCase):
         self.packet.write_text('Review this task.\n')
 
     def tearDown(self):
+        _kos_pm_next_fixture.uninstall(self._pm_next)
         self.tmp.cleanup()
 
     def run_note(self, *args):
