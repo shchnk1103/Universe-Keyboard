@@ -300,7 +300,18 @@ def is_empty_suggestion(text):
     「没有更多问题，但 X 仍存在」 does not match: after peeling, the core is the
     whole sentence, not 没有更多.
     """
-    return sentinel_core(text) in EMPTY_SENTINEL_CORES
+    core = sentinel_core(text)
+    if core in EMPTY_SENTINEL_CORES:
+        return True
+    # Explicit whole-line forms found in the polluted ledger; do not swallow
+    # appended findings or arbitrary descriptions of previous observations.
+    exact = {
+        '原报告「没有更多。」是空值，不作为新建议',
+        'next_role:qualityreviewer（实为空节后接力行，非建议',
+        '无新增；沿用r5报告两条既有观察（登记簿水位回写、外置/仓内suggest脚本单源化）交pm处置',
+        '无新增；沿用执行者既有两条观察（登记簿水位回写、外置/仓内suggest脚本单源化）交pm处置',
+    }
+    return core in exact or bool(re.fullmatch(r'next_role[:：][a-z][a-z0-9_-]*', core))
 
 
 def is_none_item(text):
