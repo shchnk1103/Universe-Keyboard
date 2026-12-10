@@ -201,7 +201,11 @@ nonisolated final class PastePreviewPersistence: PastePreviewPersisting {
 
     func hydrate(now: Date, suppressedChangeCount: Int?) -> HydratedPastePreview {
         guard let envelope = loadEnvelope() else { return .none }
-        if envelope.state != .ready { return .suppressed }
+        // BUG-107: a dismissed/pasted tombstone has no displayable content.
+        // Return .none so the neutral entry appears; the explicit-tap read
+        // path will compare the fresh changeCount against the suppress store
+        // and decide whether to show or suppress.
+        if envelope.state != .ready { return .none }
         guard now.timeIntervalSince(envelope.savedAt) <= Constants.ttl else {
             deleteRecord()
             return .none

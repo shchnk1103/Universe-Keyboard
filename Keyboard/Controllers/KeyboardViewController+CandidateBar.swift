@@ -458,6 +458,7 @@ extension KeyboardViewController {
                             // PB-013 关闭按钮：写 closed 抑制并收栏，绝不粘贴。
                             preview.onClose = { [weak self] in
                                 guard let self else { return }
+                                self.playHaptic()
                                 self.pasteSession.closePreview()
                                 self.refreshPasteToolbar()
                             }

@@ -1409,10 +1409,13 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertEqual(store.lastReason, .pasted)
         session.noteAppearance()
         session.requestExplicitLoad()
-        try await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(session.preview, .suppressed, "plan B: suppression applies via sampled count")
-        XCTAssertEqual(reader.readCount, 1)
-        XCTAssertEqual(reader.countCalls, 2)
+        for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
+        // BUG-107: cached count == suppressed count now falls through to a
+        // full read (the cache cannot prove the pasteboard has not changed).
+        // The full read samples before=5 == store=5, so it still suppresses.
+        XCTAssertEqual(session.preview, .suppressed, "plan B: suppression applies via fresh read")
+        XCTAssertEqual(reader.readCount, 2, "cache-hit-with-suppression now triggers a full read")
+        XCTAssertEqual(reader.countCalls, 4, "full read adds before/after samples")
     }
 
     /// 方案 B 冷启动整读补口（PB-013 Fix 1）：本进程缓存为空、持久抑制已含当前 changeCount
@@ -1530,6 +1533,82 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertNil(owner.pastePreviewView, "suppressed appearance must not install a preview view")
         XCTAssertTrue(client.inserted.isEmpty)
         XCTAssertFalse(owner.pasteSession.previewWasShown)
+    }
+
+    // MARK: - BUG-107: close-then-new-copy must re-show the preview
+
+    /// 关闭后同内容（changeCount 不变）不再显示。
+    @MainActor
+    func testBUG107CloseThenSameContentStaysHidden() async throws {
+        // counts: first full-read before/after = 10,10; second full-read before/after = 10,10
+        let reader = DedupTestReader(counts: [10, 10, 10, 10])
+        let store = MemorySuppressStore()
+        let session = PasteToolbarSession()
+        session.previewReader = reader
+        session.suppressStore = store
+        session.isEligible = { true }
+        session.probeEnabled = false
+        session.noteAppearance()
+        session.requestExplicitLoad()
+        for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
+        session.didInstallPreview()
+        session.closePreview()
+        XCTAssertEqual(store.suppressedCount(), 10)
+        XCTAssertEqual(store.lastReason, .closed)
+        // Same content: next appearance + explicit tap must be suppressed.
+        session.noteAppearance()
+        session.requestExplicitLoad()
+        for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertEqual(session.preview, .suppressed, "same changeCount must stay suppressed after close")
+    }
+
+    /// 关闭后复制新内容（changeCount 变化），粘贴条必须重新出现。
+    @MainActor
+    func testBUG107CloseThenNewContentReappears() async throws {
+        // counts: first full-read before/after = 10,10; second full-read before/after = 11,11
+        let reader = DedupTestReader(counts: [10, 10, 11, 11])
+        let store = MemorySuppressStore()
+        let session = PasteToolbarSession()
+        session.previewReader = reader
+        session.suppressStore = store
+        session.isEligible = { true }
+        session.probeEnabled = false
+        session.noteAppearance()
+        session.requestExplicitLoad()
+        for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
+        session.didInstallPreview()
+        session.closePreview()
+        XCTAssertEqual(store.suppressedCount(), 10)
+        // New copy: changeCount bumps to 11. Next appearance + tap must show.
+        session.noteAppearance()
+        session.requestExplicitLoad()
+        for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertEqual(
+            session.preview, .ready(.text(full: "x", summary: "x", isLink: false)),
+            "new changeCount after close must re-show the preview")
+    }
+
+    /// 键盘重启（新进程 = 新 session + 新 reader）后，新 changeCount 不受旧抑制残留影响。
+    @MainActor
+    func testBUG107FreshSessionAfterRestartShowsNewContent() async throws {
+        // Simulate a prior process that suppressed count 10.
+        let oldStore = MemorySuppressStore()
+        oldStore.suppress(10, reason: .closed)
+        // New process: fresh session, fresh reader with a new changeCount.
+        let reader = DedupTestReader(counts: [11, 11, 11, 11])
+        let session = PasteToolbarSession()
+        session.previewReader = reader
+        session.suppressStore = oldStore
+        session.isEligible = { true }
+        session.probeEnabled = false
+        session.noteAppearance()
+        session.requestExplicitLoad()
+        for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertEqual(
+            session.preview, .ready(.text(full: "x", summary: "x", isLink: false)),
+            "fresh session with new changeCount must not be suppressed by stale count")
     }
 
 }

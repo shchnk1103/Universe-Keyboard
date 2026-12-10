@@ -247,13 +247,17 @@ final class PasteToolbarSession {
             let cachedResult = lastReadResult, Self.isCacheableResult(cachedResult)
         {
             // 方案 B（probeEnabled = false）：无 probe。同 changeCount 的出现直接复用/抑制，零 pasteboard 访问。
+            // BUG-107: when the cached count equals the suppressed count we
+            // cannot trust the cache — the user may have copied new content
+            // since the last read. Fall through to a full read so the fresh
+            // before/after sampling can decide.
             if cachedCount == suppressStore.suppressedCount() {
-                preview = .suppressed
+                startFullReadPhase(origin: monotonicNow())
             } else {
                 preview = .ready(cachedResult)
+                inquiryOpen = false
+                onPresentationChanged()
             }
-            inquiryOpen = false
-            onPresentationChanged()
         } else {
             startFullReadPhase(origin: monotonicNow())
         }
