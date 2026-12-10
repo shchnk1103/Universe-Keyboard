@@ -88,6 +88,11 @@ final class FakeRimeEngine: RimeEngine {
     /// This lets tests model a paged RIME output whose first page is narrower
     /// than `candidateWindow`, without changing the default fake behavior.
     var candidateWindowOverrides: [String: [RimeCandidate]] = [:]
+    /// Test hook: rewrite the preedit of a raw composition. Production Rime
+    /// segments mixed letter+digit input (`j4`) into its own syllable boundary
+    /// (`j'q`); the default fake echoes the raw, so tests of host display need a
+    /// way to inject that shape without touching the engine contract.
+    var preeditOverride: ((String) -> String)?
     private let preeditFormatter: (String) -> String
     private let selectionRemainders: [String: [Int: String]]
     private let selectedSegments: [String: [Int: FakeRimeSelectedSegment]]
@@ -123,6 +128,7 @@ final class FakeRimeEngine: RimeEngine {
     ) {
         self.dictionary = dictionary
         self.comments = comments
+        self.preeditOverride = nil
         self.preeditFormatter = preeditFormatter
         self.selectionRemainders = selectionRemainders
         self.selectedSegments = selectedSegments
@@ -382,7 +388,7 @@ final class FakeRimeEngine: RimeEngine {
         }
         let candidates = dictionary[candidateKey] ?? []
         let commentsForKey = comments[candidateKey] ?? []
-        let preeditText = displayComposition
+        let preeditText = preeditOverride?(displayComposition) ?? displayComposition
         let rimeCandidates: [RimeCandidate] = candidates.enumerated().map { index, text in
             let comment = index < commentsForKey.count ? commentsForKey[index] : nil
             return RimeCandidate(text: text, comment: comment, globalIndex: index)

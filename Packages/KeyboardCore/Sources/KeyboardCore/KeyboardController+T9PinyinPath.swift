@@ -1990,6 +1990,30 @@ extension KeyboardController {
         tentativePreview: Bool = false
     ) {
         let explicitSegments = state.t9PinyinPathState.confirmedSegmentValues + [path.displayText]
+        // BUG-107: a letterPrefix is disambiguation, not a syllable. Rime
+        // segments the mixed raw (`j4`) into its own preedit (`j'q`) and its
+        // comments name a longer syllable (`ni`); neither belongs on screen.
+        // Show exactly the letter the user picked and leave the unresolved
+        // digits internal. The raw sent to Rime is untouched.
+        if path.kind == .letterPrefix {
+            let preview = explicitSegments.joined()
+            guard let partialCommit = state.partialCommit else {
+                updateInlinePreedit(preview, source: .compositionProjection)
+                return
+            }
+            let displayText = partialCommit.confirmedText + preview
+            state.partialCommit = PartialCommitState(
+                confirmedText: partialCommit.confirmedText,
+                remainingRawInput: state.lastRimeOutput?.rawInput
+                    ?? partialCommit.remainingRawInput,
+                remainingPreeditText: preview,
+                displayText: displayText,
+                checkpoint: partialCommit.checkpoint,
+                source: partialCommit.source
+            )
+            updateInlinePreedit(displayText, source: .compositionProjection)
+            return
+        }
         // 选拼音 only previews the chosen label. Reusing the previous full
         // spelling's tail (ning → g) turns the next shorter choice back into
         // ming/ning, so consecutive taps look stuck on the first two items.
