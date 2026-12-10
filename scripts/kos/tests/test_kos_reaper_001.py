@@ -84,7 +84,8 @@ class Fixture:
         self.wt_archive.parent.mkdir(parents=True, exist_ok=True)
         run_git(self.repo, "worktree", "add", str(self.wt_archive), "arch-br")
 
-        # worktree：任务目录（父目录带 reports/）→ 硬排除 KEEP。
+        # worktree：标准位置是「任务目录/worktree」。父目录的 reports/ 只保护任务目录本身，
+        # 不保护名为 worktree 的检出；已合并且干净时应 REMOVE。
         run_git(self.repo, "branch", "rep-br", self.main_sha)
         self.task_dir = root / "task"
         (self.task_dir / "reports").mkdir(parents=True)
@@ -156,11 +157,12 @@ class ReaperClassificationTests(unittest.TestCase):
         self.assertEqual(row["state"], "KEEP")
         self.assertIn("_archive", row["reason"])
 
-    def test_task_dir_with_reports_is_excluded(self):
+    def test_task_worktree_is_not_shielded_by_parent_reports(self):
+        # 父目录有 reports/ 不再挡住名为 worktree 的检出。分支停在 main 上且工作区干净 → REMOVE。
         data = self.classify()
         row = find_row(data["worktrees"], "path", str(self.fx.wt_task))
-        self.assertEqual(row["state"], "KEEP")
-        self.assertIn("reports", row["reason"])
+        self.assertEqual(row["state"], "REMOVE")
+        self.assertNotIn("reports", row.get("reason") or "")
 
     def test_evidence_worktree_is_excluded(self):
         # 与 kos-disk-clean.py 一致：evidence-* 段及其内容永不回收。
@@ -293,7 +295,7 @@ class ReaperApplyTests(unittest.TestCase):
     def test_apply_respects_hard_exclusions(self):
         self.fx.reaper("--apply", "--pr-mode", "off")
         self.assertTrue(self.fx.wt_archive.exists(), "_archive worktree must survive")
-        self.assertTrue(self.fx.wt_task.exists(), "task dir worktree must survive")
+        self.assertFalse(self.fx.wt_task.exists(), "merged clean task worktree is reclaimable")
         self.assertTrue(self.fx.wt_evidence.exists(), "evidence worktree must survive")
         self.assertTrue((self.fx.repo / "seed.txt").exists(), "main checkout untouched")
 

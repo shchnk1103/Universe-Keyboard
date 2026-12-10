@@ -125,6 +125,62 @@ class HygieneMergeProofTests(unittest.TestCase):
         phases = [json.loads(line)["phase"] for line in receipt.read_text().splitlines()]
         self.assertEqual(phases, ["intent", "outcome", "summary"])
 
+    def test_squash_merged_clean_worktree_is_removed_without_ancestor(self):
+        """分支尖端不是 main 的祖先（squash）但 PR 已证明合并、工作区干净 → 清掉。"""
+        task = self.root / "TASK-001"
+        worktree = task / "worktree"
+        worktree.mkdir()
+        receipt = self.root / "receipt.jsonl"
+        worktrees = [
+            {"path": str(self.root), "branch": "main", "is_main": True,
+             "locked": False, "bare": False, "prunable": False, "head": "m"},
+            {"path": str(worktree), "branch": "feature/squash", "is_main": False,
+             "locked": False, "bare": False, "prunable": False, "head": "s"},
+        ]
+        calls = []
+
+        class Result:
+            def __init__(self, stdout="", code=0, stderr=""):
+                self.stdout = stdout
+                self.returncode = code
+                self.stderr = stderr
+
+        def fake_git(repo, *args):
+            calls.append(args)
+            if args[:2] == ("ls-remote", "--heads"):
+                return Result("deadbeef\trefs/heads/main\n")
+            if args[:2] == ("rev-parse", "--verify"):
+                return Result("deadbeef\n")
+            if args[:2] == ("worktree", "remove"):
+                worktrees.pop()
+                return Result()
+            if args[:2] == ("branch", "-d"):
+                return Result()
+            return Result()
+
+        def ancestor(repo, ref, of_ref):
+            # 合并提交在 main 上；分支尖端不是祖先。
+            return ref == "c" * 40
+
+        proof = {"source": "gh", "pr": "12", "commit": "c" * 40}
+        with patch.object(REAPER, "hygiene_merge_proof", return_value=(proof, None)), \
+             patch.object(REAPER, "list_worktrees", side_effect=lambda repo: list(worktrees)), \
+             patch.object(REAPER, "is_clean", return_value=True), \
+             patch.object(REAPER, "is_ancestor", side_effect=ancestor), \
+             patch.object(REAPER, "git", side_effect=fake_git), \
+             patch.object(REAPER, "resolve_default_branch", return_value="main"), \
+             patch.object(REAPER, "_hygiene_module") as layers, \
+             contextlib.redirect_stdout(io.StringIO()):
+            layers.return_value.collect_artifacts.return_value = []
+            layers.return_value.collect_derived_data.return_value = []
+            code = REAPER.main([
+                "--repo", str(self.root), "--task", "TASK-001", "--merged-pr", "12",
+                "--kos-root", str(self.root), "--apply", "--hygiene-report", str(receipt),
+            ])
+        self.assertEqual(code, 0)
+        self.assertIn(("worktree", "remove", str(worktree)), calls)
+        self.assertIn(("branch", "-d", "feature/squash"), calls)
+
     def test_dirty_worktree_refuses_before_any_layer(self):
         task = self.root / "TASK-001"
         worktree = task / "worktree"
