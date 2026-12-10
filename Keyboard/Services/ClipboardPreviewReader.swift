@@ -248,3 +248,28 @@ nonisolated final class ClipboardPreviewWorker: Sendable {
         }
     }
 }
+
+#if DEBUG
+    @MainActor
+    protocol PasteboardProbing {
+        var hasStrings: Bool { get }
+        var changeCount: Int { get }
+        func detectProbableWebURLPattern() async throws -> Int
+        func readString() -> String?
+    }
+
+    @MainActor
+    struct SystemPasteboardProbe: PasteboardProbing {
+        var hasStrings: Bool { UIPasteboard.general.hasStrings }
+        var changeCount: Int { UIPasteboard.general.changeCount }
+
+        func detectProbableWebURLPattern() async throws -> Int {
+            let patterns = try await UIPasteboard.general.detectedPatterns(for: [\.probableWebURL])
+            return patterns.count
+        }
+
+        func readString() -> String? {
+            UIPasteboard.general.string
+        }
+    }
+#endif
