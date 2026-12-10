@@ -25,6 +25,10 @@ Log   PM-LOG/suggestions-ledger.md  append-only human-readable ledger (one row p
   render            regenerate the live ledger from SUGGESTIONS.json (open items only)
   migrate           parse the flat ledger into the data model, archive history, verify
   verify            assert archived-row count == pre-migration row count
+  prune-empty-sentinel [--topic KEY]
+                    one-shot: back up SUGGESTIONS.json under PM-LOG/, drop sources
+                    of KEY (default report-empty-sentinel) whose text is an empty
+                    sentinel, recount, and delete the topic if nothing remains.
   digest            early-upgrade block first (unlinked P0/P1 and unlinked repeats),
                     then repeats (count>=2, still open) with their register link state.
   verify-report REPORT  read-only: print every suggestion of one report as
@@ -266,18 +270,51 @@ def queue_item(item_id):
     return None
 
 
+# Exact "no suggestion" placeholders. Match the core after whitespace removal and
+# after peeling wrapping punctuation — never a substring — so a real sentence
+# that merely starts with 没有更多 is still a suggestion.
+_WRAP_PUNCT = set('。.!！;；,，、:：?？…~～"\'“”‘’「」『』（）()[]【】<>《》·')
+EMPTY_SENTINEL_CORES = frozenset({'没有更多', '无', '无。无', 'none', 'n/a'})
+SUGGEST_EMPTY_SENTINEL_SKIPPED = 'SUGGEST-EMPTY-SENTINEL-SKIPPED'
+PRUNE_TOPIC = 'report-empty-sentinel'
+
+
+def sentinel_core(text):
+    """Comparable form of a suggestion: no whitespace, no wrapping punctuation."""
+    s = re.sub(r'\s+', '', text or '')
+    changed = True
+    while s and changed:
+        changed = False
+        if s[0] in _WRAP_PUNCT:
+            s = s[1:]
+            changed = True
+        if s and s[-1] in _WRAP_PUNCT:
+            s = s[:-1]
+            changed = True
+    return s.casefold()
+
+
+def is_empty_suggestion(text):
+    """True only when the whole line is an empty-suggestion sentinel.
+
+    「没有更多问题，但 X 仍存在」 does not match: after peeling, the core is the
+    whole sentence, not 没有更多.
+    """
+    return sentinel_core(text) in EMPTY_SENTINEL_CORES
+
+
 def is_none_item(text):
     """True for a suggestion line that means "no suggestions" (中/英两种写法).
 
     `- None` / `- No blocking findings.` 这类占位内容不算意见；比对忽略大小写
     与尾句点，避免同一句换写法就又变成一条待登记意见。
     """
-    if text in NONE_WORDS:
+    if text in NONE_WORDS or is_empty_suggestion(text):
         return True
     return text.strip().rstrip('.。').strip().lower() in NONE_PHRASES
 
 
-def section_items(path):
+def section_items(path, drop_empty=True):
     """Return the suggestion lines of every 观察与改进意见 section (empty if none/没有).
 
     Subheadings (### and deeper) inside a section do not stop collection; only a
@@ -320,7 +357,10 @@ def section_items(path):
                     continue  # prose paragraph in an English-only section
                 body.append(l.strip())
     items = [re.sub(r'^([-*]|\d+[.、)]|O-?\d+[:：]?)\s*', '', l) for l in body]
-    return [i for i in items if i and not is_none_item(i)
+    items = [i for i in items if i]
+    if not drop_empty:
+        return items
+    return [i for i in items if not is_none_item(i)
             and re.fullmatch(r'(?:没有更多|无其他建议|无其它建议)[。.!！]?', i) is None]
 
 
@@ -391,7 +431,12 @@ def apply_mention(db, topic, text, task, rsha, status='open', layer='KOS 流程'
     """
     out = {'duplicate': False, 'grew': False, 'count': 0, 'reopened': False,
            'known': topic in db['topics'], 'promoted': None,
-           'lint': None, 'lint_rules': []}
+           'lint': None, 'lint_rules': [], 'skipped_sentinel': False}
+    # Refuse before setdefault: a sentinel must not create a topic or a source.
+    if is_empty_suggestion(text):
+        print(f'{SUGGEST_EMPTY_SENTINEL_SKIPPED} {text}', file=sys.stderr)
+        out['skipped_sentinel'] = True
+        return out
     t = db['topics'].setdefault(topic, {'count': 0, 'status': canon_status(status), 'link': '',
                                         'layer': layer, 'priority': DEFAULT_PRIORITY,
                                         'first': TODAY, 'sources': []})
@@ -478,6 +523,8 @@ def cmd_add(a, db):
                         layer=a.layer, report=a.report, register=reg,
                         evidence=a.evidence, reason=a.reason,
                         link=a.target_task or a.link, note=a.note)
+    if res.get('skipped_sentinel'):
+        return
     if res['duplicate']:
         die(f'已登记过（同一报告同一句）：{a.topic}', 0)
     save(db)
@@ -582,13 +629,19 @@ def register_report(report, task='', db=None, layer=AUTOREG_LAYER, ledger=True):
     if db is None:
         db = load()
     out = {'section': False, 'registered': [], 'duplicate': [], 'unparsed': [], 'wrote': False}
-    items = section_items(report) if os.path.isfile(report) else None
+    # drop_empty=False so a sentinel still reaches this loop and is reported,
+    # instead of disappearing inside the parser with no stderr line.
+    items = section_items(report, drop_empty=False) if os.path.isfile(report) else None
     out['section'] = items is not None
     if not items:
         return out
     rsha = sha8(report)
     changed = False
     for text in items:
+        if is_none_item(text) or re.fullmatch(r'(?:没有更多|无其他建议|无其它建议)[。.!！]?', text):
+            if is_empty_suggestion(text):
+                print(f'{SUGGEST_EMPTY_SENTINEL_SKIPPED} {text}', file=sys.stderr)
+            continue
         if not normalize(text):
             out['unparsed'].append(text)
             print(f'{SUGGEST_UNPARSED} {text} ｜ reason={UNPARSED_REASON}')
@@ -1093,6 +1146,69 @@ def cmd_verify(a, db):
     print(f'archived_rows={arch_count}')
 
 
+def _independent_count(sources):
+    """Recount the way `independent` does: once per task, else once per report."""
+    count = 0
+    seen_task = set()
+    seen_report = set()
+    for src in sources:
+        task = src[0] if src else ''
+        rsha = src[1] if len(src) > 1 else ''
+        if task:
+            if task in seen_task:
+                continue
+            seen_task.add(task)
+        else:
+            if rsha in seen_report:
+                continue
+            seen_report.add(rsha)
+        count += 1
+    return count
+
+
+def cmd_prune_empty_sentinel(a, db):
+    """Drop sentinel sources from one topic. Backup first; real text stays."""
+    topic = a.topic or PRUNE_TOPIC
+    log_dir = os.path.join(ROOT, 'PM-LOG')
+    os.makedirs(log_dir, exist_ok=True)
+    stamp = time.strftime('%Y%m%dT%H%M%S')
+    backup = os.path.join(log_dir, f'SUGGESTIONS.backup.{stamp}.json')
+    if os.path.exists(DATA):
+        with open(DATA, 'rb') as src, open(backup, 'wb') as dst:
+            dst.write(src.read())
+    else:
+        with open(backup, 'w', encoding='utf-8') as f:
+            json.dump(db, f, ensure_ascii=False, indent=1)
+    before_topics = len(db.get('topics', {}))
+    record = db.get('topics', {}).get(topic)
+    if not record:
+        print(f'prune-empty-sentinel: 没有主题 {topic}；备份 {backup}')
+        return
+    before_count = record.get('count', 0)
+    before_sources = len(record.get('sources', []))
+    kept = [src for src in record.get('sources', []) if not is_empty_suggestion(src[2] if len(src) > 2 else '')]
+    dropped = before_sources - len(kept)
+    if not kept:
+        del db['topics'][topic]
+        after_count = 0
+    else:
+        record['sources'] = kept
+        record['count'] = _independent_count(kept)
+        dates = [src[3] for src in kept if len(src) > 3 and src[3]]
+        if dates:
+            record['first'] = min(dates)
+            record['last'] = max(dates)
+        after_count = record['count']
+    save(db)
+    if os.path.isdir(log_dir):
+        _render_ledger(db)
+    after_topics = len(db.get('topics', {}))
+    print(f'prune-empty-sentinel: topic={topic} backup={backup} '
+          f'topics {before_topics}->{after_topics} '
+          f'sources {before_sources}->{len(kept)} dropped={dropped} '
+          f'count {before_count}->{after_count}')
+
+
 def cmd_priority(a, db):
     """Set the priority tier of a topic (P0/P1/P2)."""
     if a.topic not in db['topics']:
@@ -1131,6 +1247,9 @@ def main():
     a.add_argument('--force', action='store_true',
                    help='已迁移/归档已存在时仍然重跑（会另写带时间戳的归档）')
     s.add_parser('verify')
+    a = s.add_parser('prune-empty-sentinel')
+    a.add_argument('--topic', default=PRUNE_TOPIC,
+                   help='topic whose sentinel sources are removed (default report-empty-sentinel)')
     a = p.parse_args()
     db = load()
     if a.cmd == 'add':
@@ -1195,6 +1314,8 @@ def main():
         cmd_migrate(a, db)
     elif a.cmd == 'verify':
         cmd_verify(a, db)
+    elif a.cmd == 'prune-empty-sentinel':
+        cmd_prune_empty_sentinel(a, db)
 
 
 if __name__ == '__main__':
