@@ -12,6 +12,12 @@ This directory is the canonical repository-backed specification for Knowledge OS
 
 Knowledge OS 2.0 is a governance specification. It defines how repository knowledge is organized, assigned, changed, reviewed and migrated. It is not product runtime behavior, implementation code, Benchmark evidence or domain architecture.
 
+## 看板与任务状态对账
+
+派发前运行 `python3 scripts/kos/kos-reconcile.py`，检查看板、任务状态和角色是否一致。ack 单条或批量报告后也会自动检查，有差异时打印警告，不改变 ack 的退出码。输出仅供核查，不会修改状态；排查期间可能看到操作进行中的短暂差异。
+
+加 `--fail-on-drift` 可在发现差异时返回非零退出码；`--home PATH` 可指定 KOS 工作目录。运行 `python3 scripts/kos/kos-reconcile.py --live-drift` 可比较 live 工具和仓库脚本的 SHA-256 前 12 位，包括单边缺失的文件；此命令不会部署工具。可用 `--repo PATH` 指定仓库根目录。
+
 ## Canonical Documents
 
 - [`Knowledge OS 2.0 Specification`](knowledge-os-2.0-specification.md) — frozen principles, authority model, lifecycle model, state and phase model, task level specification, repository change policy, migration specification and repository structure specification.

@@ -49,6 +49,17 @@
   "drift_mode": "warn",
   "tools": [
     {
+      "id": "reconcile",
+      "script": "kos-reconcile.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "may_mutate": [],
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_kos_reconcile_001.py"],
+      "deprecated_names": []
+    },
+    {
       "id": "hygiene-artifacts",
       "script": "kos_hygiene_artifacts.py",
       "kind": "internal",
