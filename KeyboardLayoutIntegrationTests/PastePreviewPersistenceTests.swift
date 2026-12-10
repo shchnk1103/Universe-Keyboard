@@ -81,18 +81,6 @@ nonisolated final class PastePreviewPersistenceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recordURL.path))
     }
 
-    func testPastePreviewKeyNotCompiledIntoSource() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appendingPathComponent("Keyboard/Services/PastePreviewPersistence.swift"),
-            encoding: .utf8)
-        // A hard-coded 32-byte key would show up as a 64-char hex literal.
-        let hexLiteral = try NSRegularExpression(pattern: "[0-9a-fA-F]{64}")
-        let range = NSRange(source.startIndex..., in: source)
-        XCTAssertEqual(hexLiteral.numberOfMatches(in: source, range: range), 0)
-    }
-
     @MainActor
     func testExplicitTapIsTheOnlyReadPath() {
         final class CountingReader: ClipboardPreviewReading {

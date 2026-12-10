@@ -123,6 +123,14 @@ final class KeyAccessibilityContractTests: XCTestCase {
         XCTAssertTrue(privacy.contains("after ten minutes"))
     }
 
+    func testPastePreviewKeyNotCompiledIntoSource() throws {
+        let source = try sourceFile("Keyboard/Services/PastePreviewPersistence.swift")
+        // A hard-coded 32-byte key would show up as a 64-char hex literal.
+        let hexLiteral = try NSRegularExpression(pattern: "[0-9a-fA-F]{64}")
+        let range = NSRange(source.startIndex..., in: source)
+        XCTAssertEqual(hexLiteral.numberOfMatches(in: source, range: range), 0)
+    }
+
     private func sourceFile(_ relativePath: String) throws -> String {
         let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let repositoryRoot = testsDirectory.deletingLastPathComponent()
