@@ -268,6 +268,17 @@ final class LunaT9CompileInputContractTests: XCTestCase {
             }
             XCTAssertEqual(actualSimplified, enabled, "session reset must follow requested simplification")
             XCTAssertTrue(automaticTexts.contains(enabled ? "你好吗" : "你好嗎"), "unmodified session output")
+            XCTAssertTrue(manager.destroySession())
+            XCTAssertTrue(manager.createSession())
+            XCTAssertTrue(manager.selectSchema(schemaID))
+            XCTAssertEqual(manager.currentSchemaID(), schemaID)
+            let recreatedSession = UInt(manager.currentSessionIdentifier())
+            XCTAssertEqual(getOption(recreatedSession, "zh_hans") != 0, enabled, "recreated session reset")
+            _ = manager.replaceInput("6442662")
+            XCTAssertTrue(
+                texts(manager.candidates(from: 0, limit: 100)).contains(enabled ? "你好吗" : "你好嗎"),
+                "recreated session output follows the deployed preference"
+            )
             var expected = Array(baseAlgebra.dropLast(8))
             expected.append(contentsOf: fuzzy.algebraRules)
             expected.append(contentsOf: Array(baseAlgebra.suffix(8)))

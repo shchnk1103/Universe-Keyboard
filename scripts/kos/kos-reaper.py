@@ -42,6 +42,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 # ---- 分类常量（机器可读，测试直接断言） -------------------------------------
@@ -462,13 +464,95 @@ def excluded_reason(path):
             return "protected segment %r (reuses kos-disk-clean.py list)" % seg
         if seg.startswith(EVIDENCE_PREFIX):
             return "protected segment %r (evidence is never reclaimed)" % seg
-    # 任务目录带 reports/：worktree 本身或其父目录有 reports/，视为任务目录，不删。
+    # 任务目录带 reports/ 不删。父目录的 reports/ 只用来识别「任务目录本身」，
+    # 不套到标准位置「任务目录/worktree」上——父目录几乎总有 reports/，
+    # 套上去以后所有新 worktree 都清不掉。
     try:
-        if (p / "reports").exists() or (p.parent / "reports").exists():
+        if (p / "reports").exists():
+            return "task dir with reports/ (protection list)"
+        if p.name != "worktree" and (p.parent / "reports").exists():
             return "task dir with reports/ (protection list)"
     except OSError:
         pass
     return None
+
+
+# phase1b 一类泄漏：测试中途退出留下的整仓副本。名字像临时目录，空目录扫描看不到。
+TEMP_REPO_DIR_NAME = re.compile(r"^(?:phase1b-rollout-.+|.+\.phase1b-tmp)$")
+TEMP_REPO_MIN_AGE_DAYS = 2
+
+
+def temp_repo_leak_verdict(path, now, occupied_cwds, porcelain, min_age_days=TEMP_REPO_MIN_AGE_DAYS):
+    """临时整仓副本能不能删。返回 (decision, reason)。
+
+    四条同时满足才是 REMOVE：名字像临时目录、超过 min_age_days、没有进程把
+    工作目录放在里面、没有未提交改动。porcelain 为 None 表示读不了 git 状态，
+    宁可留下。非空 porcelain 一律 KEEP。
+    """
+    path = Path(path)
+    if not TEMP_REPO_DIR_NAME.fullmatch(path.name):
+        return KEEP, "name is not a temporary repo copy"
+    try:
+        age_days = (now - path.stat().st_mtime) / 86400
+    except OSError as exc:
+        return KEEP, "cannot stat: %s" % exc
+    if age_days < min_age_days:
+        return KEEP, "younger than %s days" % min_age_days
+    try:
+        resolved = str(path.resolve())
+    except OSError as exc:
+        return KEEP, "cannot resolve: %s" % exc
+    for cwd in occupied_cwds:
+        if cwd == resolved or cwd.startswith(resolved + os.sep):
+            return KEEP, "a process is using this directory"
+    if porcelain is None:
+        return KEEP, "cannot read git status"
+    if porcelain.strip():
+        return KEEP, "uncommitted changes"
+    return REMOVE, "stale temporary repo copy with no uncommitted work"
+
+
+def scan_temp_repo_leaks(roots, now=None, occupied_cwds=(), status_fn=None,
+                         min_age_days=TEMP_REPO_MIN_AGE_DAYS):
+    """只看扫描根的直接子目录。空目录扫描看不到这种整仓副本，所以按名字找。"""
+    now = time.time() if now is None else now
+    rows = []
+    for root in roots:
+        root = Path(root)
+        if not root.is_dir():
+            continue
+        try:
+            children = list(root.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if child.is_symlink() or not child.is_dir():
+                continue
+            if not TEMP_REPO_DIR_NAME.fullmatch(child.name):
+                continue
+            if status_fn is None:
+                clean = is_clean(str(child)) if (child / ".git").exists() else True
+                porcelain = None if clean is None else ("" if clean else "dirty")
+            else:
+                porcelain = status_fn(child)
+            decision, reason = temp_repo_leak_verdict(
+                child, now, occupied_cwds, porcelain, min_age_days)
+            rows.append({"path": str(child), "decision": decision, "reason": reason})
+    return rows
+
+
+def apply_temp_repo_leaks(rows):
+    """删掉判定为 REMOVE 的临时副本。名字再核一次，避免扫到别的目录。"""
+    removed = []
+    for row in rows:
+        if row["decision"] != REMOVE:
+            continue
+        path = Path(row["path"])
+        if not TEMP_REPO_DIR_NAME.fullmatch(path.name) or not path.is_dir():
+            continue
+        shutil.rmtree(path)
+        removed.append(str(path))
+    return removed
 
 
 # ---- 分类 --------------------------------------------------------------------
@@ -1010,18 +1094,20 @@ def run_hygiene(args, repo):
             remote_oid = remote.stdout.split()[0] if remote.returncode == 0 and remote.stdout.split() else None
             remote_current = (local_remote.returncode == 0 and remote_oid is not None
                               and remote_oid == local_remote.stdout.strip())
+            # squash 合并后分支尖端不是 origin/main 的祖先。只要这份 proof
+            # 已经证明合并提交在 main 上、并且 worktree 干净，就允许清掉。
+            # 脏工作区在上面已经拒绝，这里不再放宽。
             safe = (not wt["is_main"] and not wt["locked"] and not wt["bare"]
                     and not wt["prunable"] and branch and remote_current
                     and "B-001" not in branch.upper()
                     and not is_structural_branch(branch, resolve_default_branch(repo))
                     and not branch.startswith(("preserve/", "local/", "backup"))
-                    and is_ancestor(repo, branch, "origin/main") is True
                     and is_ancestor(repo, proof["commit"], "origin/main") is True)
             if safe:
                 state["worktree"]["classification"] = "PRUNE"
                 if args.apply:
                     def remove_worktree():
-                        if is_clean(str(worktree)) is not True or is_ancestor(repo, branch, "origin/main") is not True:
+                        if is_clean(str(worktree)) is not True:
                             raise RuntimeError("worktree changed before removal")
                         result = git(repo, "worktree", "remove", str(worktree))
                         if result.returncode:
@@ -1031,8 +1117,7 @@ def run_hygiene(args, repo):
                     def remove_branch():
                         if any(w["branch"] == branch for w in list_worktrees(repo)):
                             raise RuntimeError("branch still in use")
-                        if is_ancestor(repo, branch, "origin/main") is not True:
-                            raise RuntimeError("branch no longer merged")
+                        # 仍只用 -d，不用 -D。squash 后 -d 可能拒绝，那就把分支留下。
                         result = git(repo, "branch", "-d", branch)
                         if result.returncode:
                             raise RuntimeError(result.stderr.strip() or "branch deletion failed")
@@ -1170,7 +1255,19 @@ def main(argv=None):
     ap.add_argument("--active-minutes", type=int, default=30)
     ap.add_argument("--log-threshold-mb", type=int, default=20)
     ap.add_argument("--evidence-cap-mb", type=int, default=200)
+    ap.add_argument("--reclaim-temp-copies", action="store_true",
+                    help="find phase1b-style full-repo copies under temp roots")
+    ap.add_argument("--temp-root", action="append", default=None,
+                    help="directory whose immediate children are scanned "
+                         "(default: the process temp dir)")
     args = ap.parse_args(argv)
+    if args.reclaim_temp_copies and not (args.task or args.hygiene_sweep):
+        roots = args.temp_root or [tempfile.gettempdir()]
+        rows = scan_temp_repo_leaks(roots)
+        removed = apply_temp_repo_leaks(rows) if args.apply else []
+        print(json.dumps({"dry_run": not args.apply, "rows": rows, "removed": removed},
+                         ensure_ascii=False, indent=2))
+        return 0
     if args.task or args.hygiene_sweep:
         if min(args.active_minutes, args.log_threshold_mb, args.evidence_cap_mb) < 0:
             ap.error("hygiene thresholds must be nonnegative")
