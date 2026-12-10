@@ -186,6 +186,49 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.replacementRawInput, "n")
     }
 
+    /// 5 键的 j/k/l 是 letterPrefix，假引擎词典里没有这些单字母。
+    /// 点选必须锁定高亮并保住原始数字串，不能当成整音节确认，也不能清空组字。
+    func testSingleDigitLetterPrefixTapKeepsRawDigitsAndSiblings() throws {
+        let engine = makeT9Engine()
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+        _ = controller.handle(.insertKey("5"))
+
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "5")
+        XCTAssertEqual(
+            controller.state.t9PinyinPathState.compactPaths.map(\.displayText),
+            ["j", "k", "l"]
+        )
+        XCTAssertTrue(
+            controller.state.t9PinyinPathState.compactPaths.allSatisfy { $0.kind == .letterPrefix }
+        )
+
+        for letter in ["j", "k", "l", "j"] {
+            let path = try XCTUnwrap(
+                controller.state.t9PinyinPathState.compactPaths.first { $0.displayText == letter }
+            )
+            let effects = controller.handle(.selectT9PinyinPath(path))
+            XCTAssertTrue(effects.contains(.t9PinyinPathsChanged), letter)
+            XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "5", letter)
+            XCTAssertEqual(controller.state.t9PinyinPathState.segmentSourceDigits, "5", letter)
+            XCTAssertEqual(
+                controller.state.t9PinyinPathState.selectedPath?.displayText,
+                letter
+            )
+            XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.kind, .letterPrefix)
+            XCTAssertEqual(
+                controller.state.t9PinyinPathState.compactPaths.map(\.displayText),
+                ["j", "k", "l"],
+                letter
+            )
+            XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, [], letter)
+            XCTAssertNil(controller.state.lastRimeOutput?.committedText, letter)
+            XCTAssertEqual(client.text, client.markedText, "must not commit")
+            XCTAssertEqual(client.markedText, letter, letter)
+        }
+    }
+
     func testNewDigitRetainsFocusedSegmentSnapshotAndSelection() {
         let engine = makeT9Engine()
         let controller = makeController(engine: engine)
