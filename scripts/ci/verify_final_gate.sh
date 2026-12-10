@@ -45,6 +45,13 @@ case "$requires_full" in
   # release jobs are intentionally skipped and left to the full gate.
   keyboardcore_only) expected=(success success skipped skipped skipped skipped) ;;
   keyboardcore_rimebridge) expected=(success success success skipped skipped skipped) ;;
+  # Mixed UI/Core and UI/RimeBridge tiers keep the package tests and the
+  # app/keyboard contract tests; Keychain stays skipped.
+  keyboard_ui_keyboardcore) expected=(success success skipped success skipped success) ;;
+  app_keyboardcore) expected=(success success skipped success skipped success) ;;
+  keyboard_ui_rimebridge) expected=(success skipped success success skipped success) ;;
+  # String catalogs only: canonical check in format-swift, release compile.
+  localization_only) expected=(success skipped skipped skipped skipped success) ;;
   *) echo "Missing or unknown classification." >&2; exit 1 ;;
 esac
 
