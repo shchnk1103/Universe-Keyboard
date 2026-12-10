@@ -166,7 +166,7 @@ final class T9PinyinCatalogControllerTests: XCTestCase {
         )
     }
 
-    func testPrefixBLocksWithoutAdvancingFocus() {
+    func testPrefixBConfirmsSingleLetterAndAdvancesFocusToRemainingDigit() {
         let engine = makeCatalogT9Engine()
         let controller = makeCatalogController(engine: engine)
         let client = FakeTextInputClient()
@@ -186,16 +186,15 @@ final class T9PinyinCatalogControllerTests: XCTestCase {
         engine.resetCallCounts()
         let effects = controller.handle(.selectT9PinyinPath(prefixB))
         XCTAssertTrue(effects.contains(.compositionChanged))
-        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "b8")
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "b")
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "b'8")
         XCTAssertEqual(
             controller.state.t9PinyinPathState.confirmedSegmentValues,
-            []
+            ["b"]
         )
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
         XCTAssertEqual(
             controller.state.t9PinyinPathState.compactPaths.map(\.displayText),
-            ["bu", "b"]
+            ["t", "u", "v"]
         )
         XCTAssertEqual(engine.replaceInputCallCount, 1)
         XCTAssertEqual(engine.candidateWindowCallCount, 0)
@@ -224,6 +223,7 @@ final class T9PinyinCatalogControllerTests: XCTestCase {
                 "a": ["啊"],
                 "a8": ["啊"],
                 "b": ["不"],
+                "b'8": ["白兔", "不谈"],
                 "b8": ["不", "部", "步"],
                 "bu": ["不", "部", "步"],
                 "c": ["才"],
@@ -238,6 +238,7 @@ final class T9PinyinCatalogControllerTests: XCTestCase {
                 "2": ["a", "b", "c"],
                 "28": ["bu", "bu", "bu", "cu"],
                 "a8": ["a"],
+                "b'8": ["bai tu", "bu tan"],
                 "b8": ["bu", "bu", "bu"],
                 "bu": ["bu", "bu", "bu"],
                 "c8": ["cu", "cu"],

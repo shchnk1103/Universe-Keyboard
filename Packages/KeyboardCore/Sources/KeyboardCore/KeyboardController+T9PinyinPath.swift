@@ -389,8 +389,6 @@ extension KeyboardController {
                     isSingleLetterPrefixLock ? path.displayText : nil
             }
 
-            applyLockedLetterPrefixCandidateFilter()
-
             applySelectedT9PinyinPathDisplay(
                 path,
                 preservingVisibleRemainder: previousVisibleRemainder,
@@ -518,82 +516,12 @@ extension KeyboardController {
             state.t9PinyinPathState.lockedLetterPrefix = shouldLockPrefix ? path.displayText : nil
             state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
         }
-        applyLockedLetterPrefixCandidateFilter()
         applySelectedT9PinyinPathDisplay(
             path,
             preservingVisibleRemainder: preservingVisibleRemainder,
             tentativePreview: !autoAdvance
         )
         return state.t9PinyinPathState.selectedPath?.displayText == path.displayText
-    }
-
-    /// Filter `state.lastRimeOutput` candidates to those whose focused-segment
-    /// comment syllable begins with `lockedLetterPrefix`. Never mutates rawInput
-    /// or engine state, so switching letters or typing further digits works cleanly.
-    func applyLockedLetterPrefixCandidateFilter() {
-        guard let output = state.lastRimeOutput else { return }
-        let focusIndex =
-            state.t9PinyinPathState.focusedSegmentIndex
-            ?? state.t9PinyinPathState.confirmedSegmentValues.count
-        let filtered = filteredRimeOutputByLockedLetterPrefix(
-            output,
-            lockedLetterPrefix: state.t9PinyinPathState.lockedLetterPrefix,
-            focusSegmentIndex: focusIndex
-        )
-        state.lastRimeOutput = filtered
-    }
-
-    private func filteredRimeOutputByLockedLetterPrefix(
-        _ output: RimeOutput,
-        lockedLetterPrefix: String?,
-        focusSegmentIndex: Int
-    ) -> RimeOutput {
-        guard let locked = lockedLetterPrefix?.lowercased(),
-            locked.count == 1,
-            let scalar = locked.unicodeScalars.first,
-            T9PinyinPathExtractor.isASCIILetter(scalar),
-            !output.candidates.isEmpty
-        else { return output }
-
-        let hasAnyComment = output.candidates.contains {
-            T9PinyinPathExtractor.path(fromComment: $0.comment) != nil
-        }
-        guard hasAnyComment else { return output }
-
-        let filtered = output.candidates.filter { candidate in
-            guard let path = T9PinyinPathExtractor.path(fromComment: candidate.comment) else {
-                return false
-            }
-            let segments = path.replacementRawInput
-                .split(separator: "'", omittingEmptySubsequences: true)
-                .map { $0.lowercased() }
-            guard segments.indices.contains(focusSegmentIndex) else { return false }
-            return segments[focusSegmentIndex].hasPrefix(locked)
-        }
-
-        let nextHighlighted: Int
-        if filtered.isEmpty {
-            nextHighlighted = -1
-        } else if output.candidates.indices.contains(output.highlightedIndex),
-            let mapped = filtered.firstIndex(of: output.candidates[output.highlightedIndex])
-        {
-            nextHighlighted = mapped
-        } else {
-            nextHighlighted = 0
-        }
-
-        return RimeOutput(
-            rawInput: output.rawInput,
-            composition: output.composition,
-            candidates: filtered,
-            committedText: output.committedText,
-            hasMorePages: output.hasMorePages,
-            highlightedIndex: nextHighlighted,
-            candidatePageNumber: output.candidatePageNumber,
-            caretPositionInRaw: output.caretPositionInRaw,
-            commitPreviewLength: output.commitPreviewLength,
-            candidateOrigin: output.candidateOrigin
-        )
     }
 
     func clearT9PinyinPathState() {
@@ -1950,10 +1878,11 @@ extension KeyboardController {
         _ path: T9PinyinPath,
         in snapshot: T9PinyinPathState
     ) -> Bool {
-        // PD-004 / ADR 0023: letter prefixes only lock spelling; they never
-        // confirm or advance. Only catalog-legal complete syllables advance
-        // (single-digit key groups classify via catalog membership).
-        guard path.kind == .completeSyllable else { return false }
+        // Selecting a single-letter prefix confirms a 1-letter syllable and
+        // hands remaining digits to the next syllable (iOS T9 parity).
+        let isSingleLetterPrefix =
+            path.kind == .letterPrefix && path.displayText.count == 1
+        guard path.kind == .completeSyllable || isSingleLetterPrefix else { return false }
         guard let source = snapshot.segmentSourceDigits else { return false }
         return T9PinyinPathExtractor.canAdvanceAfterConfirming(
             selectedDisplay: path.displayText,
@@ -1994,6 +1923,7 @@ extension KeyboardController {
         let needsExplicitTrailingBoundary =
             state.partialCommit != nil
             || !previousPathState.confirmedSegmentValues.isEmpty
+            || selected.displayText.count == 1
         let focusPathsForRemaining = T9PinyinLocalPathCatalog.pathsForFocus(
             focusDigits: remainingDigits,
             lockedLetterPrefix: nil,
@@ -2016,7 +1946,8 @@ extension KeyboardController {
             // apostrophe boundary form (e.g. `n'g5`, `qing'wei'…`). Bare letter+digit
             // concatenations like `qiu53` must become `qiu'53` under partial commit
             // so the confirmed syllable stays anchored.
-            if selected.replacementRawInput.contains("'"),
+            if selected.displayText.count > 1,
+                selected.replacementRawInput.contains("'"),
                 selected.replacementRawInput.hasSuffix(remainingDigits)
             {
                 requestedRaw = selected.replacementRawInput
@@ -2302,7 +2233,12 @@ extension KeyboardController {
         explicitSegments: [String],
         previousVisibleRemainder: String
     ) -> String {
-        let explicitPrefix = explicitSegments.joined()
+        let hasSingleLetterSegment = explicitSegments.contains(where: { $0.count == 1 })
+        let explicitPrefix =
+            hasSingleLetterSegment
+            ? explicitSegments.joined(separator: "'")
+            : explicitSegments.joined()
+        let separator = hasSingleLetterSegment ? "'" : ""
         guard let sourceDigits = state.t9PinyinPathState.segmentSourceDigits else {
             return explicitPrefix
         }
@@ -2315,8 +2251,9 @@ extension KeyboardController {
         let previousLetters = previousVisibleRemainder.unicodeScalars.filter(
             T9PinyinPathExtractor.isASCIILetter
         )
-        // Prefer a previous visible tail only when it still encodes the ledger.
-        if previousLetters.count >= sourceDigits.count {
+        // Prefer a previous visible tail only when it still encodes the ledger
+        // (skip for single-letter confirmed segments so `54` -> `j` projects `j'g`, not `j'i`).
+        if !hasSingleLetterSegment, previousLetters.count >= sourceDigits.count {
             let suffixScalars = Array(previousLetters.suffix(unresolvedSlots))
             let suffix = String(String.UnicodeScalarView(suffixScalars))
             if let encoded = t9DigitSignature(forLetters: suffix), encoded == remainingDigits {
@@ -2324,18 +2261,20 @@ extension KeyboardController {
             }
         }
         // Live RIME letter preedit when it fully encodes the source ledger.
-        if let rimeLetters = state.lastRimeOutput.flatMap({ output -> String? in
-            let letters = String(
-                (output.composition?.preeditText ?? "")
-                    .unicodeScalars
-                    .filter(T9PinyinPathExtractor.isASCIILetter)
-            )
-            guard !letters.isEmpty,
-                let enc = t9DigitSignature(forLetters: letters),
-                enc == sourceDigits
-            else { return nil }
-            return letters
-        }) {
+        if !hasSingleLetterSegment,
+            let rimeLetters = state.lastRimeOutput.flatMap({ output -> String? in
+                let letters = String(
+                    (output.composition?.preeditText ?? "")
+                        .unicodeScalars
+                        .filter(T9PinyinPathExtractor.isASCIILetter)
+                )
+                guard !letters.isEmpty,
+                    let enc = t9DigitSignature(forLetters: letters),
+                    enc == sourceDigits
+                else { return nil }
+                return letters
+            })
+        {
             return rimeLetters
         }
         // RIME / comment projection for remaining slots only (drop confirmed segments).
@@ -2344,7 +2283,7 @@ extension KeyboardController {
             confirmedSyllables: explicitSegments,
             sourceDigits: sourceDigits
         ), !remLetters.isEmpty {
-            return explicitPrefix + remLetters
+            return explicitPrefix + separator + remLetters
         }
         // Last resort: progressive catalog letters for the remaining run (never digits,
         // never drop the tail to bare confirmed prefix).
@@ -2353,7 +2292,7 @@ extension KeyboardController {
             confirmedSyllables: explicitSegments,
             sourceDigits: sourceDigits
         )
-        return catalogTail.isEmpty ? explicitPrefix : explicitPrefix + catalogTail
+        return catalogTail.isEmpty ? explicitPrefix : explicitPrefix + separator + catalogTail
     }
 
     /// RIME raw for confirmed Path + remaining focus (standalone remaining parity).
@@ -2441,6 +2380,18 @@ extension KeyboardController {
             return String(projectedLetters.dropFirst(confJoined.count))
         }
         // Comment syllables after the confirmed count, projected to remaining slots.
+        return projectRemainingCommentLettersFromOutput(
+            output,
+            remainingDigits: remainingDigits,
+            confirmedSyllables: confirmedSyllables
+        )
+    }
+
+    func projectRemainingCommentLettersFromOutput(
+        _ output: RimeOutput,
+        remainingDigits: String,
+        confirmedSyllables: [String]
+    ) -> String? {
         if let comment = T9PreeditResolver.preferredComment(
             candidates: output.candidates,
             highlightedIndex: output.highlightedIndex
@@ -2462,19 +2413,16 @@ extension KeyboardController {
                 {
                     return remProjected
                 }
-                // Length-matched projection even when encoding differs slightly from
-                // ideal (comment ranking); still better than dropping the tail.
                 if remProjected.count == remainingDigits.count {
                     return remProjected
                 }
             }
         }
-        _ = sourceDigits
         return nil
     }
 
     /// Progressive local-catalog letters for an unresolved digit run (host only).
-    private func progressiveCatalogLetters(
+    func progressiveCatalogLetters(
         forRemainingDigits remainingDigits: String,
         confirmedSyllables: [String],
         sourceDigits: String,
