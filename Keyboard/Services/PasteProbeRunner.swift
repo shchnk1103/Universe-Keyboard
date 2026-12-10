@@ -16,7 +16,12 @@
         }
 
         func runIfEnabled(defaults: UserDefaults?) {
+            let raw = defaults?.string(forKey: PasteProbeSettings.modeKey)
             let mode = PasteProbeSettings.currentMode(defaults: defaults)
+            // Only known settings may enter logs; unknown values could contain user data.
+            let safeRaw = raw.map { PasteProbeMode(rawValue: $0)?.rawValue ?? "<invalid>" } ?? "<missing>"
+            Logger.shared.info("paste.probe.decision raw=\(safeRaw) mode=\(mode.logLabel)", category: .display)
+            Logger.shared.requestFlush()
             guard mode != .off else { return }
 
             appearanceSequence += 1

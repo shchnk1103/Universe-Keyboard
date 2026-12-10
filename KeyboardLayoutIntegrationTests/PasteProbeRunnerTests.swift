@@ -41,6 +41,37 @@ nonisolated final class PasteProbeRunnerTests: XCTestCase {
     }
 
     @MainActor
+    func testDecisionLogsOffAndEachMode() async throws {
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let runner = PasteProbeRunner(pasteboard: FakePasteboardProbe())
+        let (capture, readLines) = makeCaptureLogger(displayEnabled: true)
+        let original = Logger.shared
+        Logger.replaceSharedForTesting(capture)
+        defer { Logger.replaceSharedForTesting(original) }
+
+        runner.runIfEnabled(defaults: defaults)
+        for mode in PasteProbeMode.allCases {
+            defaults.set(mode.rawValue, forKey: PasteProbeSettings.modeKey)
+            runner.runIfEnabled(defaults: defaults)
+        }
+        defaults.set("private-invalid-value", forKey: PasteProbeSettings.modeKey)
+        runner.runIfEnabled(defaults: defaults)
+        let decisions = await readLines().filter { $0.contains("paste.probe.decision") }
+        let expected =
+            ["raw=<missing> mode=off"]
+            + PasteProbeMode.allCases.map {
+                "raw=\($0.rawValue) mode=\($0.logLabel)"
+            }
+            + ["raw=<invalid> mode=off"]
+        XCTAssertFalse(decisions.contains { $0.contains("private-invalid-value") })
+        XCTAssertEqual(decisions.count, expected.count)
+        for (line, fields) in zip(decisions, expected) {
+            XCTAssertTrue(line.contains(fields), line)
+        }
+    }
+
+    @MainActor
     func testOffModeTouchesZeroPasteboardAPIsAndWritesNoJournal() async throws {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -58,7 +89,8 @@ nonisolated final class PasteProbeRunnerTests: XCTestCase {
         XCTAssertEqual(fake.calls, [])
         XCTAssertEqual(runner.appearanceSequence, 0)
         let lines = await readLines()
-        XCTAssertTrue(lines.isEmpty)
+        XCTAssertEqual(lines.filter { $0.contains("paste.probe.decision") }.count, 1)
+        XCTAssertFalse(lines.contains { $0.contains("paste.probe mode=") })
     }
 
     @MainActor
@@ -79,7 +111,7 @@ nonisolated final class PasteProbeRunnerTests: XCTestCase {
 
         XCTAssertEqual(fake.calls, [.hasStrings, .hasStrings])
         XCTAssertEqual(runner.appearanceSequence, 2)
-        let lines = await readLines()
+        let lines = await readLines().filter { $0.contains("paste.probe mode=") }
         XCTAssertEqual(lines.count, 2)
         XCTAssertTrue(lines[0].contains("paste.probe mode=A_hasStrings seq=1 value=true"), lines[0])
         XCTAssertTrue(lines[1].contains("paste.probe mode=A_hasStrings seq=2 value=true"), lines[1])
@@ -102,7 +134,7 @@ nonisolated final class PasteProbeRunnerTests: XCTestCase {
 
         XCTAssertEqual(fake.calls, [.changeCount])
         XCTAssertEqual(runner.appearanceSequence, 1)
-        let lines = await readLines()
+        let lines = await readLines().filter { $0.contains("paste.probe mode=") }
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].contains("paste.probe mode=B_changeCount seq=1 value=42"), lines[0])
     }
@@ -125,7 +157,7 @@ nonisolated final class PasteProbeRunnerTests: XCTestCase {
 
         XCTAssertEqual(fake.calls, [.detectPatterns])
         XCTAssertEqual(runner.appearanceSequence, 1)
-        let lines = await readLines()
+        let lines = await readLines().filter { $0.contains("paste.probe mode=") }
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].contains("paste.probe mode=C_detectPatterns seq=1 value=patterns:1"), lines[0])
     }
@@ -148,7 +180,7 @@ nonisolated final class PasteProbeRunnerTests: XCTestCase {
 
         XCTAssertEqual(fake.calls, [.readString])
         XCTAssertEqual(runner.lastRecordedLength, secret.count)
-        let lines = await readLines()
+        let lines = await readLines().filter { $0.contains("paste.probe mode=") }
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].contains("paste.probe mode=D_fullRead seq=1 value=len:\(secret.count)"), lines[0])
         XCTAssertFalse(lines[0].contains(secret))

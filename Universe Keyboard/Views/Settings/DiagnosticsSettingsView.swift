@@ -57,6 +57,7 @@ struct DiagnosticsSettingsView: View {
     /// 智能纠错页迁入的「实验开关审计」数据源（Release 可见的用户审计信息）。
     private let auditModel = TypoCorrectionBenchmarkModel()
     #if DEBUG
+        @State private var pasteProbeLines: [String] = []
         @State private var highFidelityEnabled = false
         @State private var keyHitboxOverlayEnabled = false
         @AppStorage(
@@ -281,6 +282,18 @@ struct DiagnosticsSettingsView: View {
                     ForEach(PasteProbeMode.allCases, id: \.rawValue) { mode in
                         Text(mode.displayTitle).tag(mode.rawValue)
                     }
+                }
+                Button("刷新粘贴探针记录") {
+                    let log = defaults?.string(forKey: "rime_diag_log") ?? ""
+                    pasteProbeLines = log.split(separator: "\n").reversed().compactMap { line in
+                        guard line.contains("paste.probe.decision ") || line.contains("paste.probe mode=") else {
+                            return nil
+                        }
+                        return String(line)
+                    }
+                }
+                ForEach(Array(pasteProbeLines.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.caption).textSelection(.enabled)
                 }
                 Text(String(localized: "仅 Debug 构建生效：每次键盘出现执行一次所选 UIPasteboard API，并写入 DISP 诊断日志（paste.probe）。"))
                     .font(.caption)

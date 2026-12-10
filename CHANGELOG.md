@@ -1,3 +1,7 @@
+## Unreleased
+
+- Debug 粘贴探针增加模式决策日志与独立的旧日志查看入口，便于真机排查。
+
 ## [1.0.6] - 已封版（build 1；`9a97a125`；Tag `appstore/1.0.6-20261208`；Xcode Cloud Build `211`）
 
 - 状态：汇总 `appstore/1.0.5-20261207`（peeled `a73b7c20`）之后至 `9a2f05f3` 合入 `main` 的 1.0.6 改动。2026-12-08 Human 在 `9a2f05f34efdec3c250053cb3ef5498034bfdeca` 完成真机验收通过并授权发布；2026-12-08 以 `9a97a1254c3413305bcd98777e39210d1ca25aa4` 封版（PR #608，PR head `0d8e36bb`，run `48069274696` 十项检查通过），Tag `appstore/1.0.6-20261208`（annotated，peeled `9a97a125`）触发 Xcode Cloud Build `211`。工程版本 `1.0.6 (1)`：Human 2026-12-08 新规，每个新版本首次构建 build 号从 `1` 开始计算，后续同版本再累加（`CURRENT_PROJECT_VERSION = 1`）。版本档案见 [docs/releases/v1.0.6.md](docs/releases/v1.0.6.md)。
