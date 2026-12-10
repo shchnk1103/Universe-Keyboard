@@ -209,7 +209,7 @@ extension KeyboardController {
                 : state.insertedPreeditText
             let afterPreedit = afterPreeditRaw.isEmpty ? "<empty>" : afterPreeditRaw
             let afterCandidates = (state.lastRimeOutput?.candidates ?? [])
-                .prefix(5)
+                .prefix(20)
                 .map { String($0.text.prefix(8)) }
                 .joined(separator: "|")
             Logger.shared.info(
@@ -323,73 +323,46 @@ extension KeyboardController {
         let previousComposition = state.currentComposition
         let previousPathState = state.t9PinyinPathState
 
-        var result = engine.replaceInput(path.replacementRawInput)
-        var appliedReplacementRaw = path.replacementRawInput
-        var appliedBoundaryConfirmation = false
-
         let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
-        if !isExactSuccessfulT9Refinement(result: result, requestedPath: path),
-            path.kind == .letterPrefix,
-            path.displayText.count == 1,
-            let sourceDigits = T9PinyinPathExtractor.digitProjection(ofRawInput: sourceRaw)
-        {
+        let boundaryRawForLetterPrefix: String? = {
+            guard path.kind == .letterPrefix,
+                path.displayText.count == 1,
+                let sourceDigits = T9PinyinPathExtractor.digitProjection(ofRawInput: sourceRaw)
+            else { return nil }
             let confirmed = previousPathState.confirmedSegmentValues
             let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
             let remainingDigits = String(sourceDigits.dropFirst(confirmedLetters + 1))
-            if !remainingDigits.isEmpty {
-                let boundaryPrefix = (confirmed + [path.displayText]).joined(separator: "'")
-                let boundaryRaw = boundaryPrefix + "'" + remainingDigits
-                if boundaryRaw != path.replacementRawInput {
-                    let boundaryResult = engine.replaceInput(boundaryRaw)
-                    if isExactSuccessfulT9Refinement(
-                        result: boundaryResult,
-                        requestedPath: path,
-                        expectedRaw: boundaryRaw
-                    ) {
-                        result = boundaryResult
-                        appliedReplacementRaw = boundaryRaw
-                        appliedBoundaryConfirmation = true
-                    }
-                }
-            }
-        }
+            guard !remainingDigits.isEmpty else { return nil }
+            let boundaryPrefix = (confirmed + [path.displayText]).joined(separator: "'")
+            return boundaryPrefix + "'" + remainingDigits
+        }()
 
-        if appliedBoundaryConfirmation,
-            isExactSuccessfulT9Refinement(
-                result: result,
-                requestedPath: path,
-                expectedRaw: appliedReplacementRaw
-            )
+        var result: RimeOutput
+        var appliedReplacementRaw: String
+        if let boundaryRaw = boundaryRawForLetterPrefix,
+            boundaryRaw != path.replacementRawInput
         {
-            var confirmed = previousPathState.confirmedSegmentValues
-            confirmed.append(path.displayText)
-            let nextFocus = confirmed.count
-            let resolvedSource =
-                previousPathState.segmentSourceDigits
-                ?? T9PinyinPathExtractor.digitProjection(ofRawInput: sourceRaw)
-            var transitionPathState = previousPathState
-            transitionPathState.compactPaths = []
-            transitionPathState.selectedPath = nil
-            transitionPathState.issuedReplacementKeys = []
-            transitionPathState.segmentSourceDigits = resolvedSource
-            transitionPathState.confirmedSegmentValues = confirmed
-            transitionPathState.focusedSegmentIndex = nextFocus
-            transitionPathState.lockedLetterPrefix = nil
-            state.t9PinyinPathState = transitionPathState
-            applyRimeOutput(augmentRimeOutputIfNeeded(result))
-
-            state.t9PinyinPathState.selectedPath = nil
-            state.t9PinyinPathState.retainedChoiceSourceRawInput = nil
-            state.t9PinyinPathState.segmentSourceDigits = resolvedSource
-            state.t9PinyinPathState.focusedSegmentIndex = nextFocus
-            state.t9PinyinPathState.confirmedSegmentValues = confirmed
-            applyConfirmedT9PinyinPrefixDisplay(
-                confirmed,
-                preservingVisibleRemainder: previousVisibleRemainder
-            )
-            noteT9Cycle(.succeeded, result: state.lastRimeOutput ?? result, exact: .yes)
-            return .compositionChanged.union(.t9PinyinPathsChanged)
+            let boundaryResult = engine.replaceInput(boundaryRaw)
+            if isExactSuccessfulT9Refinement(
+                result: boundaryResult,
+                requestedPath: path,
+                expectedRaw: boundaryRaw
+            ) {
+                result = boundaryResult
+                appliedReplacementRaw = boundaryRaw
+            } else {
+                result = engine.replaceInput(path.replacementRawInput)
+                appliedReplacementRaw = path.replacementRawInput
+            }
+        } else {
+            result = engine.replaceInput(path.replacementRawInput)
+            appliedReplacementRaw = path.replacementRawInput
         }
+        Logger.shared.info(
+            "t9.tap.engine raw=\(appliedReplacementRaw) candidateCount=\(result.candidates.count)",
+            category: .display,
+            bypassCategoryFilter: true
+        )
 
         if !isExactSuccessfulT9Refinement(
             result: result,
@@ -441,10 +414,6 @@ extension KeyboardController {
                 path.kind == .letterPrefix
                 && path.displayText.count == 1
                 && remainingFocusDigits > 1
-            // Direct taps lock and rebuild the bar around that letter.
-            // 选拼音 keeps compactPaths order intact while still recording
-            // lockedLetterPrefix to filter candidates.
-            let isMultiDigitPrefixLock = autoAdvance && isSingleLetterPrefixLock
 
             if isSingleLetterPrefixLock {
                 var transition = previousPathState
@@ -469,36 +438,7 @@ extension KeyboardController {
 
             applyRimeOutput(augmentRimeOutputIfNeeded(result))
 
-            if isMultiDigitPrefixLock {
-                // Prefix selection never advances; rebuild with lock + selected prefix.
-                state.t9PinyinPathState.lockedLetterPrefix = path.displayText
-                state.t9PinyinPathState.segmentSourceDigits =
-                    previousPathState.segmentSourceDigits
-                state.t9PinyinPathState.focusedSegmentIndex =
-                    previousPathState.focusedSegmentIndex
-                state.t9PinyinPathState.confirmedSegmentValues =
-                    previousPathState.confirmedSegmentValues
-                if let source = state.t9PinyinPathState.segmentSourceDigits {
-                    let built = buildProgressiveCompactPaths(
-                        sourceDigits: source,
-                        confirmedSyllables: state.t9PinyinPathState.confirmedSegmentValues,
-                        evidence: state.lastRimeOutput?.candidates ?? [],
-                        preferredSelected: path,
-                        lockedLetterPrefix: path.displayText
-                    )
-                    state.t9PinyinPathState.compactPaths = built.paths
-                    state.t9PinyinPathState.selectedPath =
-                        built.paths.first {
-                            $0.kind == .letterPrefix && $0.displayText == path.displayText
-                        } ?? path
-                    state.t9PinyinPathState.issuedReplacementKeys = Set(
-                        built.paths.map(\.replacementRawInput)
-                    )
-                    state.t9PinyinPathState.issuedPathIDs = Set(built.paths.map(\.id))
-                    state.t9PinyinPathState.discoveryMayHaveMore = false
-                    state.t9PinyinPathState.provisionalPathID = nil
-                }
-            } else if retainsSingleDigitChoices {
+            if retainsSingleDigitChoices {
                 restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
                 state.t9PinyinPathState.lockedLetterPrefix =
                     isSingleLetterPrefixLock ? path.displayText : nil
@@ -1450,7 +1390,8 @@ extension KeyboardController {
         state.t9PinyinPathState.retainedChoiceSourceRawInput =
             snapshot.retainedChoiceSourceRawInput
         state.t9PinyinPathState.segmentSourceDigits = snapshot.segmentSourceDigits
-        state.t9PinyinPathState.focusedSegmentIndex = snapshot.focusedSegmentIndex
+        state.t9PinyinPathState.focusedSegmentIndex =
+            effectiveFocusedSegmentIndex(in: snapshot)
         state.t9PinyinPathState.confirmedSegmentValues = snapshot.confirmedSegmentValues
         state.t9PinyinPathState.lockedLetterPrefix = snapshot.lockedLetterPrefix
         state.t9PinyinPathState.provisionalPathID =
@@ -1483,7 +1424,8 @@ extension KeyboardController {
         state.t9PinyinPathState.retainedChoiceSourceRawInput =
             snapshot.retainedChoiceSourceRawInput
         state.t9PinyinPathState.segmentSourceDigits = snapshot.segmentSourceDigits
-        state.t9PinyinPathState.focusedSegmentIndex = snapshot.focusedSegmentIndex
+        state.t9PinyinPathState.focusedSegmentIndex =
+            effectiveFocusedSegmentIndex(in: snapshot)
         state.t9PinyinPathState.confirmedSegmentValues = snapshot.confirmedSegmentValues
         state.t9PinyinPathState.lockedLetterPrefix = snapshot.lockedLetterPrefix
         state.t9PinyinPathState.provisionalPathID =
@@ -1784,12 +1726,21 @@ extension KeyboardController {
                 preserved.selectedPath = remapped
                 preserved.provisionalPathID = nil
                 state.t9PinyinPathState = preserved
-                let refined = engine.replaceInput(label)
+                let targetRefinedRaw: String = {
+                    if remapped.kind == .letterPrefix,
+                        label.count == 1,
+                        identity.sourceDigits.count > 1
+                    {
+                        return "\(label)'\(identity.sourceDigits.dropFirst())"
+                    }
+                    return label
+                }()
+                let refined = engine.replaceInput(targetRefinedRaw)
                 if refined.composition != nil,
-                    (refined.rawInput == label || isUsableT9SessionOutput(refined))
+                    (refined.rawInput == targetRefinedRaw || isUsableT9SessionOutput(refined))
                 {
                     state.lastRimeOutput = refined
-                    state.currentComposition = label
+                    state.currentComposition = targetRefinedRaw
                     applySelectedT9PinyinPathDisplay(remapped)
                     restoredSelection = true
                 }
@@ -2003,11 +1954,7 @@ extension KeyboardController {
         _ path: T9PinyinPath,
         in snapshot: T9PinyinPathState
     ) -> Bool {
-        // Selecting a single-letter prefix confirms a 1-letter syllable and
-        // hands remaining digits to the next syllable (iOS T9 parity).
-        let isSingleLetterPrefix =
-            path.kind == .letterPrefix && path.displayText.count == 1
-        guard path.kind == .completeSyllable || isSingleLetterPrefix else { return false }
+        guard path.kind == .completeSyllable else { return false }
         guard let source = snapshot.segmentSourceDigits else { return false }
         return T9PinyinPathExtractor.canAdvanceAfterConfirming(
             selectedDisplay: path.displayText,
@@ -2271,6 +2218,10 @@ extension KeyboardController {
         // digits internal. The raw sent to Rime is untouched.
         if path.kind == .letterPrefix {
             if let raw = state.lastRimeOutput?.rawInput, raw.contains("'") {
+                applyConfirmedT9PinyinPrefixDisplay(
+                    explicitSegments,
+                    preservingVisibleRemainder: preservedRemainder
+                )
                 return
             }
             let preview = explicitSegments.joined()
@@ -2431,11 +2382,13 @@ extension KeyboardController {
             return rimeLetters
         }
         // RIME / comment projection for remaining slots only (drop confirmed segments).
-        if let remLetters = projectRemainingDigitsToHostLetters(
-            remainingDigits: remainingDigits,
-            confirmedSyllables: explicitSegments,
-            sourceDigits: sourceDigits
-        ), !remLetters.isEmpty {
+        if !hasSingleLetterSegment,
+            let remLetters = projectRemainingDigitsToHostLetters(
+                remainingDigits: remainingDigits,
+                confirmedSyllables: explicitSegments,
+                sourceDigits: sourceDigits
+            ), !remLetters.isEmpty
+        {
             return explicitPrefix + separator + remLetters
         }
         // Last resort: progressive catalog letters for the remaining run (never digits,

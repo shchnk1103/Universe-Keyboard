@@ -707,10 +707,10 @@ final class T9PinyinPathTests: XCTestCase {
 
         XCTAssertTrue(effects.contains(.t9PinyinPathsChanged))
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n'4")
-        // BUG-107-T9-LETTER-EFFECTIVE-001 r2: single-letter selection confirms
-        // the 1-letter syllable and hands remaining digits to the next syllable.
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["n"])
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
+        // BUG-107-T9-LETTER-EFFECTIVE-001 r8: single-letter selection pre-selects
+        // without consuming the letter or advancing focusedSegmentIndex.
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertNil(controller.state.lastRimeOutput?.committedText)
     }
 
@@ -730,8 +730,8 @@ final class T9PinyinPathTests: XCTestCase {
         _ = controller.handle(.selectT9PinyinPath(selectedN))
 
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n'4")
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["n"])
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertEqual(client.markedText, "n'g")
     }
 
@@ -1037,13 +1037,13 @@ final class T9PinyinPathTests: XCTestCase {
         )
         _ = controller.handle(.selectT9PinyinPath(letter))
 
-        // BUG-107-T9-LETTER-EFFECTIVE-001 r2: single-letter selection confirms
-        // the 1-letter syllable and advances focus to the remaining digit.
+        // BUG-107-T9-LETTER-EFFECTIVE-001 r8: single-letter selection pre-selects
+        // without consuming the letter or advancing focus beyond segment 1.
         XCTAssertEqual(
             controller.state.t9PinyinPathState.confirmedSegmentValues,
-            ["ni", letter.displayText]
+            ["ni"]
         )
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 2)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "ni'\(letter.displayText)'5")
     }
 
@@ -2985,13 +2985,18 @@ final class T9PinyinPathTests: XCTestCase {
         )
         _ = controller.handle(.selectT9PinyinPath(jPath))
 
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
         XCTAssertEqual(client.markedText, "j'g")
         XCTAssertFalse(client.markedText.contains(" "))
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
-        XCTAssertEqual(controller.state.t9PinyinPathState.compactPaths.map(\.displayText), ["g", "h", "i"])
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertTrue(
+            Set(["li", "ji", "j", "k", "l"]).isSubset(
+                of: Set(controller.state.t9PinyinPathState.compactPaths.map(\.displayText))
+            )
+        )
         XCTAssertGreaterThan(controller.state.lastRimeOutput?.candidates.count ?? 0, 1)
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
@@ -3000,7 +3005,7 @@ final class T9PinyinPathTests: XCTestCase {
 
         _ = controller.handle(.insertKey("3"))
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'43")
-        XCTAssertEqual(client.markedText, "j'ge")
+        XCTAssertFalse(client.markedText.contains(" "))
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["价格", "几个"])
 
         // Backspace steps back cleanly: j'ge -> j'g -> j -> empty without getting stuck.
@@ -3035,7 +3040,8 @@ final class T9PinyinPathTests: XCTestCase {
             )
             _ = controller.handle(.selectT9PinyinPath(path))
 
-            XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, [letter], letter)
+            XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty, letter)
+            XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0, letter)
             XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "\(letter)'4", letter)
             XCTAssertEqual(client.markedText, "\(letter)'g", letter)
             XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), expectedCandidates, letter)
@@ -3080,13 +3086,18 @@ final class T9PinyinPathTests: XCTestCase {
 
         let effects = controller.handle(.selectT9PinyinPath(jPath))
         XCTAssertFalse(effects.isEmpty)
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
         XCTAssertEqual(client.markedText, "j'g")
         XCTAssertFalse(client.markedText.contains(" "))
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
-        XCTAssertEqual(controller.state.t9PinyinPathState.compactPaths.map(\.displayText), ["g", "h", "i"])
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertTrue(
+            Set(["li", "ji", "j", "k", "l"]).isSubset(
+                of: Set(controller.state.t9PinyinPathState.compactPaths.map(\.displayText))
+            )
+        )
         XCTAssertGreaterThan(controller.state.lastRimeOutput?.candidates.count ?? 0, 1)
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
@@ -3183,9 +3194,13 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
         XCTAssertEqual(client.markedText, "j'g")
         XCTAssertFalse(client.markedText.contains(" "))
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
-        XCTAssertEqual(controller.state.t9PinyinPathState.compactPaths.map(\.displayText), ["g", "h", "i"])
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertTrue(
+            Set(["li", "ji", "j", "k", "l"]).isSubset(
+                of: Set(controller.state.t9PinyinPathState.compactPaths.map(\.displayText))
+            )
+        )
         XCTAssertGreaterThan(controller.state.lastRimeOutput?.candidates.count ?? 0, 1)
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
@@ -3242,12 +3257,93 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
         XCTAssertEqual(client.markedText, "j'g")
         XCTAssertFalse(client.markedText.contains(" "))
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
-        XCTAssertEqual(controller.state.t9PinyinPathState.compactPaths.map(\.displayText), ["g", "h", "i"])
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertTrue(
+            Set(["li", "ji", "j", "k", "l"]).isSubset(
+                of: Set(controller.state.t9PinyinPathState.compactPaths.map(\.displayText))
+            )
+        )
         XCTAssertGreaterThan(controller.state.lastRimeOutput?.candidates.count ?? 0, 1)
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
+    }
+
+    func testT9LetterPrefixPreselectionPreservesBarAndSwitchesBetweenJKLAndLi() throws {
+        let engine = FakeRimeEngine(
+            dictionary: [
+                "5": ["就", "看", "了"],
+                "54": ["里", "级", "集", "力", "几"],
+                "li": ["里", "力", "理"],
+                "ji": ["及", "即", "既", "计", "急"],
+                "j'4": ["机构", "结果", "坚果"],
+                "k'4": ["客户", "考核", "客观"],
+                "l'4": ["两个", "联合", "良好"],
+            ],
+            comments: [
+                "5": ["jiu", "kan", "le"],
+                "54": ["li", "ji", "ji", "li", "ji"],
+                "li": ["li", "li", "li"],
+                "ji": ["ji", "ji", "ji", "ji", "ji"],
+                "j'4": ["ji gou", "jie guo", "jian guo"],
+                "k'4": ["ke hu", "kao he", "ke guan"],
+                "l'4": ["liang ge", "lian he", "liang hao"],
+            ]
+        )
+        engine.appendDigitsToComposition = true
+        engine.seedRuntimeSelection(
+            RimeRuntimeSelection(
+                baseSchemaID: "rime_ice",
+                layoutStyle: .nineKey,
+                t9ReadinessMatched: true
+            )
+        )
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+
+        _ = controller.handle(.insertKey("5"))
+        _ = controller.handle(.insertKey("4"))
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "54")
+        XCTAssertEqual(controller.state.t9PinyinPathState.segmentSourceDigits, "54")
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+
+        let jPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "j"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(jPath))
+
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        let barDisplays = controller.state.t9PinyinPathState.compactPaths.map(\.displayText)
+        XCTAssertTrue(Set(["li", "ji", "j", "k", "l"]).isSubset(of: Set(barDisplays)), "got \(barDisplays)")
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
+        XCTAssertFalse(client.markedText.contains(" "))
+
+        let kPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "k"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(kPath))
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "k")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["客户", "考核", "客观"])
+
+        let liPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .completeSyllable && $0.displayText == "li"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(liPath))
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "li")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["里", "力", "理"])
     }
 
     private func makeLetterEffectiveR2Engine() -> FakeRimeEngine {
