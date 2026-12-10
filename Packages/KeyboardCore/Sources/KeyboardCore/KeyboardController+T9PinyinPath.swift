@@ -204,7 +204,9 @@ extension KeyboardController {
         defer {
             let afterRaw = state.lastRimeOutput?.rawInput ?? "nil"
             let afterPreeditRaw =
-                state.lastRimeOutput?.composition?.preeditText ?? state.insertedPreeditText
+                state.insertedPreeditText.isEmpty
+                ? (state.lastRimeOutput?.composition?.preeditText ?? "")
+                : state.insertedPreeditText
             let afterPreedit = afterPreeditRaw.isEmpty ? "<empty>" : afterPreeditRaw
             let afterCandidates = (state.lastRimeOutput?.candidates ?? [])
                 .prefix(5)
@@ -323,6 +325,7 @@ extension KeyboardController {
 
         var result = engine.replaceInput(path.replacementRawInput)
         var appliedReplacementRaw = path.replacementRawInput
+        var appliedBoundaryConfirmation = false
 
         let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
         if !isExactSuccessfulT9Refinement(result: result, requestedPath: path),
@@ -345,9 +348,47 @@ extension KeyboardController {
                     ) {
                         result = boundaryResult
                         appliedReplacementRaw = boundaryRaw
+                        appliedBoundaryConfirmation = true
                     }
                 }
             }
+        }
+
+        if appliedBoundaryConfirmation,
+            isExactSuccessfulT9Refinement(
+                result: result,
+                requestedPath: path,
+                expectedRaw: appliedReplacementRaw
+            )
+        {
+            var confirmed = previousPathState.confirmedSegmentValues
+            confirmed.append(path.displayText)
+            let nextFocus = confirmed.count
+            let resolvedSource =
+                previousPathState.segmentSourceDigits
+                ?? T9PinyinPathExtractor.digitProjection(ofRawInput: sourceRaw)
+            var transitionPathState = previousPathState
+            transitionPathState.compactPaths = []
+            transitionPathState.selectedPath = nil
+            transitionPathState.issuedReplacementKeys = []
+            transitionPathState.segmentSourceDigits = resolvedSource
+            transitionPathState.confirmedSegmentValues = confirmed
+            transitionPathState.focusedSegmentIndex = nextFocus
+            transitionPathState.lockedLetterPrefix = nil
+            state.t9PinyinPathState = transitionPathState
+            applyRimeOutput(augmentRimeOutputIfNeeded(result))
+
+            state.t9PinyinPathState.selectedPath = nil
+            state.t9PinyinPathState.retainedChoiceSourceRawInput = nil
+            state.t9PinyinPathState.segmentSourceDigits = resolvedSource
+            state.t9PinyinPathState.focusedSegmentIndex = nextFocus
+            state.t9PinyinPathState.confirmedSegmentValues = confirmed
+            applyConfirmedT9PinyinPrefixDisplay(
+                confirmed,
+                preservingVisibleRemainder: previousVisibleRemainder
+            )
+            noteT9Cycle(.succeeded, result: state.lastRimeOutput ?? result, exact: .yes)
+            return .compositionChanged.union(.t9PinyinPathsChanged)
         }
 
         if !isExactSuccessfulT9Refinement(
