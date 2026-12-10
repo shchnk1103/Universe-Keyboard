@@ -1591,6 +1591,52 @@ def lessons_ack(report_path: str, rel: str, status: str, sha256: str) -> None:
         print(f"{LESSONS_OK} {rel} recorded={res['recorded']}")
 
 
+def _objectives_gate(task_id: str, task_dir: str) -> tuple[bool, list[str]]:
+    """KOS-OBJECTIVES-001：在 lint 闸门与哈希冻结之前核对 declared objectives。
+
+    返回 (allowed, notes)：
+    - rc == 0（全绿）：(True, [])
+    - rc == 2（未声明 objectives.json）：(True, ["未声明 objectives（<task_id> 按旧流程放行）"])
+    - rc != 0/2（任意一条失败或坏声明）：(False, [失败详情行...])，fail-closed 拒绝销账。
+    """
+    obj_tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos-objectives.py")
+    if not os.path.isfile(obj_tool):
+        return (True, [])
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", obj_tool, "check", "--task", task_id, "--task-dir", task_dir, "--json"],
+            capture_output=True, text=True, timeout=180,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return (False, [f"ERROR: OBJECTIVES-GATE {task_id} — runner error: {exc}"])
+    if proc.returncode == 2:
+        return (True, [f"NOTE: {task_id} 未声明 objectives（按旧流程放行）"])
+    if proc.returncode == 0:
+        return (True, [])
+    lines = [f"ERROR: OBJECTIVES-GATE {task_id} — objectives 未全绿，拒绝销账（fail-closed）:"]
+    try:
+        payload = json.loads(proc.stdout)
+        green = payload.get("green", 0)
+        total = payload.get("total", 0)
+        lines[0] = (
+            f"ERROR: OBJECTIVES-GATE {task_id} — {green}/{total} GREEN "
+            f"(OBJECTIVES 未全绿，拒绝销账):"
+        )
+        for item in payload.get("objectives", []):
+            if not item.get("ok"):
+                oid = item.get("id", "?")
+                reason = item.get("reason", "fail")
+                detail = item.get("detail", "")
+                lines.append(f"  - {oid} [{reason}] {detail}".rstrip())
+        if payload.get("error"):
+            lines.append(f"  - {payload['error']}")
+    except Exception:
+        tail = (proc.stdout + proc.stderr).strip()
+        if tail:
+            lines.append(f"  - {tail[:400]}")
+    return (False, lines)
+
+
 def cmd_ack(report_arg: str | None, ack_all: bool = False,
             reack: bool = False, no_lint_gate: bool = False,
             force_while_working: bool = False, suggest: bool = True) -> int:
@@ -1627,6 +1673,13 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
               file=sys.stderr)
         print(f"HINT: {non_terminal_hint(first_line)}", file=sys.stderr)
         return 1
+    task_id = _task_id_from_rel(rel)
+    task_dir = os.path.join(KOS_WORK_DIR, task_id)
+    obj_ok, obj_msgs = _objectives_gate(task_id, task_dir)
+    for msg in obj_msgs:
+        print(msg, file=sys.stderr if not obj_ok else sys.stdout)
+    if not obj_ok:
+        return 1
     # KOS-ACK-LINT-GATE-001：终态通过后、冻结（计算 digest）前跑 lint 门禁。
     # --reack（PM 授权重冻结，可能 grandfather 旧报告）与 --no-lint-gate
     # （PM 显式例外）皆豁免；--all 走独立批量路径，不在本门禁范围。
@@ -1643,7 +1696,6 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
         lint_gate = LINT_GATE_PASSED
     # KOS-ACK-WORKTREE-GUARD-001：冻结前检查 BOARD.md 是否有工作中的 badge。
     # rel 格式为 <TASK-ID>/reports/<file>.md；取第一路径段得任务 ID。
-    task_id = _task_id_from_rel(rel)
     if not force_while_working:
         blockers = _check_badge_guard(task_id)
         if blockers:
@@ -1714,6 +1766,7 @@ def _cmd_ack_all(suggest: bool = True) -> int:
         acked = book["acked"]
         newly: list[str] = []
         skipped_drift: list[str] = []
+        skipped_objectives: list[str] = []
         for _mtime, path in find_all_reports():
             status, legacy = report_status_with_legacy(path)
             if status is None:
@@ -1730,6 +1783,13 @@ def _cmd_ack_all(suggest: bool = True) -> int:
                     and isinstance(existing.get("sha256"), str):
                 skipped_drift.append(rel)  # 冻结哈希漂移 → 跳过，不清漂移
                 continue
+            task_id = _task_id_from_rel(rel)
+            obj_ok, obj_msgs = _objectives_gate(task_id, os.path.join(KOS_WORK_DIR, task_id))
+            for msg in obj_msgs:
+                print(msg, file=sys.stderr if not obj_ok else sys.stdout)
+            if not obj_ok:
+                skipped_objectives.append(rel)
+                continue
             acked[rel] = _ack_record(digest, legacy)
             newly.append(rel)
         if newly:
@@ -1737,6 +1797,10 @@ def _cmd_ack_all(suggest: bool = True) -> int:
     print(f"ACK_ALL count={len(newly)}")
     for rel in newly:
         print(f"  acked {rel}")
+    if skipped_objectives:
+        print(f"ACK_ALL skipped_objectives={len(skipped_objectives)}")
+        for rel in skipped_objectives:
+            print(f"  skipped (objectives) {rel}")
     if skipped_drift:
         print(f"  HASH-DRIFT skipped_drift={len(skipped_drift)} "
               f"（ack 后被修改，绝不静默重冻结；逐份 ack <report> --reack）")

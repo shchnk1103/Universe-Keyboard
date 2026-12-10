@@ -838,6 +838,19 @@
         "scripts/kos/tests/test_kos_retire_safe_001.py"
       ],
       "deprecated_names": []
+    },
+    {
+      "id": "objectives",
+      "verbs": [],
+      "script": "kos-objectives.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_objectives_001.py"
+      ],
+      "deprecated_names": []
     }
   ],
   "notes": {

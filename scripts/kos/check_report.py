@@ -189,6 +189,33 @@ def main():
     for line in lines:
         if re.search(r"skip|跳过|XCTSkip", line, re.I):
             print(" ", line.strip()[:200])
+    # KOS-OBJECTIVES-001: audit declared objectives when report claims DONE/PASS.
+    obj_file = os.path.join(task, "instructions", "objectives.json")
+    first_token = lines[0].strip().split()[0] if lines and lines[0].strip() else ""
+    if os.path.isfile(obj_file) and first_token in ("DONE", "PASS"):
+        import json as _json
+        obj_tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kos-objectives.py")
+        task_id = os.path.basename(task)
+        print("\n== objectives")
+        if os.path.isfile(obj_tool):
+            try:
+                r = subprocess.run(
+                    ["python3", "-B", obj_tool, "check", "--task", task_id, "--task-dir", task, "--json"],
+                    capture_output=True, text=True, timeout=180,
+                )
+                if r.returncode == 0:
+                    payload = _json.loads(r.stdout)
+                    print(f"OBJECTIVES: ALL GREEN ({payload.get('total', 0)}/{payload.get('total', 0)})")
+                else:
+                    payload = _json.loads(r.stdout)
+                    green = payload.get("green", 0)
+                    total = payload.get("total", 0)
+                    print(f"OBJECTIVES-FAIL: {first_token} report has {green}/{total} GREEN")
+                    for item in payload.get("objectives", []):
+                        if not item.get("ok"):
+                            print(f"  FAIL {item.get('id', '?')} [{item.get('reason', 'fail')}] {item.get('detail', '')}".rstrip())
+            except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+                print(f"OBJECTIVES-ERROR: {exc}")
 
 if __name__ == "__main__":
     import sys

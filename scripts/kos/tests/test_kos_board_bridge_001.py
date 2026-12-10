@@ -186,9 +186,14 @@ class BridgeContractTests(unittest.TestCase):
                       tool.get("tests", []))
 
     def test_expected_scripts_bumped(self):
+        import re
         src = (KOS / "tests" / "test_tool_index_001.py").read_text(encoding="utf-8")
-        self.assertIn("EXPECTED_SCRIPTS = 52", src,
-                      "EXPECTED_SCRIPTS must match the current registry size")
+        idx = json.loads((KOS / "TOOLS.json").read_text(encoding="utf-8"))
+        m = re.search(r"EXPECTED_SCRIPTS\s*=\s*(\d+)", src)
+        self.assertIsNotNone(m, "EXPECTED_SCRIPTS missing in test_tool_index_001.py")
+        self.assertEqual(int(m.group(1)), len(idx["tools"]),
+                         "EXPECTED_SCRIPTS must match the current registry size")
+        self.assertGreaterEqual(int(m.group(1)), 51)
 
     def test_dual_interpreter_help_runs(self):
         """--help must exit 0 on both interpreters once the script exists."""

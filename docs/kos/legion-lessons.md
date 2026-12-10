@@ -158,11 +158,20 @@ LESSONS.json：
 
 ## 三、objectives 全绿才判胜
 
-### 3.1 现状
+### 3.1 现状（已落地：KOS-OBJECTIVES-001）
 
-- KOS 任务包的验收标准是**自然语言**写在指令文件里（`instructions/code-r1.md` 等），是否达成由执行者自报（报告首行 DONE）+ 复核者/PM 人读判断。**没有任何机制保证「包上说清的每一条都被核过」**：报告 lint 只查格式（首行终态、词表），不查内容是否兑现了指令。
-- CURRENT.json 已有机器可读的包身份（package_sha256、authorization_sha256），是天然的挂载点。
-- legion 对应物：`orders.objectives` 是一组**可执行测试命令**，`debrief` 实跑，全绿才判 won，否则按失败清单逐项退回。
+- 已实现 `scripts/kos/kos-objectives.py`（`check` / `run` 子命令，支持 `test_passes`/`cmd`、`file_exists`/`file_contains`、`sha256` 三类断言），并接入 `scripts/kos/kos-pm-poll.py`（`ack` 与 `ack --all` 在 lint 闸门与冻结哈希之前执行，任一条失败即 fail-closed 拒绝写入 `REPORT_ACK.json`；未声明的旧任务放行并打印提示）与 `scripts/kos/check_report.py`（首行为 `DONE`/`PASS` 且存在 `objectives.json` 时输出 `== objectives` 核验结果）。
+- 任务包可通过在 `<task-dir>/instructions/objectives.json` 声明机器可判定的验收条件，最小示例：
+
+```json
+{
+  "schema": 1,
+  "objectives": [
+    {"id": "o1", "type": "test_passes", "cmd": "python3 -m unittest scripts/kos/tests/test_kos_objectives_001.py"},
+    {"id": "o2", "type": "file_exists", "path": "reports/code-r2.md", "file_contains": "DONE"}
+  ]
+}
+```
 
 ### 3.2 改动点
 

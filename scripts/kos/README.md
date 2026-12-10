@@ -398,3 +398,16 @@ python3 scripts/kos/kos_handoff.py profile --grade <doc-light|doc-rule|code-fix|
 ```
 
 只读列出该档位站点、预检 / 红测 / 独立复核是否必经、允许的直通子命令。带 `--action` 时校验该档位是否允许此直通：允许退出 0，不允许 fail-closed 退出 1 并提示回退 `Jack（PM）`；未知档位或未知 action 退出 2。`relay-exec` 与 `relay-quality` 内部与这张 `TIER_PROFILES` 表同源校验：`relay-exec` 仅 `doc-rule` / `code-fix`，`relay-quality` 仅 `code-fix`，`doc-light` 与 `feature` 严禁越级直通。
+
+
+## kos-objectives.py：objectives 全绿门禁
+
+```bash
+python3 -B scripts/kos/kos-objectives.py check --task <TASK-ID> [--task-dir <dir>] [--json] [--missing-ok]
+python3 -B scripts/kos/kos-objectives.py run <TASK-ID> [--task-dir <dir>] [--json] [--missing-ok]
+```
+
+- **何时用：** 执行者交报告前自验，以及 `kos-pm-poll.py ack`（单份与 `--all`）与 `check_report.py` 核对 `DONE`/`PASS` 报告时自动调用。
+- **输入：** `<task-dir>/instructions/objectives.json`，支持三类断言：`test_passes`（含 `cmd` 别名，受命令白名单限制）、`file_exists`（可选 `file_contains`）、`sha256`。
+- **退出码：** 0 全绿（或传了 `--missing-ok` 且未声明）；1 存在失败或坏声明（fail-closed）；2 未声明 `objectives.json`。
+- **脱敏与闸门：** 输出绝对路径脱敏为 `<path>`；`kos-pm-poll.py ack` 与 `--all` 在 lint 闸门与哈希冻结前执行，任一条失败拒绝写入 `REPORT_ACK.json`，未声明的旧任务放行并提示。
