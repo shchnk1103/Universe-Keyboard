@@ -1744,7 +1744,25 @@ def cmd_ack(report_arg: str | None, ack_all: bool = False,
     # KOS-LESSON-001：CHANGES_REQUESTED 时把报告里的 ### 教训（@席位） 小节
     # 写入对应席位的 LESSONS.json（幂等，失败可见但不改变退出码）。
     lessons_ack(report_path, rel, status, digest)
+    _reconcile_after_ack()
     return 0
+
+
+def _reconcile_after_ack():
+    """Warn about drift without affecting acknowledgement."""
+    try:
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kos-reconcile.py')
+        spec = importlib.util.spec_from_file_location('kos_reconcile_ack', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        home = _suggest_root()
+        result = module.collect_drifts(home)
+        if result.drifts:
+            print('WARN: RECONCILE-DRIFT')
+            print(module.format_report(home, result))
+    except Exception as exc:
+        print(f'WARN: RECONCILE-SKIPPED {exc}')
 
 
 def _cmd_ack_all(suggest: bool = True) -> int:
@@ -1818,6 +1836,7 @@ def _cmd_ack_all(suggest: bool = True) -> int:
         if _sha and _status is not None:
             record_ack(_path, rel, _status, _sha)
             lessons_ack(_path, rel, _status, _sha)
+    _reconcile_after_ack()
     return 0
 
 
