@@ -233,7 +233,6 @@ class LandCleanupTests(unittest.TestCase):
     def test_successful_cleanup_order(self) -> None:
         steps = self._pre_cleanup() + [
             (lambda a: "rev-parse" in a and any(str(x).startswith("refs/heads/") for x in a), ok(HEAD + "\n")),
-            (has("merge-base", "--is-ancestor", "fix/kos"), ok("")),
             (has("worktree", "list"), ok(f"worktree {self.wt}\nHEAD {HEAD}\n")),
             (
                 lambda a: len(a) >= 4 and a[1] == "-C" and a[2] == str(self.wt) and "rev-parse" in a,
@@ -245,7 +244,7 @@ class LandCleanupTests(unittest.TestCase):
             ),
             (has("worktree", "remove"), ok("")),
         ] + self._post_cleanup_ff() + [
-            (has("merge-base", "--is-ancestor", "fix/kos"), ok("")),
+            (lambda a: "rev-parse" in a and any(str(x).startswith("refs/heads/") for x in a), ok(HEAD + "\n")),
             (has("branch", "-d"), ok("")),
             (has("ls-remote"), ok("")),
         ]
@@ -256,17 +255,13 @@ class LandCleanupTests(unittest.TestCase):
         )
         self.assertEqual(code, 0, runner.calls)
         joined = [" ".join(map(str, c)) for c in runner.calls]
-        cleanup_anc = [
-            i
-            for i, c in enumerate(joined)
-            if "merge-base --is-ancestor fix/kos origin/main" in c
-        ]
+        self.assertFalse(any("merge-base --is-ancestor fix/kos" in c for c in joined))
         rem_i = next(i for i, c in enumerate(joined) if "worktree remove" in c)
         del_i = next(i for i, c in enumerate(joined) if "branch -d" in c)
-        self.assertTrue(cleanup_anc)
-        # Worktree removal must precede the fast-forward; branch deletion follows it.
-        self.assertLess(cleanup_anc[0], rem_i)
-        self.assertLess(rem_i, del_i)
+        ff_i = next(i for i, c in enumerate(joined) if "--ff-only" in c)
+        # Squash: branch tip need not be an ancestor. Proof is tip == merged head.
+        self.assertLess(rem_i, ff_i)
+        self.assertLess(ff_i, del_i)
         payload = json.loads((self.logs / "land-266.json").read_text(encoding="utf-8"))
         self.assertEqual(payload["status"], "merged")
         self.assertEqual(payload["cleanup"], "already_deleted_on_origin")
@@ -274,7 +269,6 @@ class LandCleanupTests(unittest.TestCase):
     def test_dirty_worktree_skips_remove(self) -> None:
         steps = self._pre_cleanup() + [
             (lambda a: "rev-parse" in a and any(str(x).startswith("refs/heads/") for x in a), ok(HEAD + "\n")),
-            (has("merge-base", "--is-ancestor", "fix/kos"), ok("")),
             (has("worktree", "list"), ok(f"worktree {self.wt}\n")),
             (
                 lambda a: len(a) >= 4 and a[1] == "-C" and a[2] == str(self.wt) and "rev-parse" in a,
@@ -317,7 +311,6 @@ class LandCleanupTests(unittest.TestCase):
         vendor.mkdir()
         steps = self._pre_cleanup() + [
             (lambda a: "rev-parse" in a and any(str(x).startswith("refs/heads/") for x in a), ok(HEAD + "\n")),
-            (has("merge-base", "--is-ancestor", "fix/kos"), ok("")),
             (has("worktree", "list"), ok(f"worktree {self.wt}\n")),
             (
                 lambda a: len(a) >= 4 and a[1] == "-C" and a[2] == str(self.wt) and "rev-parse" in a,

@@ -126,7 +126,6 @@ class CleanupPathTests(unittest.TestCase):
                                    cleanup_branch="feature", cleanup_allow_untracked=["victim"])
             runner = Queue([
                 (has("rev-parse"), ok(HEAD)),
-                (has("merge-base"), ok()),
                 (has("worktree", "list"), ok(f"worktree {root}\n")),
                 (has("rev-parse"), ok(HEAD)),
                 (has("status"), ok("?? victim\n")),
@@ -148,7 +147,6 @@ class CleanupPathTests(unittest.TestCase):
                                    cleanup_allow_untracked=["Packages/RimeBridge/Vendor"])
             runner = Queue([
                 (has("rev-parse"), ok(HEAD)),
-                (has("merge-base"), ok()),
                 (has("worktree", "list"), ok(f"worktree {root}\n")),
                 (has("rev-parse"), ok(HEAD)),
                 (has("status"), ok("?? Packages/RimeBridge/Vendor\n")),
@@ -173,7 +171,6 @@ class CleanupPathTests(unittest.TestCase):
                                    cleanup_allow_untracked=["Packages/RimeBridge/Vendor"])
             runner = Queue([
                 (has("rev-parse"), ok(HEAD)),
-                (has("merge-base"), ok()),
                 (has("worktree", "list"), ok(f"worktree {wt}\n")),
                 (has("rev-parse"), ok(HEAD)),
                 (has("status"), ok("?? Packages/RimeBridge/Vendor\n")),
@@ -201,7 +198,6 @@ class CleanupPathTests(unittest.TestCase):
                                    cleanup_allow_untracked=["Packages/RimeBridge/Vendor"])
             runner = Queue([
                 (has("rev-parse"), ok(HEAD)),
-                (has("merge-base"), ok()),
                 (has("worktree", "list"), ok(f"worktree {wt}\n")),
                 (has("rev-parse"), ok(HEAD)),
                 (has("status"), ok("?? Packages/RimeBridge/Vendor/\n")),
@@ -700,7 +696,7 @@ class LandTests(unittest.TestCase):
             runner = Queue(prefix + [(has("autoMergeRequest,mergeStateStatus,headRefOid"), ready)])
             self.assertEqual(FLOW.main(self._land(["--merge"]), runner=runner), 1)
             self.assertFalse(any(c[1:3] == ["pr", "merge"] for c in runner.calls))
-        for ancestor, fast, expected, marker in [(fail("", 1), None, 0, "skipped:"), (ok(), fail("merge failed"), 1, "failed:")]:
+        for ancestor, fast, expected, marker in [(fail("", 1), None, 0, "skipped:"), (ok(), fail("merge failed"), 0, "failed:")]:
             steps = prefix + [(has("autoMergeRequest,mergeStateStatus,headRefOid"), _ready()),
                 (has("pr", "merge"), ok("merged")), (has("mergeCommit"), ok(json.dumps({"mergeCommit": {"oid": "c" * 40}}))),
                 (has("fetch"), ok()),
@@ -884,7 +880,6 @@ class LandTests(unittest.TestCase):
     def test_cleanup_removes_worktree_then_ff_then_branch_d(self) -> None:
         steps = self._cleanup_land([
             (has("rev-parse"), ok(HEAD)),
-            (has("--is-ancestor"), ok()),
             (has("worktree", "list"), ok("worktree /wt\n")),
             (has("rev-parse"), ok(HEAD)),
             (has("status"), ok()),
@@ -895,7 +890,7 @@ class LandTests(unittest.TestCase):
             (has("--is-ancestor"), ok()),
             (has("--ff-only"), ok()),
             (lambda a: "rev-parse" in a and "--abbrev-ref" not in a, ok("e" * 40 + "\n")),
-            (has("--is-ancestor"), ok()),
+            (has("rev-parse"), ok(HEAD)),
             (has("branch", "-d"), ok()),
             (has("ls-remote"), ok()),
         ])
@@ -914,10 +909,10 @@ class LandTests(unittest.TestCase):
                 self.assertNotIn("-D", call)
         self.assertEqual(names, ["remove", "ff", "branch-d"])
 
-    def test_skipped_ff_does_not_delete_branch(self) -> None:
+    def test_skipped_ff_still_deletes_merged_branch(self) -> None:
+        """A dirty main checkout skips ff-only but must not keep a merged branch."""
         steps = self._cleanup_land([
             (has("rev-parse"), ok(HEAD)),
-            (has("--is-ancestor"), ok()),
             (has("worktree", "list"), ok("worktree /wt\n")),
             (has("rev-parse"), ok(HEAD)),
             (has("status"), ok()),
@@ -925,15 +920,19 @@ class LandTests(unittest.TestCase):
             (has("--abbrev-ref"), ok("main\n")),
             (has("status"), ok(" M docs/kos/README.md\n")),
             (lambda a: "rev-parse" in a and "--abbrev-ref" not in a, ok("d" * 40 + "\n")),
+            (has("rev-parse"), ok(HEAD)),
+            (has("branch", "-d"), ok()),
+            (has("ls-remote"), ok()),
         ])
         runner = Queue(steps)
         extra = ["--no-hygiene", "--cleanup-worktree", "/wt", "--cleanup-branch", "feature/x"]
         self.assertEqual(FLOW.main(self._land(["--merge"] + extra), runner=runner), 0)
-        self.assertFalse(any("branch" in call and "-d" in call for call in runner.calls))
+        self.assertEqual(sum("branch" in call and "-d" in call for call in runner.calls), 1)
         self.assertFalse(any("-D" in call for call in runner.calls))
         payload = json.loads((self.logs / "land-266.json").read_text())
         self.assertTrue(payload["ff"].startswith("skipped:"))
-        self.assertNotEqual(payload["cleanup"], "local-branch-deleted")
+        self.assertEqual(payload["status"], "merged-no-ff")
+        self.assertEqual(payload["cleanup"], "already_deleted_on_origin")
 
 
 class SameModuleDriftTests(unittest.TestCase):

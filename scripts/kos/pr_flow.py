@@ -484,9 +484,9 @@ def _run_cleanup(args, runner, expect_head: str) -> str:
         return "skipped:branch-tip-mismatch"
     if args.cleanup_branch in {"main", "master"} or args.cleanup_branch.startswith(("preserve/", "local/", "backup")):
         return "skipped:protected-branch"
-    ancestor = _git(runner, args.main_checkout, "merge-base", "--is-ancestor", args.cleanup_branch, "origin/main")
-    if ancestor.code != 0:
-        return "skipped:not-ancestor"
+    # Squash merges leave the branch tip outside origin/main's history.
+    # The merged PR head (expect_head) was already proven reachable; do not
+    # also require this branch tip to be an ancestor.
     if not _worktree_listed(runner, args.main_checkout, args.cleanup_worktree):
         return "skipped:worktree-mismatch"
     wt_head = _git(runner, args.cleanup_worktree, "rev-parse", "HEAD")
@@ -1118,64 +1118,78 @@ def cmd_land(args, runner) -> int:
             else:
                 fast = _git(runner, args.main_checkout, "merge", "--ff-only", "origin/main")
                 if fast.code:
+                    # A failed fast-forward must not block hygiene. The merge
+                    # is already proven; the main checkout is left untouched.
                     payload["ff"] = "failed:ff-only"
-                    return stop("ff-failed", "fast-forward failed; cleanup stopped")
-                new = _git(runner, args.main_checkout, "rev-parse", "HEAD")
-                if new.code:
-                    payload["ff"] = "failed:new-head-unknown"
-                    return stop("ff-failed", "new HEAD unknown; cleanup stopped")
-                payload["ff"] = f"ff-only {old.text.strip()} -> {new.text.strip()}"
+                else:
+                    new = _git(runner, args.main_checkout, "rev-parse", "HEAD")
+                    if new.code:
+                        payload["ff"] = "failed:new-head-unknown"
+                    else:
+                        payload["ff"] = f"ff-only {old.text.strip()} -> {new.text.strip()}"
 
+        ff_ok = str(payload["ff"]).startswith("ff-only")
         hygiene_outcomes = set()
-        if str(payload["ff"]).startswith("ff-only"):
-            if getattr(args, "no_hygiene", False):
+        # Legacy auto-cleanup stays behind the fast-forward. Hygiene does not:
+        # the merged PR is already proven reachable on origin/main.
+        if getattr(args, "no_hygiene", False):
+            if ff_ok:
                 _run_auto_cleanup(args, runner)
-            else:
-                if _cleanup_requested(args):
-                    _wait_clock().print("hygiene: running before requested explicit cleanup")
-                hygiene_outcomes = _run_hygiene(args, runner) or set()
+        else:
+            if _cleanup_requested(args):
+                _wait_clock().print("hygiene: running before requested explicit cleanup")
+            hygiene_outcomes = _run_hygiene(args, runner) or set()
 
-        if _cleanup_requested(args) and str(payload["ff"]).startswith("ff-only"):
+        if _cleanup_requested(args):
             worktree_removed = any(
                 kind == "worktree" and Path(path).resolve() == Path(args.cleanup_worktree).resolve()
                 for kind, path in hygiene_outcomes
             )
             branch_removed = ("branch", args.cleanup_branch) in hygiene_outcomes
-            if worktree_removed:
+            if getattr(args, "no_hygiene", False):
+                # The worktree was already removed (or the land already
+                # stopped) before the fast-forward attempt.
+                worktree_removed = payload.get("cleanup") == "worktree-removed"
+                branch_removed = False
+            elif worktree_removed:
                 payload["cleanup"] = "worktree-removed"
                 if branch_removed:
                     payload["cleanup"] = "local-branch-deleted"
-            elif not getattr(args, "no_hygiene", False):
+            else:
                 payload["cleanup"] = _run_cleanup(args, runner, args.expect_head)
                 if payload["cleanup"] != "worktree-removed":
                     return stop("cleanup-stopped", "worktree cleanup stopped")
+                worktree_removed = True
             if branch_removed and not worktree_removed:
                 return stop("cleanup-stopped", "hygiene removed branch without matching worktree outcome")
-            if worktree_removed and not branch_removed:
-                return stop("cleanup-stopped", "hygiene removed worktree but not branch")
             if branch_removed:
                 payload["cleanup"] = "local-branch-deleted"
-            # Delete only after a real fast-forward. git branch -d is the final
-            # safety check; a skipped or failed ff leaves the local branch alone.
+            # git branch -d is the safety check. Proof that this branch is the
+            # merged PR is tip == expect_head (already on origin/main), not
+            # "tip is an ancestor" — squash merges fail that test.
             if not branch_removed:
-                if _git(runner, args.main_checkout, "merge-base", "--is-ancestor", args.cleanup_branch, "origin/main").code:
-                    return stop("cleanup-stopped", "branch no longer reachable")
+                tip = _git(runner, args.main_checkout, "rev-parse", f"refs/heads/{args.cleanup_branch}")
+                if tip.code != 0 or tip.text.strip() != args.expect_head:
+                    return stop("cleanup-stopped", "branch tip is not the merged PR head")
                 deleted = _git(runner, args.main_checkout, "branch", "-d", args.cleanup_branch)
                 if deleted.code:
-                    return stop("cleanup-stopped", "branch deletion failed: " + deleted.text.strip())
-            payload["cleanup"] = "local-branch-deleted"
-            remote = _git(runner, args.main_checkout, "ls-remote", "--heads", "origin", f"refs/heads/{args.cleanup_branch}")
-            if remote.code:
-                return stop("cleanup-stopped", "remote branch query failed")
-            if not remote.text.strip():
-                payload["cleanup"] = "already_deleted_on_origin"
-            elif not args.delete_remote_branch:
-                payload["cleanup"] = "remote-retained:not-authorized"
-            else:
-                removed = _git(runner, args.main_checkout, "push", "origin", "--delete", args.cleanup_branch)
-                if removed.code:
-                    return stop("cleanup-stopped", "remote deletion failed")
-                payload["cleanup"] = "remote-deleted"
+                    payload["cleanup"] = "local-branch-retained:not-fully-merged"
+                else:
+                    branch_removed = True
+                    payload["cleanup"] = "local-branch-deleted"
+            if branch_removed:
+                remote = _git(runner, args.main_checkout, "ls-remote", "--heads", "origin", f"refs/heads/{args.cleanup_branch}")
+                if remote.code:
+                    return stop("cleanup-stopped", "remote branch query failed")
+                if not remote.text.strip():
+                    payload["cleanup"] = "already_deleted_on_origin"
+                elif not args.delete_remote_branch:
+                    payload["cleanup"] = "remote-retained:not-authorized"
+                else:
+                    removed = _git(runner, args.main_checkout, "push", "origin", "--delete", args.cleanup_branch)
+                    if removed.code:
+                        return stop("cleanup-stopped", "remote deletion failed")
+                    payload["cleanup"] = "remote-deleted"
         payload["status"] = "merged" if payload["ff"].startswith("ff-only") else "merged-no-ff"
         _append_record(record_path, f"merge={merge_oid}\nff={payload['ff']}\ncleanup={payload['cleanup']}")
         _summary(payload, log_dir, args.pr)
