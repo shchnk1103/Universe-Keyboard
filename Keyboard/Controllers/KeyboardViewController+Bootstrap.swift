@@ -1034,6 +1034,17 @@ extension KeyboardViewController {
             name: .NSExtensionHostDidBecomeActive,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pasteboardDidChange(_:)),
+            name: UIPasteboard.changedNotification,
+            object: nil
+        )
+    }
+
+    @objc private func pasteboardDidChange(_ notification: Notification) {
+        pasteSession.noteClipboardChanged()
+        refreshPasteToolbar()
     }
 
     func executeHostRecoveryAction(
@@ -1087,6 +1098,9 @@ extension KeyboardViewController {
 
     @objc private func extensionHostDidBecomeActive(_ notification: Notification) {
         pasteToolbarSuspended = false
+        if controller != nil {
+            refreshCachedSettings(source: "hostDidBecomeActive")
+        }
         // 结果 Y 只在仍挂着 pendingReturn 时重置。出现已经清过的不再加一代。
         pasteSession.noteHostBecomeActive()
         defer { refreshPasteToolbar() }

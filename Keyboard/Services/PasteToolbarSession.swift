@@ -69,8 +69,7 @@ final class PasteToolbarSession {
     var suppressStore: any PastePreviewSuppressStoring = PastePreviewSuppressStore(defaults: nil)
     /// PASTE-BAR-B-CODE-001 K1：密文持久化注入点（App Group 默认由 KeyboardViewController 装配）。
     var previewPersistence: any PastePreviewPersisting = NoopPastePreviewPersistence()
-    /// 本外观内是否已由用户显式点按「点按粘贴」。只有它为真才允许整读，
-    /// 新进程出现时不再自动读剪贴板。
+    /// 本外观内是否已由用户显式点按「点按粘贴」（历史兼容标志；自动预览开启后不再阻塞整读）。
     private var explicitLoadRequested = false
 
     /// 新的一次出现重新武装显示与读取资格。
@@ -84,10 +83,30 @@ final class PasteToolbarSession {
         hydratePersistedPreview()
     }
 
-    /// PASTE-BAR-B-CODE-001：出现时只读密文记录，绝不触碰剪贴板。
-    /// - ready 且在 TTL 内 → 直接展示（origin 为持久化，不再整读）；
-    /// - dismissed/pasted 或 changeCount 已被抑制 → `.suppressed`；
-    /// - 过期 → 删除记录，保持 `.notRead`（中性入口）。
+    /// 键盘常驻期间剪贴板发生变更（如宿主 App 内复制）时调用：
+    /// 仅当 changeCount 确认为未处理过的新内容时，重新武装并触发刷新。
+    func noteClipboardChanged(currentChangeCount: Int? = nil) {
+        guard probeSwitchEnabled(), probeFullAccess() else { return }
+        let currentCount = currentChangeCount ?? previewReader.changeCount()
+        if let currentCount {
+            if currentCount == suppressStore.suppressedCount() { return }
+            if currentCount == lastReadChangeCount, preview != .unavailable { return }
+        } else if preview == .reading || preview == .ready(lastReadResult ?? .unavailable) {
+            return
+        }
+        resetPreview()
+        explicitLoadRequested = false
+        deniedThisAppearance = false
+        presentation = .armed
+        generation += 1
+        pendingReturn = false
+        onPresentationChanged()
+    }
+
+    /// PASTE-BAR-B-CODE-001：出现时优先读取密文记录，避免重复读取剪贴板。
+    /// - ready 且在 TTL 内且与当前 changeCount 一致 → 直接展示（不再整读）；
+    /// - changeCount 已变化 → 保持 `.notRead`，交由 `startPreviewIfNeeded()` 自动读取新内容；
+    /// - dismissed/pasted 或当前 changeCount 已被抑制 → `.suppressed`。
     private func hydratePersistedPreview() {
         let hydrated = previewPersistence.hydrate(
             now: Date(),
@@ -97,8 +116,16 @@ final class PasteToolbarSession {
         case .none:
             break
         case .suppressed:
+            let currentCount: Int? = (probeSwitchEnabled() && probeFullAccess()) ? previewReader.changeCount() : nil
+            if let currentCount, currentCount != suppressStore.suppressedCount() {
+                break
+            }
             preview = .suppressed
         case .ready(let changeCount, let text, _):
+            let currentCount: Int? = (probeSwitchEnabled() && probeFullAccess()) ? previewReader.changeCount() : nil
+            if let currentCount, currentCount != changeCount {
+                break
+            }
             let result = ClipboardPreviewFormatter.makeResult(text)
             guard Self.isCacheableResult(result) else { return }
             lastReadChangeCount = changeCount
@@ -237,19 +264,30 @@ final class PasteToolbarSession {
         guard preview == .notRead, presentation == .armed, isEligible(),
             probeSwitchEnabled(), probeFullAccess()
         else { return }
-        // 新进程不再自动整读：没有显式点按就停在 .notRead，由中性入口占位。
-        guard explicitLoadRequested else { return }
         explicitLoadRequested = false
-        // late 预览实验路径保持旧 before/after 采样语义，跳过 probe；方案 B 走整读 + 缓存复用。
+        // late 预览实验路径保持旧 before/after 采样语义，跳过 probe；
+        // probeEnabled=true 时由 startProbePhase 自己采样 changeCount，避免重复采样。
         if probeEnabled && !latePreviewEnabled {
             startProbePhase()
-        } else if !latePreviewEnabled, let cachedCount = lastReadChangeCount,
-            let cachedResult = lastReadResult, Self.isCacheableResult(cachedResult)
+            return
+        }
+        let currentCount: Int? =
+            (suppressStore.suppressedCount() != nil || lastReadChangeCount != nil)
+            ? previewReader.changeCount()
+            : nil
+        if let currentCount, currentCount == suppressStore.suppressedCount() {
+            preview = .suppressed
+            inquiryOpen = false
+            onPresentationChanged()
+            return
+        }
+        if !latePreviewEnabled, let cachedCount = lastReadChangeCount,
+            let cachedResult = lastReadResult, Self.isCacheableResult(cachedResult),
+            currentCount == nil || currentCount == cachedCount
         {
-            // 方案 B（probeEnabled = false）：无 probe。同 changeCount 的出现直接复用/抑制，零 pasteboard 访问。
-            // BUG-107: when the cached count equals the suppressed count we
-            // cannot trust the cache — the user may have copied new content
-            // since the last read. Fall through to a full read so the fresh
+            // 方案 B（probeEnabled = false）：无 probe。同 changeCount 的出现直接复用/抑制，零 pasteboard 正文读取。
+            // BUG-107: when the cached count equals the suppressed count (and currentCount is nil),
+            // we cannot trust the cache — fall through to a full read so the fresh
             // before/after sampling can decide.
             if cachedCount == suppressStore.suppressedCount() {
                 startFullReadPhase(origin: monotonicNow())

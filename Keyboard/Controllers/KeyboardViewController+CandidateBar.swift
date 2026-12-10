@@ -408,11 +408,7 @@ extension KeyboardViewController {
         } else if let bar {
             pasteSession.startPreviewIfNeeded()
             switch pasteSession.preview {
-            case .notRead:
-                // PASTE-BAR-B-CODE-001: neutral entry only. Nothing has been
-                // read and nothing persisted; tapping is the one explicit read.
-                installPasteNeutralEntryIfNeeded(bar)
-            case .reading, .unavailable:
+            case .notRead, .reading, .unavailable:
                 (pastePreviewView?.superview as? CandidateBarView)?.clearPasteContent()
                 pastePreviewView = nil
             case .suppressed:
@@ -458,7 +454,7 @@ extension KeyboardViewController {
                             // PB-013 关闭按钮：写 closed 抑制并收栏，绝不粘贴。
                             preview.onClose = { [weak self] in
                                 guard let self else { return }
-                                self.playHaptic()
+                                self.playPasteCloseHaptic()
                                 self.pasteSession.closePreview()
                                 self.refreshPasteToolbar()
                             }
