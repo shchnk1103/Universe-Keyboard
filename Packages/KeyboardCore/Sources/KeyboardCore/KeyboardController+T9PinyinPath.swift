@@ -179,7 +179,7 @@ extension KeyboardController {
     /// - Parameter autoAdvance: `true` for direct path taps (select ⇒ confirm and
     ///   advance when remaining digits exist for **complete** syllables).
     ///   Letter prefixes never auto-advance. `false` for **选拼音** cycling.
-    private func handleSelectT9PinyinPath(
+    func handleSelectT9PinyinPath(
         _ path: T9PinyinPath,
         autoAdvance: Bool
     ) -> KeyboardEffect {
@@ -299,7 +299,7 @@ extension KeyboardController {
             canAdvance
         {
             Logger.shared.info(
-                "t9.tap.branch=confirmAdvance isFocused=\(isCurrentFocusedChoice)",
+                "t9.tap.branch=confirmAdvance autoAdvance=\(autoAdvance) isFocused=\(isCurrentFocusedChoice)",
                 category: .display,
                 bypassCategoryFilter: true
             )
@@ -324,7 +324,37 @@ extension KeyboardController {
         var result = engine.replaceInput(path.replacementRawInput)
         var appliedReplacementRaw = path.replacementRawInput
 
+        let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
         if !isExactSuccessfulT9Refinement(result: result, requestedPath: path),
+            path.kind == .letterPrefix,
+            path.displayText.count == 1,
+            let sourceDigits = T9PinyinPathExtractor.digitProjection(ofRawInput: sourceRaw)
+        {
+            let confirmed = previousPathState.confirmedSegmentValues
+            let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
+            let remainingDigits = String(sourceDigits.dropFirst(confirmedLetters + 1))
+            if !remainingDigits.isEmpty {
+                let boundaryPrefix = (confirmed + [path.displayText]).joined(separator: "'")
+                let boundaryRaw = boundaryPrefix + "'" + remainingDigits
+                if boundaryRaw != path.replacementRawInput {
+                    let boundaryResult = engine.replaceInput(boundaryRaw)
+                    if isExactSuccessfulT9Refinement(
+                        result: boundaryResult,
+                        requestedPath: path,
+                        expectedRaw: boundaryRaw
+                    ) {
+                        result = boundaryResult
+                        appliedReplacementRaw = boundaryRaw
+                    }
+                }
+            }
+        }
+
+        if !isExactSuccessfulT9Refinement(
+            result: result,
+            requestedPath: path,
+            expectedRaw: appliedReplacementRaw
+        ),
             isSilentT9Rejection(result)
         {
             // BUG-106-T9-SELECT-PINYIN-FIX-001: a schema that only accepts digit
@@ -335,7 +365,6 @@ extension KeyboardController {
             // `replaceInput` is an absolute set_input, so retrying the digit
             // spelling needs no intermediate restore; a failed retry falls
             // through to the existing rollback, which owns recovery.
-            let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
             if let digitRaw = T9PinyinPathExtractor.digitReplacement(
                 for: path,
                 sourceRaw: sourceRaw
@@ -2200,6 +2229,9 @@ extension KeyboardController {
         // Show exactly the letter the user picked and leave the unresolved
         // digits internal. The raw sent to Rime is untouched.
         if path.kind == .letterPrefix {
+            if let raw = state.lastRimeOutput?.rawInput, raw.contains("'") {
+                return
+            }
             let preview = explicitSegments.joined()
             guard let partialCommit = state.partialCommit else {
                 updateInlinePreedit(preview, source: .compositionProjection)
