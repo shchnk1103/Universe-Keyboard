@@ -126,6 +126,23 @@ jobs:
             xcrun swift-format lint --strict --configuration .swift-format "${file}"
           done <<< "${changed_files}"
 
+      # Byte-level .xcstrings canonical check incl. ICU key order; must run
+      # on macOS (same Foundation as Xcode). See docs/kos/xcstrings-format.md.
+      - name: Check xcstrings canonical layout
+        env:
+          BASE_SHA: ${{ needs.classify_change.outputs.base_sha }}
+        run: |
+          git cat-file -e "${BASE_SHA}^{commit}"
+          changed_xcstrings="$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}" "${GITHUB_SHA}" -- '*.xcstrings')"
+          if [[ -z "${changed_xcstrings}" ]]; then
+            echo "no changed .xcstrings files; skipping"
+            exit 0
+          fi
+          # Read back newline-separated names into arguments safely.
+          while IFS= read -r file; do
+            xcrun swift scripts/ci/check_xcstrings_canonical.swift "${file}" || exit 1
+          done <<< "${changed_xcstrings}"
+
   test_keyboardcore:
     name: test-keyboardcore
     needs: [classify_change, lightweight_checks]

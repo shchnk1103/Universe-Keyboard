@@ -23,6 +23,13 @@ fi
 if [[ -f scripts/ci/check_no_local_paths.py ]]; then
   python3 scripts/ci/check_no_local_paths.py
 fi
+# String catalogs: schema + Xcode layout (everything except ICU key order,
+# which the Swift checker enforces on macOS in the format-swift job).
+if [[ -f scripts/ci/check_xcstrings_json.py ]]; then
+  python3 scripts/ci/check_xcstrings_json.py \
+    "Universe Keyboard/Localizable.xcstrings" \
+    "Keyboard/Localizable.xcstrings"
+fi
 python3 -m json.tool .kos/project.json >/dev/null
 python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
 python3 -m unittest discover -s scripts/kos/tests -p 'test_*.py'
