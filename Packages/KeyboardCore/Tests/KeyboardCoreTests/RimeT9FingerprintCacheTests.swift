@@ -41,7 +41,9 @@ final class RimeT9FingerprintCacheTests: XCTestCase {
         let url = try write("schema: a")
         XCTAssertNotNil(RimeT9Readiness.cachedFingerprint(ofFileAt: url))
 
-        try write("schema: a longer body")
+        // The returned URL is asserted by the caller that needs it; here only
+        // the rewritten body matters, and warnings-as-errors rejects the unused result.
+        _ = try write("schema: a longer body")
         let changed = RimeT9Readiness.cachedFingerprint(ofFileAt: url)
 
         XCTAssertNotNil(changed)

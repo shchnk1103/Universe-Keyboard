@@ -620,6 +620,37 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertNil(controller.state.lastRimeOutput?.committedText)
     }
 
+    /// BUG-107-T9-PATH-DISPLAY-FIX-001: a single-letter path is disambiguation,
+    /// not a new syllable. Rime segments the mixed raw (`n4`) into its own
+    /// preedit (`n'g`), but the host marked text must show only the letter the
+    /// user picked. The raw sent to Rime stays mixed so the BUG-106 digit
+    /// fallback still has its letter spelling to reject.
+    func testLetterPrefixMarkedTextShowsOnlyTheChosenLetter() {
+        let engine = makeT9Engine()
+        // Device shape: wanxiang_t9i splits the mixed letter+digit raw at a
+        // syllable boundary, and the second letter belongs to Rime, not to the
+        // user's choice. The fake echoes raw by default, so inject it here.
+        engine.preeditOverride = { raw in raw == "n4" ? "n'g" : raw }
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+        _ = controller.handle(.insertKey("6"))
+        _ = controller.handle(.insertKey("4"))
+
+        let selectedN = try! XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.displayText == "n" && $0.kind == .letterPrefix
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(selectedN))
+
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n4")
+        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "n")
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
+        XCTAssertEqual(client.markedText, "n")
+    }
+
     func testSelectPinyinSwitchesTentativeValueWithoutAdvancingSegment() {
         let engine = makeT9Engine()
         let controller = makeController(engine: engine)
