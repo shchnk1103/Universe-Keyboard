@@ -1123,13 +1123,23 @@ extension KeyboardController {
             let letter = Character(T9PinyinPathExtractor.lowercaseASCIILetter(first))
             if String(letter) == locked {
                 let confirmed = previousConfirmed
+                // A boundary spelling such as j'4 is a preview: keep sibling
+                // choices from the original digit identity while Rime narrows candidates.
+                let isBoundaryPreview = raw.contains("'") && previousSelected?.kind == .letterPrefix
                 let built = buildProgressiveCompactPaths(
                     sourceDigits: previousSource,
                     confirmedSyllables: confirmed,
                     evidence: output.candidates,
                     preferredSelected: previousSelected,
-                    lockedLetterPrefix: locked
+                    lockedLetterPrefix: isBoundaryPreview ? nil : locked
                 )
+                if isBoundaryPreview {
+                    Logger.shared.info(
+                        "t9.path.preview raw=\(raw) source=\(previousSource) paths=\(built.paths.map(\.displayText).joined(separator: "|"))",
+                        category: .display,
+                        bypassCategoryFilter: true
+                    )
+                }
                 guard !built.paths.isEmpty else { return nil }
                 let selected =
                     built.paths.first {

@@ -3323,6 +3323,18 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
         XCTAssertFalse(client.markedText.contains(" "))
 
+        // A presentation refresh must keep the original digit identity after preview.
+        _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
+        XCTAssertEqual(controller.state.t9PinyinPathState.segmentSourceDigits, "54")
+        XCTAssertTrue(
+            Set(["li", "ji", "j", "k", "l"]).isSubset(
+                of: Set(controller.state.t9PinyinPathState.compactPaths.map(\.displayText))
+            )
+        )
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
+
         let kPath = try XCTUnwrap(
             controller.state.t9PinyinPathState.compactPaths.first {
                 $0.kind == .letterPrefix && $0.displayText == "k"
@@ -3333,6 +3345,17 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "k")
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["客户", "考核", "客观"])
+        _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
+        let lPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "l"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(lPath))
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "l")
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "l'4")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["两个", "联合", "良好"])
+        _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
 
         let liPath = try XCTUnwrap(
             controller.state.t9PinyinPathState.compactPaths.first {
