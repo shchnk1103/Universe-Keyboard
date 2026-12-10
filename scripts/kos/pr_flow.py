@@ -988,6 +988,28 @@ def cmd_land(args, runner) -> int:
         _summary(payload, log_dir, args.pr)
         return 0
 
+    # CI green is not a merge. Product and diagnostic diffs stay blocked until
+    # a Human device verdict names this head. See docs/kos/merge-gate.md.
+    gate = Path(__file__).resolve().with_name("kos-merge-gate.py")
+    gate_cmd = [sys.executable, "-I", str(gate), "--worktree", args.main_checkout,
+                "--base", base, "--head", head, "--json"]
+    if getattr(args, "deliverable", "auto") == "diagnostic":
+        gate_cmd += ["--deliverable", "diagnostic"]
+    if getattr(args, "human_verify", None):
+        gate_cmd += ["--human-verify", args.human_verify]
+    gated = runner.run(gate_cmd)
+    try:
+        gate_payload = json.loads(gated.text) if gated.text.strip() else {}
+    except json.JSONDecodeError:
+        gate_payload = {}
+    payload["merge_gate"] = gate_payload or {"raw": gated.text.strip()}
+    if gated.code != 0:
+        payload["status"] = "merge-gate-blocked"
+        _summary(payload, log_dir, args.pr)
+        if gated.code == 2:
+            return _die("MERGE BLOCKED: merge gate could not classify the diff")
+        return _die("MERGE BLOCKED: awaiting Human device verification")
+
     again = runner.run(["gh", "pr", "view", args.pr, "--repo", args.repo, "--json", "state,headRefOid"])
     if again.code != 0:
         return _die(again.text.strip() or "second pr view failed")
@@ -1297,6 +1319,8 @@ def _parser() -> argparse.ArgumentParser:
     land_cmd.add_argument("--pm-log", required=True)
     land_cmd.add_argument("--max-reruns", type=int, default=1)
     land_cmd.add_argument("--merge", action="store_true")
+    land_cmd.add_argument("--deliverable", choices=("auto", "diagnostic"), default="auto")
+    land_cmd.add_argument("--human-verify", default=None)
     land_cmd.add_argument("--validator")
     land_cmd.add_argument("--kos-as-of")
     land_cmd.add_argument("--dry-run", action="store_true")

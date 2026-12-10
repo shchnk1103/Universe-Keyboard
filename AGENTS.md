@@ -10,5 +10,5 @@
 ## 工程判断原则
 - 根因不明时不猜修，先加精准观测点并区分：UI 主线程、KeyboardCore 状态机、RIME session、App Group/部署状态。
 - 不做与任务无关的重构；UI 改动遵守 `docs/UI_STYLE_GUIDE.md`。
-- 新会话按需按 [docs/KNOWLEDGE_INDEX.md](docs/KNOWLEDGE_INDEX.md) 与 [docs/READING_MAPS.md](docs/READING_MAPS.md) 加载对应文档；KOS 协作与命令以 `docs/kos/tier-routing.md`、`docs/kos/local-ci-commands.md` 为准。
+- 新会话按需按 [docs/KNOWLEDGE_INDEX.md](docs/KNOWLEDGE_INDEX.md) 与 [docs/READING_MAPS.md](docs/READING_MAPS.md) 加载对应文档；KOS 协作与命令以 `docs/kos/tier-routing.md`、`docs/kos/local-ci-commands.md` 为准。什么改动可以在 CI 绿后合并，只以 `docs/kos/merge-gate.md` 为准。
 - 需要领域 agent 时，必须选择并遵循 [docs/playbooks/](docs/playbooks/) 下对应的手册，包括其中的停止、交接和证据规则。
