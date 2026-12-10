@@ -28,6 +28,53 @@ nonisolated struct ClipboardPreviewReader: ClipboardPreviewReading {
     func changeCount() -> Int? { UIPasteboard.general.changeCount }
 }
 
+@MainActor
+protocol PasteboardChangeObserving: AnyObject {
+    func startObserving(_ handler: @escaping @MainActor () -> Void)
+    func stopObserving()
+}
+
+@MainActor
+final class PasteboardChangeObserver: NSObject, PasteboardChangeObserving {
+    private let notificationCenter: NotificationCenter
+    private var handler: (@MainActor () -> Void)?
+
+    init(notificationCenter: NotificationCenter = .default) {
+        self.notificationCenter = notificationCenter
+        super.init()
+    }
+
+    func startObserving(_ handler: @escaping @MainActor () -> Void) {
+        let wasObserving = self.handler != nil
+        self.handler = handler
+        guard !wasObserving else { return }
+        notificationCenter.addObserver(
+            self,
+            selector: #selector(handlePasteboardChangedNotification(_:)),
+            name: UIPasteboard.changedNotification,
+            object: nil
+        )
+    }
+
+    func stopObserving() {
+        guard handler != nil else { return }
+        handler = nil
+        notificationCenter.removeObserver(
+            self,
+            name: UIPasteboard.changedNotification,
+            object: nil
+        )
+    }
+
+    deinit {
+        notificationCenter.removeObserver(self)
+    }
+
+    @objc private func handlePasteboardChangedNotification(_ notification: Notification) {
+        handler?()
+    }
+}
+
 nonisolated enum ClipboardPreviewFormatter {
     static func makeResult(_ text: String) -> ClipboardPreviewResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

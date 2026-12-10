@@ -1034,17 +1034,10 @@ extension KeyboardViewController {
             name: .NSExtensionHostDidBecomeActive,
             object: nil
         )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(pasteboardDidChange(_:)),
-            name: UIPasteboard.changedNotification,
-            object: nil
-        )
-    }
-
-    @objc private func pasteboardDidChange(_ notification: Notification) {
-        pasteSession.noteClipboardChanged()
-        refreshPasteToolbar()
+        pasteboardChangeObserver.startObserving { [weak self] in
+            self?.pasteSession.noteClipboardChanged()
+            self?.refreshPasteToolbar()
+        }
     }
 
     func executeHostRecoveryAction(
