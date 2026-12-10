@@ -2493,6 +2493,11 @@ def _release_board_idle(args, report: Path) -> None:
     else:
         roles_dir = os.path.expanduser("~/.kos-work/Universe-Keyboard/KOS-ROLES-001")
     board_md = os.path.join(roles_dir, "BOARD.md")
+    # roles_dir is KOS-ROLES-001 (one level under the KOS root); the stale copy
+    # lives beside it at the KOS root, so climb exactly one directory.
+    legacy_board = os.path.join(os.path.dirname(os.path.normpath(roles_dir)), "BOARD.md")
+    if os.path.isfile(board_md) and os.path.isfile(legacy_board):
+        print(f"# NOTE: 检测到两份看板；final 使用岗位牌权威路径 {board_md}；未使用旧副本 {legacy_board}", file=sys.stderr)
     # Only flip the slot when the board actually shows this actor as busy on
     # this exact task; otherwise leave it alone (never touch other rows).
     hit = False

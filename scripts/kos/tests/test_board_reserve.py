@@ -287,6 +287,39 @@ class BoardReserveTests(unittest.TestCase):
         self.assertIn("--reserve", sent)
         self.assertEqual(sent[sent.index("--reserve") + 1], "KOS-DEMO-007")
 
+    def test_read_only_pick_refuses_reserve_and_does_not_write(self) -> None:
+        place_repo_board_tool(self.home)
+        roles = self.home / "KOS-ROLES-001"
+        board_md = roles / "BOARD.md"
+        board_md.write_text(
+            "| 名字 | 牌子 | 任务 | 更新时间 | 备注 |\n"
+            "|---|---|---|---|---|\n"
+            "| Cole | 空闲 |  | 2026-12-10 01:00 |  |\n",
+            encoding="utf-8")
+        before = board_md.read_bytes()
+        r = board(self.home, "pick", "--role", "code", "--read-only", "--reserve", "KOS-SHOULD-NOT")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("拒绝", r.stderr)
+        self.assertEqual(board_md.read_bytes(), before)
+        self.assertFalse((roles / "BOARD.md.lock").exists())
+
+    def test_read_only_reserve_refuses_even_when_nobody_is_free(self) -> None:
+        place_repo_board_tool(self.home)
+        roles = self.home / "KOS-ROLES-001"
+        board_md = roles / "BOARD.md"
+        board_md.write_text(
+            "| 名字 | 牌子 | 任务 | 更新时间 | 备注 |\n"
+            "|---|---|---|---|---|\n"
+            "| Cole | 工作中 | KOS-BUSY | 2026-12-10 01:00 |  |\n",
+            encoding="utf-8")
+        before = board_md.read_bytes()
+        r = board(self.home, "pick", "--role", "code", "--read-only", "--reserve", "KOS-SHOULD-NOT")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("拒绝", r.stderr)
+        self.assertNotIn("NONE", r.stdout)
+        self.assertEqual(board_md.read_bytes(), before)
+        self.assertFalse((roles / "BOARD.md.lock").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

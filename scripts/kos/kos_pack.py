@@ -272,16 +272,26 @@ def board_pick(board_tool: str, board_role: str) -> "tuple[str, str] | None":
 
 def board_pick_with_reserve(board_tool: str, board_role: str,
                             reserve_task: str | None = None,
-                            env: dict | None = None) -> "tuple[str, str] | None":
+                            env: dict | None = None,
+                            read_only: bool = False) -> "tuple[str, str] | None":
+
     """Pick a candidate, optionally reserving them for a task (O77).
 
     Falls back to a plain pick when the board tool does not know --reserve.
     """
     argv = [board_tool, "pick", "--role", board_role]
+    if read_only:
+        argv.append("--read-only")
     if board_tool.endswith(".py"):
         argv = [sys.executable, "-B", board_tool, "pick", "--role", board_role]
+        if read_only:
+            argv.append("--read-only")
     proc = None
-    if reserve_task and re.fullmatch(r"KOS-[A-Za-z0-9-]+", reserve_task):
+    if read_only:
+        # A read-only pick must not fall through into --reserve, even if the
+        # caller also passed a task id.
+        proc = subprocess.run(argv, capture_output=True, text=True, env=env)
+    elif reserve_task and re.fullmatch(r"KOS-[A-Za-z0-9-]+", reserve_task):
         proc = subprocess.run(argv + ["--reserve", reserve_task],
                               capture_output=True, text=True, env=env)
         if proc.returncode != 0 and "unrecognized" in (proc.stderr or ""):
@@ -513,6 +523,8 @@ def main(argv: "list[str] | None" = None) -> int:
     quick.add_argument("--no-lint", action="store_true", help="skip verification tools (debug only)")
     quick.add_argument("--allow-unregistered-suggestions", action="store_true",
                        help="explicitly bypass the publish suggestion gate")
+    quick.add_argument("--dry-run", action="store_true",
+                       help="生成到 --out 并只读查询候选席位；绝不预占或改写看板")
     a = parser.parse_args(argv)
 
     if a.command == "quick":
@@ -589,7 +601,13 @@ def main(argv: "list[str] | None" = None) -> int:
         if rc is not None:
             return rc
 
-    picked = board_pick_with_reserve(a.board_tool, a.board_role, reserve_task=a.task)
+    # --dry-run exists only on quick. pack must keep reserving, not crash.
+    dry_run = bool(getattr(a, "dry_run", False))
+    picked = board_pick_with_reserve(
+        a.board_tool, a.board_role,
+        reserve_task=None if dry_run else a.task,
+        read_only=dry_run,
+    )
     if picked is None:
         return die(3, "kos-board pick 失败（--board-tool %s --board-role %s）；不输出派发块" % (a.board_tool, a.board_role))
     name, pick_line = picked
@@ -597,7 +615,11 @@ def main(argv: "list[str] | None" = None) -> int:
     print("SHA-256：%s" % exec_sha)
     print("pick：%s" % pick_line)
     if preflight_path is not None:
-        preflight_pick = board_pick_with_reserve(a.board_tool, "preflight", reserve_task=a.task)
+        preflight_pick = board_pick_with_reserve(
+            a.board_tool, "preflight",
+            reserve_task=None if dry_run else a.task,
+            read_only=dry_run,
+        )
         if preflight_pick is None:
             return die(3, "preflight pick 失败；不输出 preflight 派发块")
         print("预检包：%s" % preflight_path)
