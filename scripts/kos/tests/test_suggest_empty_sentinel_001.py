@@ -73,6 +73,19 @@ class SentinelSkipTests(SandboxCase):
                 self.assertIn("SUGGEST-EMPTY-SENTINEL-SKIPPED", proc.stderr)
                 self.assertNotIn("probe-var", self.db().get("topics", {}))
 
+    def test_paraphrase_and_handoff_are_not_registered(self) -> None:
+        for text in (
+            '原报告「没有更多。」是空值，不作为新建议。',
+            'next_role: Quality Reviewer（实为空节后接力行，非建议）',
+            '无新增；沿用 r5 报告两条既有观察（登记簿水位回写、外置/仓内 suggest 脚本单源化）交 PM 处置。',
+            '无新增；沿用执行者既有两条观察（登记簿水位回写、外置/仓内 suggest 脚本单源化）交 PM 处置。',
+        ):
+            with self.subTest(text=text):
+                proc = self.add(text)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn('SUGGEST-EMPTY-SENTINEL-SKIPPED', proc.stderr)
+                self.assertNotIn('probe', self.db()['topics'])
+
     def test_sentence_containing_sentinel_word_is_registered(self) -> None:
         text = "没有更多问题，但拼音栏仍残留已选词。"
         proc = self.add(text, topic="real-topic")
@@ -124,9 +137,8 @@ class PruneTests(SandboxCase):
         self.assertEqual(len(topics), before_topics)
         topic = topics["report-empty-sentinel"]
         texts = [s[2] for s in topic["sources"]]
-        self.assertEqual(texts, [real, "原报告「没有更多。」是空值，不作为新建议。"])
-        # T-C and T-D are two independent tasks → count 2, not the stale 18.
-        self.assertEqual(topic["count"], 2)
+        self.assertEqual(texts, [real])
+        self.assertEqual(topic["count"], 1)
         self.assertEqual(topics["keep-me"]["count"], 1)
 
     def test_prune_deletes_topic_when_every_source_is_a_sentinel(self) -> None:
@@ -138,6 +150,8 @@ class PruneTests(SandboxCase):
                     "sources": [
                         ["T-A", "aaaaaaa1", "没有更多。", "2026-11-15"],
                         ["T-B", "bbbbbbb2", "None", "2026-11-16"],
+                        ["T-C", "ccccccc3", "原报告「没有更多。」是空值，不作为新建议。", "2026-11-17"],
+                        ["T-D", "ddddddd4", "next_role: Quality Reviewer（实为空节后接力行，非建议）", "2026-11-18"],
                     ],
                 }
             }
