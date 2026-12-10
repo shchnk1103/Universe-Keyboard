@@ -141,6 +141,22 @@
       "deprecated_names": []
     },
     {
+      "id": "bridge",
+      "script": "kos-board-bridge.py",
+      "kind": "impl",
+      "load": "exec",
+      "deploy": "repo-only",
+      "may_mutate": [
+        "board"
+      ],
+      "mutating_precondition": "--apply only: claims/releases go through kos-board.py claim/set and card moves through alma board move; dry-run (default) never writes",
+      "owner": "pm",
+      "tests": [
+        "scripts/kos/tests/test_kos_board_bridge_001.py"
+      ],
+      "deprecated_names": []
+    },
+    {
       "id": "dispatch",
       "verbs": [
         "dispatch"
