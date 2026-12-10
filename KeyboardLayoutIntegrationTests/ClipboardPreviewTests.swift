@@ -1402,7 +1402,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "plan B: same-changeCount appearance reuses the cache")
-        XCTAssertEqual(reader.countCalls, 2, "plan B: zero pasteboard access on cache reuse")
+        XCTAssertEqual(reader.countCalls, 3, "PASTE-BAR-AUTO-PREVIEW-001: compares changeCount before cache reuse")
         let operation = try XCTUnwrap(session.begin())
         session.complete("x", operationID: operation)
         XCTAssertEqual(store.suppressedCount(), 5)
@@ -1410,12 +1410,9 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.noteAppearance()
         session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
-        // BUG-107: cached count == suppressed count now falls through to a
-        // full read (the cache cannot prove the pasteboard has not changed).
-        // The full read samples before=5 == store=5, so it still suppresses.
-        XCTAssertEqual(session.preview, .suppressed, "plan B: suppression applies via fresh read")
-        XCTAssertEqual(reader.readCount, 2, "cache-hit-with-suppression now triggers a full read")
-        XCTAssertEqual(reader.countCalls, 4, "full read adds before/after samples")
+        XCTAssertEqual(session.preview, .suppressed, "plan B: suppression applies via changeCount comparison")
+        XCTAssertEqual(reader.readCount, 1, "suppressed changeCount skips full read")
+        XCTAssertEqual(reader.countCalls, 4, "changeCount check only")
     }
 
     /// 方案 B 冷启动整读补口（PB-013 Fix 1）：本进程缓存为空、持久抑制已含当前 changeCount
@@ -1439,9 +1436,9 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             "persisted suppression must win over a cold-start full read")
         XCTAssertFalse(session.previewWasShown)
         XCTAssertEqual(
-            reader.readCount, 1,
-            "suppression rides the already-issued full read; no extra pasteboard read")
-        XCTAssertEqual(reader.countCalls, 2, "plan B: no probe, only before/after sampling")
+            reader.readCount, 0,
+            "PASTE-BAR-AUTO-PREVIEW-001: suppressed changeCount skips full read")
+        XCTAssertEqual(reader.countCalls, 1, "changeCount comparison only")
     }
 
     /// 方案 B 整读补口不得误伤：持久抑制计数与当前 changeCount 不同时，整读照常解析为 .ready。

@@ -525,6 +525,7 @@ class KeyboardViewController: UIInputViewController {
     var cachedPasteToolbarEnabled = false
     var pastePreviewView: PastePreviewView?
     var pasteToolbarSuspended = false
+    lazy var pasteboardChangeObserver: any PasteboardChangeObserving = PasteboardChangeObserver()
     lazy var pasteSession: PasteToolbarSession = {
         let session = PasteToolbarSession()
         session.isEligible = { [weak self] in self?.isPasteToolbarEligible == true }

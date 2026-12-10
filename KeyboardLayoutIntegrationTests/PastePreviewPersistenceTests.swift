@@ -84,7 +84,7 @@ nonisolated final class PastePreviewPersistenceTests: XCTestCase {
     }
 
     @MainActor
-    func testExplicitTapIsTheOnlyReadPath() {
+    func testAutoPreviewReadsOnAppearanceWithoutExplicitTapAndIsIdempotent() {
         final class CountingReader: ClipboardPreviewReading {
             private let calls = OSAllocatedUnfairLock<Int>(initialState: 0)
             var readCalls: Int { calls.withLock { $0 } }
@@ -104,19 +104,19 @@ nonisolated final class PastePreviewPersistenceTests: XCTestCase {
         session.previewPersistence = NoopPastePreviewPersistence()
         session.commit = { _ in .inserted }
 
-        // Appearance alone must not read: no persisted record, no explicit tap.
+        // PASTE-BAR-AUTO-PREVIEW-001: appearance automatically reads once without explicit tap.
         session.noteAppearance()
         session.startPreviewIfNeeded()
-        XCTAssertEqual(reader.readCalls, 0)
-        XCTAssertEqual(session.preview, .notRead)
-
-        // The neutral entry is the only path that may read, exactly once.
-        session.requestExplicitLoad()
-        // The read runs on the shared worker; give it a bounded window.
         let deadline = Date().addingTimeInterval(2)
-        while reader.readCalls == 0, Date() < deadline {
+        while session.preview == .reading || reader.readCalls == 0, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         }
+        XCTAssertEqual(reader.readCalls, 1)
+
+        // Calling requestExplicitLoad / startPreviewIfNeeded again for the same changeCount does not re-read.
+        session.requestExplicitLoad()
+        session.startPreviewIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(reader.readCalls, 1)
     }
 }

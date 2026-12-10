@@ -133,6 +133,20 @@ extension KeyboardViewController {
         UIDevice.current.playInputClick()
     }
 
+    func playPasteCloseHaptic() {
+        syncHapticSettingsFromSharedDefaults()
+        playHaptic(intensity: cachedHapticIntensity)
+    }
+
+    func syncHapticSettingsFromSharedDefaults() {
+        let snapshot = makeSettingsSnapshot(sharedDefaults)
+        let rawHaptic = snapshot.object(forKey: KeyboardFeedbackSettingsKey.hapticEnabled)
+        cachedHapticEnabled = rawHaptic as? Bool ?? false
+        cachedHapticLevel = feedbackLevelValue(snapshot.object(forKey: KeyboardFeedbackSettingsKey.hapticLevel))
+        cachedHapticIntensity = CGFloat(KeyboardFeedbackSettingsStore.readContinuousIntensity(from: snapshot))
+        applyHapticHardwareStyle(KeyboardFeedbackIntensity.hardwareStyle(for: Double(cachedHapticIntensity)))
+    }
+
     func playHaptic(intensity: CGFloat? = nil) {
         // 调节态的按键触觉防御；不据此推断系统震动的来源。
         guard !isKeyboardHeightAdjusting else { return }
