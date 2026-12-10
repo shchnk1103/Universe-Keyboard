@@ -59,6 +59,10 @@ def main():
     start = opt('--start'); prev = opt('--prev'); charter = opt('--charter'); stage = opt('--stage')
     frozen_base = opt('--base')
     repo_root = opt('--repo-root')
+    research_mode = opt('--research-first') or 'warn'
+    if research_mode not in ('warn', 'error', 'off'):
+        print('ERROR --research-first must be warn, error, or off', file=sys.stderr)
+        sys.exit(2)
     no_git_check = '--no-git-check' in args
     args = [a for a in args if a != '--no-git-check']
     files = args
@@ -777,6 +781,22 @@ def main():
                 err.append(f'E10 {base} 无法加载共享复核重点解析器（fail-closed）：{_rf_load_err}')
             elif _rf_shared._contains_review_focus_keyword(content) and not _rf_shared.parse_review_focus(content):
                 err.append(f'E10 {base} 复核重点格式不符合交接脚本要求')
+
+    # Explicit classification avoids guessing intent from incidental keywords.
+    if research_mode != 'off':
+        for f in files:
+            content = txt[f]
+            if not re.search(r'^\s*(?:任务类别|Task category)\s*[:：]\s*(?:行为对齐|behavior-alignment)\s*$', content, re.I | re.M):
+                continue
+            section = re.search(r'^#{1,6}\s*(?:事前调研|Research[- ]first)[^\n]*\n(.*?)(?=^#{1,6}\s|\Z)', content, re.I | re.M | re.S)
+            issue = None
+            if not section:
+                issue = '缺少事前调研节'
+            elif not re.search(r'https?://[^\s)<>]+|(?:来源|出处|Source)\s*[:：]\s*`?[^\s`<>]+/[^\s`<>]+', section.group(1), re.I):
+                issue = '事前调研节缺少出处链接或仓库路径'
+            if issue:
+                (err if research_mode == 'error' else warn).append(
+                    f'RESEARCH-FIRST {os.path.basename(f)} {issue}')
 
     _check_o99_o100()
     _check_e5(files, txt, err)
