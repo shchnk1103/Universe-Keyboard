@@ -47,6 +47,28 @@ extension KeyboardController {
                 )
             }
         }
+        if confirmedSpelling == nil,
+            pathState.confirmedSegmentValues.contains(where: { $0.count == 1 }),
+            let raw = output.rawInput,
+            let anchored = T9PinyinPathExtractor.anchoredConfirmedSyllables(fromMixedRaw: raw),
+            !anchored.confirmed.isEmpty,
+            !anchored.trailingDigits.isEmpty
+        {
+            let tail =
+                projectRemainingCommentLettersFromOutput(
+                    output,
+                    remainingDigits: anchored.trailingDigits,
+                    confirmedSyllables: anchored.confirmed
+                )
+                ?? progressiveCatalogLetters(
+                    forRemainingDigits: anchored.trailingDigits,
+                    confirmedSyllables: anchored.confirmed,
+                    sourceDigits: pathState.segmentSourceDigits
+                        ?? (anchored.confirmed.joined() + anchored.trailingDigits)
+                )
+            let prefix = anchored.confirmed.joined(separator: "'")
+            return tail.isEmpty ? prefix : prefix + "'" + tail
+        }
         let projected = T9PreeditResolver.visiblePreedit(
             rawInput: output.rawInput,
             candidates: candidates,
@@ -1142,15 +1164,13 @@ extension KeyboardController {
                     _ = HotPathSegmentTiming.measure(.pathLocal) {
                         applyT9PinyinPathStateFromNewRimeOutput()
                     }
-                    applyLockedLetterPrefixCandidateFilter()
                     HotPathSegmentTiming.measure(.preedit) {
-                        let visible = t9VisiblePreedit(for: state.lastRimeOutput ?? output)
+                        let visible = t9VisiblePreedit(for: output)
                         updateInlinePreedit(visible, source: .compositionProjection)
                     }
                 #else
                     _ = applyT9PinyinPathStateFromNewRimeOutput()
-                    applyLockedLetterPrefixCandidateFilter()
-                    let visible = t9VisiblePreedit(for: state.lastRimeOutput ?? output)
+                    let visible = t9VisiblePreedit(for: output)
                     updateInlinePreedit(visible, source: .compositionProjection)
                 #endif
                 clearTypoCorrectionSuggestions()

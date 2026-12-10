@@ -705,35 +705,16 @@ final class T9PinyinPathTests: XCTestCase {
         let effects = controller.handle(.selectT9PinyinPath(selectedN))
 
         XCTAssertTrue(effects.contains(.t9PinyinPathsChanged))
-        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n4")
-        // PD option 1: letterPrefix locks only — no confirmed syllable advance.
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "n")
-        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
-        XCTAssertTrue(
-            controller.state.t9PinyinPathState.compactPaths.contains {
-                $0.displayText == "ni" && $0.kind == .completeSyllable
-            }
-        )
-        XCTAssertTrue(
-            controller.state.t9PinyinPathState.compactPaths.contains {
-                $0.displayText == "n" && $0.kind == .letterPrefix
-            }
-        )
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n'4")
+        // BUG-107-T9-LETTER-EFFECTIVE-001 r2: single-letter selection confirms
+        // the 1-letter syllable and hands remaining digits to the next syllable.
+        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["n"])
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
         XCTAssertNil(controller.state.lastRimeOutput?.committedText)
     }
 
-    /// BUG-107-T9-PATH-DISPLAY-FIX-001: a single-letter path is disambiguation,
-    /// not a new syllable. Rime segments the mixed raw (`n4`) into its own
-    /// preedit (`n'g`), but the host marked text must show only the letter the
-    /// user picked. The raw sent to Rime stays mixed so the BUG-106 digit
-    /// fallback still has its letter spelling to reject.
     func testLetterPrefixMarkedTextShowsOnlyTheChosenLetter() {
         let engine = makeT9Engine()
-        // Device shape: wanxiang_t9i splits the mixed letter+digit raw at a
-        // syllable boundary, and the second letter belongs to Rime, not to the
-        // user's choice. The fake echoes raw by default, so inject it here.
-        engine.preeditOverride = { raw in raw == "n4" ? "n'g" : raw }
         let controller = makeController(engine: engine)
         let client = FakeTextInputClient()
         controller.textClient = client
@@ -747,11 +728,10 @@ final class T9PinyinPathTests: XCTestCase {
         )
         _ = controller.handle(.selectT9PinyinPath(selectedN))
 
-        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n4")
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "n")
-        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
-        XCTAssertEqual(client.markedText, "n")
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "n'4")
+        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["n"])
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 1)
+        XCTAssertEqual(client.markedText, "n'g")
     }
 
     func testSelectPinyinSwitchesTentativeValueWithoutAdvancingSegment() {
@@ -1032,6 +1012,8 @@ final class T9PinyinPathTests: XCTestCase {
         engine.comments["ni'w5"] = ["ni wu"]
         engine.dictionary["ni'w"] = ["你"]
         engine.comments["ni'w"] = ["ni"]
+        engine.dictionary["ni'w'5"] = ["你我就"]
+        engine.comments["ni'w'5"] = ["ni wo jiu"]
         let controller = makeController(engine: engine)
         controller.textClient = FakeTextInputClient()
         for digit in ["6", "4", "9", "5"] {
@@ -1052,23 +1034,16 @@ final class T9PinyinPathTests: XCTestCase {
                 $0.kind == .letterPrefix
             }
         )
-        let confirmedBefore = controller.state.t9PinyinPathState.confirmedSegmentValues
-        let focusBefore = controller.state.t9PinyinPathState.focusedSegmentIndex
         _ = controller.handle(.selectT9PinyinPath(letter))
 
-        // Prefix selection must not confirm/advance the focus segment.
-        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, confirmedBefore)
-        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, focusBefore)
+        // BUG-107-T9-LETTER-EFFECTIVE-001 r2: single-letter selection confirms
+        // the 1-letter syllable and advances focus to the remaining digit.
         XCTAssertEqual(
-            controller.state.t9PinyinPathState.selectedPath?.displayText,
-            letter.displayText
+            controller.state.t9PinyinPathState.confirmedSegmentValues,
+            ["ni", letter.displayText]
         )
-        // Either explicit lockedLetterPrefix or selected letterPrefix is enough to
-        // prove non-advance under PD option 1.
-        XCTAssertTrue(
-            controller.state.t9PinyinPathState.lockedLetterPrefix == letter.displayText
-                || controller.state.t9PinyinPathState.selectedPath?.kind == .letterPrefix
-        )
+        XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 2)
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "ni'\(letter.displayText)'5")
     }
 
     func testRepeatedWholePathTapDoesNotAdvanceSegmentOrCommit() {
@@ -2994,180 +2969,125 @@ final class T9PinyinPathTests: XCTestCase {
 
     // MARK: - BUG-107-T9-LETTER-EFFECTIVE-001
 
-    func testSelectingSingleLetterPrefixNarrowsCandidatesAndAllowsSwitching() throws {
-        let engine = FakeRimeEngine(
-            dictionary: [
-                "5": ["了", "就", "看"],
-                "54": ["机", "里", "卡"],
-                "ji": ["机"],
-                "li": ["里"],
-            ],
-            comments: [
-                "5": ["l", "j", "k"],
-                "54": ["ji", "li", "ki"],
-                "ji": ["ji"],
-                "li": ["li"],
-            ]
-        )
-        engine.appendDigitsToComposition = true
-        engine.seedRuntimeSelection(
-            RimeRuntimeSelection(
-                baseSchemaID: "rime_ice",
-                layoutStyle: .nineKey,
-                t9ReadinessMatched: true
-            )
-        )
+    func testSingleLetterSelectionCommitsSyllableAndSplitsRemainingDigitsToNextSyllable() throws {
+        let engine = makeLetterEffectiveR2Engine()
         let controller = makeController(engine: engine)
         let client = FakeTextInputClient()
         controller.textClient = client
 
         _ = controller.handle(.insertKey("5"))
         _ = controller.handle(.insertKey("4"))
-        XCTAssertEqual(
-            controller.state.lastRimeOutput?.candidates.map(\.text),
-            ["机", "里", "卡"]
-        )
-
         let jPath = try XCTUnwrap(
             controller.state.t9PinyinPathState.compactPaths.first {
                 $0.kind == .letterPrefix && $0.displayText == "j"
             }
         )
         _ = controller.handle(.selectT9PinyinPath(jPath))
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "j")
-        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+
+        XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, ["j"])
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
+        XCTAssertEqual(client.markedText, "j'g")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
+        XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("里") ?? false)
+        XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("机") ?? false)
         XCTAssertNil(controller.state.lastRimeOutput?.committedText)
-        XCTAssertEqual(
-            controller.state.lastRimeOutput?.candidates.map(\.text),
-            ["机"]
-        )
 
-        // Switching via 选拼音 (cycleT9PinyinPath) from `54` across `j`, `k`, `l` narrows to each letter.
-        let cycleEngine = FakeRimeEngine(
-            dictionary: engine.dictionary,
-            comments: engine.comments
-        )
-        cycleEngine.appendDigitsToComposition = true
-        cycleEngine.seedRuntimeSelection(
-            RimeRuntimeSelection(
-                baseSchemaID: "rime_ice",
-                layoutStyle: .nineKey,
-                t9ReadinessMatched: true
-            )
-        )
-        let cycleController = makeController(engine: cycleEngine)
-        cycleController.textClient = FakeTextInputClient()
-        _ = cycleController.handle(.insertKey("5"))
-        _ = cycleController.handle(.insertKey("4"))
-        for _ in 0..<cycleController.state.t9PinyinPathState.compactPaths.count
-        where cycleController.state.t9PinyinPathState.selectedPath?.displayText != "l" {
-            _ = cycleController.handle(.cycleT9PinyinPath)
-        }
-        XCTAssertEqual(cycleController.state.t9PinyinPathState.lockedLetterPrefix, "l")
-        XCTAssertEqual(
-            cycleController.state.lastRimeOutput?.candidates.map(\.text),
-            ["里"]
-        )
-    }
+        _ = controller.handle(.insertKey("3"))
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'43")
+        XCTAssertEqual(client.markedText, "j'ge")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["价格", "几个"])
 
-    func testCyclingSingleLetterPrefixViaSelectPinyinNarrowsCandidates() throws {
-        let engine = FakeRimeEngine(
-            dictionary: [
-                "5": ["了", "就", "看"],
-                "54": ["机", "里", "卡"],
-                "ji": ["机"],
-                "li": ["里"],
-            ],
-            comments: [
-                "5": ["l", "j", "k"],
-                "54": ["ji", "li", "ki"],
-                "ji": ["ji"],
-                "li": ["li"],
-            ]
-        )
-        engine.appendDigitsToComposition = true
-        engine.seedRuntimeSelection(
-            RimeRuntimeSelection(
-                baseSchemaID: "rime_ice",
-                layoutStyle: .nineKey,
-                t9ReadinessMatched: true
-            )
-        )
-        let controller = makeController(engine: engine)
-        controller.textClient = FakeTextInputClient()
-
-        _ = controller.handle(.insertKey("5"))
-        _ = controller.handle(.insertKey("4"))
-        let originalOrder = controller.state.t9PinyinPathState.compactPaths.map(\.displayText)
-
-        for _ in 0..<originalOrder.count
-        where controller.state.t9PinyinPathState.selectedPath?.displayText != "j" {
-            _ = controller.handle(.cycleT9PinyinPath)
-        }
-        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "j")
-        XCTAssertEqual(controller.state.t9PinyinPathState.compactPaths.map(\.displayText), originalOrder)
-        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机"])
-
-        for _ in 0..<originalOrder.count
-        where controller.state.t9PinyinPathState.selectedPath?.displayText != "k" {
-            _ = controller.handle(.cycleT9PinyinPath)
-        }
-        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "k")
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "k")
-        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["卡"])
-    }
-
-    func testContinuingDigitInputAfterSingleLetterPrefixKeepsPrefixFilter() throws {
-        let engine = FakeRimeEngine(
-            dictionary: [
-                "5": ["就", "看", "了"],
-                "54": ["机", "里", "卡"],
-                "542": ["家", "俩", "卡"],
-            ],
-            comments: [
-                "5": ["j", "k", "l"],
-                "54": ["ji", "li", "ki"],
-                "542": ["jia", "lia", "kia"],
-            ]
-        )
-        engine.appendDigitsToComposition = true
-        engine.seedRuntimeSelection(
-            RimeRuntimeSelection(
-                baseSchemaID: "rime_ice",
-                layoutStyle: .nineKey,
-                t9ReadinessMatched: true
-            )
-        )
-        let controller = makeController(engine: engine)
-        controller.textClient = FakeTextInputClient()
-
-        _ = controller.handle(.insertKey("5"))
-        _ = controller.handle(.insertKey("4"))
-        let jPath = try XCTUnwrap(
-            controller.state.t9PinyinPathState.compactPaths.first {
-                $0.kind == .letterPrefix && $0.displayText == "j"
-            }
-        )
-        _ = controller.handle(.selectT9PinyinPath(jPath))
-        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机"])
-
-        _ = controller.handle(.insertKey("2"))
-        XCTAssertEqual(controller.state.t9PinyinPathState.lockedLetterPrefix, "j")
-        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["家"])
-        XCTAssertTrue(
-            controller.state.t9PinyinPathState.compactPaths.allSatisfy {
-                $0.displayText.hasPrefix("j")
-            }
-        )
-
-        // Backspace returns to `54` or `j` without getting stuck, and deleting clears composition cleanly.
+        // Backspace steps back cleanly: j'ge -> j'g -> j -> empty without getting stuck.
         _ = controller.handle(.deleteBackward)
-        XCTAssertNotNil(controller.state.lastRimeOutput)
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
+        XCTAssertEqual(client.markedText, "j'g")
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["机构", "结果", "坚果"])
+
         _ = controller.handle(.deleteBackward)
+        XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j")
         _ = controller.handle(.deleteBackward)
         XCTAssertTrue(controller.state.currentComposition.isEmpty)
         XCTAssertTrue(controller.state.lastRimeOutput?.candidates.isEmpty ?? true)
+    }
+
+    func testSingleLetterSelectionForKAndLProducesKGAndLG() throws {
+        for (letter, expectedCandidates) in [
+            ("k", ["客观", "考核"]),
+            ("l", ["两个", "联合"]),
+        ] {
+            let engine = makeLetterEffectiveR2Engine()
+            let controller = makeController(engine: engine)
+            let client = FakeTextInputClient()
+            controller.textClient = client
+
+            _ = controller.handle(.insertKey("5"))
+            _ = controller.handle(.insertKey("4"))
+            let path = try XCTUnwrap(
+                controller.state.t9PinyinPathState.compactPaths.first {
+                    $0.kind == .letterPrefix && $0.displayText == letter
+                }
+            )
+            _ = controller.handle(.selectT9PinyinPath(path))
+
+            XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, [letter], letter)
+            XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "\(letter)'4", letter)
+            XCTAssertEqual(client.markedText, "\(letter)'g", letter)
+            XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), expectedCandidates, letter)
+        }
+    }
+
+    func testSingleDigitLetterPrefixStillDoesNotAdvanceOrCommit() throws {
+        let engine = makeLetterEffectiveR2Engine()
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+
+        _ = controller.handle(.insertKey("5"))
+        let jPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "j"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(jPath))
+
+        XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+        XCTAssertNil(controller.state.lastRimeOutput?.committedText)
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
+        XCTAssertEqual(client.markedText, "j")
+    }
+
+    private func makeLetterEffectiveR2Engine() -> FakeRimeEngine {
+        let engine = FakeRimeEngine(
+            dictionary: [
+                "5": ["就", "看", "了"],
+                "54": ["里", "机"],
+                "j4": ["级", "机"],
+                "j": ["就", "几"],
+                "j'4": ["机构", "结果", "坚果"],
+                "j'43": ["价格", "几个"],
+                "k'4": ["客观", "考核"],
+                "l'4": ["两个", "联合"],
+            ],
+            comments: [
+                "5": ["jiu", "kan", "le"],
+                "54": ["li", "ji"],
+                "j4": ["ji", "ji"],
+                "j": ["jiu", "ji"],
+                "j'4": ["ji gou", "jie guo", "jian guo"],
+                "j'43": ["jia ge", "ji ge"],
+                "k'4": ["ke guan", "kao he"],
+                "l'4": ["liang ge", "lian he"],
+            ]
+        )
+        engine.appendDigitsToComposition = true
+        engine.seedRuntimeSelection(
+            RimeRuntimeSelection(
+                baseSchemaID: "rime_ice",
+                layoutStyle: .nineKey,
+                t9ReadinessMatched: true
+            )
+        )
+        return engine
     }
 
     // MARK: - Helpers
@@ -3184,6 +3104,7 @@ final class T9PinyinPathTests: XCTestCase {
                 "ni": ["你", "呢"],
                 "ni4": ["你"],
                 "n4": ["你", "年"],
+                "n'4": ["那个", "能够"],
                 "n'g": ["能够", "那个"],
                 "n'h": ["女孩", "你会"],
                 "n'i": ["那", "年"],
@@ -3206,6 +3127,7 @@ final class T9PinyinPathTests: XCTestCase {
                 "ni": ["ni", "ne"],
                 "ni4": ["ni"],
                 "n4": ["ni", "ni"],
+                "n'4": ["na ge", "neng gou"],
                 "n'g": ["neng'gou", "na'ge"],
                 "n'h": ["nv'hai", "ni'hui"],
                 // Exact raw survives, but there is no second apostrophe segment.
