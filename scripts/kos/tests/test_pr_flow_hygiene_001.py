@@ -94,9 +94,13 @@ class HygieneTests(unittest.TestCase):
         runner = existing.Queue([(lambda argv: str(self.tool) in argv, FLOW.Result(0))])
         self.assertEqual(FLOW._run_hygiene(args, runner), set())
 
-    def test_partial_hygiene_does_not_delete_branch_again(self):
+    def test_partial_hygiene_deletes_branch_when_tip_is_merged_head(self):
+        """Squash: reaper often removes the worktree but git branch -d refuses.
+        Land still deletes the branch when its tip is the merged PR head."""
         self.tool.touch()
         runner = self._hygiene_queue(1)
+        runner.steps.append((existing.has("rev-parse"), existing.ok(existing.HEAD + "\n")))
+        runner.steps.append((existing.has("branch", "-d"), existing.fail("not fully merged")))
         original_run = runner.run
         worktree = str(self.root / "worktree")
 
@@ -113,9 +117,11 @@ class HygieneTests(unittest.TestCase):
             "--merge", "--task-id", "KOS-DEMO-001", "--hygiene-tool", str(self.tool),
             "--cleanup-worktree", worktree, "--cleanup-branch", "feature/x",
         ]), runner=runner)
-        self.assertEqual(code, 1)
-        self.assertFalse(any("branch" in call and "-d" in call for call in runner.calls))
-        self.assertEqual(json.loads((self.logs / "land-266.json").read_text())["status"], "cleanup-stopped")
+        self.assertEqual(code, 0)
+        self.assertEqual(sum("branch" in call and "-d" in call for call in runner.calls), 1)
+        payload = json.loads((self.logs / "land-266.json").read_text())
+        self.assertEqual(payload["status"], "merged")
+        self.assertEqual(payload["cleanup"], "local-branch-retained:not-fully-merged")
 
     def test_no_hygiene_restores_legacy_cleanup(self):
         self._write_stub()
@@ -125,3 +131,39 @@ class HygieneTests(unittest.TestCase):
             "--cleanup-tool", str(self.tool),
         ]), runner=runner), 0)
         self.assertEqual(sum(str(self.tool) in c for c in runner.calls), 1)
+
+    def _queue_stopping_before_ff(self, abbrev, porcelain):
+        """Reach a merged PR, then stop at the main-checkout ff decision."""
+        queue = self._happy_queue()
+        # Drop ancestor / ff-only / new HEAD / legacy bash. Keep abbrev, status, old HEAD.
+        queue.steps = queue.steps[:-4]
+        queue.steps[-3] = (existing.has("--abbrev-ref"), existing.ok(abbrev))
+        queue.steps[-2] = (existing.has("status"), existing.ok(porcelain))
+        queue.steps.append((lambda argv: str(self.tool) in argv, FLOW.Result(0)))
+        return queue
+
+    def test_hygiene_runs_when_main_checkout_not_on_main(self):
+        self.tool.touch()
+        runner = self._queue_stopping_before_ff("feature/other\n", "")
+        code = FLOW.main(self._land([
+            "--merge", "--task-id", "KOS-DEMO-001", "--hygiene-tool", str(self.tool),
+        ]), runner=runner)
+        self.assertEqual(code, 0)
+        calls = [c for c in runner.calls if str(self.tool) in c]
+        self.assertEqual(len(calls), 1)
+        payload = json.loads((self.logs / "land-266.json").read_text())
+        self.assertEqual(payload["status"], "merged-no-ff")
+        self.assertTrue(str(payload["ff"]).startswith("skipped:"))
+        self.assertFalse(any("--ff-only" in c for c in runner.calls))
+
+    def test_hygiene_runs_when_main_checkout_is_dirty(self):
+        self.tool.touch()
+        runner = self._queue_stopping_before_ff("main\n", " M scripts/kos/check_report.py\n")
+        code = FLOW.main(self._land([
+            "--merge", "--task-id", "KOS-DEMO-001", "--hygiene-tool", str(self.tool),
+        ]), runner=runner)
+        self.assertEqual(code, 0)
+        self.assertEqual(sum(str(self.tool) in c for c in runner.calls), 1)
+        payload = json.loads((self.logs / "land-266.json").read_text())
+        self.assertEqual(payload["status"], "merged-no-ff")
+        self.assertTrue(str(payload["ff"]).startswith("skipped:dirty"))

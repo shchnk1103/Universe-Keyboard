@@ -91,7 +91,6 @@ class CleanupGuardOrderTests(unittest.TestCase):
                                    cleanup_allow_untracked=["Packages/RimeBridge/Vendor"])
             runner = Queue([
                 (has("rev-parse"), ok(HEAD)),
-                (has("merge-base"), ok()),
                 (has("worktree", "list"), ok(f"worktree {root}\n")),
                 (has("rev-parse"), ok(HEAD)),
                 (has("status"), ok("?? rogue.txt\n")),
