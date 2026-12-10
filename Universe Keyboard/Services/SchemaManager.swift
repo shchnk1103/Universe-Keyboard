@@ -85,6 +85,14 @@ final class SchemaManager {
         schemas = schemeCatalog.map { metadata(for: $0) }
     }
 
+    /// RIME-PERF-107-SWITCH-SKIP-001 (`P-A`): injectable signature source.
+    /// Tests replace this; production reads the App Group runtime tree.
+    var deploymentSignatureProvider: ((String) -> String?)?
+
+    static func deployedSignatureKey(for schemaID: String) -> String {
+        "rime_deployed_signature_\(schemaID)"
+    }
+
     func switchToSchema(_ schemaID: String) {
         guard !RimeShuangpinVariant.isDoublePinyinSchemaID(schemaID) else { return }
         guard schemeDeliveryCommitLeaseOperationID == nil else {
@@ -95,14 +103,80 @@ final class SchemaManager {
         if activeSchemaID == "rime_ice", schemaID != "rime_ice" {
             applyLayoutFallbackWhenLeavingRimeIce(newSchemaID: schemaID)
         }
+        let switchStarted = CFAbsoluteTimeGetCurrent()
         activeSchemaID = schemaID
         settings.set(schemaID, forKey: "rime_active_schema")
         // ADR 0026: detail-page "设为当前" updates the 26-key layout slot.
         if RimeRuntimeSelection.isTwentySixKeyCapable(schemaID) {
             settings.set(schemaID, forKey: KeyboardLayoutSettingsKey.schemeBinding26)
         }
+        // P-A: an already-deployed, unchanged target skips the ~30 MB staging
+        // and the fullCheck recompile. Every missing input fails closed to the
+        // normal deploy path.
+        if canSkipRedeploy(to: schemaID) {
+            settings.set(true, forKey: "rime_deployed")
+            settings.set(false, forKey: "rime_needs_deploy")
+            settings.set(false, forKey: "rime_deploying")
+            settings.synchronize()
+            let milliseconds = Int((CFAbsoluteTimeGetCurrent() - switchStarted) * 1_000)
+            Logger.shared.info(
+                "SCHEMA switch_skip reason=signature-match schema=\(schemaID) ms=\(milliseconds)",
+                category: .deployment
+            )
+            refreshSchemaList()
+            return
+        }
         requestDeploy()
         refreshSchemaList()
+    }
+
+    /// True only when the target schema has a stored signature from a previous
+    /// successful deploy and every current input still produces that signature.
+    func canSkipRedeploy(to schemaID: String) -> Bool {
+        guard settings.bool(forKey: "rime_deployed") else { return false }
+        guard let stored = settings.string(forKey: Self.deployedSignatureKey(for: schemaID)),
+            !stored.isEmpty
+        else { return false }
+        guard let current = currentDeploymentSignature(for: schemaID) else { return false }
+        return stored == current
+    }
+
+    func currentDeploymentSignature(for schemaID: String) -> String? {
+        if let provider = deploymentSignatureProvider { return provider(schemaID) }
+        guard
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: Self.appGroupID)
+        else { return nil }
+        let rimeRoot = container.appendingPathComponent("Rime", isDirectory: true)
+        return RimeDeploymentSignature.make(
+            sharedDataURL: rimeRoot.appendingPathComponent("shared", isDirectory: true),
+            userDataURL: rimeRoot.appendingPathComponent("user", isDirectory: true),
+            schemaID: schemaID,
+            optionFingerprint: deploymentOptionFingerprint()
+        )
+    }
+
+    /// Every user option that can change compiled output.
+    func deploymentOptionFingerprint() -> String {
+        var parts: [String] = []
+        let booleanKeys = [
+            RimeFuzzyPinyinSettings.enabledKey,
+            RimeFuzzyPinyinSettings.zhZKey,
+            RimeFuzzyPinyinSettings.chCKey,
+            RimeFuzzyPinyinSettings.shSKey,
+            RimeFuzzyPinyinSettings.nLKey,
+            RimeUserDictionarySettings.lunaPinyinEnabledKey,
+            RimeUserDictionarySettings.rimeIceEnabledKey,
+            RimeAdvancedInputSettings.masterEnabledKey,
+        ]
+        for key in booleanKeys {
+            parts.append("\(key)=\(settings.bool(forKey: key))")
+        }
+        for feature in RimeAdvancedInputFeature.allCases {
+            let key = RimeAdvancedInputSettings.enabledKey(for: feature)
+            parts.append("\(key)=\(settings.bool(forKey: key))")
+        }
+        return parts.joined(separator: "&")
     }
 
     func acceptLicense() {

@@ -391,8 +391,9 @@ struct TypingHabitsSettingsView: View {
                     SettingsGroup(
                         title: SettingsRootLayout.typingHabits.title,
                         footer: String(localized: "布局、反馈、删除键和纠错都只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。")
-                            + String(localized: "粘贴需要系统完全访问。开关和完全访问都开启时，键盘会读取剪贴板文字用于预览，")
-                            + String(localized: "只保存在内存里，不上传。未开启时键盘不显示粘贴条，打字不受影响。")
+                            + String(localized: "粘贴需要系统完全访问。开关和完全访问都开启时，键盘只在你点按「点按粘贴」时读取一次剪贴板，")
+                            + String(localized: "之后同一内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。")
+                            + String(localized: "未开启时键盘不显示粘贴条，打字不受影响。")
                     ) {
                         ForEach(SettingsRootLayout.typingHabitsPageToggles, id: \.title) { entry in
                             AppCard {
@@ -417,11 +418,32 @@ struct TypingHabitsSettingsView: View {
     private func toggleRow(for title: String) -> some View {
         switch title {
         case String(localized: "显示剪贴板预览"):
-            ToggleRow(
-                title: title,
-                description: String(localized: "关闭时不读取，也不触发系统弹窗，键盘上不显示粘贴条，也不能从键盘粘贴。"),
-                isOn: $clipboardPreviewEnabled
-            )
+            VStack(alignment: .leading, spacing: AppSpacing.cardRowVertical) {
+                ToggleRow(
+                    title: title,
+                    description: String(localized: "关闭时不读取，也不触发系统弹窗，键盘上不显示粘贴条，也不能从键盘粘贴。"),
+                    isOn: $clipboardPreviewEnabled
+                )
+                // PASTE-BAR-B-CODE-001：主 App 只能解释权限与隐私边界；
+                // 键盘扩展是独立进程，系统「已粘贴」提示无法在这里关闭。
+                Button {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
+                } label: {
+                    Label(String(localized: "打开系统设置"), systemImage: "gearshape")
+                        .font(.body)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .accessibilityIdentifier("settings.clipboard.openSystemSettings")
+                Text(
+                    String(
+                        localized: "这里是主 App 的权限入口；键盘扩展是独立进程，系统提示由 iOS 控制。预览文字仅加密保存在本机，最多十分钟，粘贴后立即删除。"
+                    )
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
         case String(localized: "上屏后联想"):
             ToggleRow(
                 title: title,

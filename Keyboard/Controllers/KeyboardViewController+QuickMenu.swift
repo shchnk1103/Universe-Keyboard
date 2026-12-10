@@ -155,6 +155,11 @@ extension KeyboardViewController {
 
         let panel = QuickMenuPanelView(models: quickMenuRowModels())
         panel.applySurfaceColor(.clear)
+        // The panel itself stays clear; its backing paints the same material and
+        // tint as the keyboard surface so the strip under the candidate bar is
+        // not a seam (BUG-107).
+        panel.applyBackingStyle(
+            traits: traitCollection, liquidGlassEnabled: isExperimentalLiquidGlassMaterialEnabled)
         panel.onSelectRow = { [weak self] row in
             self?.handleQuickMenuRowTap(row)
         }

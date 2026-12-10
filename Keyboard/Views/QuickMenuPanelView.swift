@@ -370,6 +370,31 @@ final class QuickMenuPanelView: UIView, UIGestureRecognizerDelegate {
     private var geometrySlots: [UIView] = []
     private var latestModels: [QuickMenuRowModel] = []
 
+    /// BUG-107: the panel itself stays `.clear`; this backing trio paints the
+    /// same material, tint and highlight as the keyboard surface, so the strip
+    /// between the candidate bar and the tile row is not a visible seam.
+    private let backingMaterialView = UIVisualEffectView(effect: nil)
+    private let backingFillView = UIView()
+    private let backingHighlightView = UIView()
+    /// Liquid Glass state handed in by `applyBackingStyle`, replayed on a trait
+    /// change so a live Light/Dark switch keeps the surface tint.
+    private var backingLiquidGlassEnabled = false
+
+    /// BUG-107 test hook: the backing trio sits at the panel's bottom, below
+    /// the instruction label, the scroll view and the tiles.
+    var backingIsInstalled: Bool {
+        subviews.count >= 3
+            && subviews[0] === backingMaterialView
+            && subviews[1] === backingFillView
+            && subviews[2] === backingHighlightView
+    }
+
+    /// BUG-107 test hook: colour painted by the backing fill, `nil` when the
+    /// backing is not installed.
+    var installedBackingFillColor: UIColor? {
+        backingIsInstalled ? backingFillView.backgroundColor : nil
+    }
+
     /// First real control for the open-focus announcement.
     var preferredInitialAccessibilityElement: Any { tileButtons.first ?? self }
 
@@ -383,6 +408,11 @@ final class QuickMenuPanelView: UIView, UIGestureRecognizerDelegate {
         registerForTraitChanges(
             [UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]
         ) { (panel: QuickMenuPanelView, _: UITraitCollection) in
+            // The handler's trait collection is the one from BEFORE the change;
+            // the panel's own traits are the current appearance the backing
+            // must be painted with (BUG-107).
+            panel.applyBackingStyle(
+                traits: panel.traitCollection, liquidGlassEnabled: panel.backingLiquidGlassEnabled)
             panel.refreshTiles()
         }
     }
@@ -400,10 +430,53 @@ final class QuickMenuPanelView: UIView, UIGestureRecognizerDelegate {
         layer.borderWidth = 0
         clipsToBounds = false
         isAccessibilityElement = false
+        installBacking()
+    }
+
+    /// BUG-107: three inert layers at the panel's bottom — material, tint fill
+    /// and highlight — mirroring `keyboardSurfaceView`. They take no part in hit
+    /// testing or the accessibility tree: the tiles and the background tap
+    /// recognizer above them own both.
+    private func installBacking() {
+        for backing: UIView in [backingMaterialView, backingFillView, backingHighlightView] {
+            backing.translatesAutoresizingMaskIntoConstraints = false
+            backing.isUserInteractionEnabled = false
+            backing.isAccessibilityElement = false
+            backing.accessibilityElementsHidden = true
+            addSubview(backing)
+            NSLayoutConstraint.activate([
+                backing.leadingAnchor.constraint(equalTo: leadingAnchor),
+                backing.trailingAnchor.constraint(equalTo: trailingAnchor),
+                backing.topAnchor.constraint(equalTo: topAnchor),
+                backing.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+        }
     }
 
     func applySurfaceColor(_ color: UIColor) {
         backgroundColor = color
+    }
+
+    /// BUG-107: paint the backing with the exact chrome the keyboard surface
+    /// uses. `KeyboardSurfaceChrome.apply` is the single source of the material,
+    /// the tint and the highlight, so the panel cannot drift from
+    /// `KeyboardViewController+KeyStyle.swift`.
+    func applyBackingStyle(traits: UITraitCollection, liquidGlassEnabled: Bool) {
+        backingLiquidGlassEnabled = liquidGlassEnabled
+        KeyboardSurfaceChrome.apply(
+            surface: self,
+            material: backingMaterialView,
+            fill: backingFillView,
+            highlight: backingHighlightView,
+            traits: traits,
+            liquidGlassEnabled: liquidGlassEnabled
+        )
+        // `apply` never reorders subviews; keep the trio underneath the
+        // instruction label, the scroll view and the tiles no matter when this
+        // runs.
+        sendSubviewToBack(backingHighlightView)
+        sendSubviewToBack(backingFillView)
+        sendSubviewToBack(backingMaterialView)
     }
 
     private func installInstruction() {

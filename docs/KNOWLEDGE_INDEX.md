@@ -62,6 +62,7 @@
 ## 验证与运维
 
 - [调试](DEBUGGING.md) · [性能](PERFORMANCE_BASELINE.md) · [发布](RELEASE_CHECKLIST.md)
+- 版本记录：[`v1.0.7`](releases/v1.0.7.md)（基线，构建终点 `e400901`，含 7 条提交，不含 `#617` 及之后）· [`v1.0.8`](releases/v1.0.8.md)（实验性台账，每条带「目标版本 + 来源 PR/SHA」；含在途任务与 backlog）。此前版本见 [`v1.0.6`](releases/v1.0.6.md)
 - 1.0.7 Rime 与启动性能状态与待办（**在途**，截至 2026-12-09）：[台账](plans/RIME_PERF_107_STATUS_AND_BACKLOG.md) — 已合并 #610/#614/#616/#618，在途 P6b #619；未完成 P6c 端到端提速验证、百倍提速目标、DIAG-107 iOS17 P0（predict.db 首开移出主线程 + 终止可见性埋点）与 P1（九宫格指纹 mtime 缓存、appearance defaults 合并）
 - [发布证据增量与候选晋级](assignments/release-evidence-promotion-001.md) · [ADR 0035](architecture/decisions/0035-release-evidence-accumulation-and-promotion.md) · [正式采纳 Product Decision](product-decisions/ADR-0035-ACCEPT-authorization.md) · [REP-Q-01 receipt](evidence/release-evidence-promotion-001-rep-q-01-provenance-2026-09-15.md) · [P1-A / ADR 0035 状态对账](evidence/release-evidence-promotion-001-p1-a-adr-0035-status-reconciliation-2026-09-15.md) · [PR #128](https://github.com/shchnk1103/Universe-Keyboard/pull/128) merged `1a405143`
 - [CI 分级](CI_CHANGE_CLASSIFICATION.md) · [拆分 full 路径 heavy job（Closed；#130 merged）](assignments/ci-heavy-job-split-001.md) · [Architecture](reviews/ci-heavy-job-split-001-architecture-review.md) · [Quality](reviews/ci-heavy-job-split-001-quality-review.md) · [GitHub 环境诊断](kos/codex-github-cli-auth-troubleshooting.md)

@@ -283,6 +283,20 @@ extension SchemaManager {
                     ),
                     forKey: RimeAdvancedInputSettings.deployedSignatureKey
                 )
+                // RIME-PERF-107-SWITCH-SKIP-001 (`P-A`): remember the exact
+                // input signature this generation was built from, so a later
+                // switch back can skip the full recompile when nothing changed.
+                if !hasNewerSwitchIntent {
+                    let signatureKey = Self.deployedSignatureKey(
+                        for: activeSchemaIDForDeployment)
+                    if let signature = currentDeploymentSignature(
+                        for: activeSchemaIDForDeployment)
+                    {
+                        settings.set(signature, forKey: signatureKey)
+                    } else {
+                        settings.removeObject(forKey: signatureKey)
+                    }
+                }
                 settings.synchronize()
 
                 let smokeStarted = CFAbsoluteTimeGetCurrent()

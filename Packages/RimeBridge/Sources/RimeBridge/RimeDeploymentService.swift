@@ -89,7 +89,60 @@ public protocol RimeDeploymentServicing: Sendable {
 /// probe; the active-schema runtime smoke always still runs.
 enum RimePostDeploySmokeFingerprint {
     static let luaReceiptFileName = ".rime-lua-smoke-fingerprint.json"
+    /// RIME-PERF-107-SWITCH-SKIP-001: schema runtime smoke gating receipt.
+    static let schemaReceiptFileName = ".rime-schema-smoke-fingerprint.json"
     static let formatVersion = 1
+
+    struct SchemaSmokeReceipt: Codable, Equatable, Sendable {
+        var formatVersion: Int
+        var schemaID: String
+        var fingerprint: String
+        var passed: Bool
+    }
+
+    /// Run the schema runtime smoke only when its compiled-artifact fingerprint
+    /// changed or the last recorded attempt did not pass. Fail-closed: a
+    /// missing/unreadable fingerprint runs the smoke.
+    static func shouldRunSchemaSmoke(
+        schemaID: String,
+        sharedDataURL: URL
+    ) -> (run: Bool, fingerprint: String?) {
+        let normalized = RimeSchemeCapabilityMatrix.normalizeSchemaID(schemaID)
+        let fingerprint = RimeDeploymentSignature.artifactFingerprint(
+            schemaID: normalized, roots: [sharedDataURL])
+        guard let fingerprint else { return (true, nil) }
+        let url = sharedDataURL.appendingPathComponent(schemaReceiptFileName)
+        guard let data = try? Data(contentsOf: url),
+            let receipt = try? JSONDecoder().decode(SchemaSmokeReceipt.self, from: data),
+            receipt.formatVersion == formatVersion,
+            receipt.schemaID == normalized,
+            receipt.fingerprint == fingerprint,
+            receipt.passed
+        else { return (true, fingerprint) }
+        return (false, fingerprint)
+    }
+
+    static func writeSchemaSmokeReceipt(
+        sharedDataURL: URL,
+        schemaID: String,
+        fingerprint: String?,
+        passed: Bool
+    ) {
+        let url = sharedDataURL.appendingPathComponent(schemaReceiptFileName)
+        // A failed or unfingerprintable attempt must never authorize a skip.
+        guard passed, let fingerprint else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let receipt = SchemaSmokeReceipt(
+            formatVersion: formatVersion,
+            schemaID: RimeSchemeCapabilityMatrix.normalizeSchemaID(schemaID),
+            fingerprint: fingerprint,
+            passed: true
+        )
+        guard let data = try? JSONEncoder().encode(receipt) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
 
     struct LuaReceipt: Codable, Equatable, Sendable {
         var formatVersion: Int
@@ -306,24 +359,43 @@ public actor RimeDeploymentService: RimeDeploymentServicing {
         )
         var runtimeSmokePassed: Bool?
         if deploymentSucceeded, let schemaID = request.runtimeSmokeSchemaID {
-            let smokeResult = schemaSmokeOperation(
-                request.sharedDataURL.path,
-                request.userDataURL.path,
-                schemaID
+            let schemaGate = RimePostDeploySmokeFingerprint.shouldRunSchemaSmoke(
+                schemaID: schemaID,
+                sharedDataURL: request.sharedDataURL
             )
-            runtimeSmokePassed = smokeResult.passed
-            Logger.shared.info(
-                "deployRimeConfig: schema smoke completed passed=\(smokeResult.passed) "
-                    + "selected=\(smokeResult.selectedRequestedSchema) "
-                    + "compositionPresent=\(smokeResult.compositionPresent) "
-                    + "rawInputMatched=\(smokeResult.rawInputMatched) "
-                    + "candidateCount=\(smokeResult.candidateCount) "
-                    + "hasHanCandidate=\(smokeResult.hasHanCandidate) "
-                    + "unexpectedCommit=\(smokeResult.unexpectedCommit) "
-                    + "builtinQualityReported=\(smokeResult.builtinQualityPassed != nil) "
-                    + "builtinQualityPassed=\(smokeResult.builtinQualityPassed == true)",
-                category: .deployment
-            )
+            if !schemaGate.run {
+                // Same compiled artifacts and a recorded pass: skip the probe.
+                runtimeSmokePassed = true
+                Logger.shared.info(
+                    "deployRimeConfig: schema smoke skipped fingerprint-match schema=\(schemaID)",
+                    category: .deployment
+                )
+            } else {
+                let smokeResult = schemaSmokeOperation(
+                    request.sharedDataURL.path,
+                    request.userDataURL.path,
+                    schemaID
+                )
+                runtimeSmokePassed = smokeResult.passed
+                RimePostDeploySmokeFingerprint.writeSchemaSmokeReceipt(
+                    sharedDataURL: request.sharedDataURL,
+                    schemaID: schemaID,
+                    fingerprint: schemaGate.fingerprint,
+                    passed: smokeResult.passed
+                )
+                Logger.shared.info(
+                    "deployRimeConfig: schema smoke completed passed=\(smokeResult.passed) "
+                        + "selected=\(smokeResult.selectedRequestedSchema) "
+                        + "compositionPresent=\(smokeResult.compositionPresent) "
+                        + "rawInputMatched=\(smokeResult.rawInputMatched) "
+                        + "candidateCount=\(smokeResult.candidateCount) "
+                        + "hasHanCandidate=\(smokeResult.hasHanCandidate) "
+                        + "unexpectedCommit=\(smokeResult.unexpectedCommit) "
+                        + "builtinQualityReported=\(smokeResult.builtinQualityPassed != nil) "
+                        + "builtinQualityPassed=\(smokeResult.builtinQualityPassed == true)",
+                    category: .deployment
+                )
+            }
         }
         var luaRuntimeSmokePassed: Bool?
         if deploymentSucceeded, runtimeSmokePassed == true, let schemaID = request.runtimeSmokeSchemaID {

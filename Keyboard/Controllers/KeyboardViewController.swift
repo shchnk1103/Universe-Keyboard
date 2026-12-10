@@ -533,6 +533,11 @@ class KeyboardViewController: UIInputViewController {
         }
         // PB-013 Level 0：App Group 持久抑制存储（只存 changeCount 整数 + 原因枚举，绝无正文）。
         session.suppressStore = PastePreviewSuppressStore(defaults: sharedDefaults)
+        // PASTE-BAR-B-CODE-001 K1：密文记录（ChaChaPoly + Keychain 密钥）。
+        // 容器不可用时退化为 no-op，行为回到「仅内存」。
+        let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroupID)
+        session.previewPersistence = PastePreviewPersistence(containerURL: container)
         session.onPresentationChanged = { [weak self] in self?.refreshPasteToolbar() }
         return session
     }()

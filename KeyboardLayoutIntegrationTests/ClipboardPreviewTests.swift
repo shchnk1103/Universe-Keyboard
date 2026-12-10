@@ -22,10 +22,10 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.previewReader = reader
         session.isEligible = { false }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         session.isEligible = { true }
         session.noteCountedInput()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(reader.count, 0)
     }
@@ -37,7 +37,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.previewReader = reader
         session.isEligible = { true }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<100 where session.preview == .reading {
             try await Task.sleep(for: .milliseconds(2))
         }
@@ -47,11 +47,11 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.didInstallPreview()
         session.noteHostResign()
         session.noteHostBecomeActive()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(reader.count, 1)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<100 where session.preview == .reading {
             try await Task.sleep(for: .milliseconds(2))
         }
@@ -64,7 +64,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = FixedPreviewReader(result: .text(full: "old", summary: "old", isLink: false))
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<100 where session.preview == .reading {
             try await Task.sleep(for: .milliseconds(2))
         }
@@ -74,7 +74,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.noteHostBecomeActive()
         let denied = CountingPreviewReader()
         session.previewReader = denied
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<100 where session.preview == .reading {
             try await Task.sleep(for: .milliseconds(2))
         }
@@ -90,8 +90,8 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
+        session.requestExplicitLoad()
         XCTAssertEqual(session.preview, .reading)
         try await Task.sleep(for: .milliseconds(650))
         XCTAssertEqual(session.preview, .unavailable)
@@ -108,7 +108,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(reader)
         session.noteHostResign()
         reader.release.signal()
@@ -128,7 +128,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(reader)
         session.noteHostResign()
         reader.release.signal()
@@ -140,7 +140,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.didInstallPreview()
         session.noteHostResign()
         session.noteHostBecomeActive()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(reader.count, 1)
         XCTAssertEqual(session.preview, .unavailable)
@@ -153,7 +153,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(reader)
         reader.release.signal()
         for _ in 0..<100 where session.preview == .reading {
@@ -174,7 +174,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(reader)
         reader.release.signal()
         for _ in 0..<100 where session.preview == .reading {
@@ -197,7 +197,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.isEligible = { true }
             session.previewReader = reader
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             await waitForReadStarted(reader)
             reader.release.signal()
             for _ in 0..<100 where session.preview == .reading {
@@ -221,7 +221,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(reader)
         session.noteCountedInput()
         reader.release.signal()
@@ -238,13 +238,13 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = old
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(old)
         try await Task.sleep(for: .milliseconds(550))
         XCTAssertEqual(session.preview, .unavailable)
         session.noteAppearance()
         session.previewReader = next
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         old.release.signal()
         for _ in 0..<100 where session.preview == .reading {
             try await Task.sleep(for: .milliseconds(2))
@@ -261,11 +261,11 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.previewReader = old
         session.isEligible = { true }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(old)
         session.noteAppearance()
         session.previewReader = FixedPreviewReader(result: .text(full: "new", summary: "new", isLink: false))
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         old.release.signal()
         for _ in 0..<100 where session.preview == .reading {
             try await Task.sleep(for: .milliseconds(2))
@@ -437,6 +437,13 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         owner.view.layoutIfNeeded()
         owner.pasteSession.noteAppearance()
         owner.refreshPasteToolbar()
+        // PASTE-BAR-B-CODE-001: fixtures simulate the user tapping the neutral entry.
+        owner.pasteSession.requestExplicitLoad()
+        owner.refreshPasteToolbar()
+        // PASTE-BAR-B-CODE-001: appearance installs the neutral entry only; these
+        // fixtures represent the user tapping it, which is the one read path.
+        owner.pasteSession.requestExplicitLoad()
+        owner.refreshPasteToolbar()
         return owner
     }
 
@@ -518,6 +525,9 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         owner.installPasteInputObservation()
         owner.view.layoutIfNeeded()
         owner.pasteSession.noteAppearance()
+        owner.refreshPasteToolbar()
+        // PASTE-BAR-B-CODE-001: fixtures simulate the user tapping the neutral entry.
+        owner.pasteSession.requestExplicitLoad()
         owner.refreshPasteToolbar()
         for _ in 0..<200 where owner.pastePreviewView == nil {
             try? await Task.sleep(for: .milliseconds(5))
@@ -706,7 +716,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.isEligible = { true }
             session.previewReader = FixedPreviewReader(result: result)
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             for _ in 0..<100 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
             if case .text = result {
                 XCTAssertEqual(session.preview, .ready(result))
@@ -726,7 +736,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.probeFullAccess = { access }
             session.isEligible = { eligible }
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             try await Task.sleep(for: .milliseconds(20))
             XCTAssertEqual(reader.count, 0)
         }
@@ -742,7 +752,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.isEligible = { true }
             session.previewReader = reader
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             await waitForReadStarted(reader)
             clock.set(1_000_000_000 + elapsed)
             reader.release.signal()
@@ -772,10 +782,10 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<100 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
-        session.startPreviewIfNeeded()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
+        session.requestExplicitLoad()
         XCTAssertEqual(reader.count, 1)
         XCTAssertEqual(session.preview, .unavailable)
     }
@@ -824,7 +834,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.isEligible = { true }
             session.previewReader = reader
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             await waitForReadStarted(reader)
             clock.set(1_600_000_000)
             reader.release.signal()
@@ -848,7 +858,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         await waitForReadStarted(reader)
         session.noteHostResign()
         clock.set(1_600_000_000)
@@ -858,7 +868,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         clock.set(1_700_000_000)
         session.noteHostBecomeActive()
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         XCTAssertEqual(reader.count, 1)
     }
 
@@ -873,7 +883,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.isEligible = { true }
             session.previewReader = reader
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             await waitForReadStarted(reader)
             clock.set(1_300_000_000)
             if mode == 0 { session.discardPreview() }
@@ -900,7 +910,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
             session.latePreviewEnabled = true
             session.previewReader = reader
             session.noteAppearance()
-            session.startPreviewIfNeeded()
+            session.requestExplicitLoad()
             await waitForReadStarted(reader)
             if mode == 0 { enabled = false }
             if mode == 1 { access = false }
@@ -925,11 +935,11 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         clock.set(11_000_000_000)
         blocker.release.signal()
         try await Task.sleep(for: .milliseconds(50))
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(20))
         XCTAssertEqual(reader.count, 0)
         if case .ready = session.preview { XCTFail("expired queued read displayed a preview") }
@@ -948,14 +958,14 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         clock.set(1_400_000_000)
         reader.release.signal()
         blocker.release.signal()
         for _ in 0..<100 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(reader.count, 1)
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         XCTAssertEqual(reader.count, 1)
     }
 
@@ -969,7 +979,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         session.previewReader = reader
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         session.discardPreview()
         blocker.release.signal()
         try await Task.sleep(for: .milliseconds(50))
@@ -1014,14 +1024,14 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1)
         XCTAssertEqual(reader.countCalls, 3, "cold start: probe + before/after sampling")
         session.didInstallPreview()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "Level 1 cache hit must not full-read again")
@@ -1038,20 +1048,20 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1)
         session.didInstallPreview()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 2, "changed count must trigger a fresh full read")
         XCTAssertEqual(reader.countCalls, 6)
         session.didInstallPreview()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 2, "cache must be updated to the new count")
@@ -1070,18 +1080,18 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .unavailable)
         XCTAssertEqual(reader.readCount, 1)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 2, "denied must not be cached; same count rereads")
         session.didInstallPreview()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 2, "successful text result is cached")
@@ -1099,7 +1109,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.commit = { _ in .inserted }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         session.didInstallPreview()
@@ -1109,14 +1119,14 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertEqual(store.suppressedCount(), 5)
         XCTAssertEqual(store.lastReason, .pasted)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .suppressed, "handled count must be Level-0 suppressed")
         XCTAssertEqual(reader.readCount, 1, "Level 0 must not full-read")
         XCTAssertEqual(reader.countCalls, 4, "Level 0 only probes changeCount")
         XCTAssertFalse(session.previewWasShown)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 2, "a new copy (count+1) shows the preview again")
@@ -1133,7 +1143,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         session.didInstallPreview()
@@ -1141,13 +1151,13 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertEqual(store.suppressedCount(), 11)
         XCTAssertEqual(store.lastReason, .closed)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .suppressed)
         XCTAssertEqual(reader.readCount, 1)
         XCTAssertEqual(reader.countCalls, 4)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         session.noteCountedInput()
@@ -1167,7 +1177,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "stale smaller store value must not suppress a fresh count")
@@ -1183,14 +1193,14 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1)
         XCTAssertEqual(reader.countCalls, 3)
         session.didInstallPreview()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 2, "nil version samples must never be cached")
@@ -1208,7 +1218,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         session.commit = { _ in .inserted }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         session.didInstallPreview()
@@ -1218,7 +1228,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertEqual(store.suppressedCount(), 6, "missing after sample must be re-sampled once on paste")
         XCTAssertEqual(store.lastReason, .pasted)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .suppressed)
         XCTAssertEqual(reader.readCount, 1)
@@ -1234,7 +1244,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         XCTAssertEqual(reader.started.wait(timeout: .now() + 2), .success)
         session.noteHostResign()
         reader.release.signal()
@@ -1242,7 +1252,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertEqual(session.preview, .unavailable, "probe result arriving during suspension is dropped")
         session.noteHostBecomeActive()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "dropped probe must not have written a cache entry")
@@ -1259,12 +1269,12 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         XCTAssertEqual(reader.started.wait(timeout: .now() + 2), .success)
         session.noteAppearance()
         reader.release.signal()
         try await Task.sleep(for: .milliseconds(50))
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "stale-generation probe must not full-read or cache")
@@ -1285,14 +1295,14 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(reader.countCalls, 0, "gates closed: not even changeCount may be read")
         XCTAssertEqual(reader.readCount, 0)
         XCTAssertEqual(session.preview, .notRead)
         switchOn = true
         fullAccess = true
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1)
@@ -1309,7 +1319,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.probeEnabled = true
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         XCTAssertEqual(reader.started.wait(timeout: .now() + 2), .success, "probe changeCount is blocked")
         try await Task.sleep(for: .milliseconds(260))
         reader.release.signal()
@@ -1341,7 +1351,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         // probeEnabled=true 注入覆盖：probe 路径语义保持回归覆盖（默认已按方案 B 关闭）。
         XCTAssertFalse(session.latePreviewEnabled)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.countCalls, 3, "probe + before/after sampled even with late preview off")
@@ -1361,7 +1371,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.suppressStore = MemorySuppressStore()
         session.isEligible = { true }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "default path: cold start performs exactly one full read")
@@ -1381,14 +1391,14 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.commit = { _ in .inserted }
         session.probeEnabled = false
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "plan B: at most one full read per process")
         XCTAssertEqual(reader.countCalls, 2, "plan B: no probe, only before/after sampling")
         session.didInstallPreview()
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1, "plan B: same-changeCount appearance reuses the cache")
@@ -1398,7 +1408,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         XCTAssertEqual(store.suppressedCount(), 5)
         XCTAssertEqual(store.lastReason, .pasted)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(session.preview, .suppressed, "plan B: suppression applies via sampled count")
         XCTAssertEqual(reader.readCount, 1)
@@ -1419,7 +1429,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.isEligible = { true }
         XCTAssertFalse(session.probeEnabled)
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(
             session.preview, .suppressed,
@@ -1442,7 +1452,7 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         session.suppressStore = store
         session.isEligible = { true }
         session.noteAppearance()
-        session.startPreviewIfNeeded()
+        session.requestExplicitLoad()
         for _ in 0..<200 where session.preview == .reading { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertEqual(session.preview, .ready(.text(full: "x", summary: "x", isLink: false)))
         XCTAssertEqual(reader.readCount, 1)
@@ -1511,6 +1521,9 @@ nonisolated final class ClipboardPreviewTests: XCTestCase {
         owner.installPasteInputObservation()
         owner.view.layoutIfNeeded()
         owner.pasteSession.noteAppearance()
+        owner.refreshPasteToolbar()
+        // PASTE-BAR-B-CODE-001: fixtures simulate the user tapping the neutral entry.
+        owner.pasteSession.requestExplicitLoad()
         owner.refreshPasteToolbar()
         try await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(owner.pasteSession.preview, .suppressed)

@@ -264,6 +264,72 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         }
     }
 
+    // MARK: - BUG-107: quick-menu surface backing
+
+    /// BUG-107-QUICKMENU-BACKING-001: the clear panel must paint a backing that
+    /// matches the keyboard surface, or the strip between the candidate bar and
+    /// the tile row reads as a dark band above the four tiles.
+    @MainActor
+    func testPresentQuickMenuInstallsSurfaceBackingOnTwentySixKey() throws {
+        try assertQuickMenuBacksWithKeyboardSurface(layout: .twentySixKey)
+    }
+
+    @MainActor
+    func testPresentQuickMenuInstallsSurfaceBackingOnNineKey() throws {
+        try assertQuickMenuBacksWithKeyboardSurface(layout: .nineKey)
+    }
+
+    @MainActor
+    private func assertQuickMenuBacksWithKeyboardSurface(layout: KeyboardLayoutStyle) throws {
+        let suite = "uk.quickmenu.backing.\(layout.rawValue).\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(layout.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+
+        let sut = try installedKeyboard()
+        sut.sharedDefaults = defaults
+        sut.cachedLayoutStyle = layout
+        sut.cachedT9ReadinessMatched = layout == .nineKey
+        sut.controller.usesT9InputSemantics = layout == .nineKey
+        sut.installKeyboardUIIfNeeded()
+        sut.view.layoutIfNeeded()
+        // The surface tint is only painted while the Liquid Glass material is
+        // on, so pin the flag after the settings refresh and measure the backing
+        // against the chrome the keyboard surface itself uses.
+        sut.cachedLiquidGlassMaterialEnabled = true
+
+        sut.presentQuickMenu()
+        sut.view.layoutIfNeeded()
+
+        let panel = try XCTUnwrap(findQuickMenuPanel(in: sut.view))
+        XCTAssertTrue(
+            panel.backingIsInstalled,
+            "\(layout.rawValue): the quick-menu panel must install its surface backing")
+
+        let traits = sut.traitCollection
+        let fill = try XCTUnwrap(
+            panel.installedBackingFillColor,
+            "\(layout.rawValue): the installed backing must expose its fill colour")
+        XCTAssertGreaterThan(
+            fill.resolvedColor(with: traits).cgColor.alpha, 0,
+            "\(layout.rawValue): the backing fill must not fall back to .clear — the seam shows through")
+        assertColor(
+            fill, equals: KeyboardKeyStyler.keyboardSurfaceMaterialTintColor, traits: traits,
+            message: "\(layout.rawValue): the backing fill must equal the keyboard surface tint")
+        XCTAssertEqual(
+            panel.backgroundColor?.resolvedColor(with: traits).cgColor.alpha ?? 1, 0, accuracy: 0.001,
+            "\(layout.rawValue): the panel itself stays transparent; the backing paints")
+
+        sut.forceDismissQuickMenu()
+        sut.view.layoutIfNeeded()
+        XCTAssertNil(
+            findQuickMenuPanel(in: sut.view),
+            "\(layout.rawValue): dismiss must remove the backed panel")
+        XCTAssertFalse(
+            visibleKeyButtons(in: sut.rootStack).isEmpty,
+            "\(layout.rawValue): covered key rows must come back after dismiss")
+    }
+
     @MainActor
     func testLayoutSwitchFailsClosedWhenTheOwnerCannotConfirmSchema() throws {
         let suite = "uk.quickmenu.schema.unavailable.\(UUID().uuidString)"
@@ -553,6 +619,39 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
             if let found = findQuickMenuPanel(in: subview) { return found }
         }
         return nil
+    }
+
+    /// Compares two colours by resolved components: the styler hands out dynamic
+    /// colours, and `UIColor` identity/equality does not survive two accesses.
+    @MainActor
+    private func assertColor(
+        _ actual: UIColor,
+        equals expected: UIColor,
+        traits: UITraitCollection,
+        message: String
+    ) {
+        let resolvedActual = actual.resolvedColor(with: traits)
+        let resolvedExpected = expected.resolvedColor(with: traits)
+        var actualRed: CGFloat = 0
+        var actualGreen: CGFloat = 0
+        var actualBlue: CGFloat = 0
+        var actualAlpha: CGFloat = 0
+        var expectedRed: CGFloat = 0
+        var expectedGreen: CGFloat = 0
+        var expectedBlue: CGFloat = 0
+        var expectedAlpha: CGFloat = 0
+        XCTAssertTrue(
+            resolvedActual.getRed(
+                &actualRed, green: &actualGreen, blue: &actualBlue, alpha: &actualAlpha),
+            message)
+        XCTAssertTrue(
+            resolvedExpected.getRed(
+                &expectedRed, green: &expectedGreen, blue: &expectedBlue, alpha: &expectedAlpha),
+            message)
+        XCTAssertEqual(actualRed, expectedRed, accuracy: 0.001, message)
+        XCTAssertEqual(actualGreen, expectedGreen, accuracy: 0.001, message)
+        XCTAssertEqual(actualBlue, expectedBlue, accuracy: 0.001, message)
+        XCTAssertEqual(actualAlpha, expectedAlpha, accuracy: 0.001, message)
     }
 
     @MainActor
