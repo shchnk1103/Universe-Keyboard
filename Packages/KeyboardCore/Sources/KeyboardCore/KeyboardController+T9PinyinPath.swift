@@ -393,6 +393,20 @@ extension KeyboardController {
             return .compositionChanged.union(.t9PinyinPathsChanged)
         }
 
+        // 单键 letterPrefix（j/k/l 这类）不是整音节。引擎不收这个字母时，
+        // 不能回滚到清空组字：原始数字串留在 Rime，字母只做选中高亮。
+        if adoptUnrefinedSingleDigitLetterPrefix(
+            path,
+            engine: engine,
+            previousRaw: previousRaw,
+            previousPathState: previousPathState,
+            preservingVisibleRemainder: previousVisibleRemainder,
+            autoAdvance: autoAdvance
+        ) {
+            noteT9Cycle(.succeeded, result: state.lastRimeOutput, exact: .no)
+            return .compositionChanged.union(.t9PinyinPathsChanged)
+        }
+
         let effects = rollbackT9PinyinRefinement(
             engine: engine,
             previous: previous,
@@ -403,6 +417,49 @@ extension KeyboardController {
         )
         noteT9Cycle(t9RollbackTerminal, result: result, exact: .no)
         return effects
+    }
+
+    /// 单数字段的 letterPrefix 点选：字母替换没有被引擎精确收下时，
+    /// 把会话恢复成原来的数字串，并在保留的同键候选上标出选中项。
+    /// 不走 canConfirmAndAdvance，因此不会把单字母当成音节确认。
+    private func adoptUnrefinedSingleDigitLetterPrefix(
+        _ path: T9PinyinPath,
+        engine: RimeEngine,
+        previousRaw: String,
+        previousPathState: T9PinyinPathState,
+        preservingVisibleRemainder: String?,
+        autoAdvance: Bool
+    ) -> Bool {
+        // 选拼音失败必须走原来的回滚，不能把没选中的字母锁上去。
+        guard autoAdvance else { return false }
+        guard path.kind == .letterPrefix, path.displayText.count == 1 else { return false }
+        guard previousPathState.retainedChoiceSourceRawInput != nil,
+            previousPathState.compactPaths.contains(where: { $0.displayText == path.displayText })
+        else { return false }
+        // 只覆盖「当前焦点就是这一位数字」的点选。多位前缀锁定走原来的成功路径。
+        guard !autoAdvance || !canConfirmAndAdvance(path, in: previousPathState) else {
+            return false
+        }
+
+        let restored = engine.replaceInput(previousRaw)
+        let restoredIdentity = T9PinyinPathExtractor.normalizeRawIdentity(restored.rawInput)
+        let previousIdentity = T9PinyinPathExtractor.normalizeRawIdentity(previousRaw)
+        let committed = restored.committedText ?? ""
+        guard !restoredIdentity.isEmpty,
+            restoredIdentity == previousIdentity,
+            committed.isEmpty
+        else { return false }
+
+        applyRimeOutput(augmentRimeOutputIfNeeded(restored))
+        restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
+        state.t9PinyinPathState.lockedLetterPrefix = nil
+        state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+        applySelectedT9PinyinPathDisplay(
+            path,
+            preservingVisibleRemainder: preservingVisibleRemainder,
+            tentativePreview: !autoAdvance
+        )
+        return state.t9PinyinPathState.selectedPath?.displayText == path.displayText
     }
 
     func clearT9PinyinPathState() {
