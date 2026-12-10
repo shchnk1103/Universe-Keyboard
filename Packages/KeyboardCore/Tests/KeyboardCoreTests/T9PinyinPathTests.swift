@@ -229,6 +229,66 @@ final class T9PinyinPathTests: XCTestCase {
         }
     }
 
+    func testMultiDigitCyclePinyinReachesAndWrapsThroughSingleLetterPrefixes() throws {
+        for digits in ["54", "55"] {
+            let engine = FakeRimeEngine(
+                dictionary: [
+                    "54": ["几", "里"],
+                    "ji": ["几", "鸡"],
+                    "li": ["里", "力"],
+                    "55": ["就", "看"],
+                ],
+                comments: [
+                    "54": ["ji", "li"],
+                    "ji": ["ji", "ji"],
+                    "li": ["li", "li"],
+                    "55": ["jiu", "kan"],
+                ]
+            )
+            engine.appendDigitsToComposition = true
+            engine.seedRuntimeSelection(
+                RimeRuntimeSelection(
+                    baseSchemaID: "wanxiang",
+                    layoutStyle: .nineKey,
+                    t9ReadinessMatched: true
+                )
+            )
+            let controller = makeController(engine: engine)
+            let client = FakeTextInputClient()
+            controller.textClient = client
+            for ch in digits {
+                _ = controller.handle(.insertKey(String(ch)))
+            }
+
+            XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, digits)
+            let initialPaths = controller.state.t9PinyinPathState.compactPaths
+            let letters = initialPaths.filter { $0.kind == .letterPrefix }.map(\.displayText)
+            XCTAssertEqual(letters, ["j", "k", "l"], "expected j/k/l letterPrefix in \(digits)")
+
+            var visited: [String] = []
+            for _ in 0..<(initialPaths.count * 2) {
+                let effects = controller.handle(.cycleT9PinyinPath)
+                XCTAssertTrue(effects.contains(.t9PinyinPathsChanged), "cycle stalled on \(digits)")
+                let selected = try XCTUnwrap(controller.state.t9PinyinPathState.selectedPath)
+                visited.append(selected.displayText)
+                if selected.kind == .letterPrefix {
+                    XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, digits)
+                    XCTAssertEqual(controller.state.t9PinyinPathState.segmentSourceDigits, digits)
+                    XCTAssertEqual(controller.state.t9PinyinPathState.confirmedSegmentValues, [])
+                    XCTAssertEqual(client.text, client.markedText, "must not commit")
+                }
+            }
+
+            for letter in letters {
+                XCTAssertEqual(
+                    visited.filter { $0 == letter }.count,
+                    2,
+                    "expected \(letter) to be reachable twice across two full cycles for \(digits), visited=\(visited)"
+                )
+            }
+        }
+    }
+
     func testNewDigitRetainsFocusedSegmentSnapshotAndSelection() {
         let engine = makeT9Engine()
         let controller = makeController(engine: engine)
