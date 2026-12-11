@@ -862,6 +862,15 @@
         "scripts/kos/tests/test_kos_objectives_001.py"
       ],
       "deprecated_names": []
+    },
+    {
+      "id": "state_home",
+      "script": "kos_state_home.py",
+      "kind": "internal",
+      "load": "import",
+      "deploy": "repo-only",
+      "owner": "pm",
+      "tests": ["scripts/kos/tests/test_kos_state_home_board_001.py"]
     }
   ],
   "notes": {

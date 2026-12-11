@@ -102,7 +102,7 @@ def probe_roots(env):
         "import importlib.util; "
         "spec = importlib.util.spec_from_file_location('kos_board', %r); "
         "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); "
-        "print(m.HOME); print(m.TASK_HOME); "
+        "print(m.HOME); print(m._task_workspace_home()); "
         "print(m._STATE_HOME_ERROR or '')" % str(BOARD_TOOL)
     )
     return subprocess.run(
