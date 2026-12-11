@@ -2354,9 +2354,17 @@ extension KeyboardController {
     private func letterPrefixSyncedPreview(_ explicitSegments: [String]) -> String {
         let base = explicitSegments.joined(separator: "'")
         guard let selected = explicitSegments.last, selected.count == 1,
-            let sourceDigits = state.t9PinyinPathState.segmentSourceDigits
+            let ledgerDigits = state.t9PinyinPathState.segmentSourceDigits
         else { return explicitSegments.joined() }
         let consumed = T9PinyinPathExtractor.letterCount(ofSyllables: explicitSegments)
+        // 拼音栏账本（segmentSourceDigits）会比引擎 raw 晚一步。真机上 raw 已是
+        // `j'43` 时账本还停在 `54`，只看账本就会把第三位丢掉，算出 `j'g`。
+        // 已按下的数字以更长的那份为准：账本，或「已选字母占掉的位 + raw 里还没换成字母的数字」。
+        let sourceDigits = pressedDigitsForLetterPreview(
+            consumed: consumed,
+            ledgerDigits: ledgerDigits,
+            selected: selected
+        )
         guard consumed < sourceDigits.count else { return base }
         guard let output = state.lastRimeOutput,
             let comment = T9PreeditResolver.preferredComment(
@@ -2390,6 +2398,38 @@ extension KeyboardController {
             if piece.count < syllable.count { break }
         }
         return base + tail
+    }
+
+    /// 账本数字和引擎 raw 里还没换成字母的数字，取能解释更多已按键的那一份。
+    /// raw `j'43`、已选 `j`（占 1 位）、账本 `54` → `5` + `43` = `543`。
+    private func pressedDigitsForLetterPreview(
+        consumed: Int,
+        ledgerDigits: String,
+        selected: String
+    ) -> String {
+        let prefixCount = min(max(consumed, 0), ledgerDigits.count)
+        let prefix = String(ledgerDigits.prefix(prefixCount))
+        let ledgerTail = String(ledgerDigits.dropFirst(prefixCount))
+        guard let rawTail = unmatchedDigitsAfterSelectedLetter(selected) else {
+            return ledgerDigits
+        }
+        if rawTail.count > ledgerTail.count {
+            return prefix + rawTail
+        }
+        return ledgerDigits
+    }
+
+    /// 引擎 raw 在已选单字母那一段之后还留着的数字。`j'43` 且已选 `j` → `43`。
+    private func unmatchedDigitsAfterSelectedLetter(_ selected: String) -> String? {
+        guard let output = state.lastRimeOutput else { return nil }
+        let raw = T9PinyinPathExtractor.normalizeRawIdentity(output.rawInput)
+        let parts = raw.split(separator: "'", omittingEmptySubsequences: false).map(String.init)
+        guard let index = parts.lastIndex(where: { $0.lowercased() == selected.lowercased() }) else {
+            return nil
+        }
+        let tail = parts.dropFirst(index + 1).joined()
+        guard tail.allSatisfy({ $0.isNumber }) else { return nil }
+        return tail
     }
 
     /// Replace only the confirmed segment in marked text. The still-unresolved

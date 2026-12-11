@@ -3018,6 +3018,19 @@ final class T9PinyinPathTests: XCTestCase {
             "第三位之后拼音栏应停在预选 j 那一组，不得跟着新数字改"
         )
 
+        // 真机日志：刷新时 raw 已是 j'43，拼音栏账本仍是 54。展示串必须仍算出 j'ge。
+        controller.state.t9PinyinPathState.segmentSourceDigits = "54"
+        controller.state.insertedPreeditText = "j'g"
+        let computed = controller.t9SharedHostDisplay(fallback: "j'g")
+        XCTAssertEqual(computed, "j'ge", "账本滞后时也要用 raw 里已按下的 43，不能停在 j'g")
+        controller.updateInlinePreedit(computed, source: .compositionProjection)
+        XCTAssertEqual(client.markedText, "j'ge")
+        XCTAssertEqual(
+            controller.state.t9PinyinPathState.compactPaths.map(\.displayText),
+            barBeforeThirdDigit
+        )
+        controller.state.t9PinyinPathState.segmentSourceDigits = "543"
+
         // Backspace steps back cleanly: j'ge -> j'g -> j -> empty without getting stuck.
         _ = controller.handle(.deleteBackward)
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'4")
@@ -3070,6 +3083,12 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.first?.text, "机构")
         XCTAssertEqual(client.markedText, "j'g", "gou 的 o 不是数字 3，不能猜一个字母接上去")
         XCTAssertEqual(client.text, client.markedText)
+        controller.state.t9PinyinPathState.segmentSourceDigits = "54"
+        XCTAssertEqual(
+            controller.t9SharedHostDisplay(fallback: "j'g"),
+            "j'g",
+            "raw 里多出来的 3 对不上 o，账本滞后也不能猜字母"
+        )
     }
 
     func testSingleLetterSelectionForKAndLProducesKGAndLG() throws {
