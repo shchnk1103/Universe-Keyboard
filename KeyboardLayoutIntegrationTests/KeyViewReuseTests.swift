@@ -1,4 +1,4 @@
-import KeyboardPreviewUI
+@testable import KeyboardPreviewUI
 import UIKit
 import XCTest
 
@@ -191,6 +191,36 @@ nonisolated final class KeyViewReuseTests: XCTestCase {
         }
     }
 
+    /// 符号键在同一次松开里被回收成字母键时，这次松开不能再交新字母。
+    @MainActor
+    func testReuseKeepsInFlightTouchUpFromInsertingTheNewLetter() {
+        let button = KeyboardKeyButton(type: .system)
+        let probe = TouchUpInsertProbe()
+        button.isSuppressingTrackingTouchUpInsideInsert = true
+
+        button.prepareForReuse()
+        button.addTarget(probe, action: #selector(TouchUpInsertProbe.insertKey(_:)), for: .touchUpInside)
+        // 这条测试进程里 UIControl/UIButton 的 sendAction 不会真的调用 target
+        // （allTargets 正确也一样，见 KeyboardHeightAdjustmentTests）。
+        // 真机上 UIKit 会在 touchesEnded 里把 insertKey: 送进这个入口。
+        // 这里只替换 super 的实现，让「调用了 super」等于「交了一次字母」。
+        // 抑制标记还在时，生产代码会直接 return，不会走到 super。
+        let insert = #selector(TouchUpInsertProbe.insertKey(_:))
+        let dispatch = InFlightInsertDispatch.install()
+        defer { dispatch.restore() }
+
+        button.sendAction(insert, to: probe, for: nil)
+
+        XCTAssertTrue(
+            button.isSuppressingTrackingTouchUpInsideInsert,
+            "回收不得清掉本次松开的抑制，否则新字母会被交出去")
+        XCTAssertEqual(probe.inserts, 0, "同一次松开在回收之后不能再插入")
+
+        button.isSuppressingTrackingTouchUpInsideInsert = false
+        button.sendAction(insert, to: probe, for: nil)
+        XCTAssertEqual(probe.inserts, 1, "抑制结束后，下一次真正的松开仍要能插入")
+    }
+
     @MainActor
     func testPrepareForReuseClearsHiddenAndReenablesInteraction() {
         let button = KeyboardKeyButton(type: .system)
@@ -226,6 +256,50 @@ nonisolated final class KeyViewReuseTests: XCTestCase {
                 button.isHighlighted ? "highlighted" : "normal",
             ].joined(separator: "|")
         }.sorted()
+    }
+}
+
+/// 替换 UIButton 沿继承链找到的 `sendAction:to:forEvent:`。
+/// 生产代码在抑制时不调用 super；调用 super 时这里同步执行 target。
+private final class InFlightInsertDispatch {
+    private let method: Method
+    private let original: IMP
+
+    private init(method: Method, original: IMP) {
+        self.method = method
+        self.original = original
+    }
+
+    static func install() -> InFlightInsertDispatch {
+        let sel = NSSelectorFromString("sendAction:to:forEvent:")
+        guard let method = class_getInstanceMethod(UIButton.self, sel) else {
+            preconditionFailure("UIButton 上找不到 sendAction:to:forEvent:")
+        }
+        let original = method_getImplementation(method)
+        let block: @convention(block) (AnyObject, Selector, AnyObject?, AnyObject?) -> Void = { receiver, action, target, event in
+            let callOriginal = unsafeBitCast(
+                original,
+                to: (@convention(c) (AnyObject, Selector, Selector, AnyObject?, AnyObject?) -> Void).self)
+            callOriginal(receiver, sel, action, target, event)
+            guard let target, target.responds(to: action) else { return }
+            _ = target.perform(action, with: receiver)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+        return InFlightInsertDispatch(method: method, original: original)
+    }
+
+    func restore() {
+        method_setImplementation(method, original)
+    }
+}
+
+/// 不用 @MainActor：UIKit 的 sendAction 是同步 objc 调用，
+/// MainActor 隔离会把这次插入排到稍后，断言读到的仍是 0。
+private final class TouchUpInsertProbe: NSObject {
+    private(set) var inserts = 0
+
+    @objc func insertKey(_ sender: UIButton) {
+        inserts += 1
     }
 }
 
