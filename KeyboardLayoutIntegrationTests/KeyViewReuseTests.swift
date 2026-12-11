@@ -1,8 +1,8 @@
-@testable import KeyboardPreviewUI
 import UIKit
 import XCTest
 
 @testable import KeyboardCore
+@testable import KeyboardPreviewUI
 
 /// PERF-106-PHASE2-001 (item 2): key views must survive a page/mode switch
 /// instead of being rebuilt from scratch, and the visible key-cap set must
@@ -276,14 +276,17 @@ private final class InFlightInsertDispatch {
             preconditionFailure("UIButton 上找不到 sendAction:to:forEvent:")
         }
         let original = method_getImplementation(method)
-        let block: @convention(block) (AnyObject, Selector, AnyObject?, AnyObject?) -> Void = { receiver, action, target, event in
-            let callOriginal = unsafeBitCast(
-                original,
-                to: (@convention(c) (AnyObject, Selector, Selector, AnyObject?, AnyObject?) -> Void).self)
-            callOriginal(receiver, sel, action, target, event)
-            guard let target, target.responds(to: action) else { return }
-            _ = target.perform(action, with: receiver)
-        }
+        let block:
+            @convention(block) (
+                AnyObject, Selector, AnyObject?, AnyObject?
+            ) -> Void = { receiver, action, target, event in
+                let callOriginal = unsafeBitCast(
+                    original,
+                    to: (@convention(c) (AnyObject, Selector, Selector, AnyObject?, AnyObject?) -> Void).self)
+                callOriginal(receiver, sel, action, target, event)
+                guard let target, target.responds(to: action) else { return }
+                _ = target.perform(action, with: receiver)
+            }
         method_setImplementation(method, imp_implementationWithBlock(block))
         return InFlightInsertDispatch(method: method, original: original)
     }
