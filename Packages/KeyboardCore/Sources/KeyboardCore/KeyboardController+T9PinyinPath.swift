@@ -49,15 +49,6 @@ extension KeyboardController {
             visible = state.insertedPreeditText
         }
         let output = isPartialCommitFailureRecoveryPending ? nil : state.lastRimeOutput
-        if output?.rawInput?.contains("'") == true {
-            let focus = pathState.focusedSegmentIndex.map(String.init) ?? "nil"
-            let selectedKind = pathState.selectedPath.map { String(describing: $0.kind) } ?? "nil"
-            Logger.shared.info(
-                "t9.path.snapshot raw=\(output?.rawInput ?? "nil") source=\(source) confirmed=\(pathState.confirmedSegmentValues.joined(separator: "|")) focus=\(focus) locked=\(pathState.lockedLetterPrefix == nil ? "none" : "set") selectedKind=\(selectedKind) selected=\(pathState.selectedPath?.displayText ?? "nil") paths=\(pathState.compactPaths.map(\.displayText).joined(separator: "|")) revision=\(state.compositionRevision)",
-                category: .display,
-                bypassCategoryFilter: true
-            )
-        }
         return T9CompositionPresentationSnapshot(
             revision: state.compositionRevision,
             sourceDigits: source,
@@ -136,7 +127,6 @@ extension KeyboardController {
             nextIndex = paths.startIndex
         }
         // 选拼音: first/next/wrap only — never confirm/advance a segment.
-        let fromDisplay = state.t9PinyinPathState.selectedPath?.displayText ?? "nil"
         let cycleOrder =
             state.t9PinyinPathState.selectPinyinCycleOrder
             ?? paths.map(\.displayText)
@@ -147,14 +137,6 @@ extension KeyboardController {
                 phase: .rejected
             )
         }
-        let toDisplay = state.t9PinyinPathState.selectedPath?.displayText ?? "nil"
-        let cycleRaw = state.lastRimeOutput?.rawInput ?? "nil"
-        Logger.shared.info(
-            "t9.cycle from=\(fromDisplay) to=\(toDisplay) raw=\(cycleRaw)",
-            category: .display,
-            bypassCategoryFilter: true
-        )
-        Logger.shared.requestFlush()
         return effects
     }
 
@@ -192,43 +174,6 @@ extension KeyboardController {
         _ path: T9PinyinPath,
         autoAdvance: Bool
     ) -> KeyboardEffect {
-        let beforeRaw = state.lastRimeOutput?.rawInput ?? "nil"
-        let beforePreeditRaw =
-            state.lastRimeOutput?.composition?.preeditText ?? state.insertedPreeditText
-        let beforePreedit = beforePreeditRaw.isEmpty ? "<empty>" : beforePreeditRaw
-        let beforeFocused =
-            state.t9PinyinPathState.focusedSegmentIndex.map(String.init) ?? "nil"
-        let beforeDigits = state.t9PinyinPathState.segmentSourceDigits ?? "nil"
-        let kindLabel = path.kind == .completeSyllable ? "completeSyllable" : "letterPrefix"
-        Logger.shared.info(
-            "t9.tap kind=\(kindLabel) display=\(path.displayText)",
-            category: .display,
-            bypassCategoryFilter: true
-        )
-        Logger.shared.info(
-            "t9.tap before raw=\(beforeRaw) preedit=\(beforePreedit) focusedIndex=\(beforeFocused) digits=\(beforeDigits)",
-            category: .display,
-            bypassCategoryFilter: true
-        )
-        defer {
-            let afterRaw = state.lastRimeOutput?.rawInput ?? "nil"
-            let afterPreeditRaw =
-                state.insertedPreeditText.isEmpty
-                ? (state.lastRimeOutput?.composition?.preeditText ?? "")
-                : state.insertedPreeditText
-            let afterPreedit = afterPreeditRaw.isEmpty ? "<empty>" : afterPreeditRaw
-            let afterCandidates = (state.lastRimeOutput?.candidates ?? [])
-                .prefix(20)
-                .map { String($0.text.prefix(8)) }
-                .joined(separator: "|")
-            Logger.shared.info(
-                "t9.tap after raw=\(afterRaw) preedit=\(afterPreedit) candidates=\(afterCandidates.isEmpty ? "<empty>" : afterCandidates)",
-                category: .display,
-                bypassCategoryFilter: true
-            )
-            Logger.shared.requestFlush()
-        }
-
         if autoAdvance {
             state.t9PinyinPathState.selectPinyinCycleOrder = nil
         }
@@ -309,21 +254,11 @@ extension KeyboardController {
             isCurrentFocusedChoice || (path.kind == .letterPrefix && path.displayText.count == 1),
             canAdvance
         {
-            Logger.shared.info(
-                "t9.tap.branch=confirmAdvance autoAdvance=\(autoAdvance) isFocused=\(isCurrentFocusedChoice)",
-                category: .display,
-                bypassCategoryFilter: true
-            )
             return confirmFocusedT9SegmentAndAdvance(
                 selected: path,
                 from: state.t9PinyinPathState
             )
         }
-        Logger.shared.info(
-            "t9.tap.branch=directReplace autoAdvance=\(autoAdvance) isFocused=\(isCurrentFocusedChoice) canAdvance=\(canAdvance)",
-            category: .display,
-            bypassCategoryFilter: true
-        )
 
         let previousMarked = state.insertedPreeditText
         let previousVisibleRemainder =
@@ -367,11 +302,6 @@ extension KeyboardController {
             result = engine.replaceInput(path.replacementRawInput)
             appliedReplacementRaw = path.replacementRawInput
         }
-        Logger.shared.info(
-            "t9.tap.engine raw=\(appliedReplacementRaw) candidateCount=\(result.candidates.count)",
-            category: .display,
-            bypassCategoryFilter: true
-        )
 
         if !isExactSuccessfulT9Refinement(
             result: result,
@@ -706,12 +636,6 @@ extension KeyboardController {
         let previousRetained = state.t9PinyinPathState.retainedChoiceSourceRawInput
         let previousLockedPrefix = state.t9PinyinPathState.lockedLetterPrefix
         let normalizedRaw = T9PinyinPathExtractor.normalizeRawIdentity(raw)
-        #if DEBUG
-            Logger.shared.info(
-                "t9.path.refresh raw=\(normalizedRaw) force=\(forceNewProvenance) source=\(previousSegmentSource ?? "nil") confirmed=\(previousConfirmed.joined(separator: "|")) locked=\(previousLockedPrefix ?? "nil") selectedKind=\(previousSelected.map { String(describing: $0.kind) } ?? "nil") selected=\(previousSelected?.displayText ?? "nil") cycle=\(selectPinyinCycleOrder == nil ? "nil" : "set")",
-                category: .display, bypassCategoryFilter: true
-            )
-        #endif
         let rawChanged = previousGeneration == 0 || previousTracked != normalizedRaw
         let hardProvenance = forceNewProvenance || rawChanged
 
@@ -1152,13 +1076,6 @@ extension KeyboardController {
                     preferredSelected: previousSelected,
                     lockedLetterPrefix: isBoundaryPreview ? nil : locked
                 )
-                if isBoundaryPreview {
-                    Logger.shared.info(
-                        "t9.path.preview raw=\(raw) source=\(previousSource) paths=\(built.paths.map(\.displayText).joined(separator: "|"))",
-                        category: .display,
-                        bypassCategoryFilter: true
-                    )
-                }
                 guard !built.paths.isEmpty else { return nil }
                 let selected =
                     built.paths.first {
@@ -2014,28 +1931,13 @@ extension KeyboardController {
         selected: T9PinyinPath,
         from previousPathState: T9PinyinPathState
     ) -> KeyboardEffect {
-        guard let engine = rimeEngine else {
-            Logger.shared.info("t9.tap.bail reason=noEngine", category: .display, bypassCategoryFilter: true)
-            return []
-        }
+        guard let engine = rimeEngine else { return [] }
         guard let previousOutput = state.lastRimeOutput,
             let previousRaw = previousOutput.rawInput
-        else {
-            Logger.shared.info("t9.tap.bail reason=noOutput", category: .display, bypassCategoryFilter: true)
-            return []
-        }
-        guard let source = previousPathState.segmentSourceDigits else {
-            Logger.shared.info("t9.tap.bail reason=noSource", category: .display, bypassCategoryFilter: true)
-            return []
-        }
-        guard effectiveFocusedSegmentIndex(in: previousPathState) != nil else {
-            Logger.shared.info("t9.tap.bail reason=focusedIndexNil", category: .display, bypassCategoryFilter: true)
-            return []
-        }
-        guard canConfirmAndAdvance(selected, in: previousPathState) else {
-            Logger.shared.info("t9.tap.bail reason=canAdvanceFalse", category: .display, bypassCategoryFilter: true)
-            return []
-        }
+        else { return [] }
+        guard let source = previousPathState.segmentSourceDigits else { return [] }
+        guard effectiveFocusedSegmentIndex(in: previousPathState) != nil else { return [] }
+        guard canConfirmAndAdvance(selected, in: previousPathState) else { return [] }
 
         let previousMarked = state.insertedPreeditText
         let previousVisibleRemainder =

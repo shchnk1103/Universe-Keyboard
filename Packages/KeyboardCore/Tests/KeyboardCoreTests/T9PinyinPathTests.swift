@@ -3174,7 +3174,7 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("机") ?? false)
     }
 
-    func testT9TapAndCycleDiagnosticLoggingBypassesCategoryFilter() async throws {
+    func testT9DisplayLineBypassesCategoryFilter() async throws {
         let recorded = OSAllocatedUnfairLock<[String]>(initialState: [])
         let capture = Logger(
             configuration: LoggerWriterConfiguration(
@@ -3207,10 +3207,8 @@ final class T9PinyinPathTests: XCTestCase {
         capture.requestFlush()
         _ = await capture.snapshotForTesting()
         let lines = recorded.withLock { $0 }
-        XCTAssertTrue(lines.contains { $0.contains("t9.tap kind=letterPrefix display=j") }, "\(lines)")
-        XCTAssertTrue(lines.contains { $0.contains("t9.tap before raw=54") }, "\(lines)")
-        XCTAssertTrue(lines.contains { $0.contains("t9.tap after raw=j'4") }, "\(lines)")
-        XCTAssertTrue(lines.contains { $0.contains("t9.cycle from=") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("t9-display computed=") }, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("t9.tap ") }, "\(lines)")
     }
 
     func testT9LetterTapAfterRawJiProducesJBoundaryAndJigouCandidates() throws {
