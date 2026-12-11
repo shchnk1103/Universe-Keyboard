@@ -3270,6 +3270,11 @@ final class T9PinyinPathTests: XCTestCase {
     }
 
     func testT9LetterPrefixPreselectionPreservesBarAndSwitchesBetweenJKLAndLi() throws {
+        try assertT9LetterPrefixPreselection(cycleFirst: false)
+        try assertT9LetterPrefixPreselection(cycleFirst: true)
+    }
+
+    private func assertT9LetterPrefixPreselection(cycleFirst: Bool) throws {
         let engine = FakeRimeEngine(
             dictionary: [
                 "5": ["就", "看", "了"],
@@ -3308,6 +3313,15 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.t9PinyinPathState.segmentSourceDigits, "54")
         XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
 
+        if cycleFirst {
+            for display in ["li", "ji", "j"] {
+                _ = controller.handle(.cycleT9PinyinPath)
+                XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, display)
+            }
+            _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
+            XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+            XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
+        }
         let jPath = try XCTUnwrap(
             controller.state.t9PinyinPathState.compactPaths.first {
                 $0.kind == .letterPrefix && $0.displayText == "j"

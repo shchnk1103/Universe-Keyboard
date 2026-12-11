@@ -49,6 +49,15 @@ extension KeyboardController {
             visible = state.insertedPreeditText
         }
         let output = isPartialCommitFailureRecoveryPending ? nil : state.lastRimeOutput
+        if output?.rawInput?.contains("'") == true {
+            let focus = pathState.focusedSegmentIndex.map(String.init) ?? "nil"
+            let selectedKind = pathState.selectedPath.map { String(describing: $0.kind) } ?? "nil"
+            Logger.shared.info(
+                "t9.path.snapshot raw=\(output?.rawInput ?? "nil") source=\(source) confirmed=\(pathState.confirmedSegmentValues.joined(separator: "|")) focus=\(focus) locked=\(pathState.lockedLetterPrefix == nil ? "none" : "set") selectedKind=\(selectedKind) selected=\(pathState.selectedPath?.displayText ?? "nil") paths=\(pathState.compactPaths.map(\.displayText).joined(separator: "|")) revision=\(state.compositionRevision)",
+                category: .display,
+                bypassCategoryFilter: true
+            )
+        }
         return T9CompositionPresentationSnapshot(
             revision: state.compositionRevision,
             sourceDigits: source,
@@ -904,7 +913,9 @@ extension KeyboardController {
             previousConfirmed: previousConfirmed,
             previousCompact: previousCompact,
             previousSelected: previousSelected,
-            lockedLetterPrefix: selectPinyinCycleOrder == nil ? lockedLetterPrefix : nil
+            lockedLetterPrefix: selectPinyinCycleOrder == nil
+                || (normalizedRaw.contains("'") && previousSelected?.kind == .letterPrefix)
+                ? lockedLetterPrefix : nil
         ) {
             // Mixed refined raw (`qiu'53` / `b8`) must not collapse the Path
             // Bar to a single comment-derived label. Reuse the digit identity
