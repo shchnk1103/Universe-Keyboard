@@ -51,7 +51,10 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
     public var onOrdinaryRolloverTrackingEvent: ((KeyboardKeyButton, OrdinaryKeyTrackingEvent) -> Void)?
     private var activeRolloverTouchID: ObjectIdentifier?
     private var didEmitRolloverDragExit = false
-    private var isSuppressingTrackingTouchUpInsideInsert = false
+    /// 同一次触摸里，符号页会先交标点再拆掉整页。这颗键会被回收成字母键，
+    /// UIKit 随后仍会把松开送给它。标记必须活过 `prepareForReuse`，
+    /// 否则松开的后半段会按新字母再交一次。`touchesEnded` 结束时才清掉。
+    var isSuppressingTrackingTouchUpInsideInsert = false
 
     public var isTrackingOrdinaryRolloverTouch: Bool {
         activeRolloverTouchID != nil
@@ -99,7 +102,8 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         expandedTouchOutsets = .zero
         activeRolloverTouchID = nil
         didEmitRolloverDragExit = false
-        isSuppressingTrackingTouchUpInsideInsert = false
+        // 故意不清除 isSuppressingTrackingTouchUpInsideInsert。
+        // 回收就发生在这次 touchesEnded 的中途，清掉的话松开还会打出新字母。
         // Visual state the previous page may have left behind (menu overlays
         // dim or disable key rows; a shift press keeps a highlighted state).
         isEnabled = true
