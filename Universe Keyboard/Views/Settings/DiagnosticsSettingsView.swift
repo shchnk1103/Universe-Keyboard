@@ -59,6 +59,7 @@ struct DiagnosticsSettingsView: View {
     #if DEBUG
         @State private var highFidelityEnabled = false
         @State private var keyHitboxOverlayEnabled = false
+        @State private var b107TraceArmed = false
         @AppStorage(
             KeyboardAppearanceSettingsKey.liquidGlassMaterialEnabled,
             store: UserDefaults(suiteName: universeAppGroupID)
@@ -93,6 +94,7 @@ struct DiagnosticsSettingsView: View {
                 #if DEBUG
                     highFidelitySection
                     keyHitboxOverlaySection
+                    b107CandidateTraceSection
                     developerExperimentSection
                 #endif
                 reviewSection
@@ -111,6 +113,7 @@ struct DiagnosticsSettingsView: View {
                         in: defaults,
                         isDebugBuild: true
                     )
+                    b107TraceArmed = B107CandidateTrace.isArmed
                     refreshLearnedCorrectionCount()
                     Task { await notificationSettings.synchronizeDiagnosticsHighFidelityExpiryNotification() }
                 #endif
@@ -425,6 +428,33 @@ struct DiagnosticsSettingsView: View {
                 set: { newValue in
                     keyHitboxOverlayEnabled = newValue
                     defaults?.set(newValue, forKey: DebugKeyHitboxConfiguration.enabledKey)
+                }
+            )
+        }
+
+        private var b107CandidateTraceSection: some View {
+            Section {
+                Toggle(isOn: b107CandidateTraceBinding) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("B107 预选候选取证")
+                        Text("仅本诊断包。记录预选前后引擎 raw、每次引擎往返的完整候选、UI 最终候选带，用来查清 22 预选 b 时候选变化是谁触发的。不改任何候选行为。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.appSwitch)
+            } header: {
+                Text("BUG-107 候选带取证")
+            } footer: {
+                Text("诊断标记：\(B107CandidateTrace.stamp)。点亮后回到键盘：中文九宫格 → 空白框 → 按 2、2 → 选拼音预选 b → 停住。只观测，不改候选。")
+            }
+        }
+
+        private var b107CandidateTraceBinding: Binding<Bool> {
+            Binding(
+                get: { b107TraceArmed },
+                set: { newValue in
+                    b107TraceArmed = B107CandidateTrace.setArmed(newValue)
                 }
             )
         }

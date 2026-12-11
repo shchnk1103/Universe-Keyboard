@@ -748,6 +748,15 @@ extension KeyboardController {
         } else {
             safeText = text
         }
+        #if DEBUG
+            if usesT9InputSemantics, source == .compositionProjection {
+                Logger.shared.info(
+                    "t9-display computed=\(text) written=\(safeText) skipped=\(previous == safeText)",
+                    category: .display,
+                    bypassCategoryFilter: true
+                )
+            }
+        #endif
         guard previous != safeText else { return }
 
         if safeText.isEmpty {

@@ -170,7 +170,7 @@ extension KeyboardController {
     /// - Parameter autoAdvance: `true` for direct path taps (select ⇒ confirm and
     ///   advance when remaining digits exist for **complete** syllables).
     ///   Letter prefixes never auto-advance. `false` for **选拼音** cycling.
-    private func handleSelectT9PinyinPath(
+    func handleSelectT9PinyinPath(
         _ path: T9PinyinPath,
         autoAdvance: Bool
     ) -> KeyboardEffect {
@@ -249,9 +249,10 @@ extension KeyboardController {
 
         // Direct path tap advances when remaining slots exist (complete syllables,
         // or single-digit letter choices in progressive segment mode).
+        let canAdvance = canConfirmAndAdvance(path, in: state.t9PinyinPathState)
         if autoAdvance,
-            isCurrentFocusedChoice,
-            canConfirmAndAdvance(path, in: state.t9PinyinPathState)
+            isCurrentFocusedChoice || (path.kind == .letterPrefix && path.displayText.count == 1),
+            canAdvance
         {
             return confirmFocusedT9SegmentAndAdvance(
                 selected: path,
@@ -266,10 +267,71 @@ extension KeyboardController {
         let previousComposition = state.currentComposition
         let previousPathState = state.t9PinyinPathState
 
-        var result = engine.replaceInput(path.replacementRawInput)
-        var appliedReplacementRaw = path.replacementRawInput
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            // 预选前快照：此刻 raw 与候选带尚未被预选改变。
+            B107CandidateTrace.log(
+                "PRESELECT_BEFORE",
+                "autoAdvance=\(autoAdvance) kind=\(path.kind) label=\(path.displayText) "
+                    + "replacement=\(path.replacementRawInput) beforeRaw=\(previousRaw) "
+                    + "beforeBand=[\(B107CandidateTrace.describeCandidates(previous.candidates))]",
+                category: .engine)
+        #endif
 
-        if !isExactSuccessfulT9Refinement(result: result, requestedPath: path),
+        let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
+        let boundaryRawForLetterPrefix: String? = {
+            guard path.kind == .letterPrefix,
+                path.displayText.count == 1,
+                let sourceDigits = T9PinyinPathExtractor.digitProjection(ofRawInput: sourceRaw)
+            else { return nil }
+            let confirmed = previousPathState.confirmedSegmentValues
+            let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
+            let remainingDigits = String(sourceDigits.dropFirst(confirmedLetters + 1))
+            guard !remainingDigits.isEmpty else { return nil }
+            let boundaryPrefix = (confirmed + [path.displayText]).joined(separator: "'")
+            return boundaryPrefix + "'" + remainingDigits
+        }()
+
+        var result: RimeOutput
+        var appliedReplacementRaw: String
+        if let boundaryRaw = boundaryRawForLetterPrefix,
+            boundaryRaw != path.replacementRawInput
+        {
+            let boundaryResult = engine.replaceInput(boundaryRaw)
+            #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                B107CandidateTrace.logEngineRoundTrip(
+                    reason: "PRESELECT_BOUNDARY", requestedRaw: boundaryRaw, result: boundaryResult)
+            #endif
+            if isExactSuccessfulT9Refinement(
+                result: boundaryResult,
+                requestedPath: path,
+                expectedRaw: boundaryRaw
+            ) {
+                result = boundaryResult
+                appliedReplacementRaw = boundaryRaw
+            } else {
+                result = engine.replaceInput(path.replacementRawInput)
+                #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                    B107CandidateTrace.logEngineRoundTrip(
+                        reason: "PRESELECT_REPLACEMENT_AFTER_BOUNDARY",
+                        requestedRaw: path.replacementRawInput, result: result)
+                #endif
+                appliedReplacementRaw = path.replacementRawInput
+            }
+        } else {
+            result = engine.replaceInput(path.replacementRawInput)
+            #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                B107CandidateTrace.logEngineRoundTrip(
+                    reason: "PRESELECT_REPLACEMENT_DIRECT",
+                    requestedRaw: path.replacementRawInput, result: result)
+            #endif
+            appliedReplacementRaw = path.replacementRawInput
+        }
+
+        if !isExactSuccessfulT9Refinement(
+            result: result,
+            requestedPath: path,
+            expectedRaw: appliedReplacementRaw
+        ),
             isSilentT9Rejection(result)
         {
             // BUG-106-T9-SELECT-PINYIN-FIX-001: a schema that only accepts digit
@@ -280,12 +342,15 @@ extension KeyboardController {
             // `replaceInput` is an absolute set_input, so retrying the digit
             // spelling needs no intermediate restore; a failed retry falls
             // through to the existing rollback, which owns recovery.
-            let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
             if let digitRaw = T9PinyinPathExtractor.digitReplacement(
                 for: path,
                 sourceRaw: sourceRaw
             ), digitRaw != path.replacementRawInput {
                 let digitResult = engine.replaceInput(digitRaw)
+                #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                    B107CandidateTrace.logEngineRoundTrip(
+                        reason: "PRESELECT_DIGIT_RETRY", requestedRaw: digitRaw, result: digitResult)
+                #endif
                 if isExactSuccessfulT9Refinement(
                     result: digitResult,
                     requestedPath: path,
@@ -312,18 +377,17 @@ extension KeyboardController {
                 )
                 return max(0, source.count - confirmedLetters)
             }()
-            // Direct taps lock a multi-digit letter prefix. 选拼音 must not: locking
-            // rebuilds the bar around that letter and the next tap can no longer
-            // reach the original later choices.
-            let isMultiDigitPrefixLock =
-                autoAdvance
-                && path.kind == .letterPrefix && remainingFocusDigits > 1
+            let isSingleLetterPrefixLock =
+                path.kind == .letterPrefix
+                && path.displayText.count == 1
+                && remainingFocusDigits > 1
 
-            // Multi-digit letter prefixes lock the focus spelling (e.g. `28` → `b`).
-            // Single-digit m/n/o cycling keeps the full retained sibling set.
-            if isMultiDigitPrefixLock {
+            if isSingleLetterPrefixLock {
                 var transition = previousPathState
                 transition.lockedLetterPrefix = path.displayText
+                if !autoAdvance, transition.selectPinyinCycleOrder == nil {
+                    transition.selectPinyinCycleOrder = previousPathState.compactPaths.map(\.displayText)
+                }
                 transition.selectedPath = path
                 state.t9PinyinPathState = transition
             } else {
@@ -340,47 +404,30 @@ extension KeyboardController {
             let retainsSegmentFocus = isFocusedSegmentChoice(path, in: previousPathState)
 
             applyRimeOutput(augmentRimeOutputIfNeeded(result))
+            #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                // 预选落定后的 Core 状态：此刻 raw 与候选带已是预选后的样子。
+                B107CandidateTrace.log(
+                    "PRESELECT_AFTER",
+                    "appliedRaw=\(appliedReplacementRaw) "
+                        + "afterRaw=\(state.lastRimeOutput?.rawInput ?? "nil") "
+                        + "afterBand=[\(B107CandidateTrace.describeCandidates(state.lastRimeOutput?.candidates ?? []))]",
+                    category: .engine)
+            #endif
 
-            if isMultiDigitPrefixLock {
-                // Prefix selection never advances; rebuild with lock + selected prefix.
-                state.t9PinyinPathState.lockedLetterPrefix = path.displayText
-                state.t9PinyinPathState.segmentSourceDigits =
-                    previousPathState.segmentSourceDigits
-                state.t9PinyinPathState.focusedSegmentIndex =
-                    previousPathState.focusedSegmentIndex
-                state.t9PinyinPathState.confirmedSegmentValues =
-                    previousPathState.confirmedSegmentValues
-                if let source = state.t9PinyinPathState.segmentSourceDigits {
-                    let built = buildProgressiveCompactPaths(
-                        sourceDigits: source,
-                        confirmedSyllables: state.t9PinyinPathState.confirmedSegmentValues,
-                        evidence: state.lastRimeOutput?.candidates ?? [],
-                        preferredSelected: path,
-                        lockedLetterPrefix: path.displayText
-                    )
-                    state.t9PinyinPathState.compactPaths = built.paths
-                    state.t9PinyinPathState.selectedPath =
-                        built.paths.first {
-                            $0.kind == .letterPrefix && $0.displayText == path.displayText
-                        } ?? path
-                    state.t9PinyinPathState.issuedReplacementKeys = Set(
-                        built.paths.map(\.replacementRawInput)
-                    )
-                    state.t9PinyinPathState.issuedPathIDs = Set(built.paths.map(\.id))
-                    state.t9PinyinPathState.discoveryMayHaveMore = false
-                    state.t9PinyinPathState.provisionalPathID = nil
-                }
-            } else if retainsSingleDigitChoices {
+            if retainsSingleDigitChoices {
                 restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
-                state.t9PinyinPathState.lockedLetterPrefix = nil
+                state.t9PinyinPathState.lockedLetterPrefix =
+                    isSingleLetterPrefixLock ? path.displayText : nil
             } else if retainsSegmentFocus {
                 restoreSegmentFocusSnapshot(previousPathState, selectedPath: path)
-                state.t9PinyinPathState.lockedLetterPrefix = nil
+                state.t9PinyinPathState.lockedLetterPrefix =
+                    isSingleLetterPrefixLock ? path.displayText : nil
             } else if state.t9PinyinPathState.issuedReplacementKeys.contains(
                 path.replacementRawInput
             ) {
                 state.t9PinyinPathState.selectedPath = path
-                state.t9PinyinPathState.lockedLetterPrefix = nil
+                state.t9PinyinPathState.lockedLetterPrefix =
+                    isSingleLetterPrefixLock ? path.displayText : nil
             }
 
             applySelectedT9PinyinPathDisplay(
@@ -389,7 +436,7 @@ extension KeyboardController {
                 tentativePreview: !autoAdvance
             )
 
-            noteT9Cycle(.succeeded, result: result, exact: .yes)
+            noteT9Cycle(.succeeded, result: state.lastRimeOutput ?? result, exact: .yes)
             return .compositionChanged.union(.t9PinyinPathsChanged)
         }
 
@@ -419,8 +466,8 @@ extension KeyboardController {
         return effects
     }
 
-    /// 单数字段的 letterPrefix 点选：字母替换没有被引擎精确收下时，
-    /// 把会话恢复成原来的数字串，并在保留的同键候选上标出选中项。
+    /// 单字母 letterPrefix 点选或「选拼音」循环：字母替换没有被引擎精确收下时，
+    /// 把会话恢复成对应的数字串，并在保留的单键或当前焦点候选集上标出选中项。
     /// 不走 canConfirmAndAdvance，因此不会把单字母当成音节确认。
     private func adoptUnrefinedSingleDigitLetterPrefix(
         _ path: T9PinyinPath,
@@ -430,30 +477,90 @@ extension KeyboardController {
         preservingVisibleRemainder: String?,
         autoAdvance: Bool
     ) -> Bool {
-        // 选拼音失败必须走原来的回滚，不能把没选中的字母锁上去。
-        guard autoAdvance else { return false }
         guard path.kind == .letterPrefix, path.displayText.count == 1 else { return false }
-        guard previousPathState.retainedChoiceSourceRawInput != nil,
-            previousPathState.compactPaths.contains(where: { $0.displayText == path.displayText })
-        else { return false }
-        // 只覆盖「当前焦点就是这一位数字」的点选。多位前缀锁定走原来的成功路径。
+        let retainsSingleDigit =
+            previousPathState.retainedChoiceSourceRawInput != nil
+            && previousPathState.compactPaths.contains(where: { $0.displayText == path.displayText })
+        let sourceForDigits = previousPathState.segmentSourceDigits ?? previousRaw
+        let retainsSegmentFocus =
+            isFocusedSegmentChoice(path, in: previousPathState)
+            || (previousPathState.segmentSourceDigits != nil
+                && T9PinyinPathExtractor.isCompatible(path: path, withRawInput: sourceForDigits))
+        guard retainsSingleDigit || retainsSegmentFocus else { return false }
+        // 只覆盖「当前焦点就是这一位数字」的点选，或「选拼音」循环到单字母。
+        // 多位前缀直接点选走原来的锁定路径。
         guard !autoAdvance || !canConfirmAndAdvance(path, in: previousPathState) else {
             return false
         }
 
-        let restored = engine.replaceInput(previousRaw)
+        let targetRaw: String
+        if retainsSegmentFocus,
+            let digitRaw = T9PinyinPathExtractor.digitReplacement(for: path, sourceRaw: sourceForDigits)
+        {
+            targetRaw = digitRaw
+        } else {
+            targetRaw = previousRaw
+        }
+
+        let restored = engine.replaceInput(targetRaw)
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            B107CandidateTrace.logEngineRoundTrip(
+                reason: "PRESELECT_ADOPT_UNREFINED", requestedRaw: targetRaw, result: restored)
+        #endif
         let restoredIdentity = T9PinyinPathExtractor.normalizeRawIdentity(restored.rawInput)
-        let previousIdentity = T9PinyinPathExtractor.normalizeRawIdentity(previousRaw)
+        let targetIdentity = T9PinyinPathExtractor.normalizeRawIdentity(targetRaw)
         let committed = restored.committedText ?? ""
         guard !restoredIdentity.isEmpty,
-            restoredIdentity == previousIdentity,
+            restoredIdentity == targetIdentity,
             committed.isEmpty
         else { return false }
 
+        let confirmedLetters = T9PinyinPathExtractor.letterCount(
+            ofSyllables: previousPathState.confirmedSegmentValues
+        )
+        let remainingFocusDigits = max(0, sourceForDigits.count - confirmedLetters)
+        let shouldLockPrefix = remainingFocusDigits > 1
+        state.t9PinyinPathState.lockedLetterPrefix = shouldLockPrefix ? path.displayText : nil
+        if !autoAdvance, state.t9PinyinPathState.selectPinyinCycleOrder == nil {
+            state.t9PinyinPathState.selectPinyinCycleOrder =
+                previousPathState.compactPaths.map(\.displayText)
+        }
+
         applyRimeOutput(augmentRimeOutputIfNeeded(restored))
-        restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
-        state.t9PinyinPathState.lockedLetterPrefix = nil
-        state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+        if autoAdvance && shouldLockPrefix {
+            state.t9PinyinPathState.lockedLetterPrefix = path.displayText
+            state.t9PinyinPathState.segmentSourceDigits = previousPathState.segmentSourceDigits
+            state.t9PinyinPathState.focusedSegmentIndex = previousPathState.focusedSegmentIndex
+            state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+            if let source = state.t9PinyinPathState.segmentSourceDigits {
+                let built = buildProgressiveCompactPaths(
+                    sourceDigits: source,
+                    confirmedSyllables: state.t9PinyinPathState.confirmedSegmentValues,
+                    evidence: state.lastRimeOutput?.candidates ?? [],
+                    preferredSelected: path,
+                    lockedLetterPrefix: path.displayText
+                )
+                state.t9PinyinPathState.compactPaths = built.paths
+                state.t9PinyinPathState.selectedPath =
+                    built.paths.first {
+                        $0.kind == .letterPrefix && $0.displayText == path.displayText
+                    } ?? path
+                state.t9PinyinPathState.issuedReplacementKeys = Set(
+                    built.paths.map(\.replacementRawInput)
+                )
+                state.t9PinyinPathState.issuedPathIDs = Set(built.paths.map(\.id))
+                state.t9PinyinPathState.discoveryMayHaveMore = false
+                state.t9PinyinPathState.provisionalPathID = nil
+            }
+        } else {
+            if retainsSingleDigit {
+                restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
+            } else {
+                restoreSegmentFocusSnapshot(previousPathState, selectedPath: path)
+            }
+            state.t9PinyinPathState.lockedLetterPrefix = shouldLockPrefix ? path.displayText : nil
+            state.t9PinyinPathState.confirmedSegmentValues = previousPathState.confirmedSegmentValues
+        }
         applySelectedT9PinyinPathDisplay(
             path,
             preservingVisibleRemainder: preservingVisibleRemainder,
@@ -698,12 +805,13 @@ extension KeyboardController {
             )
         {
             // Single-digit focus: local catalog with key-group order preserved.
+            let catalogLockedPrefix = selectPinyinCycleOrder == nil ? lockedLetterPrefix : nil
             let built = buildProgressiveCompactPaths(
                 sourceDigits: pureDigits.isEmpty ? normalizedRaw : pureDigits,
                 confirmedSyllables: [],
                 evidence: output.candidates,
                 preferredSelected: previousSelected,
-                lockedLetterPrefix: lockedLetterPrefix
+                lockedLetterPrefix: catalogLockedPrefix
             )
             paths = built.paths.isEmpty ? deterministicPaths : built.paths
             selectedPath = previousSelected.flatMap { selected in
@@ -747,12 +855,13 @@ extension KeyboardController {
             retainedChoiceSourceRawInput = previousRetained
             lockedLetterPrefix = nil
         } else if isWholeMultiDigit {
+            let catalogLockedPrefix = selectPinyinCycleOrder == nil ? lockedLetterPrefix : nil
             let built = buildProgressiveCompactPaths(
                 sourceDigits: pureDigits,
                 confirmedSyllables: [],
                 evidence: output.candidates,
                 preferredSelected: previousSelected,
-                lockedLetterPrefix: lockedLetterPrefix
+                lockedLetterPrefix: catalogLockedPrefix
             )
             paths = built.paths
             discoveryNext = built.discoveryNext
@@ -775,7 +884,10 @@ extension KeyboardController {
             previousConfirmed: previousConfirmed,
             previousCompact: previousCompact,
             previousSelected: previousSelected,
-            lockedLetterPrefix: lockedLetterPrefix
+            lockedLetterPrefix: selectPinyinCycleOrder == nil
+                || (normalizedRaw.contains("'") && previousSelected?.kind == .letterPrefix)
+                ? lockedLetterPrefix : nil,
+            selectPinyinCycleOrder: selectPinyinCycleOrder
         ) {
             // Mixed refined raw (`qiu'53` / `b8`) must not collapse the Path
             // Bar to a single comment-derived label. Reuse the digit identity
@@ -972,7 +1084,8 @@ extension KeyboardController {
         previousConfirmed: [String],
         previousCompact: [T9PinyinPath],
         previousSelected: T9PinyinPath?,
-        lockedLetterPrefix: String?
+        lockedLetterPrefix: String?,
+        selectPinyinCycleOrder: [String]?
     ) -> (
         paths: [T9PinyinPath],
         discoveryNext: Int,
@@ -994,12 +1107,15 @@ extension KeyboardController {
             let letter = Character(T9PinyinPathExtractor.lowercaseASCIILetter(first))
             if String(letter) == locked {
                 let confirmed = previousConfirmed
+                // A boundary spelling such as j'4 is a preview: keep sibling
+                // choices from the original digit identity while Rime narrows candidates.
+                let isBoundaryPreview = raw.contains("'") && previousSelected?.kind == .letterPrefix
                 let built = buildProgressiveCompactPaths(
                     sourceDigits: previousSource,
                     confirmedSyllables: confirmed,
                     evidence: output.candidates,
                     preferredSelected: previousSelected,
-                    lockedLetterPrefix: locked
+                    lockedLetterPrefix: isBoundaryPreview ? nil : locked
                 )
                 guard !built.paths.isEmpty else { return nil }
                 let selected =
@@ -1036,10 +1152,21 @@ extension KeyboardController {
             )
         }
 
+        // 预选择中的单字母（选拼音还在切换、上一个预览就是这个字母）不算已确认段：
+        // 拼音栏要继续显示原数字段的全部选项，而不是塌成下一段的字母。
+        let preselectedLetter =
+            selectPinyinCycleOrder != nil
+                && previousSelected?.kind == .letterPrefix
+                && previousSelected?.displayText.count == 1
+            ? previousSelected?.displayText
+            : nil
         let anchored = T9PinyinPathExtractor.anchoredConfirmedSyllables(fromMixedRaw: raw)
         let confirmed: [String]
         let source: String
-        if let anchored, !anchored.confirmed.isEmpty {
+        if let preselectedLetter, anchored?.confirmed == [preselectedLetter] {
+            confirmed = previousConfirmed
+            source = previousSource
+        } else if let anchored, !anchored.confirmed.isEmpty {
             confirmed = anchored.confirmed
             let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
             guard confirmedLetters <= previousSource.count else { return nil }
@@ -1261,7 +1388,8 @@ extension KeyboardController {
         state.t9PinyinPathState.retainedChoiceSourceRawInput =
             snapshot.retainedChoiceSourceRawInput
         state.t9PinyinPathState.segmentSourceDigits = snapshot.segmentSourceDigits
-        state.t9PinyinPathState.focusedSegmentIndex = snapshot.focusedSegmentIndex
+        state.t9PinyinPathState.focusedSegmentIndex =
+            effectiveFocusedSegmentIndex(in: snapshot)
         state.t9PinyinPathState.confirmedSegmentValues = snapshot.confirmedSegmentValues
         state.t9PinyinPathState.lockedLetterPrefix = snapshot.lockedLetterPrefix
         state.t9PinyinPathState.provisionalPathID =
@@ -1294,7 +1422,8 @@ extension KeyboardController {
         state.t9PinyinPathState.retainedChoiceSourceRawInput =
             snapshot.retainedChoiceSourceRawInput
         state.t9PinyinPathState.segmentSourceDigits = snapshot.segmentSourceDigits
-        state.t9PinyinPathState.focusedSegmentIndex = snapshot.focusedSegmentIndex
+        state.t9PinyinPathState.focusedSegmentIndex =
+            effectiveFocusedSegmentIndex(in: snapshot)
         state.t9PinyinPathState.confirmedSegmentValues = snapshot.confirmedSegmentValues
         state.t9PinyinPathState.lockedLetterPrefix = snapshot.lockedLetterPrefix
         state.t9PinyinPathState.provisionalPathID =
@@ -1402,6 +1531,14 @@ extension KeyboardController {
                 return true
             }
             restoreSegmentFocusSnapshot(extended, selectedPath: remappedSelection)
+            // 数字是在引擎预编辑写完之后才补进位数的。单字母预选要按新的位数重画输入框，
+            // 否则第三位已经按下去，输入框还停在上一次的 j'g。
+            if let preview = letterPrefixHostPreviewOverride() {
+                updateInlinePreedit(
+                    t9SharedHostDisplay(fallback: preview),
+                    source: .compositionProjection
+                )
+            }
             if snapshot.selectPinyinCycleOrder != nil, let previousRaw = snapshot.trackedRawInput {
                 state.t9PinyinPathState.selectedDigitUndo = T9SelectedDigitUndo(
                     raw: previousRaw, source: snapshot.segmentSourceDigits, selected: selected,
@@ -1595,12 +1732,21 @@ extension KeyboardController {
                 preserved.selectedPath = remapped
                 preserved.provisionalPathID = nil
                 state.t9PinyinPathState = preserved
-                let refined = engine.replaceInput(label)
+                let targetRefinedRaw: String = {
+                    if remapped.kind == .letterPrefix,
+                        label.count == 1,
+                        identity.sourceDigits.count > 1
+                    {
+                        return "\(label)'\(identity.sourceDigits.dropFirst())"
+                    }
+                    return label
+                }()
+                let refined = engine.replaceInput(targetRefinedRaw)
                 if refined.composition != nil,
-                    (refined.rawInput == label || isUsableT9SessionOutput(refined))
+                    (refined.rawInput == targetRefinedRaw || isUsableT9SessionOutput(refined))
                 {
                     state.lastRimeOutput = refined
-                    state.currentComposition = label
+                    state.currentComposition = targetRefinedRaw
                     applySelectedT9PinyinPathDisplay(remapped)
                     restoredSelection = true
                 }
@@ -1814,9 +1960,6 @@ extension KeyboardController {
         _ path: T9PinyinPath,
         in snapshot: T9PinyinPathState
     ) -> Bool {
-        // PD-004 / ADR 0023: letter prefixes only lock spelling; they never
-        // confirm or advance. Only catalog-legal complete syllables advance
-        // (single-digit key groups classify via catalog membership).
         guard path.kind == .completeSyllable else { return false }
         guard let source = snapshot.segmentSourceDigits else { return false }
         return T9PinyinPathExtractor.canAdvanceAfterConfirming(
@@ -1830,13 +1973,13 @@ extension KeyboardController {
         selected: T9PinyinPath,
         from previousPathState: T9PinyinPathState
     ) -> KeyboardEffect {
-        guard let engine = rimeEngine,
-            let previousOutput = state.lastRimeOutput,
-            let previousRaw = previousOutput.rawInput,
-            let source = previousPathState.segmentSourceDigits,
-            previousPathState.focusedSegmentIndex != nil,
-            canConfirmAndAdvance(selected, in: previousPathState)
+        guard let engine = rimeEngine else { return [] }
+        guard let previousOutput = state.lastRimeOutput,
+            let previousRaw = previousOutput.rawInput
         else { return [] }
+        guard let source = previousPathState.segmentSourceDigits else { return [] }
+        guard effectiveFocusedSegmentIndex(in: previousPathState) != nil else { return [] }
+        guard canConfirmAndAdvance(selected, in: previousPathState) else { return [] }
 
         let previousMarked = state.insertedPreeditText
         let previousVisibleRemainder =
@@ -1858,6 +2001,7 @@ extension KeyboardController {
         let needsExplicitTrailingBoundary =
             state.partialCommit != nil
             || !previousPathState.confirmedSegmentValues.isEmpty
+            || selected.displayText.count == 1
         let focusPathsForRemaining = T9PinyinLocalPathCatalog.pathsForFocus(
             focusDigits: remainingDigits,
             lockedLetterPrefix: nil,
@@ -1880,7 +2024,8 @@ extension KeyboardController {
             // apostrophe boundary form (e.g. `n'g5`, `qing'wei'…`). Bare letter+digit
             // concatenations like `qiu53` must become `qiu'53` under partial commit
             // so the confirmed syllable stays anchored.
-            if selected.replacementRawInput.contains("'"),
+            if selected.displayText.count > 1,
+                selected.replacementRawInput.contains("'"),
                 selected.replacementRawInput.hasSuffix(remainingDigits)
             {
                 requestedRaw = selected.replacementRawInput
@@ -1953,10 +2098,20 @@ extension KeyboardController {
         }
     }
 
+    private func effectiveFocusedSegmentIndex(in snapshot: T9PinyinPathState) -> Int? {
+        if let index = snapshot.focusedSegmentIndex { return index }
+        if let source = snapshot.segmentSourceDigits, !source.isEmpty,
+            snapshot.confirmedSegmentValues.isEmpty
+        {
+            return 0
+        }
+        return nil
+    }
+
     /// Current focus choices are exactly the compact paths Core already issued.
     /// Syllable-level and single-letter choices share this set (Amendment B).
     private func focusedSegmentChoices(from snapshot: T9PinyinPathState) -> [T9PinyinPath] {
-        guard snapshot.focusedSegmentIndex != nil,
+        guard effectiveFocusedSegmentIndex(in: snapshot) != nil,
             snapshot.segmentSourceDigits != nil
         else { return [] }
         return snapshot.compactPaths
@@ -1968,7 +2123,7 @@ extension KeyboardController {
         from snapshot: T9PinyinPathState
     ) -> [T9PinyinPath] {
         guard let source = snapshot.segmentSourceDigits,
-            snapshot.focusedSegmentIndex != nil
+            effectiveFocusedSegmentIndex(in: snapshot) != nil
         else { return [] }
         let confirmed = snapshot.confirmedSegmentValues
         let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
@@ -2047,13 +2202,12 @@ extension KeyboardController {
         tentativePreview: Bool = false
     ) {
         let explicitSegments = state.t9PinyinPathState.confirmedSegmentValues + [path.displayText]
-        // BUG-107: a letterPrefix is disambiguation, not a syllable. Rime
-        // segments the mixed raw (`j4`) into its own preedit (`j'q`) and its
-        // comments name a longer syllable (`ni`); neither belongs on screen.
-        // Show exactly the letter the user picked and leave the unresolved
-        // digits internal. The raw sent to Rime is untouched.
+        // 单字母是预选择，不是一个音节。输入框只画这个字母，再加上第一候选
+        // 在下一位数字上对得上的那个声母。引擎原始串不动。
         if path.kind == .letterPrefix {
-            let preview = explicitSegments.joined()
+            // 预选择只改输入框这层。撇号后的字母必须来自当前第一候选在下一位
+            // 数字上真正用到的声母；候选对不上就不猜，只留下已预选的字母。
+            let preview = letterPrefixSyncedPreview(explicitSegments)
             guard let partialCommit = state.partialCommit else {
                 updateInlinePreedit(preview, source: .compositionProjection)
                 return
@@ -2120,6 +2274,108 @@ extension KeyboardController {
         updateInlinePreedit(displayText, source: .compositionProjection)
     }
 
+    /// 输入框唯一的展示串。按下的键、当前预选、第一候选读法都在这里合成一次。
+    /// 候选栏仍用引擎候选，不读这串。拼音栏在选拼音之后冻在预选那一组，也不读这串。
+    func t9SharedHostDisplay(fallback: String) -> String {
+        letterPrefixHostPreviewOverride() ?? fallback
+    }
+
+    /// 单字母「选拼音」还停在拼音栏上时，输入框不要被后到的引擎预编辑盖掉。
+    /// 注释按槽投影会画出 `ji`。拼音栏已经不是这个单字母时返回 nil，让引擎预览照常写。
+    func letterPrefixHostPreviewOverride() -> String? {
+        guard let path = state.t9PinyinPathState.selectedPath,
+            path.kind == .letterPrefix,
+            path.displayText.count == 1
+        else { return nil }
+        let segments = state.t9PinyinPathState.confirmedSegmentValues + [path.displayText]
+        return letterPrefixSyncedPreview(segments)
+    }
+
+    /// 单字母预选的输入框预览。已预选的字母代表它那一音节（`jia` 仍只画 `j`）。
+    /// 后面每个已按的数字，按第一候选后续音节逐字对上才画出来：
+    /// 「机构」ji gou、数字 54 → `j'g`；再按 3 且第一候选是「价格」jia ge → `j'ge`。
+    /// 某一位对不上就停，不猜字母。
+    private func letterPrefixSyncedPreview(_ explicitSegments: [String]) -> String {
+        let base = explicitSegments.joined(separator: "'")
+        guard let selected = explicitSegments.last, selected.count == 1,
+            let ledgerDigits = state.t9PinyinPathState.segmentSourceDigits
+        else { return explicitSegments.joined() }
+        let consumed = T9PinyinPathExtractor.letterCount(ofSyllables: explicitSegments)
+        // 拼音栏账本（segmentSourceDigits）会比引擎 raw 晚一步。真机上 raw 已是
+        // `j'43` 时账本还停在 `54`，只看账本就会把第三位丢掉，算出 `j'g`。
+        // 已按下的数字以更长的那份为准：账本，或「已选字母占掉的位 + raw 里还没换成字母的数字」。
+        let sourceDigits = pressedDigitsForLetterPreview(
+            consumed: consumed,
+            ledgerDigits: ledgerDigits,
+            selected: selected
+        )
+        guard consumed < sourceDigits.count else { return base }
+        guard let output = state.lastRimeOutput,
+            let comment = T9PreeditResolver.preferredComment(
+                candidates: output.candidates,
+                highlightedIndex: output.highlightedIndex
+            )
+        else { return base }
+        let syllables =
+            comment
+            .split(whereSeparator: { $0 == " " || $0 == "'" })
+            .map { String($0).lowercased() }
+            .filter { !$0.isEmpty }
+        let syllableIndex = explicitSegments.count - 1
+        guard syllables.count > syllableIndex,
+            syllables[syllableIndex].hasPrefix(selected.lowercased())
+        else { return base }
+        var remainingDigits = sourceDigits.dropFirst(consumed)
+        var tail = ""
+        for syllable in syllables.dropFirst(syllableIndex + 1) {
+            if remainingDigits.isEmpty { break }
+            var piece = ""
+            for ch in syllable {
+                guard let nextDigit = remainingDigits.first,
+                    t9DigitSignature(forLetters: String(ch)) == String(nextDigit)
+                else { break }
+                piece.append(ch)
+                remainingDigits = remainingDigits.dropFirst()
+            }
+            if piece.isEmpty { break }
+            tail += "'" + piece
+            if piece.count < syllable.count { break }
+        }
+        return base + tail
+    }
+
+    /// 账本数字和引擎 raw 里还没换成字母的数字，取能解释更多已按键的那一份。
+    /// raw `j'43`、已选 `j`（占 1 位）、账本 `54` → `5` + `43` = `543`。
+    private func pressedDigitsForLetterPreview(
+        consumed: Int,
+        ledgerDigits: String,
+        selected: String
+    ) -> String {
+        let prefixCount = min(max(consumed, 0), ledgerDigits.count)
+        let prefix = String(ledgerDigits.prefix(prefixCount))
+        let ledgerTail = String(ledgerDigits.dropFirst(prefixCount))
+        guard let rawTail = unmatchedDigitsAfterSelectedLetter(selected) else {
+            return ledgerDigits
+        }
+        if rawTail.count > ledgerTail.count {
+            return prefix + rawTail
+        }
+        return ledgerDigits
+    }
+
+    /// 引擎 raw 在已选单字母那一段之后还留着的数字。`j'43` 且已选 `j` → `43`。
+    private func unmatchedDigitsAfterSelectedLetter(_ selected: String) -> String? {
+        guard let output = state.lastRimeOutput else { return nil }
+        let raw = T9PinyinPathExtractor.normalizeRawIdentity(output.rawInput)
+        let parts = raw.split(separator: "'", omittingEmptySubsequences: false).map(String.init)
+        guard let index = parts.lastIndex(where: { $0.lowercased() == selected.lowercased() }) else {
+            return nil
+        }
+        let tail = parts.dropFirst(index + 1).joined()
+        guard tail.allSatisfy({ $0.isNumber }) else { return nil }
+        return tail
+    }
+
     /// Replace only the confirmed segment in marked text. The still-unresolved
     /// suffix belongs to keys the user already entered, so confirming `qiu` in
     /// `qiule` must keep `le` visible rather than truncating the composition or
@@ -2166,7 +2422,12 @@ extension KeyboardController {
         explicitSegments: [String],
         previousVisibleRemainder: String
     ) -> String {
-        let explicitPrefix = explicitSegments.joined()
+        let hasSingleLetterSegment = explicitSegments.contains(where: { $0.count == 1 })
+        let explicitPrefix =
+            hasSingleLetterSegment
+            ? explicitSegments.joined(separator: "'")
+            : explicitSegments.joined()
+        let separator = hasSingleLetterSegment ? "'" : ""
         guard let sourceDigits = state.t9PinyinPathState.segmentSourceDigits else {
             return explicitPrefix
         }
@@ -2179,8 +2440,9 @@ extension KeyboardController {
         let previousLetters = previousVisibleRemainder.unicodeScalars.filter(
             T9PinyinPathExtractor.isASCIILetter
         )
-        // Prefer a previous visible tail only when it still encodes the ledger.
-        if previousLetters.count >= sourceDigits.count {
+        // Prefer a previous visible tail only when it still encodes the ledger
+        // (skip for single-letter confirmed segments so `54` -> `j` projects `j'g`, not `j'i`).
+        if !hasSingleLetterSegment, previousLetters.count >= sourceDigits.count {
             let suffixScalars = Array(previousLetters.suffix(unresolvedSlots))
             let suffix = String(String.UnicodeScalarView(suffixScalars))
             if let encoded = t9DigitSignature(forLetters: suffix), encoded == remainingDigits {
@@ -2188,27 +2450,31 @@ extension KeyboardController {
             }
         }
         // Live RIME letter preedit when it fully encodes the source ledger.
-        if let rimeLetters = state.lastRimeOutput.flatMap({ output -> String? in
-            let letters = String(
-                (output.composition?.preeditText ?? "")
-                    .unicodeScalars
-                    .filter(T9PinyinPathExtractor.isASCIILetter)
-            )
-            guard !letters.isEmpty,
-                let enc = t9DigitSignature(forLetters: letters),
-                enc == sourceDigits
-            else { return nil }
-            return letters
-        }) {
+        if !hasSingleLetterSegment,
+            let rimeLetters = state.lastRimeOutput.flatMap({ output -> String? in
+                let letters = String(
+                    (output.composition?.preeditText ?? "")
+                        .unicodeScalars
+                        .filter(T9PinyinPathExtractor.isASCIILetter)
+                )
+                guard !letters.isEmpty,
+                    let enc = t9DigitSignature(forLetters: letters),
+                    enc == sourceDigits
+                else { return nil }
+                return letters
+            })
+        {
             return rimeLetters
         }
         // RIME / comment projection for remaining slots only (drop confirmed segments).
-        if let remLetters = projectRemainingDigitsToHostLetters(
-            remainingDigits: remainingDigits,
-            confirmedSyllables: explicitSegments,
-            sourceDigits: sourceDigits
-        ), !remLetters.isEmpty {
-            return explicitPrefix + remLetters
+        if !hasSingleLetterSegment,
+            let remLetters = projectRemainingDigitsToHostLetters(
+                remainingDigits: remainingDigits,
+                confirmedSyllables: explicitSegments,
+                sourceDigits: sourceDigits
+            ), !remLetters.isEmpty
+        {
+            return explicitPrefix + separator + remLetters
         }
         // Last resort: progressive catalog letters for the remaining run (never digits,
         // never drop the tail to bare confirmed prefix).
@@ -2217,7 +2483,7 @@ extension KeyboardController {
             confirmedSyllables: explicitSegments,
             sourceDigits: sourceDigits
         )
-        return catalogTail.isEmpty ? explicitPrefix : explicitPrefix + catalogTail
+        return catalogTail.isEmpty ? explicitPrefix : explicitPrefix + separator + catalogTail
     }
 
     /// RIME raw for confirmed Path + remaining focus (standalone remaining parity).
@@ -2305,6 +2571,18 @@ extension KeyboardController {
             return String(projectedLetters.dropFirst(confJoined.count))
         }
         // Comment syllables after the confirmed count, projected to remaining slots.
+        return projectRemainingCommentLettersFromOutput(
+            output,
+            remainingDigits: remainingDigits,
+            confirmedSyllables: confirmedSyllables
+        )
+    }
+
+    func projectRemainingCommentLettersFromOutput(
+        _ output: RimeOutput,
+        remainingDigits: String,
+        confirmedSyllables: [String]
+    ) -> String? {
         if let comment = T9PreeditResolver.preferredComment(
             candidates: output.candidates,
             highlightedIndex: output.highlightedIndex
@@ -2326,19 +2604,16 @@ extension KeyboardController {
                 {
                     return remProjected
                 }
-                // Length-matched projection even when encoding differs slightly from
-                // ideal (comment ranking); still better than dropping the tail.
                 if remProjected.count == remainingDigits.count {
                     return remProjected
                 }
             }
         }
-        _ = sourceDigits
         return nil
     }
 
     /// Progressive local-catalog letters for an unresolved digit run (host only).
-    private func progressiveCatalogLetters(
+    func progressiveCatalogLetters(
         forRemainingDigits remainingDigits: String,
         confirmedSyllables: [String],
         sourceDigits: String,
@@ -2469,6 +2744,10 @@ extension KeyboardController {
         previousPathState: T9PinyinPathState
     ) -> KeyboardEffect {
         let restored = engine.replaceInput(previousRaw)
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            B107CandidateTrace.logEngineRoundTrip(
+                reason: "PRESELECT_ROLLBACK", requestedRaw: previousRaw, result: restored)
+        #endif
         let restoredIdentity = T9PinyinPathExtractor.normalizeRawIdentity(restored.rawInput)
         let previousIdentity = T9PinyinPathExtractor.normalizeRawIdentity(previousRaw)
         let rawMatches =

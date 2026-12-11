@@ -116,8 +116,17 @@ public final class Logger: Sendable {
         record(level: .debug, message: message, category: category)
     }
 
-    public func info(_ message: String, category: Category = .general) {
-        record(level: .info, message: message, category: category)
+    public func info(
+        _ message: String,
+        category: Category = .general,
+        bypassCategoryFilter: Bool = false
+    ) {
+        record(
+            level: .info,
+            message: message,
+            category: category,
+            bypassCategoryFilter: bypassCategoryFilter
+        )
     }
 
     public func warning(_ message: String, category: Category = .general) {

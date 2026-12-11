@@ -171,6 +171,17 @@ extension KeyboardViewController {
         #if DEBUG
             T9QA001DeviceTrace.shared.record(.refresh, owner: self, extra: ["entry": 2])
         #endif
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            if B107CandidateTrace.isArmed {
+                let raw = controller.state.lastRimeOutput?.rawInput ?? "nil"
+                let band = B107CandidateTrace.describeCandidates(
+                    controller.state.lastRimeOutput?.candidates ?? [])
+                B107CandidateTrace.log(
+                    "SNAPSHOT_PUBLISH_ENTER",
+                    "rev=\(controller.state.compositionRevision) raw=\(raw) bandBeforePublish=[\(band)]",
+                    category: .engine)
+            }
+        #endif
         let snapshot = controller.t9CompositionPresentationSnapshot()
         applyT9PresentationSnapshot(snapshot)
     }
@@ -178,6 +189,18 @@ extension KeyboardViewController {
     func applyT9PresentationSnapshot(_ snapshot: T9CompositionPresentationSnapshot) {
         #if DEBUG
             T9QA001DeviceTrace.shared.model(snapshot, owner: self)
+        #endif
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            // UI 最终发布的候选带（用户眼睛看到的那一条）。
+            if B107CandidateTrace.isArmed {
+                let band = B107CandidateTrace.describeCandidates(snapshot.candidates)
+                B107CandidateTrace.log(
+                    "UI_PUBLISH_BAND",
+                    "rev=\(snapshot.revision) raw=\(snapshot.rimeRawInput ?? "nil") "
+                        + "origin=\(String(describing: snapshot.candidateOrigin)) "
+                        + "preedit=\(snapshot.visiblePreedit) band=[\(band)]",
+                    category: .engine)
+            }
         #endif
         defer { refreshT9PinyinPathBarVisibility(snapshot) }
         // Path bar
@@ -354,6 +377,12 @@ extension KeyboardViewController {
         }
 
         let effects = controller.handle(.selectT9PinyinPath(path))
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            B107CandidateTrace.log(
+                "PRESELECT_TAP",
+                "pathKind=\(path.kind) label=\(path.displayText) replacement=\(path.replacementRawInput) revision=\(path.compositionRevision)",
+                category: .engine)
+        #endif
         syncUI(with: effects.union(.t9PinyinPathsChanged))
     }
 
@@ -366,6 +395,12 @@ extension KeyboardViewController {
         }
 
         let effects = controller.handle(.cycleT9PinyinPath)
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            B107CandidateTrace.log(
+                "PRESELECT_CYCLE",
+                "selected=\(controller.state.t9PinyinPathState.selectedPath?.displayText ?? "nil")",
+                category: .engine)
+        #endif
         syncUI(with: effects.union(.t9PinyinPathsChanged))
     }
 

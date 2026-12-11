@@ -47,6 +47,28 @@ extension KeyboardController {
                 )
             }
         }
+        if confirmedSpelling == nil,
+            pathState.confirmedSegmentValues.contains(where: { $0.count == 1 }),
+            let raw = output.rawInput,
+            let anchored = T9PinyinPathExtractor.anchoredConfirmedSyllables(fromMixedRaw: raw),
+            !anchored.confirmed.isEmpty,
+            !anchored.trailingDigits.isEmpty
+        {
+            let tail =
+                projectRemainingCommentLettersFromOutput(
+                    output,
+                    remainingDigits: anchored.trailingDigits,
+                    confirmedSyllables: anchored.confirmed
+                )
+                ?? progressiveCatalogLetters(
+                    forRemainingDigits: anchored.trailingDigits,
+                    confirmedSyllables: anchored.confirmed,
+                    sourceDigits: pathState.segmentSourceDigits
+                        ?? (anchored.confirmed.joined() + anchored.trailingDigits)
+                )
+            let prefix = anchored.confirmed.joined(separator: "'")
+            return tail.isEmpty ? prefix : prefix + "'" + tail
+        }
         let projected = T9PreeditResolver.visiblePreedit(
             rawInput: output.rawInput,
             candidates: candidates,
@@ -1143,12 +1165,12 @@ extension KeyboardController {
                         applyT9PinyinPathStateFromNewRimeOutput()
                     }
                     HotPathSegmentTiming.measure(.preedit) {
-                        let visible = t9VisiblePreedit(for: output)
+                        let visible = t9SharedHostDisplay(fallback: t9VisiblePreedit(for: output))
                         updateInlinePreedit(visible, source: .compositionProjection)
                     }
                 #else
                     _ = applyT9PinyinPathStateFromNewRimeOutput()
-                    let visible = t9VisiblePreedit(for: output)
+                    let visible = t9SharedHostDisplay(fallback: t9VisiblePreedit(for: output))
                     updateInlinePreedit(visible, source: .compositionProjection)
                 #endif
                 clearTypoCorrectionSuggestions()
@@ -1328,10 +1350,11 @@ extension KeyboardController {
             // Path state must land before host projection so provisional Paths
             // for the remaining focus are available in the same revision.
             _ = applyT9PinyinPathStateFromNewRimeOutput()
-            let projected = t9VisiblePreedit(
-                for: pathAlignedOutput,
-                confirmedSpelling: confirmedSpelling
-            )
+            let projected = t9SharedHostDisplay(
+                fallback: t9VisiblePreedit(
+                    for: pathAlignedOutput,
+                    confirmedSpelling: confirmedSpelling
+                ))
             finalRemainingPreedit = projected
             finalDisplay = confirmedText + projected
         } else {

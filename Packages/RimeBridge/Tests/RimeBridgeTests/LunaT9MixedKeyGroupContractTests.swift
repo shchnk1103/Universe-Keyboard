@@ -47,7 +47,7 @@ final class LunaT9MixedKeyGroupContractTests: XCTestCase {
             [
                 ("6", "m", "4", "m4", "米"),
                 ("6", "n", "4", "n4", "你"),
-                ("22", "b", "", "b2", nil),
+                ("22", "b", "", "b'2", nil),
                 ("64", "ni", "6", "ni6", "你哦"),
                 ("64", "ni", "46", "ni46", "你好嗎"),
             ]
@@ -86,6 +86,70 @@ final class LunaT9MixedKeyGroupContractTests: XCTestCase {
                 XCTAssertEqual(first, expectFirst, "C5 first candidate for \(sample.expectRaw); actual=\(first)")
             }
         }
+    }
+
+    func testLetterPrefixDisplayKeepsSelectionCandidatesAndPathSet() throws {
+        let scene = try openScene(name: "C5-letter-prefix-display")
+        defer { scene.finish() }
+
+        let controller = KeyboardController()
+        let client = FakeTextInputClient()
+        controller.rimeEngine = scene.engine
+        controller.usesT9InputSemantics = true
+        controller.textClient = client
+        resetHost(client)
+        for key in "22" {
+            _ = controller.handle(.insertKey(String(key)))
+        }
+
+        let beforeSelection = controller.t9CompositionPresentationSnapshot()
+        let path = try XCTUnwrap(
+            beforeSelection.paths.first(where: { $0.displayText == "b" }),
+            "C5 letter-prefix path b must be available for 22")
+        _ = controller.handle(.selectT9PinyinPath(path))
+
+        let afterSelection = controller.t9CompositionPresentationSnapshot()
+        // Raw spelling and host display are separate: the first candidate's
+        // reading projects the unresolved digit to c without changing b'2.
+        XCTAssertEqual(client.markedText, "b'c", "C5 displayed input after selecting b")
+        XCTAssertEqual(afterSelection.rimeRawInput, "b'2", "C5 engine raw after selecting b")
+        // Device evidence (B107-CANDIDATE-DIAG-20261211a): a preselection runs
+        // its own engine roundtrip, so the band legitimately follows the new
+        // raw (22 -> 吧把八爸巴 becomes b'2 -> 補充不錯保持並不變成). The pinned
+        // contract is: band tracks the recomputed composition, the pinyin bar
+        // stays frozen on the pre-selection set, and the host shows one
+        // display string. The band must be pinyin text, not the digit fallback.
+        XCTAssertFalse(
+            afterSelection.candidates.isEmpty, "C5 candidates present after selecting b")
+        XCTAssertNotEqual(
+            afterSelection.candidates.first?.text, "2",
+            "C5 band must follow the recomputed composition, not the digit fallback")
+        let frozenPaths = afterSelection.paths
+        XCTAssertEqual(frozenPaths.map(\.displayText), ["ba", "ca", "a", "b", "c"])
+        XCTAssertEqual(afterSelection.selectedPathID, path.id)
+        print(
+            "LUNA_DISPLAY phase=selection raw=\(afterSelection.rimeRawInput ?? "nil") marked=\(client.markedText) paths=\(frozenPaths.map(\.displayText)) candidates=\(afterSelection.candidates.map(\.text))"
+        )
+
+        _ = controller.handle(.insertKey("2"))
+        let afterAppend = controller.t9CompositionPresentationSnapshot()
+        // Appending a digit may legitimately narrow candidates. The visible
+        // preselection set stays frozen, while replacement raws track the
+        // extended source so another tap still addresses the full input.
+        XCTAssertEqual(
+            afterAppend.paths.map(\.displayText), frozenPaths.map(\.displayText),
+            "C5 pinyin set must stay frozen after appending 2")
+        XCTAssertEqual(
+            afterAppend.paths.map(\.kind), frozenPaths.map(\.kind),
+            "C5 pinyin path kinds must stay frozen")
+        XCTAssertEqual(
+            afterAppend.paths.map(\.replacementRawInput), ["ba2", "ca2", "a22", "b22", "c22"])
+        let appendedSelectedPath = try XCTUnwrap(
+            afterAppend.paths.first(where: { $0.displayText == path.displayText && $0.kind == path.kind }))
+        XCTAssertEqual(afterAppend.selectedPathID, appendedSelectedPath.id)
+        print(
+            "LUNA_DISPLAY phase=append raw=\(afterAppend.rimeRawInput ?? "nil") marked=\(client.markedText) paths=\(afterAppend.paths.map(\.displayText)) candidates=\(afterAppend.candidates.map(\.text))"
+        )
     }
 
     private struct Scene {

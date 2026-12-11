@@ -1,5 +1,9 @@
 import SwiftUI
 
+#if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+    import KeyboardCore
+#endif
+
 /// PB-015 PR-4（M6）：诊断入口收进关于页的文案锚点（测试与文档共用）。
 enum AboutSettingsCopy {
     static let diagnosticsSectionHeader = String(localized: "诊断")
@@ -19,6 +23,10 @@ struct AboutSettingsView: View {
             Section {
                 LabeledContent(String(localized: "版本"), value: marketingVersion)
                 LabeledContent("Build", value: buildNumber)
+                #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                    // BUG-107 诊断包独特 footer stamp，用于确认真机上跑的就是这个构建。
+                    LabeledContent("诊断标记", value: B107CandidateTrace.stamp)
+                #endif
             } header: {
                 Text("Universe Keyboard")
             } footer: {
