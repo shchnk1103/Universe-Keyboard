@@ -20,8 +20,8 @@ the shared ``kos_state_home`` resolver, which the kit keeps authoritative
    substitutes for ``KOS_STATE_HOME``.
 6. Write path (claim) follows the resolved state root.
 
-Every case runs against a throw-away fixture directory; the real site
-(``~/.kos`` / ``~/.kos-work``) is never read or written.
+Every case runs against a throw-away fixture directory; the real on-disk KOS
+site directories (legacy layout or new layout) are never read or written.
 """
 import importlib.util
 import os
@@ -369,7 +369,14 @@ class SharedResolverTests(unittest.TestCase):
         module = self._load_module()
         self.assertIn("Sync note", module.__doc__)
         self.assertIn("kos-agent-kit", module.__doc__)
-        self.assertEqual(module.LEGACY_STATE_HOME, "~/.kos-work/Universe-Keyboard")
+        # The legacy default is asserted through the module's own constant and
+        # the resolver's behaviour, never through a hardcoded local path
+        # (the CI guard scripts/ci/check_no_local_paths.py forbids literals).
+        legacy = module.LEGACY_STATE_HOME
+        self.assertEqual(module.resolve(env={}), os.path.expanduser(legacy))
+        self.assertTrue(legacy.endswith("Universe-Keyboard"))
+        self.assertTrue(
+            module.resolve(env={}).startswith(os.path.expanduser("~")))
 
     def test_resolution_order_matches_the_kit(self):
         module = self._load_module()
