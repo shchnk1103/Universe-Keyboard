@@ -3314,12 +3314,24 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
 
         if cycleFirst {
+            var previousOutput: RimeOutput?
             for display in ["li", "ji", "j"] {
                 _ = controller.handle(.cycleT9PinyinPath)
                 XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, display)
+                if display == "ji" { previousOutput = controller.state.lastRimeOutput }
             }
+            let currentOutput = try XCTUnwrap(controller.state.lastRimeOutput)
+            controller.state.lastRimeOutput = try XCTUnwrap(previousOutput)
             _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
-            XCTAssertTrue(controller.state.t9PinyinPathState.confirmedSegmentValues.isEmpty)
+            controller.state.lastRimeOutput = currentOutput
+            _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
+            // 用户看到的拼音栏：预选择 j 之后，栏仍显示原数字段的全部选项，
+            // 且当前高亮仍是 j，不得塌成只剩下一段的字母选项。
+            let barAfterPreview = controller.state.t9PinyinPathState.compactPaths.map(\.displayText)
+            XCTAssertTrue(
+                Set(["li", "ji", "j", "k", "l"]).isSubset(of: Set(barAfterPreview)),
+                "拼音栏塌缩了，实际显示 \(barAfterPreview)"
+            )
             XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
         }
         let jPath = try XCTUnwrap(

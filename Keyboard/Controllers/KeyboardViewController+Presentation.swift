@@ -66,6 +66,10 @@ extension KeyboardViewController {
             // Read from the extension bundle so the label identifies the running keyboard.
             let stampURL = Bundle.main.bundleURL.appendingPathComponent("BuildStamp.txt")
             let stamp = (try? String(contentsOf: stampURL, encoding: .utf8)) ?? "unknown build"
+            Logger.shared.info(
+                "t9.diagnostic.keyboard-start stamp=\(stamp.trimmingCharacters(in: .whitespacesAndNewlines))",
+                category: .display, bypassCategoryFilter: true
+            )
             let stampLabel = UILabel()
             stampLabel.text = stamp.trimmingCharacters(in: .whitespacesAndNewlines)
             stampLabel.font = .monospacedSystemFont(ofSize: 9, weight: .medium)

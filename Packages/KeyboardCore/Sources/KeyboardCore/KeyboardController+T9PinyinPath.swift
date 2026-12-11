@@ -706,6 +706,12 @@ extension KeyboardController {
         let previousRetained = state.t9PinyinPathState.retainedChoiceSourceRawInput
         let previousLockedPrefix = state.t9PinyinPathState.lockedLetterPrefix
         let normalizedRaw = T9PinyinPathExtractor.normalizeRawIdentity(raw)
+        #if DEBUG
+            Logger.shared.info(
+                "t9.path.refresh raw=\(normalizedRaw) force=\(forceNewProvenance) source=\(previousSegmentSource ?? "nil") confirmed=\(previousConfirmed.joined(separator: "|")) locked=\(previousLockedPrefix ?? "nil") selectedKind=\(previousSelected.map { String(describing: $0.kind) } ?? "nil") selected=\(previousSelected?.displayText ?? "nil") cycle=\(selectPinyinCycleOrder == nil ? "nil" : "set")",
+                category: .display, bypassCategoryFilter: true
+            )
+        #endif
         let rawChanged = previousGeneration == 0 || previousTracked != normalizedRaw
         let hardProvenance = forceNewProvenance || rawChanged
 
@@ -915,7 +921,8 @@ extension KeyboardController {
             previousSelected: previousSelected,
             lockedLetterPrefix: selectPinyinCycleOrder == nil
                 || (normalizedRaw.contains("'") && previousSelected?.kind == .letterPrefix)
-                ? lockedLetterPrefix : nil
+                ? lockedLetterPrefix : nil,
+            selectPinyinCycleOrder: selectPinyinCycleOrder
         ) {
             // Mixed refined raw (`qiu'53` / `b8`) must not collapse the Path
             // Bar to a single comment-derived label. Reuse the digit identity
@@ -1112,7 +1119,8 @@ extension KeyboardController {
         previousConfirmed: [String],
         previousCompact: [T9PinyinPath],
         previousSelected: T9PinyinPath?,
-        lockedLetterPrefix: String?
+        lockedLetterPrefix: String?,
+        selectPinyinCycleOrder: [String]?
     ) -> (
         paths: [T9PinyinPath],
         discoveryNext: Int,
@@ -1186,10 +1194,20 @@ extension KeyboardController {
             )
         }
 
+        // 预选择中的单字母（选拼音还在切换、上一个预览就是这个字母）不算已确认段：
+        // 拼音栏要继续显示原数字段的全部选项，而不是塌成下一段的字母。
+        let preselectedLetter = selectPinyinCycleOrder != nil
+            && previousSelected?.kind == .letterPrefix
+            && previousSelected?.displayText.count == 1
+            ? previousSelected?.displayText
+            : nil
         let anchored = T9PinyinPathExtractor.anchoredConfirmedSyllables(fromMixedRaw: raw)
         let confirmed: [String]
         let source: String
-        if let anchored, !anchored.confirmed.isEmpty {
+        if let preselectedLetter, anchored?.confirmed == [preselectedLetter] {
+            confirmed = previousConfirmed
+            source = previousSource
+        } else if let anchored, !anchored.confirmed.isEmpty {
             confirmed = anchored.confirmed
             let confirmedLetters = T9PinyinPathExtractor.letterCount(ofSyllables: confirmed)
             guard confirmedLetters <= previousSource.count else { return nil }

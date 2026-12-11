@@ -903,6 +903,12 @@ public final class KeyboardController {
         )
         // Prefer underlying session for post-process (already applied processKey).
         // Thread-affine mode has no MainActor live engine — presentation-only path.
+        #if DEBUG
+            Logger.shared.info(
+                "t9.path.responsive action=\(snapshot.actionID) raw=\(output.rawInput ?? "nil")",
+                category: .display, bypassCategoryFilter: true
+            )
+        #endif
         let engineForPostProcess = underlyingRimeEngine
         guard let engineForPostProcess else {
             if let ctx {
