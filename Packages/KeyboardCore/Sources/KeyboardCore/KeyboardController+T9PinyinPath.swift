@@ -1575,7 +1575,10 @@ extension KeyboardController {
             // 数字是在引擎预编辑写完之后才补进位数的。单字母预选要按新的位数重画输入框，
             // 否则第三位已经按下去，输入框还停在上一次的 j'g。
             if let preview = letterPrefixHostPreviewOverride() {
-                updateInlinePreedit(preview, source: .compositionProjection)
+                updateInlinePreedit(
+                    t9SharedHostDisplay(fallback: preview),
+                    source: .compositionProjection
+                )
             }
             if snapshot.selectPinyinCycleOrder != nil, let previousRaw = snapshot.trackedRawInput {
                 state.t9PinyinPathState.selectedDigitUndo = T9SelectedDigitUndo(
@@ -2327,9 +2330,14 @@ extension KeyboardController {
         updateInlinePreedit(displayText, source: .compositionProjection)
     }
 
+    /// 输入框唯一的展示串。按下的键、当前预选、第一候选读法都在这里合成一次。
+    /// 候选栏仍用引擎候选，不读这串。拼音栏在选拼音之后冻在预选那一组，也不读这串。
+    func t9SharedHostDisplay(fallback: String) -> String {
+        letterPrefixHostPreviewOverride() ?? fallback
+    }
+
     /// 单字母「选拼音」还停在拼音栏上时，输入框不要被后到的引擎预编辑盖掉。
-    /// 注释按槽投影会画出 `ji`；这里只改输入框，候选栏仍读 `t9VisiblePreedit`。
-    /// 拼音栏已经不是这个单字母时返回 nil，让引擎预览照常写。
+    /// 注释按槽投影会画出 `ji`。拼音栏已经不是这个单字母时返回 nil，让引擎预览照常写。
     func letterPrefixHostPreviewOverride() -> String? {
         guard let path = state.t9PinyinPathState.selectedPath,
             path.kind == .letterPrefix,

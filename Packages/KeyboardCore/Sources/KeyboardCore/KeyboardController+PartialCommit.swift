@@ -1165,12 +1165,12 @@ extension KeyboardController {
                         applyT9PinyinPathStateFromNewRimeOutput()
                     }
                     HotPathSegmentTiming.measure(.preedit) {
-                        let visible = letterPrefixHostPreviewOverride() ?? t9VisiblePreedit(for: output)
+                        let visible = t9SharedHostDisplay(fallback: t9VisiblePreedit(for: output))
                         updateInlinePreedit(visible, source: .compositionProjection)
                     }
                 #else
                     _ = applyT9PinyinPathStateFromNewRimeOutput()
-                    let visible = letterPrefixHostPreviewOverride() ?? t9VisiblePreedit(for: output)
+                    let visible = t9SharedHostDisplay(fallback: t9VisiblePreedit(for: output))
                     updateInlinePreedit(visible, source: .compositionProjection)
                 #endif
                 clearTypoCorrectionSuggestions()
@@ -1350,10 +1350,10 @@ extension KeyboardController {
             // Path state must land before host projection so provisional Paths
             // for the remaining focus are available in the same revision.
             _ = applyT9PinyinPathStateFromNewRimeOutput()
-            let projected = letterPrefixHostPreviewOverride() ?? t9VisiblePreedit(
+            let projected = t9SharedHostDisplay(fallback: t9VisiblePreedit(
                 for: pathAlignedOutput,
                 confirmedSpelling: confirmedSpelling
-            )
+            ))
             finalRemainingPreedit = projected
             finalDisplay = confirmedText + projected
         } else {

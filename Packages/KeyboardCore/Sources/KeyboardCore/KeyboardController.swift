@@ -1324,7 +1324,7 @@ public final class KeyboardController {
         // `currentComposition` remains the engine/raw recovery state under T9;
         // the visual shadow belongs to `insertedPreeditText`/host marked text.
         // 单字母预选还在时，L1 视觉阴影也不许把输入框盖回引擎音节。
-        let hostText = letterPrefixHostPreviewOverride() ?? presentation.preedit
+        let hostText = t9SharedHostDisplay(fallback: presentation.preedit)
         updateInlinePreedit(hostText, source: .compositionProjection)
 
         if let visible = feltMetrics.recordVisible(
