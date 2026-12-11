@@ -24,7 +24,19 @@ PM 登记派发的瞬间工人尚未开工，看板不得把「已登记待转�
 所写、带陈旧 done= 备注的行），都按「工作中」渲染并计入并行线；「待转达」
 只来自牌子字面值（新版 PM 登记所写）。旧「宁可少报」口径曾在 live 看板把
 真正开工的旧版行误显示为待转达，故废除（与 kos-seat-preflight.py 的
-FREE=牌已释放 且 无在途任务口径一致：待转达席位不算 free）。"""
+FREE=牌已释放 且 无在途任务口径一致：待转达席位不算 free）。
+
+State home (KOS-STATE-HOME-BOARD-001): the board/state root is resolved through
+the shared ``kos_state_home`` resolver, in the kit's order —
+explicit argument > ``KOS_STATE_HOME`` > ``KOS_WORK_DIR`` > legacy default.
+Env branches are normalized to the *board root* (a state home that holds
+``kanban/KOS-ROLES-001/BOARD.md`` resolves to its ``kanban`` subdirectory) and
+fail closed when ``KOS_STATE_HOME`` points at a missing directory (explicit
+error, nothing created, no silent fallback). With no env var set the behaviour
+is byte-identical to today: ``KOS_HOME`` (or the legacy default) is used
+verbatim, without normalization. ``KOS_HOME`` keeps its old meaning here — the
+task workspace root — and never substitutes for ``KOS_STATE_HOME``.
+"""
 import sys, os, re, time, argparse, json, fcntl, glob, shutil
 import importlib.util
 from contextlib import contextmanager
@@ -89,7 +101,87 @@ def board_lock(r, exclusive=False, timeout=None):
         finally:
             fcntl.flock(board, fcntl.LOCK_UN)
 
-HOME = os.environ.get("KOS_HOME") or os.path.expanduser("~/.kos-work/Universe-Keyboard")
+# --- State home / task workspace roots (KOS-STATE-HOME-BOARD-001) -------------
+#
+# Two distinct roots live side by side in this tool:
+#   * the STATE root (HOME below): where the board, roster, QUEUE.json,
+#     PARALLEL_LIMIT.json, RECORDS.json and LESSONS.json live. This is what
+#     KOS_STATE_HOME / KOS_WORK_DIR select.
+#   * the TASK WORKSPACE root (_task_workspace_home() below): where per-task
+#     directories live (<task>/reports/..., disposable build dirs). This keeps
+#     the old KOS_HOME meaning and is deliberately NOT migrated by this task.
+#
+# The state-root resolution is delegated to the sibling kos_state_home module
+# (authoritative copy in kos-agent-kit, merged as kit PR #95 / 4f6e268) so the
+# keyboard repo and the kit cannot drift apart on the rules.
+try:
+    import kos_state_home  # noqa: E402  (sys.path already patched above)
+except ImportError:  # pragma: no cover - single-file deployment fallback
+    import warnings
+    warnings.warn(
+        "kos_state_home.py not found next to kos-board.py — KOS_STATE_HOME / "
+        "KOS_WORK_DIR are ignored and the legacy KOS_HOME chain is used. "
+        "Deploy the sibling module from scripts/kos/ to enable state-home "
+        "resolution.",
+        RuntimeWarning, stacklevel=2)
+    kos_state_home = None
+
+# Legacy default: the pre-migration state/workspace root. Kept verbatim so
+# "no env var set" behaves exactly like today.
+LEGACY_STATE_HOME = "~/.kos-work/Universe-Keyboard"
+
+
+def _legacy_chain_home():
+    """Today's chain, verbatim: KOS_HOME or the legacy default.
+
+    Used when neither KOS_STATE_HOME nor KOS_WORK_DIR is set, so that the
+    "no env var" behaviour stays byte-identical to today.
+    """
+    return os.environ.get("KOS_HOME") or os.path.expanduser(LEGACY_STATE_HOME)
+
+
+def _task_workspace_home():
+    """Task workspace root: KOS_HOME (old meaning) or the legacy default.
+
+    Never affected by KOS_STATE_HOME / KOS_WORK_DIR: task directories are not
+    part of the state-home migration, and KOS_HOME must never be used as a
+    substitute for KOS_STATE_HOME. When the migration is under way (a state
+    home is selected) task workspaces stay at the legacy default; with no env
+    var set the task workspace is the state root itself, exactly as today.
+    """
+    explicit = os.environ.get("KOS_HOME")
+    if explicit:
+        return explicit
+    if os.environ.get("KOS_STATE_HOME") or os.environ.get("KOS_WORK_DIR"):
+        return os.path.expanduser(LEGACY_STATE_HOME)
+    return HOME or os.path.expanduser(LEGACY_STATE_HOME)
+
+
+def _resolve_state_home():
+    """Resolve the state (board) root.
+
+    Order matches the kit: KOS_STATE_HOME > KOS_WORK_DIR > legacy default.
+    Env branches go through the shared resolver, which normalizes a state
+    home to its board root and fails closed on a missing KOS_STATE_HOME
+    directory. When neither env var is set we keep today's chain verbatim
+    (KOS_HOME or the legacy default), without normalization.
+    """
+    if kos_state_home is None:
+        return _legacy_chain_home()
+    if os.environ.get("KOS_STATE_HOME") or os.environ.get("KOS_WORK_DIR"):
+        return kos_state_home.resolve(verify_env_dir=True)
+    return _legacy_chain_home()
+
+
+# Fail closed: an unusable KOS_STATE_HOME must surface as an explicit error
+# (nothing created, no silent fallback to the legacy root).
+_STATE_HOME_ERROR = None
+try:
+    HOME = _resolve_state_home()
+except FileNotFoundError as exc:
+    HOME = None
+    _STATE_HOME_ERROR = str(exc)
+
 CLEAN_TMP_ROOT = '/tmp'
 _TASK_ID_RE = re.compile(r'^[A-Z0-9]+(?:-[A-Z0-9]+)+$')
 
@@ -124,7 +216,7 @@ def _cleanup_idle_task(task):
             print('kos-board.py: cleanup warning: %s: %s' % (path, exc), file=sys.stderr)
 
     remove(os.path.join(CLEAN_TMP_ROOT, 'kos-dd-' + task))
-    task_root = os.path.join(HOME, task)
+    task_root = os.path.join(_task_workspace_home(), task)
     if os.path.islink(task_root) or not os.path.isdir(task_root):
         return
     def fail_walk(error):
@@ -140,7 +232,7 @@ def _cleanup_idle_task(task):
 def _task_has_terminal_report(task_id):
     if not task_id:
         return False
-    for f in __import__("glob").glob(os.path.join(HOME, task_id, "reports", "*.md")):
+    for f in __import__("glob").glob(os.path.join(_task_workspace_home(), task_id, "reports", "*.md")):
         try:
             head = open(f, encoding="utf-8").readline().strip().split()[:1]
             # KOS-TERMINAL-STATUS-VOCAB-UNIFY-001：此前只认 ("DONE", "PASS")，
@@ -407,7 +499,7 @@ def cmd_show(r):
         c = rows.get(n, [n, "空闲", "", "", ""])
         flag = ""
         if _is_running(c):
-            rep = [f for f in __import__("glob").glob(os.path.join(HOME, c[2], "reports", "*.md"))
+            rep = [f for f in __import__("glob").glob(os.path.join(_task_workspace_home(), c[2], "reports", "*.md"))
                    if os.path.getmtime(f) > _parse_ts(c[3])]
             cutoff = time.time() - 10
             done = []
@@ -511,12 +603,12 @@ def cmd_lines(r, argv):
         except FileNotFoundError:
             registered = ''
         recent = []
-        for path in glob.glob(os.path.join(HOME, '*', 'reports', '*.md')):
+        for path in glob.glob(os.path.join(_task_workspace_home(), '*', 'reports', '*.md')):
             try:
                 modified = os.path.getmtime(path)
                 age = time.time() - modified
                 # 0 <= age 排除未来时间（Quality r1 缺陷③）
-                rel = os.path.relpath(path, HOME)
+                rel = os.path.relpath(path, _task_workspace_home())
                 base = os.path.basename(path)
                 if 0 <= age <= 86400 and not (_queue_registered(rel, registered) or _queue_registered(base, registered)):
                     recent.append((modified, path))
@@ -525,7 +617,7 @@ def cmd_lines(r, argv):
         if recent:
             print('\n近期未登记报告（待核验，最多显示 5 条）：')
             for _, path in sorted(recent, reverse=True)[:5]:
-                print(f'- {os.path.relpath(path, HOME)}')
+                print(f'- {os.path.relpath(path, _task_workspace_home())}')
 
 def role_matches(raw_role, role):
     raw_role = raw_role.strip()
@@ -772,6 +864,10 @@ def main():
         print(__doc__)
         print("usage: kos-board.py {show|lines [--target N] [--no-reports]|pick --role <role>|claim --role <role> --task <TASK-ID>|set [ROLES_DIR] <name> busy|idle <TASK-ID> [note] [--keep-done] [--force]}")
         return
+    # Fail closed: an unusable state home must not fall back to the legacy root.
+    if _STATE_HOME_ERROR:
+        print(f"kos-board.py: error: {_STATE_HOME_ERROR}", file=sys.stderr)
+        sys.exit(2)
     r = os.path.join(HOME, "KOS-ROLES-001")
     if a and a[0] == "show":
         cmd_show(r)
@@ -841,6 +937,11 @@ if __name__ == '__main__':
     if not args or any(x in ('-h', '--help') for x in args):
         main()
         sys.exit(0)
+    # Fail closed: an unusable state home must not fall back to the legacy
+    # root, and must not create anything on disk.
+    if _STATE_HOME_ERROR:
+        print(f"kos-board.py: error: {_STATE_HOME_ERROR}", file=sys.stderr)
+        sys.exit(2)
     default_roles = os.path.join(HOME, 'KOS-ROLES-001')
     a_probe = [x for x in args if x not in ('--keep-done', '--force')]
     if a_probe and a_probe[0] == 'set':
