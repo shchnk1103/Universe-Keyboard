@@ -1572,6 +1572,11 @@ extension KeyboardController {
                 return true
             }
             restoreSegmentFocusSnapshot(extended, selectedPath: remappedSelection)
+            // 数字是在引擎预编辑写完之后才补进位数的。单字母预选要按新的位数重画输入框，
+            // 否则第三位已经按下去，输入框还停在上一次的 j'g。
+            if let preview = letterPrefixHostPreviewOverride() {
+                updateInlinePreedit(preview, source: .compositionProjection)
+            }
             if snapshot.selectPinyinCycleOrder != nil, let previousRaw = snapshot.trackedRawInput {
                 state.t9PinyinPathState.selectedDigitUndo = T9SelectedDigitUndo(
                     raw: previousRaw, source: snapshot.segmentSourceDigits, selected: selected,
@@ -2250,20 +2255,12 @@ extension KeyboardController {
         tentativePreview: Bool = false
     ) {
         let explicitSegments = state.t9PinyinPathState.confirmedSegmentValues + [path.displayText]
-        // BUG-107: a letterPrefix is disambiguation, not a syllable. Rime
-        // segments the mixed raw (`j4`) into its own preedit (`j'q`) and its
-        // comments name a longer syllable (`ni`); neither belongs on screen.
-        // Show exactly the letter the user picked and leave the unresolved
-        // digits internal. The raw sent to Rime is untouched.
+        // 单字母是预选择，不是一个音节。输入框只画这个字母，再加上第一候选
+        // 在下一位数字上对得上的那个声母。引擎原始串不动。
         if path.kind == .letterPrefix {
-            if let raw = state.lastRimeOutput?.rawInput, raw.contains("'") {
-                applyConfirmedT9PinyinPrefixDisplay(
-                    explicitSegments,
-                    preservingVisibleRemainder: preservedRemainder
-                )
-                return
-            }
-            let preview = explicitSegments.joined()
+            // 预选择只改输入框这层。撇号后的字母必须来自当前第一候选在下一位
+            // 数字上真正用到的声母；候选对不上就不猜，只留下已预选的字母。
+            let preview = letterPrefixSyncedPreview(explicitSegments)
             guard let partialCommit = state.partialCommit else {
                 updateInlinePreedit(preview, source: .compositionProjection)
                 return
@@ -2328,6 +2325,63 @@ extension KeyboardController {
             source: partialCommit.source
         )
         updateInlinePreedit(displayText, source: .compositionProjection)
+    }
+
+    /// 单字母「选拼音」还停在拼音栏上时，输入框不要被后到的引擎预编辑盖掉。
+    /// 注释按槽投影会画出 `ji`；这里只改输入框，候选栏仍读 `t9VisiblePreedit`。
+    /// 拼音栏已经不是这个单字母时返回 nil，让引擎预览照常写。
+    func letterPrefixHostPreviewOverride() -> String? {
+        guard let path = state.t9PinyinPathState.selectedPath,
+            path.kind == .letterPrefix,
+            path.displayText.count == 1
+        else { return nil }
+        let segments = state.t9PinyinPathState.confirmedSegmentValues + [path.displayText]
+        return letterPrefixSyncedPreview(segments)
+    }
+
+    /// 单字母预选的输入框预览。已预选的字母代表它那一音节（`jia` 仍只画 `j`）。
+    /// 后面每个已按的数字，按第一候选后续音节逐字对上才画出来：
+    /// 「机构」ji gou、数字 54 → `j'g`；再按 3 且第一候选是「价格」jia ge → `j'ge`。
+    /// 某一位对不上就停，不猜字母。
+    private func letterPrefixSyncedPreview(_ explicitSegments: [String]) -> String {
+        let base = explicitSegments.joined(separator: "'")
+        guard let selected = explicitSegments.last, selected.count == 1,
+            let sourceDigits = state.t9PinyinPathState.segmentSourceDigits
+        else { return explicitSegments.joined() }
+        let consumed = T9PinyinPathExtractor.letterCount(ofSyllables: explicitSegments)
+        guard consumed < sourceDigits.count else { return base }
+        guard let output = state.lastRimeOutput,
+            let comment = T9PreeditResolver.preferredComment(
+                candidates: output.candidates,
+                highlightedIndex: output.highlightedIndex
+            )
+        else { return base }
+        let syllables =
+            comment
+            .split(whereSeparator: { $0 == " " || $0 == "'" })
+            .map { String($0).lowercased() }
+            .filter { !$0.isEmpty }
+        let syllableIndex = explicitSegments.count - 1
+        guard syllables.count > syllableIndex,
+            syllables[syllableIndex].hasPrefix(selected.lowercased())
+        else { return base }
+        var remainingDigits = sourceDigits.dropFirst(consumed)
+        var tail = ""
+        for syllable in syllables.dropFirst(syllableIndex + 1) {
+            if remainingDigits.isEmpty { break }
+            var piece = ""
+            for ch in syllable {
+                guard let nextDigit = remainingDigits.first,
+                    t9DigitSignature(forLetters: String(ch)) == String(nextDigit)
+                else { break }
+                piece.append(ch)
+                remainingDigits = remainingDigits.dropFirst()
+            }
+            if piece.isEmpty { break }
+            tail += "'" + piece
+            if piece.count < syllable.count { break }
+        }
+        return base + tail
     }
 
     /// Replace only the confirmed segment in marked text. The still-unresolved

@@ -3003,10 +3003,20 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertFalse(controller.state.lastRimeOutput?.candidates.map(\.text).contains("机") ?? false)
         XCTAssertNil(controller.state.lastRimeOutput?.committedText)
 
+        let barBeforeThirdDigit = controller.state.t9PinyinPathState.compactPaths.map(\.displayText)
         _ = controller.handle(.insertKey("3"))
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "j'43")
         XCTAssertFalse(client.markedText.contains(" "))
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["价格", "几个"])
+        XCTAssertEqual(client.markedText, "j'ge", "第三位 3 被「价格」(jia ge) 盖住时，预览从 j'g 伸到 j'ge")
+        XCTAssertEqual(client.text, client.markedText, "多一位数字仍然只是预览，不上屏")
+        XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
+        // 选拼音停在 j 之后，再按数字只动输入框和候选，拼音栏停在原来那一组。
+        XCTAssertEqual(
+            controller.state.t9PinyinPathState.compactPaths.map(\.displayText),
+            barBeforeThirdDigit,
+            "第三位之后拼音栏应停在预选 j 那一组，不得跟着新数字改"
+        )
 
         // Backspace steps back cleanly: j'ge -> j'g -> j -> empty without getting stuck.
         _ = controller.handle(.deleteBackward)
@@ -3019,6 +3029,47 @@ final class T9PinyinPathTests: XCTestCase {
         _ = controller.handle(.deleteBackward)
         XCTAssertTrue(controller.state.currentComposition.isEmpty)
         XCTAssertTrue(controller.state.lastRimeOutput?.candidates.isEmpty ?? true)
+    }
+
+    func testThirdDigitWithoutCoveringCandidateDoesNotInventLetters() throws {
+        let engine = FakeRimeEngine(
+            dictionary: [
+                "5": ["就"],
+                "54": ["里"],
+                "j'4": ["机构"],
+                "j'43": ["机构"],
+            ],
+            comments: [
+                "5": ["jiu"],
+                "54": ["li"],
+                "j'4": ["ji gou"],
+                "j'43": ["ji gou"],
+            ]
+        )
+        engine.appendDigitsToComposition = true
+        engine.seedRuntimeSelection(
+            RimeRuntimeSelection(
+                baseSchemaID: "rime_ice",
+                layoutStyle: .nineKey,
+                t9ReadinessMatched: true
+            )
+        )
+        let controller = makeController(engine: engine)
+        let client = FakeTextInputClient()
+        controller.textClient = client
+        _ = controller.handle(.insertKey("5"))
+        _ = controller.handle(.insertKey("4"))
+        let jPath = try XCTUnwrap(
+            controller.state.t9PinyinPathState.compactPaths.first {
+                $0.kind == .letterPrefix && $0.displayText == "j"
+            }
+        )
+        _ = controller.handle(.selectT9PinyinPath(jPath))
+        XCTAssertEqual(client.markedText, "j'g")
+        _ = controller.handle(.insertKey("3"))
+        XCTAssertEqual(controller.state.lastRimeOutput?.candidates.first?.text, "机构")
+        XCTAssertEqual(client.markedText, "j'g", "gou 的 o 不是数字 3，不能猜一个字母接上去")
+        XCTAssertEqual(client.text, client.markedText)
     }
 
     func testSingleLetterSelectionForKAndLProducesKGAndLG() throws {
@@ -3333,6 +3384,13 @@ final class T9PinyinPathTests: XCTestCase {
                 "拼音栏塌缩了，实际显示 \(barAfterPreview)"
             )
             XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
+            XCTAssertEqual(client.markedText, "j'g", "预选 j、第一候选「机构」时输入框应是 j'g")
+            // 晚到的引擎结果会把注释投影成 ji。拼音栏还停在 j 时，输入框不能被盖回去。
+            if let echoed = controller.state.lastRimeOutput {
+                controller.applyRimeOutput(echoed)
+            }
+            XCTAssertEqual(client.markedText, "j'g", "引擎预编辑后写不得把 j'g 盖成 ji")
+            XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "j")
         }
         let jPath = try XCTUnwrap(
             controller.state.t9PinyinPathState.compactPaths.first {
@@ -3371,6 +3429,7 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.t9PinyinPathState.focusedSegmentIndex, 0)
         XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "k")
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["客户", "考核", "客观"])
+        XCTAssertEqual(client.markedText, "k'h", "第一候选「客户」(ke hu) 时输入框跟着变成 k'h，不猜 g")
         _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
         let lPath = try XCTUnwrap(
             controller.state.t9PinyinPathState.compactPaths.first {
@@ -3381,6 +3440,7 @@ final class T9PinyinPathTests: XCTestCase {
         XCTAssertEqual(controller.state.t9PinyinPathState.selectedPath?.displayText, "l")
         XCTAssertEqual(controller.state.lastRimeOutput?.rawInput, "l'4")
         XCTAssertEqual(controller.state.lastRimeOutput?.candidates.map(\.text), ["两个", "联合", "良好"])
+        XCTAssertEqual(client.markedText, "l'g", "第一候选「两个」(liang ge) 时输入框跟着变成 l'g")
         _ = controller.refreshT9PinyinPathState(forceNewProvenance: true)
 
         let liPath = try XCTUnwrap(

@@ -651,7 +651,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$CONFIGURATION\" = Debug ]; then\n  sha=$(git -C \"$SRCROOT\" rev-parse --short HEAD 2>/dev/null || printf unknown)\n  branch=$(git -C \"$SRCROOT\" branch --show-current 2>/dev/null || printf unknown)\n  git -C \"$SRCROOT\" diff --quiet HEAD -- || sha=\"${sha}+dirty\"\n  printf '%s %s\\n' \"$sha\" \"${branch:-detached}\" > \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BuildStamp.txt\"\nfi\n";
+			shellScript = "if [ \"$CONFIGURATION\" = Debug ]; then\n  sha=$(git -C \"$SRCROOT\" rev-parse --short HEAD 2>/dev/null || printf unknown)\n  branch=$(git -C \"$SRCROOT\" branch --show-current 2>/dev/null || printf unknown)\n  # 未提交内容的短哈希，避免脏工作区永远都是同一个 +dirty\n  if ! git -C \"$SRCROOT\" diff --quiet HEAD --; then\n    diffsha=$(git -C \"$SRCROOT\" diff HEAD | shasum -a 256 | cut -c1-7)\n    sha=\"${sha}+${diffsha:-dirty}\"\n  fi\n  printf '%s %s jge4\\n' \"$sha\" \"${branch:-detached}\" > \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BuildStamp.txt\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
