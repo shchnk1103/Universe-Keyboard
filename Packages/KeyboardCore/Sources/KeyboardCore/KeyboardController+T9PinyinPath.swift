@@ -267,6 +267,16 @@ extension KeyboardController {
         let previousComposition = state.currentComposition
         let previousPathState = state.t9PinyinPathState
 
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            // 预选前快照：此刻 raw 与候选带尚未被预选改变。
+            B107CandidateTrace.log(
+                "PRESELECT_BEFORE",
+                "autoAdvance=\(autoAdvance) kind=\(path.kind) label=\(path.displayText) "
+                    + "replacement=\(path.replacementRawInput) beforeRaw=\(previousRaw) "
+                    + "beforeBand=[\(B107CandidateTrace.describeCandidates(previous.candidates))]",
+                category: .engine)
+        #endif
+
         let sourceRaw = previousPathState.segmentSourceDigits ?? previousRaw
         let boundaryRawForLetterPrefix: String? = {
             guard path.kind == .letterPrefix,
@@ -287,6 +297,10 @@ extension KeyboardController {
             boundaryRaw != path.replacementRawInput
         {
             let boundaryResult = engine.replaceInput(boundaryRaw)
+            #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                B107CandidateTrace.logEngineRoundTrip(
+                    reason: "PRESELECT_BOUNDARY", requestedRaw: boundaryRaw, result: boundaryResult)
+            #endif
             if isExactSuccessfulT9Refinement(
                 result: boundaryResult,
                 requestedPath: path,
@@ -296,10 +310,20 @@ extension KeyboardController {
                 appliedReplacementRaw = boundaryRaw
             } else {
                 result = engine.replaceInput(path.replacementRawInput)
+                #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                    B107CandidateTrace.logEngineRoundTrip(
+                        reason: "PRESELECT_REPLACEMENT_AFTER_BOUNDARY",
+                        requestedRaw: path.replacementRawInput, result: result)
+                #endif
                 appliedReplacementRaw = path.replacementRawInput
             }
         } else {
             result = engine.replaceInput(path.replacementRawInput)
+            #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                B107CandidateTrace.logEngineRoundTrip(
+                    reason: "PRESELECT_REPLACEMENT_DIRECT",
+                    requestedRaw: path.replacementRawInput, result: result)
+            #endif
             appliedReplacementRaw = path.replacementRawInput
         }
 
@@ -323,6 +347,10 @@ extension KeyboardController {
                 sourceRaw: sourceRaw
             ), digitRaw != path.replacementRawInput {
                 let digitResult = engine.replaceInput(digitRaw)
+                #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                    B107CandidateTrace.logEngineRoundTrip(
+                        reason: "PRESELECT_DIGIT_RETRY", requestedRaw: digitRaw, result: digitResult)
+                #endif
                 if isExactSuccessfulT9Refinement(
                     result: digitResult,
                     requestedPath: path,
@@ -376,6 +404,15 @@ extension KeyboardController {
             let retainsSegmentFocus = isFocusedSegmentChoice(path, in: previousPathState)
 
             applyRimeOutput(augmentRimeOutputIfNeeded(result))
+            #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+                // 预选落定后的 Core 状态：此刻 raw 与候选带已是预选后的样子。
+                B107CandidateTrace.log(
+                    "PRESELECT_AFTER",
+                    "appliedRaw=\(appliedReplacementRaw) "
+                        + "afterRaw=\(state.lastRimeOutput?.rawInput ?? "nil") "
+                        + "afterBand=[\(B107CandidateTrace.describeCandidates(state.lastRimeOutput?.candidates ?? []))]",
+                    category: .engine)
+            #endif
 
             if retainsSingleDigitChoices {
                 restoreRetainedChoiceSnapshot(previousPathState, selectedPath: path)
@@ -466,6 +503,10 @@ extension KeyboardController {
         }
 
         let restored = engine.replaceInput(targetRaw)
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            B107CandidateTrace.logEngineRoundTrip(
+                reason: "PRESELECT_ADOPT_UNREFINED", requestedRaw: targetRaw, result: restored)
+        #endif
         let restoredIdentity = T9PinyinPathExtractor.normalizeRawIdentity(restored.rawInput)
         let targetIdentity = T9PinyinPathExtractor.normalizeRawIdentity(targetRaw)
         let committed = restored.committedText ?? ""
@@ -2703,6 +2744,10 @@ extension KeyboardController {
         previousPathState: T9PinyinPathState
     ) -> KeyboardEffect {
         let restored = engine.replaceInput(previousRaw)
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            B107CandidateTrace.logEngineRoundTrip(
+                reason: "PRESELECT_ROLLBACK", requestedRaw: previousRaw, result: restored)
+        #endif
         let restoredIdentity = T9PinyinPathExtractor.normalizeRawIdentity(restored.rawInput)
         let previousIdentity = T9PinyinPathExtractor.normalizeRawIdentity(previousRaw)
         let rawMatches =
