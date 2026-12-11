@@ -1350,10 +1350,11 @@ extension KeyboardController {
             // Path state must land before host projection so provisional Paths
             // for the remaining focus are available in the same revision.
             _ = applyT9PinyinPathStateFromNewRimeOutput()
-            let projected = t9SharedHostDisplay(fallback: t9VisiblePreedit(
-                for: pathAlignedOutput,
-                confirmedSpelling: confirmedSpelling
-            ))
+            let projected = t9SharedHostDisplay(
+                fallback: t9VisiblePreedit(
+                    for: pathAlignedOutput,
+                    confirmedSpelling: confirmedSpelling
+                ))
             finalRemainingPreedit = projected
             finalDisplay = confirmedText + projected
         } else {

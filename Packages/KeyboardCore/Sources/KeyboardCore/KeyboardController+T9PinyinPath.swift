@@ -1113,9 +1113,10 @@ extension KeyboardController {
 
         // 预选择中的单字母（选拼音还在切换、上一个预览就是这个字母）不算已确认段：
         // 拼音栏要继续显示原数字段的全部选项，而不是塌成下一段的字母。
-        let preselectedLetter = selectPinyinCycleOrder != nil
-            && previousSelected?.kind == .letterPrefix
-            && previousSelected?.displayText.count == 1
+        let preselectedLetter =
+            selectPinyinCycleOrder != nil
+                && previousSelected?.kind == .letterPrefix
+                && previousSelected?.displayText.count == 1
             ? previousSelected?.displayText
             : nil
         let anchored = T9PinyinPathExtractor.anchoredConfirmedSyllables(fromMixedRaw: raw)
