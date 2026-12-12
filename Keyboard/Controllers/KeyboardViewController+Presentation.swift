@@ -82,6 +82,11 @@ extension KeyboardViewController {
             candidateBar.leadingAnchor.constraint(equalTo: keyboardSurfaceView.leadingAnchor),
             candidateBar.trailingAnchor.constraint(equalTo: keyboardSurfaceView.trailingAnchor),
         ])
+        #if DEBUG
+            if let bar = candidateBar as? CandidateBarView {
+                installPasteSixProbeEntry(on: bar)
+            }
+        #endif
     }
 
     /// UI-107-REMOVE-OPEN-FLASH-001: every rebuild path (open, Chinese/English,

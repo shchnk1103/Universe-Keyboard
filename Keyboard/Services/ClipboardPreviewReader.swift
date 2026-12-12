@@ -21,12 +21,58 @@ extension ClipboardPreviewReading {
 /// The only keyboard source allowed to access the system pasteboard.
 nonisolated struct ClipboardPreviewReader: ClipboardPreviewReading {
     func read() -> ClipboardPreviewResult {
+        #if DEBUG
+            guard !PasteSixProbeAccessGate.shared.isActive else { return .unavailable }
+        #endif
         guard let text = UIPasteboard.general.string else { return .denied }
         return ClipboardPreviewFormatter.makeResult(text)
     }
 
-    func changeCount() -> Int? { UIPasteboard.general.changeCount }
+    func changeCount() -> Int? {
+        #if DEBUG
+            guard !PasteSixProbeAccessGate.shared.isActive else { return nil }
+        #endif
+        return UIPasteboard.general.changeCount
+    }
 }
+
+#if DEBUG
+/// All DEBUG-only probe access shares the production reader's source boundary for auditability.
+@MainActor
+protocol PasteSixProbeReading {
+    var hasStrings: Bool { get }
+    var changeCount: Int { get }
+    func hasStringAfterSingleRead() -> Bool
+    func detectProbableWebURLPatterns() async throws -> Int
+    func observeChanged(_ handler: @escaping @MainActor @Sendable () -> Void) -> NSObjectProtocol
+}
+
+@MainActor
+struct SystemPasteSixProbePasteboard: PasteSixProbeReading {
+    var hasStrings: Bool { UIPasteboard.general.hasStrings }
+    var changeCount: Int { UIPasteboard.general.changeCount }
+    func hasStringAfterSingleRead() -> Bool { UIPasteboard.general.string != nil }
+
+    private static func detectPatterns() async throws -> Int {
+        let patterns = try await UIPasteboard.general.detectedPatterns(for: [\.probableWebURL])
+        return patterns.count
+    }
+
+    func detectProbableWebURLPatterns() async throws -> Int {
+        try await Self.detectPatterns()
+    }
+
+    func observeChanged(
+        _ handler: @escaping @MainActor @Sendable () -> Void
+    ) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(
+            forName: UIPasteboard.changedNotification,
+            object: nil,
+            queue: .main
+        ) { _ in Task { @MainActor in handler() } }
+    }
+}
+#endif
 
 @MainActor
 protocol PasteboardChangeObserving: AnyObject {

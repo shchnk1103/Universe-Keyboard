@@ -37,6 +37,33 @@ nonisolated final class PasteToolbarIntegrationTests: XCTestCase {
         return owner
     }
 
+    /// PASTE-BAR-LIVE-REFRESH-001: a newer clipboard version must update the
+    /// existing `PastePreviewView` in place — never clear the bar and rebuild.
+    @MainActor
+    func testNewVersionUpdatesExistingPreviewWithoutRebuild() async throws {
+        let reader = MutableTextReader(version: 1, text: "第一条")
+        let sut = await owner(reader: reader)
+        let first = try XCTUnwrap(sut.pastePreviewView)
+        XCTAssertEqual(first.accessibilityIdentifier, "keyboard.paste.preview")
+        XCTAssertTrue(first.accessibilityLabel?.contains("第一条") ?? false)
+
+        reader.version = 2
+        reader.text = "第二条"
+        sut.pasteSession.observeExternalChangeCount(2)
+        sut.refreshPasteToolbar()
+        for _ in 0..<200 {
+            if first.accessibilityLabel?.contains("第二条") == true { break }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        XCTAssertTrue(
+            sut.pastePreviewView === first,
+            "the preview view must be updated in place, not rebuilt")
+        XCTAssertEqual(first.contentRevision, 1)
+        XCTAssertTrue(first.accessibilityLabel?.contains("第二条") ?? false)
+        XCTAssertFalse(first.accessibilityLabel?.contains("第一条") ?? true)
+    }
+
     @MainActor
     func testDefaultsAndFullAccessGate() async {
         let disabledReader = CountingPreviewReader()
@@ -406,6 +433,37 @@ nonisolated final class PasteMemoryDefaults: UserDefaults {
         lock.lock()
         defer { lock.unlock() }
         return values
+    }
+}
+
+/// Version + text reader for the in-place update test (no real pasteboard).
+nonisolated final class MutableTextReader: ClipboardPreviewReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var versionStorage: Int
+    private var textStorage: String
+
+    init(version: Int, text: String) {
+        versionStorage = version
+        textStorage = text
+    }
+
+    var version: Int {
+        get { lock.lock(); defer { lock.unlock() }; return versionStorage }
+        set { lock.lock(); versionStorage = newValue; lock.unlock() }
+    }
+    var text: String {
+        get { lock.lock(); defer { lock.unlock() }; return textStorage }
+        set { lock.lock(); textStorage = newValue; lock.unlock() }
+    }
+
+    func read() -> ClipboardPreviewResult {
+        ClipboardPreviewFormatter.makeResult(text)
+    }
+
+    func changeCount() -> Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        return versionStorage
     }
 }
 

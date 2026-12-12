@@ -65,17 +65,58 @@ final class PasteToolbarSession {
     /// 不随 resetPreview（单次显示语义）清理。命名边界：持久抑制在 PastePreviewSuppressStore。
     private var lastReadChangeCount: Int?
     private var lastReadResult: ClipboardPreviewResult?
+    /// PASTE-BAR-LIVE-REFRESH-001 (Quality R1 fix): the version for which a full
+    /// read was already *issued* — completed, denied, unusable or timed out.
+    /// The marker is written before the read starts, so a timeout discard also
+    /// suppresses another tick for the same changeCount. It is cleared by any
+    /// different version and by a successful read.
+    private(set) var lastAttemptedChangeCount: Int?
     /// PB-013 Level 0 持久抑制注入点（App Group 默认由 KeyboardViewController 装配）。
     var suppressStore: any PastePreviewSuppressStoring = PastePreviewSuppressStore(defaults: nil)
     /// PASTE-BAR-B-CODE-001 K1：密文持久化注入点（App Group 默认由 KeyboardViewController 装配）。
     var previewPersistence: any PastePreviewPersisting = NoopPastePreviewPersistence()
+
+    #if DEBUG
+        /// Cancels old-generation work and drops in-memory preview data before DEBUG clipboard probes.
+        func suspendForPasteSixProbe() {
+            generation &+= 1
+            activeRequestID = nextRequestID
+            nextRequestID &+= 1
+            previewGate?.cancel()
+            previewGate = nil
+            suspendedRead = nil
+            previewSuspended = true
+            preview = .notRead
+            inquiryOpen = false
+            lastReadChangeCount = nil
+            lastReadResult = nil
+            onPresentationChanged()
+        }
+
+        func resumeAfterPasteSixProbe() {
+            previewSuspended = false
+            preview = .notRead
+            onPresentationChanged()
+        }
+    #endif
     /// 本外观内是否已由用户显式点按「点按粘贴」（历史兼容标志；自动预览开启后不再阻塞整读）。
     private var explicitLoadRequested = false
+    /// PASTE-BAR-LIVE-REFRESH-001: version-only monitor feeding this session while
+    /// the keyboard is visible. A newer version re-arms the preview; occupied UI
+    /// (typing/composing/candidates) defers that transition.
+    var hasOccupiedUI: () -> Bool = { false }
+    private var pendingExternalChangeCount: Int?
+    /// PASTE-BAR-LIVE-REFRESH-001: true between "a new version arrived" and the
+    /// moment its content is installed. The bar keeps the existing preview view
+    /// alive during that window so the swap can cross-fade in place.
+    private(set) var awaitingNewVersionContent = false
 
     /// 新的一次出现重新武装显示与读取资格。
     func noteAppearance() {
         resetPreview()
         explicitLoadRequested = false
+        pendingExternalChangeCount = nil
+        awaitingNewVersionContent = false
         deniedThisAppearance = false
         presentation = .armed
         generation += 1
@@ -101,6 +142,44 @@ final class PasteToolbarSession {
         generation += 1
         pendingReturn = false
         onPresentationChanged()
+    }
+
+    /// PASTE-BAR-LIVE-REFRESH-001: the version-only monitor reports a clipboard
+    /// change (number only, never text). Same version ⇒ no-op; a newer version
+    /// drops stale content and re-arms through `noteClipboardChanged`. When the
+    /// UI is busy the transition waits for `resumeDeferredExternalChangeIfIdle()`.
+    func observeExternalChangeCount(_ count: Int) {
+        let knownCount = lastReadChangeCount ?? suppressStore.suppressedCount()
+        guard count != knownCount, count != lastAttemptedChangeCount else {
+            pendingExternalChangeCount = nil
+            return
+        }
+        guard !hasOccupiedUI() else {
+            pendingExternalChangeCount = count
+            return
+        }
+        applyExternalChange(count)
+    }
+
+    /// Called from the toolbar refresh path once the UI may be idle again.
+    func resumeDeferredExternalChangeIfIdle() {
+        guard let pending = pendingExternalChangeCount, !hasOccupiedUI() else { return }
+        pendingExternalChangeCount = nil
+        let knownCount = lastReadChangeCount ?? suppressStore.suppressedCount()
+        guard pending != knownCount else { return }
+        applyExternalChange(pending)
+    }
+
+    private func applyExternalChange(_ count: Int) {
+        awaitingNewVersionContent = true
+        // A different version is a fresh attempt: the old refusal no longer applies.
+        if count != lastAttemptedChangeCount { lastAttemptedChangeCount = nil }
+        // Stale content must not survive a new copy: drop the old ciphertext,
+        // keep only its non-content state marker, then re-arm.
+        if let staleCount = lastReadChangeCount {
+            previewPersistence.markDismissed(changeCount: staleCount, now: Date())
+        }
+        noteClipboardChanged(currentChangeCount: count)
     }
 
     /// PASTE-BAR-B-CODE-001：出现时优先读取密文记录，避免重复读取剪贴板。
@@ -261,6 +340,9 @@ final class PasteToolbarSession {
     }
 
     func startPreviewIfNeeded() {
+        #if DEBUG
+            guard !PasteSixProbeAccessGate.shared.isActive else { return }
+        #endif
         guard preview == .notRead, presentation == .armed, isEligible(),
             probeSwitchEnabled(), probeFullAccess()
         else { return }
@@ -296,6 +378,14 @@ final class PasteToolbarSession {
                 inquiryOpen = false
                 onPresentationChanged()
             }
+        } else if let attempted = lastAttemptedChangeCount,
+            (currentCount ?? previewReader.changeCount()) == attempted
+        {
+            // This version was already attempted (refused or timed out) and no
+            // new version has arrived: fail closed without a second read.
+            preview = .unavailable
+            inquiryOpen = false
+            onPresentationChanged()
         } else {
             startFullReadPhase(origin: monotonicNow())
         }
@@ -303,6 +393,9 @@ final class PasteToolbarSession {
 
     /// PB-013 probe 阶段：仅采样一次 changeCount（200ms 超时窗），据此走 Level 0/1/2 分支。
     private func startProbePhase() {
+        #if DEBUG
+            guard !PasteSixProbeAccessGate.shared.isActive else { return }
+        #endif
         preview = .reading
         inquiryOpen = true
         let clock = monotonicNow
@@ -372,6 +465,9 @@ final class PasteToolbarSession {
     /// `origin` 是本次出现的读取窗起点（probe 起点或无 probe 时的整读起点）：500ms 正常窗从整读
     /// 重新起算（probe 超时 fail-open 语义），10s 硬窗仍锚定 origin，保证「过期排队会话永不重读」。
     private func startFullReadPhase(origin: UInt64) {
+        #if DEBUG
+            guard !PasteSixProbeAccessGate.shared.isActive else { return }
+        #endif
         guard presentation == .armed, isEligible(), probeSwitchEnabled(), probeFullAccess() else {
             discardPreview()
             onPresentationChanged()
@@ -419,12 +515,20 @@ final class PasteToolbarSession {
                 self.activeRequestID == requestID
             else { return }
             if !permitsLate && !gate.expireNormalIfPending(deadline: normalDeadline) { return }
+            // R1: a timed-out read still counts as an attempt for this version,
+            // otherwise the next tick would restart the same full read.
+            if let version = self.previewReader.changeCount() {
+                self.lastAttemptedChangeCount = version
+            }
             self.discardPreview()
             self.onPresentationChanged()
         }
     }
 
     private func acceptRead(_ pending: PendingRead, resumed: Bool = false) {
+        #if DEBUG
+            guard !PasteSixProbeAccessGate.shared.isActive else { return }
+        #endif
         guard previewGate === pending.gate, generation == pending.generation,
             activeRequestID == pending.requestID
         else { return }
@@ -441,7 +545,15 @@ final class PasteToolbarSession {
         pending.gate.cancel()
         previewGate = nil
         preview = pending.result == .unavailable || pending.result == .denied ? .unavailable : .ready(pending.result)
-        if preview == .unavailable { inquiryOpen = false }
+        if preview == .unavailable {
+            inquiryOpen = false
+            if let before = pending.before, before == pending.after {
+                lastAttemptedChangeCount = before
+            }
+        } else {
+            lastAttemptedChangeCount = nil
+            awaitingNewVersionContent = false
+        }
         // PB-013：仅成功结果且 before==after 且非 nil 采样时更新进程内缓存；
         // .denied/.unavailable/nil 采样/超时/迟到不一致一律不缓存（nil 版本样本永不入缓存）。
         if Self.isCacheableResult(pending.result), let before = pending.before, before == pending.after {

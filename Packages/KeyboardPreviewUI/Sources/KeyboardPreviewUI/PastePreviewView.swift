@@ -102,6 +102,38 @@ final public class PastePreviewView: UIControl {
         }
     }
 
+    /// PASTE-BAR-LIVE-REFRESH-001: replace the preview text in place.
+    ///
+    /// The view identity, frame and candidate-bar slot stay untouched; only the
+    /// two labels cross-fade (0.18 s). Reduce Motion swaps the text directly.
+    /// Height never changes: both labels keep their single-line truncation and
+    /// the bar owns the height constraint.
+    public private(set) var contentRevision = 0
+    public private(set) var lastUpdateWasAnimated = false
+    /// Injectable for tests; production reads the system Reduce Motion switch.
+    public var isReduceMotionEnabled: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+
+    public func update(summary: String, isLink: Bool) {
+        let detail = isLink ? String(localized: "点按粘贴链接") : String(localized: "点按粘贴")
+        accessibilityLabel = "粘贴，\(summary)"
+        contentRevision += 1
+        guard !isReduceMotionEnabled() else {
+            lastUpdateWasAnimated = false
+            titleLabel.text = summary
+            summaryLabel.text = detail
+            return
+        }
+        lastUpdateWasAnimated = true
+        UIView.transition(
+            with: self,
+            duration: 0.18,
+            options: [.transitionCrossDissolve, .allowUserInteraction]
+        ) {
+            self.titleLabel.text = summary
+            self.summaryLabel.text = detail
+        }
+    }
+
     @objc private func closeTapped() { onClose?() }
 
     private func updateFonts() {
