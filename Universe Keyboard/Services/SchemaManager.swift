@@ -93,13 +93,17 @@ final class SchemaManager {
         "rime_deployed_signature_\(schemaID)"
     }
 
-    func switchToSchema(_ schemaID: String) {
-        guard !RimeShuangpinVariant.isDoublePinyinSchemaID(schemaID) else { return }
+    /// 切换当前方案。返回值表示「是否需要一次部署」：
+    /// - `false`：P-A 签名快路径命中，已就地完成切换，调用方不要再触发部署；
+    /// - `true`：其余情况（含同方案重选、租约排队），保持原有调用方行为。
+    @discardableResult
+    func switchToSchema(_ schemaID: String) -> Bool {
+        guard !RimeShuangpinVariant.isDoublePinyinSchemaID(schemaID) else { return true }
         guard schemeDeliveryCommitLeaseOperationID == nil else {
             enqueueSchemeMutation(.switchSchema(schemaID))
-            return
+            return true
         }
-        guard activeSchemaID != schemaID else { return }
+        guard activeSchemaID != schemaID else { return true }
         if activeSchemaID == "rime_ice", schemaID != "rime_ice" {
             applyLayoutFallbackWhenLeavingRimeIce(newSchemaID: schemaID)
         }
@@ -124,10 +128,11 @@ final class SchemaManager {
                 category: .deployment
             )
             refreshSchemaList()
-            return
+            return false
         }
         requestDeploy()
         refreshSchemaList()
+        return true
     }
 
     /// True only when the target schema has a stored signature from a previous
