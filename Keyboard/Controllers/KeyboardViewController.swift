@@ -561,13 +561,13 @@ class KeyboardViewController: UIInputViewController {
         return monitor
     }()
     var pasteToolbarSuspended = false
-#if DEBUG
-    var pasteSixProbeEntryButton: UIButton?
-    weak var pasteSixProbeEntryAnchorBar: CandidateBarView?
-    var pasteSixProbePanel: PasteSixProbePanel?
-    var pasteSixProbeIsIsolating = false
-    var pasteSixProbeKeyboardIsVisible = false
-#endif
+    #if DEBUG
+        var pasteSixProbeEntryButton: UIButton?
+        weak var pasteSixProbeEntryAnchorBar: CandidateBarView?
+        var pasteSixProbePanel: PasteSixProbePanel?
+        var pasteSixProbeIsIsolating = false
+        var pasteSixProbeKeyboardIsVisible = false
+    #endif
     lazy var pasteboardChangeObserver: any PasteboardChangeObserving = PasteboardChangeObserver()
     lazy var pasteSession: PasteToolbarSession = {
         let session = PasteToolbarSession()
