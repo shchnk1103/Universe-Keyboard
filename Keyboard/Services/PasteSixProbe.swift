@@ -1,25 +1,21 @@
 import Foundation
 import KeyboardPreviewUI
 import UIKit
+import os
 
 #if DEBUG
 /// Process-local fence that keeps the product preview reader out of the pasteboard during a probe.
-nonisolated final class PasteSixProbeAccessGate: @unchecked Sendable {
+nonisolated final class PasteSixProbeAccessGate: Sendable {
     static let shared = PasteSixProbeAccessGate()
 
-    private let lock = NSLock()
-    private var activeStorage = false
+    private let state = OSAllocatedUnfairLock(initialState: false)
 
     var isActive: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return activeStorage
+        state.withLock { $0 }
     }
 
     func setActive(_ active: Bool) {
-        lock.lock()
-        activeStorage = active
-        lock.unlock()
+        state.withLock { $0 = active }
     }
 }
 

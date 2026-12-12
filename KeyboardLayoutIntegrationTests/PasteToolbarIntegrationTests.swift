@@ -1,6 +1,7 @@
 import KeyboardCore
 import KeyboardPreviewUI
 import UIKit
+import os
 import UniformTypeIdentifiers
 import XCTest
 
@@ -437,33 +438,35 @@ nonisolated final class PasteMemoryDefaults: UserDefaults {
 }
 
 /// Version + text reader for the in-place update test (no real pasteboard).
-nonisolated final class MutableTextReader: ClipboardPreviewReading, @unchecked Sendable {
-    private let lock = NSLock()
-    private var versionStorage: Int
-    private var textStorage: String
+nonisolated final class MutableTextReader: ClipboardPreviewReading, Sendable {
+    private struct State {
+        var version: Int
+        var text: String
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State(version: 0, text: ""))
 
     init(version: Int, text: String) {
-        versionStorage = version
-        textStorage = text
+        state.withLock { snapshot in
+            snapshot.version = version
+            snapshot.text = text
+        }
     }
 
     var version: Int {
-        get { lock.lock(); defer { lock.unlock() }; return versionStorage }
-        set { lock.lock(); versionStorage = newValue; lock.unlock() }
+        get { state.withLock { $0.version } }
+        set { state.withLock { $0.version = newValue } }
     }
     var text: String {
-        get { lock.lock(); defer { lock.unlock() }; return textStorage }
-        set { lock.lock(); textStorage = newValue; lock.unlock() }
+        get { state.withLock { $0.text } }
+        set { state.withLock { $0.text = newValue } }
     }
 
     func read() -> ClipboardPreviewResult {
-        ClipboardPreviewFormatter.makeResult(text)
+        ClipboardPreviewFormatter.makeResult(state.withLock { $0.text })
     }
 
     func changeCount() -> Int? {
-        lock.lock()
-        defer { lock.unlock() }
-        return versionStorage
+        state.withLock { $0.version }
     }
 }
 

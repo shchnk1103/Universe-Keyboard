@@ -9,7 +9,7 @@ import os
 /// All tests inject the reader; nothing here touches the real pasteboard.
 nonisolated final class PastePreviewLiveRefreshTests: XCTestCase {
     /// Version + text fake. `version` is the only thing the monitor reads.
-    private final class VersionedReader: ClipboardPreviewReading, @unchecked Sendable {
+    private final class VersionedReader: ClipboardPreviewReading, Sendable {
         private struct State {
             var version: Int
             var text: String?
@@ -50,7 +50,7 @@ nonisolated final class PastePreviewLiveRefreshTests: XCTestCase {
         }
     }
 
-    private final class MemorySuppressStore: PastePreviewSuppressStoring, @unchecked Sendable {
+    private final class MemorySuppressStore: PastePreviewSuppressStoring, Sendable {
         private let value = OSAllocatedUnfairLock<Int?>(initialState: nil)
         func suppressedCount() -> Int? { value.withLock { $0 } }
         func suppress(_ changeCount: Int, reason: PastePreviewSuppressReason) {
@@ -360,7 +360,7 @@ nonisolated final class PastePreviewLiveRefreshTests: XCTestCase {
     }
 
     /// Reader whose `read()` deliberately exceeds the 500 ms normal window.
-    private final class SlowReader: ClipboardPreviewReading, @unchecked Sendable {
+    private final class SlowReader: ClipboardPreviewReading, Sendable {
         private let state: OSAllocatedUnfairLock<(version: Int, delay: TimeInterval, reads: Int)>
 
         init(version: Int, delay: TimeInterval) {
