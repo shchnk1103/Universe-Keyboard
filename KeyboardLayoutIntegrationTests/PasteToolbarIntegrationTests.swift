@@ -1,9 +1,9 @@
 import KeyboardCore
 import KeyboardPreviewUI
 import UIKit
-import os
 import UniformTypeIdentifiers
 import XCTest
+import os
 
 @testable import KeyboardCore
 
