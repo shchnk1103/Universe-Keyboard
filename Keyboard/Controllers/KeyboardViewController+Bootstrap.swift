@@ -1062,6 +1062,9 @@ extension KeyboardViewController {
     }
 
     @objc private func extensionHostWillResignActive(_ notification: Notification) {
+        #if DEBUG
+            updatePasteSixKeyboardVisibility(false)
+        #endif
         pasteToolbarSuspended = true
         pasteSession.noteHostResign()
         refreshPasteToolbar()
@@ -1091,6 +1094,9 @@ extension KeyboardViewController {
 
     @objc private func extensionHostDidBecomeActive(_ notification: Notification) {
         pasteToolbarSuspended = false
+        #if DEBUG
+            updatePasteSixKeyboardVisibility(view.window != nil)
+        #endif
         if controller != nil {
             refreshCachedSettings(source: "hostDidBecomeActive")
         }

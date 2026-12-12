@@ -524,7 +524,50 @@ class KeyboardViewController: UIInputViewController {
     lazy var typingStatisticsWriter = TypingStatisticsWriter(appGroupID: Self.appGroupID)
     var cachedPasteToolbarEnabled = false
     var pastePreviewView: PastePreviewView?
+    /// PASTE-BAR-LIVE-REFRESH-001: version-only monitor (no text reads) while
+    /// the keyboard is visible and active.
+    /// Starts/stops the monitor from the single toolbar refresh path. The first
+    /// sample of a fresh appearance reconciles the stored preview against the
+    /// current clipboard version; later samples arrive every 500 ms.
+    func updatePasteLiveRefreshMonitor() {
+        guard isViewLoaded else { return }
+        var shouldRun = isPasteToolbarEligible && view.window != nil && !isStylePreview
+        #if DEBUG
+            if PasteSixProbeAccessGate.shared.isActive { shouldRun = false }
+        #endif
+        guard shouldRun else {
+            pasteLiveRefreshMonitor.stop()
+            return
+        }
+        let wasRunning = pasteLiveRefreshMonitor.isRunning
+        pasteLiveRefreshMonitor.start()
+        if !wasRunning {
+            pasteLiveRefreshMonitor.sampleNow()
+        }
+    }
+
+    lazy var pasteLiveRefreshMonitor: PastePreviewLiveRefreshMonitor = {
+        let monitor = PastePreviewLiveRefreshMonitor()
+        monitor.onVersionChange = { [weak self] count in
+            self?.pasteSession.observeExternalChangeCount(count)
+        }
+        monitor.canRun = { [weak self] in
+            guard let self else { return false }
+            #if DEBUG
+                if PasteSixProbeAccessGate.shared.isActive { return false }
+            #endif
+            return self.isPasteToolbarEligible && self.view.window != nil && !self.isStylePreview
+        }
+        return monitor
+    }()
     var pasteToolbarSuspended = false
+    #if DEBUG
+        var pasteSixProbeEntryButton: UIButton?
+        weak var pasteSixProbeEntryAnchorBar: CandidateBarView?
+        var pasteSixProbePanel: PasteSixProbePanel?
+        var pasteSixProbeIsIsolating = false
+        var pasteSixProbeKeyboardIsVisible = false
+    #endif
     lazy var pasteboardChangeObserver: any PasteboardChangeObserving = PasteboardChangeObserver()
     lazy var pasteSession: PasteToolbarSession = {
         let session = PasteToolbarSession()
@@ -534,6 +577,11 @@ class KeyboardViewController: UIInputViewController {
         }
         // PB-013 Level 0：App Group 持久抑制存储（只存 changeCount 整数 + 原因枚举，绝无正文）。
         session.suppressStore = PastePreviewSuppressStore(defaults: sharedDefaults)
+        // PASTE-BAR-LIVE-REFRESH-001: defer re-arm while typing/composing.
+        session.hasOccupiedUI = { [weak self] in
+            guard let self else { return false }
+            return !self.controller.state.currentComposition.isEmpty
+        }
         // PASTE-BAR-B-CODE-001 K1：密文记录（ChaChaPoly + Keychain 密钥）。
         // 容器不可用时退化为 no-op，行为回到「仅内存」。
         let container = FileManager.default.containerURL(
@@ -651,6 +699,8 @@ class KeyboardViewController: UIInputViewController {
     /// 所以不要假设 deinit 会在键盘关闭时立即调用。
     /// 但一旦调用，应该释放所有资源。
     deinit {
+        // The monitor cancels its own task in deinit; UIViewController.deinit is
+        // nonisolated, so it cannot call the MainActor stop() here.
         #if DEBUG
             highFidelityExpirationTask?.cancel()
             candidateVisibilityDiagnosticsTask?.cancel()
@@ -795,6 +845,9 @@ class KeyboardViewController: UIInputViewController {
             activateRimeRuntimeAfterKeyboardPresentation()
         }
         handleKeyboardDidAppear()
+        #if DEBUG
+            updatePasteSixKeyboardVisibility(true)
+        #endif
         view.setNeedsLayout()
         // Establish host identity after presentation, before ordinary interaction.
         synchronizeAfterTextChange()
@@ -807,6 +860,9 @@ class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        #if DEBUG
+            updatePasteSixKeyboardVisibility(false)
+        #endif
         previewSignalObserver = nil
         // PERF-107-IOS17-P0-FIX-001 (P0-b): the keyboard is leaving the
         // screen. Write the bounded "appearance ended" record so the next cold
@@ -815,6 +871,7 @@ class KeyboardViewController: UIInputViewController {
         // PB-013 退出矩阵：键盘隐藏退出标点续接态（进程内存态，随隐藏清理）。
         _ = controller.clearPunctuationContinuation()
         pasteSession.discardPreview()
+        pasteLiveRefreshMonitor.stop()
         pasteToolbarSuspended = true
         refreshPasteToolbar()
         commitTrace.close(.disappear)

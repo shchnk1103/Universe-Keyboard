@@ -387,11 +387,23 @@ extension KeyboardViewController {
 
     func refreshPasteToolbar(on newBar: CandidateBarView? = nil) {
         guard controller != nil else { return }
+        // PASTE-BAR-LIVE-REFRESH-001: lifecycle + deferred re-arm share this one
+        // idempotent refresh path.
+        pasteSession.resumeDeferredExternalChangeIfIdle()
+        updatePasteLiveRefreshMonitor()
         // PB-016 PR-2: the single quick-menu entry visibility hook (r3 §4.1).
         // Runs before every early return so the number-pad shortcut-strip
         // branch still refreshes the entry.
         refreshQuickMenuEntryVisibility(on: newBar)
         let bar = newBar ?? candidateBar as? CandidateBarView
+        #if DEBUG
+            if PasteSixProbeAccessGate.shared.isActive {
+                (pastePreviewView?.superview as? CandidateBarView)?.clearPasteContent()
+                bar?.clearPasteContent()
+                pastePreviewView = nil
+                return
+            }
+        #endif
         if syncT9NumberPadShortcutStrip(on: bar) {
             pasteSession.invalidate()
             bar?.clearPasteContent()
@@ -409,6 +421,12 @@ extension KeyboardViewController {
             pasteSession.startPreviewIfNeeded()
             switch pasteSession.preview {
             case .notRead, .reading, .unavailable:
+                // PASTE-BAR-LIVE-REFRESH-001: a new version is still being read —
+                // keep the existing preview in place so the swap can cross-fade
+                // instead of clearing the bar and rebuilding.
+                if pasteSession.awaitingNewVersionContent, pastePreviewView?.superview === bar {
+                    break
+                }
                 (pastePreviewView?.superview as? CandidateBarView)?.clearPasteContent()
                 pastePreviewView = nil
             case .suppressed:
@@ -421,6 +439,14 @@ extension KeyboardViewController {
                     bar.clearPasteContent()
                     pastePreviewView = nil
                 case .text(_, let summary, let isLink), .oversized(let summary, _, let isLink):
+                    // Same instance, new content: update the labels in place.
+                    if let existing = pastePreviewView, existing.superview === bar,
+                        existing.accessibilityIdentifier == "keyboard.paste.preview"
+                    {
+                        existing.update(summary: summary, isLink: isLink)
+                        pasteSession.didInstallPreview()
+                        break
+                    }
                     if pastePreviewView?.superview !== bar {
                         if pasteSession.previewWasShown {
                             pasteSession.discardPreview()
@@ -510,6 +536,82 @@ extension KeyboardViewController {
             if pasteSession.preview == .reading { pasteSession.discardPreview() }
         }
     }
+
+    #if DEBUG
+        func installPasteSixProbeEntry(on bar: CandidateBarView) {
+            guard pasteSixProbeEntryAnchorBar !== bar else { return }
+            if pasteSixProbePanel != nil {
+                closePasteSixProbePanel()
+            }
+            pasteSixProbeEntryButton?.removeFromSuperview()
+            let entry = PasteSixProbeChrome.installEntryButton(
+                in: view,
+                beside: bar
+            ) { [weak self] in
+                self?.togglePasteSixProbePanel()
+            }
+            // PASTE-BAR-LIVE-REFRESH-001: name the binary for device runs.
+            _ = PasteSixProbeChrome.installBuildStamp(
+                in: view, beside: entry, text: "LR2")
+            pasteSixProbeEntryButton = entry
+            pasteSixProbeEntryAnchorBar = bar
+        }
+
+        private func togglePasteSixProbePanel() {
+            if pasteSixProbePanel != nil {
+                closePasteSixProbePanel()
+                return
+            }
+            guard let bar = candidateBar else { return }
+            let panel = PasteSixProbePanel { [weak self] in self?.closePasteSixProbePanel() }
+            panel.runner.isFullAccessAvailable = { [weak self] in self?.hasFullAccess == true }
+            panel.runner.isForegroundAndVisible = { [weak self] in
+                guard let self else { return false }
+                return self.pasteSixProbeKeyboardIsVisible && self.view.window != nil
+            }
+            panel.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(panel)
+            NSLayoutConstraint.activate([
+                panel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 2),
+                panel.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -42),
+                panel.topAnchor.constraint(equalTo: bar.topAnchor),
+                panel.heightAnchor.constraint(equalToConstant: 98),
+            ])
+            pasteSixProbePanel = panel
+            pasteSixProbeIsIsolating = true
+            pasteToolbarSuspended = true
+            PasteSixProbeAccessGate.shared.setActive(true)
+            pasteboardChangeObserver.stopObserving()
+            pasteSession.suspendForPasteSixProbe()
+            refreshPasteToolbar()
+        }
+
+        func closePasteSixProbePanel(resumeProduction: Bool = true) {
+            pasteSixProbePanel?.runner.stop()
+            pasteSixProbePanel?.removeFromSuperview()
+            pasteSixProbePanel = nil
+            guard pasteSixProbeIsIsolating else { return }
+            PasteSixProbeAccessGate.shared.setActive(false)
+            guard resumeProduction else { return }
+            pasteSixProbeIsIsolating = false
+            pasteToolbarSuspended = false
+            pasteSession.resumeAfterPasteSixProbe()
+            pasteboardChangeObserver.startObserving { [weak self] in
+                self?.pasteSession.noteClipboardChanged()
+                self?.refreshPasteToolbar()
+            }
+            refreshPasteToolbar()
+        }
+
+        func updatePasteSixKeyboardVisibility(_ visible: Bool) {
+            pasteSixProbeKeyboardIsVisible = visible
+            if !visible, pasteSixProbePanel != nil {
+                closePasteSixProbePanel(resumeProduction: false)
+            } else if visible, pasteSixProbeIsIsolating, pasteSixProbePanel == nil {
+                closePasteSixProbePanel(resumeProduction: true)
+            }
+        }
+    #endif
 }
 
 extension KeyboardViewController {
