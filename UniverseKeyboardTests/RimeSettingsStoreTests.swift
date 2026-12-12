@@ -1074,6 +1074,60 @@ final class RimeSettingsStoreTests: XCTestCase {
 
     /// Keep SchemaManager off the default App-Group store. Isolated deinit of
     /// `AppGroupSharedSettingsStore` still aborts some XCTest host teardowns.
+    /// RIME-PERF-107-SWITCH-SKIP-001 回归：设置页入口过去在 `SchemaManager`
+    /// 命中签名快路径后仍无条件补跑一次全量部署，导致每次切方案都多等约 11 秒。
+    func testSwitchToSchemaSkipsDeploymentWhenSignatureMatches() async {
+        let settings = StoreSharedSettingsStore(values: [
+            "rime_active_schema": "luna_pinyin",
+            "rime_deployed": true,
+            "rime_deployed_signature_rime_ice": "sig-ice",
+        ])
+        let manager = SchemaManager(
+            settings: settings,
+            sourceSelector: StoreSourceSelector(),
+            archiveDownloader: StoreArchiveDownloader(),
+            archiveInstaller: StoreArchiveInstaller(),
+            deploymentService: StoreDeploymentService(succeeded: true)
+        )
+        manager.deploymentSignatureProvider = { schemaID in
+            schemaID == "rime_ice" ? "sig-ice" : "sig-luna"
+        }
+        let store = RimeSettingsStore(
+            schemaManager: manager,
+            persistence: StubRimeSettingsPersistence()
+        )
+
+        await store.switchToSchema("rime_ice")
+
+        XCTAssertEqual(store.deploymentState, .idle, "签名命中时不应再进入部署流程")
+        XCTAssertFalse(settings.bool(forKey: "rime_needs_deploy"))
+        XCTAssertEqual(settings.string(forKey: "rime_active_schema"), "rime_ice")
+    }
+
+    /// 快路径未命中时必须保持原来的 fail-closed 行为：照旧部署。
+    func testSwitchToSchemaStillDeploysWhenSignatureMisses() async {
+        let settings = StoreSharedSettingsStore(values: [
+            "rime_active_schema": "luna_pinyin",
+            "rime_deployed": true,
+        ])
+        let manager = SchemaManager(
+            settings: settings,
+            sourceSelector: StoreSourceSelector(),
+            archiveDownloader: StoreArchiveDownloader(),
+            archiveInstaller: StoreArchiveInstaller(),
+            deploymentService: StoreDeploymentService(succeeded: true)
+        )
+        manager.deploymentSignatureProvider = { _ in "sig-ice" }
+        let store = RimeSettingsStore(
+            schemaManager: manager,
+            persistence: StubRimeSettingsPersistence()
+        )
+
+        await store.switchToSchema("rime_ice")
+
+        XCTAssertNotEqual(store.deploymentState, .idle, "未命中快路径时必须照旧部署")
+    }
+
     private func makeIsolatedStore(
         persistence: any RimeSettingsPersisting = StubRimeSettingsPersistence(),
         deploymentService: StoreDeploymentService? = nil,
