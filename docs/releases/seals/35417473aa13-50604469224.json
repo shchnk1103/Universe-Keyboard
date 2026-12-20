@@ -1,0 +1,89 @@
+{
+  "base_sha": "8221be0357eb766b1c37c86c8ce3da6646aee34c",
+  "force_full": true,
+  "generated_at": "2026-12-20T08:56:17Z",
+  "per_job": {
+    "build-release": {
+      "conclusion": "skipped",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 0
+    },
+    "classify-change": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "final-quality-gate": {
+      "conclusion": "failure",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "format-swift": {
+      "conclusion": "skipped",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 0
+    },
+    "lightweight-checks": {
+      "conclusion": "failure",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "test-app-keyboard": {
+      "conclusion": "skipped",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 0
+    },
+    "test-keyboardcore": {
+      "conclusion": "skipped",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 0
+    },
+    "test-rime-sync-keychain": {
+      "conclusion": "skipped",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 0
+    },
+    "test-rimebridge": {
+      "conclusion": "skipped",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 0
+    }
+  },
+  "reason": "run conclusion is 'failure', not 'success'; required job format-swift has steps=0 (never acquired by a Runner); rerun: gh run rerun 50604469224 --repo shchnk1103/Universe-Keyboard --job 156146709577; required job test-keyboardcore has steps=0 (never acquired by a Runner); rerun: gh run rerun 50604469224 --repo shchnk1103/Universe-Keyboard --job 156146709294; required job test-rimebridge has steps=0 (never acquired by a Runner); rerun: gh run rerun 50604469224 --repo shchnk1103/Universe-Keyboard --job 156146709536; required job test-app-keyboard has steps=0 (never acquired by a Runner); rerun: gh run rerun 50604469224 --repo shchnk1103/Universe-Keyboard --job 156146709745; required job test-rime-sync-keychain has steps=0 (never acquired by a Runner); rerun: gh run rerun 50604469224 --repo shchnk1103/Universe-Keyboard --job 156146709781; required job build-release has steps=0 (never acquired by a Runner); rerun: gh run rerun 50604469224 --repo shchnk1103/Universe-Keyboard --job 156146709556; required job lightweight-checks concluded 'failure', not 'success'; required job final-quality-gate concluded 'failure', not 'success'",
+  "repo": "shchnk1103/Universe-Keyboard",
+  "required_jobs": [
+    "format-swift",
+    "test-keyboardcore",
+    "test-rimebridge",
+    "test-app-keyboard",
+    "test-rime-sync-keychain",
+    "build-release",
+    "classify-change",
+    "lightweight-checks",
+    "final-quality-gate"
+  ],
+  "run_id": "50604469224",
+  "tag": null,
+  "tip_sha": "35417473aa136c4291aab7dcdf32f29d7864f30b",
+  "verdict": "fail",
+  "version": 1,
+  "workflow": "swift6-quality.yml"
+}
