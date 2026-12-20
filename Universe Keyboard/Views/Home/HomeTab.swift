@@ -73,7 +73,13 @@ struct HomeTab: View {
                 .padding(.horizontal, AppSpacing.screen)
                 .padding(.vertical, AppSpacing.screen)
             }
-            .background(Color(.systemGroupedBackground))
+            // 批二：节日开启时首页换纸感米白 / 深松绿底，卡片浮在其上；
+            // 关闭时保持原生分组背景，不留任何节日色。
+            .background(
+                seasonalActive
+                    ? AppSeasonalToken.color(.appBackground, scheme: colorScheme)
+                    : Color(.systemGroupedBackground)
+            )
             .navigationTitle(String(localized: "首页"))
             .onAppear {
                 model.reload()

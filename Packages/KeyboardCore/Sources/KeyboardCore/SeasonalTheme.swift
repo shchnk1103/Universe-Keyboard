@@ -113,6 +113,28 @@ public enum SeasonalTheme {
         /// 中文九宫格宽回车键板。
         case returnPlate
 
+        // MARK: 批二（XMAS-SKIN-HOOKS-181）的实色钩子
+        // 只补颜色，不改任何布局或交互；调用点一律经这些 case 取色。
+
+        /// 字母键未按压态键面。
+        case letterKeyFace
+        /// 字母键字色。
+        case letterKeyText
+        /// 空格键键面（浅深同值）。
+        case spaceKeyFace
+        /// 空格键字色（浅深同值）。
+        case spaceKeyText
+        /// 选中候选块的底色。
+        case selectedCandidateFace
+        /// 选中候选的字色。
+        case selectedCandidateText
+        /// 候选为空时 Universe 入口的着色。
+        case universeEntry
+        /// 主 App 首页底色。
+        case appBackground
+        /// 浅色态键帽 hairline 描边色（深色态不使用）。
+        case keycapHairline
+
         public func rgb(for appearance: Appearance) -> RGB8 {
             switch (self, appearance) {
             case (.red, .light): return SeasonalTheme.lightRed
@@ -125,6 +147,27 @@ public enum SeasonalTheme {
             case (.pressedHighlight, .dark): return SeasonalTheme.darkPressedHighlight
             case (.returnPlate, .light): return SeasonalTheme.returnPlate
             case (.returnPlate, .dark): return SeasonalTheme.returnPlate
+            // 批二实色：字母键
+            case (.letterKeyFace, .light): return SeasonalTheme.keycapWhite
+            case (.letterKeyFace, .dark): return SeasonalTheme.pine
+            case (.letterKeyText, .light): return SeasonalTheme.deepPine
+            case (.letterKeyText, .dark): return SeasonalTheme.cream
+            // 批二实色：空格键（浅深同值）
+            case (.spaceKeyFace, .light), (.spaceKeyFace, .dark): return SeasonalTheme.starGold
+            case (.spaceKeyText, .light), (.spaceKeyText, .dark): return SeasonalTheme.deepPine
+            // 批二实色：选中候选
+            case (.selectedCandidateFace, .light): return SeasonalTheme.deepPine
+            case (.selectedCandidateFace, .dark): return SeasonalTheme.starGold
+            case (.selectedCandidateText, .light): return SeasonalTheme.keycapWhite
+            case (.selectedCandidateText, .dark): return SeasonalTheme.deepPine
+            // 批二实色：Universe 入口
+            case (.universeEntry, .light): return SeasonalTheme.pine
+            case (.universeEntry, .dark): return SeasonalTheme.starGold
+            // 批二实色：主 App 底色
+            case (.appBackground, .light): return SeasonalTheme.cream
+            case (.appBackground, .dark): return SeasonalTheme.deepPine
+            // 浅色态键帽描边；深色态分支配不到它（调用方只走浅色分支）
+            case (.keycapHairline, .light), (.keycapHairline, .dark): return SeasonalTheme.deepPine
             }
         }
     }
@@ -142,6 +185,22 @@ public enum SeasonalTheme {
     public static let darkPressedHighlight = RGB8(red: 0x24, green: 0x57, blue: 0x3F)
     /// 九宫格宽回车板：`#C8463C`，浅深同值。
     public static let returnPlate = RGB8(red: 0xC8, green: 0x46, blue: 0x3C)
+
+    // MARK: - 批二定稿基础色（十六进制全批只在这一段出现一次）
+
+    /// 键帽白 `#FBF7EC`。
+    public static let keycapWhite = RGB8(red: 0xFB, green: 0xF7, blue: 0xEC)
+    /// 深松绿 `#1E4B37`。
+    public static let deepPine = RGB8(red: 0x1E, green: 0x4B, blue: 0x37)
+    /// 松针绿 `#2E6B4F`。
+    public static let pine = RGB8(red: 0x2E, green: 0x6B, blue: 0x4F)
+    /// 星芒金 `#F2CE85`。
+    public static let starGold = RGB8(red: 0xF2, green: 0xCE, blue: 0x85)
+    /// 纸感米白 `#F2EEE4`。
+    public static let cream = RGB8(red: 0xF2, green: 0xEE, blue: 0xE4)
+
+    /// 浅色态键帽 hairline 的不透明度；只用于浅色态的物理 1px 描边。
+    public static let keycapHairlineOpacity = 0.25
 
     /// 浓度上限（是上限，不是目标）。
     public enum Budget {

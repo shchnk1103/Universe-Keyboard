@@ -42,6 +42,18 @@ public enum KeyboardKeyStyler {
         return UIColor(red: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit, alpha: 1)
     }
 
+    /// 批二：节日「实色」钩子的唯一取色入口。
+    ///
+    /// 与批次一的叠色共用同一个开关缓存、同一条外观求值，以及同样的两条
+    /// 辅助功能回退（降低透明度 / 增强对比），因此候选格与 Universe 入口
+    /// 不需要、也不允许再读一次共享设置。关闭时返回 `nil`，调用方落回原生色。
+    public static func seasonalSolidColor(
+        _ accent: SeasonalTheme.Accent,
+        traits: UITraitCollection
+    ) -> UIColor? {
+        seasonalAccent(accent, traits: traits)
+    }
+
     /// 把节日色按 `fraction`（≤ 预算）叠到 `base` 的解析结果上，保留 base 的 alpha。
     static func tinted(_ base: UIColor, accent: SeasonalTheme.Accent, fraction: CGFloat) -> UIColor {
         guard seasonalContext.isEnabled else { return base }
@@ -99,12 +111,53 @@ public enum KeyboardKeyStyler {
 
     public static var characterKeyColor: UIColor {
         UIColor { traits in
+            // 批二：节日开启时字母键改用定稿实色（浅键帽白 / 深松针绿）。
+            if let holidayFace = seasonalSolidColor(.letterKeyFace, traits: traits) {
+                return holidayFace
+            }
             guard traits.userInterfaceStyle == .dark else { return .white }
             if #available(iOS 26.0, *) {
                 return UIColor(red: 62 / 255, green: 62 / 255, blue: 64 / 255, alpha: 1)
             }
             return UIColor(red: 86 / 255, green: 86 / 255, blue: 88 / 255, alpha: 1)
         }
+    }
+
+    /// 空格键键面。批二把 `.space` 从 `characterKeyColor` 中拆出：
+    /// 节日开启时浅深两态都是星芒金；关闭时仍回到字母键的原生键帽色，
+    /// 与拆分前完全一致。
+    public static var spaceKeyColor: UIColor {
+        UIColor { traits in
+            if let holidayFace = seasonalSolidColor(.spaceKeyFace, traits: traits) {
+                return holidayFace
+            }
+            return characterKeyColor.resolvedColor(with: traits)
+        }
+    }
+
+    /// 字母键字色：节日开启时浅深松绿 / 深米白；关闭时 `label`。
+    public static var characterKeyTitleColor: UIColor {
+        UIColor { traits in
+            seasonalSolidColor(.letterKeyText, traits: traits) ?? .label
+        }
+    }
+
+    /// 空格键字色：节日开启时浅深两态都是深松绿；关闭时 `label`。
+    public static var spaceKeyTitleColor: UIColor {
+        UIColor { traits in
+            seasonalSolidColor(.spaceKeyText, traits: traits) ?? .label
+        }
+    }
+
+    /// 浅色态键帽 hairline：深松绿 25% 不透明度的物理 1px。
+    ///
+    /// 只给浅色态返回；深色态键帽与底板的亮度差本身够分辨，再加边会糊，
+    /// 因此深色分支返回 `nil`，保留原来的分隔线描边。
+    static func keycapHairline(traits: UITraitCollection) -> (width: CGFloat, color: UIColor)? {
+        guard traits.userInterfaceStyle != .dark else { return nil }
+        guard let color = seasonalSolidColor(.keycapHairline, traits: traits) else { return nil }
+        let scale = max(traits.displayScale, 1)
+        return (1 / scale, color.withAlphaComponent(SeasonalTheme.keycapHairlineOpacity))
     }
 
     public static var functionKeyColor: UIColor {
@@ -136,8 +189,12 @@ public enum KeyboardKeyStyler {
 
     public static func background(for style: KeyVisualStyle) -> UIColor {
         switch style {
-        case .character, .space:
+        case .character:
             return characterKeyColor
+        case .space:
+            // 批二：空格独立分支。绝不能与字母键共用同一个 case，
+            // 否则节日空格会被字母键规则覆盖。
+            return spaceKeyColor
         case .function, .returnKey:
             return functionKeyColor
         case .active:
@@ -175,13 +232,18 @@ public enum KeyboardKeyStyler {
         switch style {
         case .character:
             button.backgroundColor = characterKeyColor
+            // 字色随键面一起换；关闭主题时这两个动态色会自己落回 `label`。
+            button.setTitleColor(characterKeyTitleColor, for: .normal)
+            applyKeycapHairlineIfNeeded(to: button, traits: traits)
             button.titleLabel?.font = .systemFont(
                 ofSize: metrics.characterPointSize, weight: metrics.bold ? .bold : .regular)
         case .function:
             button.backgroundColor = functionKeyColor
             button.titleLabel?.font = .systemFont(ofSize: metrics.functionPointSize, weight: .regular)
         case .space:
-            button.backgroundColor = characterKeyColor
+            button.backgroundColor = spaceKeyColor
+            button.setTitleColor(spaceKeyTitleColor, for: .normal)
+            applyKeycapHairlineIfNeeded(to: button, traits: traits)
             button.titleLabel?.font = .systemFont(ofSize: metrics.spacePointSize, weight: .regular)
         case .returnKey:
             // 只有中文九宫格宽回车键板允许 12% 节日色；26 键回车板保持原生。
@@ -200,6 +262,18 @@ public enum KeyboardKeyStyler {
             button.tintColor = .systemBackground
             button.titleLabel?.font = .systemFont(ofSize: metrics.functionPointSize, weight: .semibold)
         }
+    }
+
+    /// 浅色节日态键帽加一条物理 1px hairline。
+    ///
+    /// 不在节日浅色态时什么都不做：调用点已先写好原来的分隔线描边，
+    /// 深色态因此保持零条 hairline。
+    private static func applyKeycapHairlineIfNeeded(
+        to button: UIButton, traits: UITraitCollection
+    ) {
+        guard let hairline = keycapHairline(traits: traits) else { return }
+        button.layer.borderWidth = hairline.width
+        button.layer.borderColor = hairline.color.cgColor
     }
 
     public static func materialEffect(traits: UITraitCollection, liquidGlassEnabled: Bool) -> UIVisualEffect? {

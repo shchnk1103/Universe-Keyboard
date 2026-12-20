@@ -601,7 +601,10 @@ final public class CandidateBarView: UIView {
 
     private static var ukQuickMenuEntryTint: UIColor {
         UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .label
+            // 候选为空时露出的 Universe 入口：节日开启时浅松针绿 / 深星芒金。
+            // 开关与回退沿用键帽样式器的同一份缓存，不用红色。
+            KeyboardKeyStyler.seasonalSolidColor(.universeEntry, traits: traits)
+                ?? (traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1.0) : .label)
         }
     }
 
