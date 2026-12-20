@@ -30,33 +30,36 @@ public enum KeyboardKeyStyler {
 
     /// 节日色只叠在原生解析色上，不写死浅/深底色。
     /// 「降低透明度」退回原生；「增强对比」全部消失；两种都只会提高对比度。
-    private static func seasonalAccent(traits: UITraitCollection) -> UIColor? {
+    private static func seasonalAccent(
+        _ accent: SeasonalTheme.Accent,
+        traits: UITraitCollection
+    ) -> UIColor? {
         guard seasonalContext.isEnabled else { return nil }
         guard !UIAccessibility.isReduceTransparencyEnabled else { return nil }
         guard !UIAccessibility.isDarkerSystemColorsEnabled else { return nil }
         let appearance: SeasonalTheme.Appearance = traits.userInterfaceStyle == .dark ? .dark : .light
-        // 键盘统一用节日绿：它是装饰填充，不表达任何状态。
-        let rgb = SeasonalTheme.Accent.green.rgb(for: appearance)
+        let rgb = accent.rgb(for: appearance)
         return UIColor(red: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit, alpha: 1)
     }
 
     /// 把节日色按 `fraction`（≤ 预算）叠到 `base` 的解析结果上，保留 base 的 alpha。
-    static func tinted(_ base: UIColor, fraction: CGFloat) -> UIColor {
+    static func tinted(_ base: UIColor, accent: SeasonalTheme.Accent, fraction: CGFloat) -> UIColor {
         guard seasonalContext.isEnabled else { return base }
         return UIColor { traits in
             let resolved = base.resolvedColor(with: traits)
-            guard let accent = seasonalAccent(traits: traits) else { return resolved }
+            guard let tint = seasonalAccent(accent, traits: traits) else { return resolved }
             var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
-            var ar: CGFloat = 0, ag: CGFloat = 0, ab: CGFloat = 0, aa: CGFloat = 0
+            var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
             guard resolved.getRed(&br, green: &bg, blue: &bb, alpha: &ba),
-                accent.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
+                tint.getRed(&tr, green: &tg, blue: &tb, alpha: &ta)
             else { return resolved }
             let f = min(max(fraction, 0), 1)
+            // alpha 沿用 base 的 `ba`：底板本身是半透明蒙层，填满会盖掉下面的材质。
             return UIColor(
-                red: br * (1 - f) + ar * f,
-                green: bg * (1 - f) + ag * f,
-                blue: bb * (1 - f) + ab * f,
-                alpha: ba * (1 - f) + aa * f)
+                red: br * (1 - f) + tr * f,
+                green: bg * (1 - f) + tg * f,
+                blue: bb * (1 - f) + tb * f,
+                alpha: ba)
         }
     }
     public static var keyboardBackgroundColor: UIColor {
@@ -82,6 +85,7 @@ public enum KeyboardKeyStyler {
                     ? UIColor(red: 30 / 255, green: 30 / 255, blue: 32 / 255, alpha: 0.18)
                     : UIColor(red: 209 / 255, green: 209 / 255, blue: 214 / 255, alpha: 0.10)
             },
+            accent: .keyboardSurface,
             fraction: SeasonalTheme.Budget.keyboardSurface)
     }
 
@@ -126,6 +130,7 @@ public enum KeyboardKeyStyler {
                 }
                 return UIColor(red: 110 / 255, green: 110 / 255, blue: 114 / 255, alpha: 1)
             },
+            accent: .pressedHighlight,
             fraction: SeasonalTheme.Budget.pressedHighlight)
     }
 
@@ -182,7 +187,9 @@ public enum KeyboardKeyStyler {
             // 只有中文九宫格宽回车键板允许 12% 节日色；26 键回车板保持原生。
             if seasonalContext.isEnabled, seasonalContext.isNineKeyLayout {
                 button.backgroundColor = Self.tinted(
-                    functionKeyColor, fraction: SeasonalTheme.Budget.nineKeyReturnPlate)
+                    functionKeyColor,
+                    accent: .returnPlate,
+                    fraction: SeasonalTheme.Budget.nineKeyReturnPlate)
             } else {
                 button.backgroundColor = functionKeyColor
             }

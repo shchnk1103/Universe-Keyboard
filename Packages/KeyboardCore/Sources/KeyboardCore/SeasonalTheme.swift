@@ -102,10 +102,16 @@ public enum SeasonalTheme {
         case dark
     }
 
-    /// 设计定稿的唯二颜色（浅色/深色各一对）。
+    /// 设计定稿色值来源。`.red` / `.green` 属于主应用装饰，键盘侧只用本批新增的三个 case。
     public enum Accent: Sendable {
         case red
         case green
+        /// 键盘底板。
+        case keyboardSurface
+        /// 按压态高亮。
+        case pressedHighlight
+        /// 中文九宫格宽回车键板。
+        case returnPlate
 
         public func rgb(for appearance: Appearance) -> RGB8 {
             switch (self, appearance) {
@@ -113,6 +119,12 @@ public enum SeasonalTheme {
             case (.red, .dark): return SeasonalTheme.darkRed
             case (.green, .light): return SeasonalTheme.lightGreen
             case (.green, .dark): return SeasonalTheme.darkGreen
+            case (.keyboardSurface, .light): return SeasonalTheme.lightKeyboardSurface
+            case (.keyboardSurface, .dark): return SeasonalTheme.darkKeyboardSurface
+            case (.pressedHighlight, .light): return SeasonalTheme.lightPressedHighlight
+            case (.pressedHighlight, .dark): return SeasonalTheme.darkPressedHighlight
+            case (.returnPlate, .light): return SeasonalTheme.returnPlate
+            case (.returnPlate, .dark): return SeasonalTheme.returnPlate
             }
         }
     }
@@ -121,6 +133,15 @@ public enum SeasonalTheme {
     public static let darkRed = RGB8(red: 0xFF, green: 0x6B, blue: 0x5E)
     public static let lightGreen = RGB8(red: 0x1E, green: 0x6E, blue: 0x4B)
     public static let darkGreen = RGB8(red: 0x4C, green: 0xC3, blue: 0x8A)
+
+    /// 键盘底板：浅 `#F2EEE4` / 深 `#1E4B37`。
+    public static let lightKeyboardSurface = RGB8(red: 0xF2, green: 0xEE, blue: 0xE4)
+    public static let darkKeyboardSurface = RGB8(red: 0x1E, green: 0x4B, blue: 0x37)
+    /// 按压高亮：浅 `#E4DBC8` / 深 `#24573F`。
+    public static let lightPressedHighlight = RGB8(red: 0xE4, green: 0xDB, blue: 0xC8)
+    public static let darkPressedHighlight = RGB8(red: 0x24, green: 0x57, blue: 0x3F)
+    /// 九宫格宽回车板：`#C8463C`，浅深同值。
+    public static let returnPlate = RGB8(red: 0xC8, green: 0x46, blue: 0x3C)
 
     /// 浓度上限（是上限，不是目标）。
     public enum Budget {
@@ -132,24 +153,5 @@ public enum SeasonalTheme {
         public static let nineKeyReturnPlate = 0.12
         /// 主应用装饰填充。
         public static let appDecoration = 0.12
-    }
-
-    /// 线性混合，结果夹在 0...1。用于把节日色叠到原生解析色上。
-    public static func blend(base: RGB8, accent: RGB8, fraction: Double) -> RGB8 {
-        let f = min(max(fraction, 0), 1)
-        func mix(_ a: Int, _ b: Int) -> Int {
-            let value = Double(a) * (1 - f) + Double(b) * f
-            return Int(value.rounded().clamped(to: 0...255))
-        }
-        return RGB8(
-            red: mix(base.red, accent.red),
-            green: mix(base.green, accent.green),
-            blue: mix(base.blue, accent.blue))
-    }
-}
-
-extension Comparable {
-    fileprivate func clamped(to range: ClosedRange<Self>) -> Self {
-        min(max(self, range.lowerBound), range.upperBound)
     }
 }

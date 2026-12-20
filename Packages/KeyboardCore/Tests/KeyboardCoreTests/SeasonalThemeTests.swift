@@ -101,21 +101,4 @@ final class SeasonalThemeTests: XCTestCase {
         XCTAssertLessThanOrEqual(SeasonalTheme.Budget.pressedHighlight, 0.06)
         XCTAssertLessThanOrEqual(SeasonalTheme.Budget.nineKeyReturnPlate, 0.12)
     }
-
-    func testBlendKeepsTheBaseAtZeroAndCapsTheAccent() {
-        let base = SeasonalTheme.RGB8(red: 209, green: 209, blue: 214)
-        let accent = SeasonalTheme.lightRed
-        XCTAssertEqual(SeasonalTheme.blend(base: base, accent: accent, fraction: 0), base)
-        XCTAssertEqual(SeasonalTheme.blend(base: base, accent: accent, fraction: 1), accent)
-        // 0.06 是纯混合，夹在两端之间且不越界。
-        let six = SeasonalTheme.blend(base: base, accent: accent, fraction: 0.06)
-        XCTAssertNotEqual(six, base)
-        XCTAssertNotEqual(six, accent)
-        for value in [six.red, six.green, six.blue] {
-            XCTAssertTrue((0...255).contains(value))
-        }
-        // 超出范围会被夹住，不会越界。
-        XCTAssertEqual(SeasonalTheme.blend(base: base, accent: accent, fraction: -1), base)
-        XCTAssertEqual(SeasonalTheme.blend(base: base, accent: accent, fraction: 2), accent)
-    }
 }
