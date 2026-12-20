@@ -1,0 +1,89 @@
+{
+  "base_sha": "e400901d1826d3a69dd15f3b4205c58dcb768a75",
+  "force_full": true,
+  "generated_at": "2026-12-20T09:29:20Z",
+  "per_job": {
+    "build-release": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 12
+    },
+    "classify-change": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "final-quality-gate": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "format-swift": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 6
+    },
+    "lightweight-checks": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "test-app-keyboard": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 13
+    },
+    "test-keyboardcore": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 5
+    },
+    "test-rime-sync-keychain": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 13
+    },
+    "test-rimebridge": {
+      "conclusion": "success",
+      "present": true,
+      "required": true,
+      "status": "completed",
+      "steps": 13
+    }
+  },
+  "reason": "",
+  "repo": "shchnk1103/Universe-Keyboard",
+  "required_jobs": [
+    "format-swift",
+    "test-keyboardcore",
+    "test-rimebridge",
+    "test-app-keyboard",
+    "test-rime-sync-keychain",
+    "build-release",
+    "classify-change",
+    "lightweight-checks",
+    "final-quality-gate"
+  ],
+  "run_id": "50606185390",
+  "tag": "seal-v1.0.8-20261220",
+  "tip_sha": "f7ecb7d35e82eee7faa86ff8ffe303d27338034a",
+  "verdict": "pass",
+  "version": 1,
+  "workflow": "swift6-quality.yml"
+}
