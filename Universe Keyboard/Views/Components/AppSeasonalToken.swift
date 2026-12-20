@@ -11,9 +11,10 @@ enum AppSeasonalToken {
     }
 
     static func color(_ rgb: SeasonalTheme.RGB8) -> Color {
-        Color(.sRGB,
-              red: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit,
-              opacity: 1)
+        Color(
+            .sRGB,
+            red: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit,
+            opacity: 1)
     }
 
     /// 装饰用的节日红（首页火焰）。
