@@ -2266,22 +2266,6 @@
         }
       }
     },
-    "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The preview body is stored encrypted on this device for up to ten minutes, and is deleted when you paste, dismiss it, or the time runs out; it is not uploaded."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。"
-          }
-        }
-      }
-    },
     "九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。" : {
       "localizations" : {
         "en" : {
@@ -12577,22 +12561,6 @@
         }
       }
     },
-    "键盘停留期间你新复制的内容会自动刷新预览；" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "while the keyboard stays open, a new copy refreshes the preview automatically; "
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "键盘停留期间你新复制的内容会自动刷新预览；"
-          }
-        }
-      }
-    },
     "系统不允许 App 代替你添加键盘或打开完全访问，需要你在「设置」中完成。" : {
       "localizations" : {
         "en" : {
@@ -15339,6 +15307,22 @@
         }
       }
     },
+    "键盘停留期间你新复制的内容会自动刷新预览；" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "while the keyboard stays open, a new copy refreshes the preview automatically; "
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘停留期间你新复制的内容会自动刷新预览；"
+          }
+        }
+      }
+    },
     "键盘反馈" : {
       "localizations" : {
         "en" : {
@@ -16009,6 +15993,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "预览、联想、空格与成对符号"
+          }
+        }
+      }
+    },
+    "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The preview body is stored encrypted on this device for up to ten minutes, and is deleted when you paste, dismiss it, or the time runs out; it is not uploaded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。"
           }
         }
       }
