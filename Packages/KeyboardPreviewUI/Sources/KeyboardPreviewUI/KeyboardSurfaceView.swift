@@ -122,6 +122,10 @@ public final class KeyboardSurfaceView: UIView, UICollectionViewDataSource, UICo
     public func apply(_ snapshot: KeyboardPreviewSnapshot, environment: PreviewEnvironment) {
         self.environment = environment
         appliedSnapshot = snapshot
+        // 预览与生产共用同一套颜色解析；主题态随快照传入，关闭时与改动前完全一致。
+        KeyboardKeyStyler.seasonalContext = .init(
+            isEnabled: snapshot.seasonalThemeEnabled,
+            isNineKeyLayout: snapshot.layout == .nineKey)
         overrideUserInterfaceStyle = snapshot.interfaceStyle
         accessibilityLabel = snapshot.accessibilityLabel
         fontSnapshot = CandidateFontSnapshot(

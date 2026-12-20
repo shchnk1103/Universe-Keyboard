@@ -5,6 +5,17 @@ struct HomeTab: View {
     @Bindable var rimeStore: RimeSettingsStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// 只作为「用户拨动开关后重绘」的触发器；生效值仍由共用的三态求值决定。
+    @AppStorage(SeasonalTheme.storageKey, store: UserDefaults(suiteName: universeAppGroupID))
+    private var seasonalStored = false
+
+    /// 节日色是否生效（用户选择优先于北京时间窗口；窗口不写存储）。
+    private var seasonalActive: Bool {
+        _ = seasonalStored
+        return AppSeasonalPreference.isActive()
+    }
     @State private var model = TypingIntelligenceViewModel()
     /// One-shot staggered entrance for home cards (kept for the view lifetime).
     @State private var todayCardVisible = false
@@ -184,6 +195,20 @@ struct HomeTab: View {
         }
         .buttonStyle(AppPressableButtonStyle())
         .accessibilityHint(String(localized: "打开本地输入统计、字符构成与数据管理"))
+        .overlay(alignment: .topTrailing) {
+            if seasonalActive {
+                // Phase A：不新增图片资源，用系统雪花；每屏区域只此一个。
+                Image(systemName: "snowflake")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(
+                        AppSeasonalToken.decoration(scheme: colorScheme)
+                            .opacity(SeasonalTheme.Budget.appDecoration)
+                    )
+                    .padding(AppSpacing.row)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     // MARK: - Keyboard status
@@ -341,6 +366,12 @@ struct HomeTab: View {
         HStack(spacing: 3) {
             Image(systemName: "flame.fill")
                 .modifier(StreakFlameBounce(isActive: hasInputToday, reduceMotion: reduceMotion))
+                // 只给图标上季节色；文字保持原有 .orange / .secondary，绝不染文字。
+                .foregroundStyle(
+                    seasonalActive
+                        ? AppSeasonalToken.accent(scheme: colorScheme)
+                        : (hasInputToday ? Color.orange : Color.secondary)
+                )
             Text(displayedStreak.formatted())
                 .monospacedDigit()
                 .contentTransition(.numericText())

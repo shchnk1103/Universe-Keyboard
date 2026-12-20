@@ -49,7 +49,20 @@ extension KeyboardViewController {
         KeyboardKeyStyler.background(for: style)
     }
 
+    /// 外观刷新时解析一次节日态并注入 `KeyboardKeyStyler`；之后每次按键取样式
+    /// 只读这个缓存值，不再回读 App Group。主应用切换开关后，键盘在**下一次**
+    /// 外观刷新（reload / 出现 / 布局）生效；不承诺同帧。
+    private func refreshSeasonalKeyStyle() {
+        let snapshot = makeSettingsSnapshot(sharedDefaults)
+        let enabled = SeasonalTheme.isEnabled(
+            defaults: snapshot, at: Date())
+        KeyboardKeyStyler.seasonalContext = .init(
+            isEnabled: enabled,
+            isNineKeyLayout: cachedLayoutStyle == .nineKey)
+    }
+
     func applyKeyboardSurfaceStyle() {
+        refreshSeasonalKeyStyle()
         KeyboardSurfaceChrome.apply(
             surface: keyboardSurfaceView,
             material: keyboardSurfaceMaterialView,
