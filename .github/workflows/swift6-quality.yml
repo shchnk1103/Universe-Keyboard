@@ -191,8 +191,12 @@ jobs:
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
 
-      - name: Ensure iPhone 17 Pro simulator
-        run: bash scripts/ci/ensure_iphone_17_pro_simulator.sh
+      - name: Resolve simulator target
+        id: sim
+        run: >-
+          python3 scripts/ci/resolve_simulator_target.py
+          --github-output "$GITHUB_OUTPUT"
+          --step-summary "$GITHUB_STEP_SUMMARY"
 
       # The checked-in package binaries intentionally target iOS; test them on
       # the same simulator platform used by the host app.
@@ -205,7 +209,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "RimeBridgeTests" \
             -configuration Debug \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}' \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_VERSION=6.0 \
             SWIFT_STRICT_CONCURRENCY=complete \
@@ -253,8 +257,12 @@ jobs:
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
 
-      - name: Ensure iPhone 17 Pro simulator
-        run: bash scripts/ci/ensure_iphone_17_pro_simulator.sh
+      - name: Resolve simulator target
+        id: sim
+        run: >-
+          python3 scripts/ci/resolve_simulator_target.py
+          --github-output "$GITHUB_OUTPUT"
+          --step-summary "$GITHUB_STEP_SUMMARY"
 
       - name: Test app and keyboard contracts on iOS Simulator
         run: |
@@ -265,7 +273,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "Universe Keyboard" \
             -configuration Debug \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}' \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_VERSION=6.0 \
             SWIFT_STRICT_CONCURRENCY=complete \
@@ -313,8 +321,12 @@ jobs:
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
 
-      - name: Ensure iPhone 17 Pro simulator
-        run: bash scripts/ci/ensure_iphone_17_pro_simulator.sh
+      - name: Resolve simulator target
+        id: sim
+        run: >-
+          python3 scripts/ci/resolve_simulator_target.py
+          --github-output "$GITHUB_OUTPUT"
+          --step-summary "$GITHUB_STEP_SUMMARY"
 
       # This focused integration test needs a signed Simulator host to access
       # Keychain. An ad-hoc identity avoids requiring a team signing secret.
@@ -327,7 +339,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "Universe Keyboard" \
             -configuration Debug \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}' \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGN_IDENTITY=- \
             CODE_SIGNING_REQUIRED=NO \
@@ -378,8 +390,12 @@ jobs:
       - name: Prepare pinned RIME artifacts
         run: bash scripts/ensure_rime_vendor.sh fetch
 
-      - name: Ensure iPhone 17 Pro simulator
-        run: bash scripts/ci/ensure_iphone_17_pro_simulator.sh
+      - name: Resolve simulator target
+        id: sim
+        run: >-
+          python3 scripts/ci/resolve_simulator_target.py
+          --github-output "$GITHUB_OUTPUT"
+          --step-summary "$GITHUB_STEP_SUMMARY"
 
       - name: Build Swift 6 app and keyboard extension for release
         run: |
@@ -389,7 +405,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -scheme "Universe Keyboard" \
             -configuration Release \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}' \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_VERSION=6.0 \
             SWIFT_STRICT_CONCURRENCY=complete \
