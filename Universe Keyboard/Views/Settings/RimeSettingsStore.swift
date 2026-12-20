@@ -588,7 +588,9 @@ final class RimeSettingsStore {
     }
 
     func switchToSchema(_ schemaID: String) async {
-        schemaManager.switchToSchema(schemaID)
+        // #623 P-A：签名快路径已就地完成切换时不要再强制全量部署，
+        // 否则每次切方案都会白跑一遍 ~11 秒的部署（RIME-PERF-107-SWITCH-SKIP-001）。
+        guard schemaManager.switchToSchema(schemaID) else { return }
         await triggerDeployment()
     }
     func acceptLicense() { acceptLicense(for: "rime_ice") }
