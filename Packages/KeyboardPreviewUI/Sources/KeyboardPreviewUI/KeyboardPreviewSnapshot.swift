@@ -16,6 +16,8 @@ public struct KeyboardPreviewSnapshot: Equatable {
     public var needsInputModeSwitchKey: Bool
     public var metrics: KeyboardKeyMetrics
     public var accessibilityLabel: String
+    /// XMAS-SKIN-IMPL-177：预览是否渲染节日色（只影响允许的三处）。
+    public var seasonalThemeEnabled: Bool
 
     public init(
         layout: KeyboardLayoutStyle,
@@ -29,7 +31,8 @@ public struct KeyboardPreviewSnapshot: Equatable {
         paths: [String],
         metrics: KeyboardKeyMetrics,
         accessibilityLabel: String,
-        needsInputModeSwitchKey: Bool = false
+        needsInputModeSwitchKey: Bool = false,
+        seasonalThemeEnabled: Bool = false
     ) {
         self.layout = layout
         self.rowHeight = rowHeight
@@ -43,6 +46,7 @@ public struct KeyboardPreviewSnapshot: Equatable {
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
         self.metrics = metrics
         self.accessibilityLabel = accessibilityLabel
+        self.seasonalThemeEnabled = seasonalThemeEnabled
     }
 
     public static let sampleComposition = "ni hao"

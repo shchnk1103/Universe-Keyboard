@@ -17,6 +17,19 @@ struct AppearanceSettingsView: View {
     @AppStorage(AppAppearance.storageKey, store: AppAppearance.storage)
     private var appearanceRawValue = AppAppearance.system.rawValue
 
+    /// 开关展示的是**生效值**（用户选择优先于节日窗口），不是存储原值：
+    /// 没有用户选择且在窗口内时显示为开，但存储仍为空，窗口规则从不写存储。
+    @State private var seasonalThemeOn = false
+    private var seasonalThemeBinding: Binding<Bool> {
+        Binding(
+            get: { seasonalThemeOn },
+            set: { newValue in
+                seasonalThemeOn = newValue
+                // 只有用户手动操作才写入 App Group；主应用立刻生效。
+                AppSeasonalPreference.store(newValue)
+            })
+    }
+
     private var appearance: AppAppearance {
         AppAppearance(rawValue: appearanceRawValue) ?? .system
     }
@@ -72,7 +85,18 @@ struct AppearanceSettingsView: View {
                 Text(String(localized: "按钮与选中状态采用随外观切换的黑白高对比样式。"))
             }
 
+            Section {
+                Toggle(isOn: seasonalThemeBinding) {
+                    Text(String(localized: "节日主题"))
+                        .foregroundStyle(.primary)
+                }
+            } header: {
+                Text(String(localized: "节日外观"))
+            } footer: {
+                Text(String(localized: "仅影响装饰色彩，不影响键盘布局与文字。"))
+            }
         }
+        .onAppear { seasonalThemeOn = AppSeasonalPreference.isActive() }
         .navigationTitle(DisplayAppearanceCopy.navigationTitle)
         .tint(.primary)
     }
