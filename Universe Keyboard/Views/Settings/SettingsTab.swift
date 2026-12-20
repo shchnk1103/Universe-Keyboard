@@ -391,8 +391,9 @@ struct TypingHabitsSettingsView: View {
                     SettingsGroup(
                         title: SettingsRootLayout.typingHabits.title,
                         footer: String(localized: "布局、反馈、删除键和纠错都只影响本机打字习惯，可以随时改回来。这些不是人工智能功能。")
-                            + String(localized: "粘贴需要系统完全访问。开关和完全访问都开启时，键盘只在你点按「点按粘贴」时读取一次剪贴板，")
-                            + String(localized: "之后同一内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。")
+                            + String(localized: "粘贴需要系统完全访问。开关和完全访问都开启时，键盘出现时会自动读取一次剪贴板，")
+                            + String(localized: "键盘停留期间你新复制的内容会自动刷新预览；")
+                            + String(localized: "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。")
                             + String(localized: "未开启时键盘不显示粘贴条，打字不受影响。")
                     ) {
                         ForEach(SettingsRootLayout.typingHabitsPageToggles, id: \.title) { entry in

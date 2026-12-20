@@ -99,18 +99,18 @@
         }
       }
     },
-    "「显示剪贴板预览」和完全访问都开启时，键盘每次出现最多读取一次剪贴板文字，用于预览和粘贴；内容只在内存里，不保存、不上传，也不进入词库或输入洞察。任一项未开启时不读取，也不显示粘贴条，打字仍可用。" : {
+    "「显示剪贴板预览」和完全访问都开启时，键盘出现时会自动读取一次剪贴板文字，用于预览和粘贴；键盘停留期间新复制的内容会自动刷新预览。预览正文加密保存在本机，最多十分钟，粘贴、关闭或超时即删除；不上传，也不进入词库或输入洞察。任一项未开启时不读取，也不显示粘贴条，打字仍可用。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When “Show clipboard preview” and Full Access are both on, the keyboard reads the clipboard at most once per appearance for preview and pasting. The content stays in memory: it is not saved, uploaded, added to the dictionary, or used for typing insights. If either setting is off, the keyboard does not read the clipboard and shows no paste bar; typing still works."
+            "value" : "When “Show clipboard preview” and Full Access are both on, the keyboard reads the clipboard automatically once when it appears, for preview and pasting; while the keyboard stays open, a new copy refreshes the preview automatically. The preview body is stored encrypted on this device for up to ten minutes and is deleted when you paste, dismiss it, or the time runs out; it is not uploaded and does not enter the dictionary or typing insights. If either setting is off, the keyboard does not read the clipboard and shows no paste bar; typing still works."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「显示剪贴板预览」和完全访问都开启时，键盘每次出现最多读取一次剪贴板文字，用于预览和粘贴；内容只在内存里，不保存、不上传，也不进入词库或输入洞察。任一项未开启时不读取，也不显示粘贴条，打字仍可用。"
+            "value" : "「显示剪贴板预览」和完全访问都开启时，键盘出现时会自动读取一次剪贴板文字，用于预览和粘贴；键盘停留期间新复制的内容会自动刷新预览。预览正文加密保存在本机，最多十分钟，粘贴、关闭或超时即删除；不上传，也不进入词库或输入洞察。任一项未开启时不读取，也不显示粘贴条，打字仍可用。"
           }
         }
       }
@@ -2266,8 +2266,21 @@
         }
       }
     },
-    "之后同一内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。" : {
-
+    "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The preview body is stored encrypted on this device for up to ten minutes, and is deleted when you paste, dismiss it, or the time runs out; it is not uploaded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览内容由本机加密保存最多十分钟，粘贴、关闭或超时即删除，不上传。"
+          }
+        }
+      }
     },
     "九宫格中文使用下方已安装的九键方案。目标已就绪时只切换九键绑定；未就绪时走启用流程。失败时保持全键盘。" : {
       "localizations" : {
@@ -9818,7 +9831,20 @@
       }
     },
     "未开启时键盘不显示粘贴条，打字不受影响。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it is not enabled the keyboard shows no paste strip, and typing is unaffected."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未开启时键盘不显示粘贴条，打字不受影响。"
+          }
+        }
+      }
     },
     "未找到 t9.schema.yaml" : {
       "localizations" : {
@@ -12535,8 +12561,37 @@
         }
       }
     },
-    "粘贴需要系统完全访问。开关和完全访问都开启时，键盘只在你点按「点按粘贴」时读取一次剪贴板，" : {
-
+    "粘贴需要系统完全访问。开关和完全访问都开启时，键盘出现时会自动读取一次剪贴板，" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasting needs system Full Access. When both this switch and Full Access are on, the keyboard reads the clipboard automatically once when it appears, "
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴需要系统完全访问。开关和完全访问都开启时，键盘出现时会自动读取一次剪贴板，"
+          }
+        }
+      }
+    },
+    "键盘停留期间你新复制的内容会自动刷新预览；" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "while the keyboard stays open, a new copy refreshes the preview automatically; "
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘停留期间你新复制的内容会自动刷新预览；"
+          }
+        }
+      }
     },
     "系统不允许 App 代替你添加键盘或打开完全访问，需要你在「设置」中完成。" : {
       "localizations" : {
