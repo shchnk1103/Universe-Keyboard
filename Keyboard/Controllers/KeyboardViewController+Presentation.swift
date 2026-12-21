@@ -62,6 +62,20 @@ extension KeyboardViewController {
             rootStack.bottomAnchor.constraint(
                 equalTo: keyboardSurfaceView.bottomAnchor, constant: -keyboardContentBottomInset),
         ])
+        let snowFallView = KeyboardSnowFallView()
+        snowFallView.tag = 98_241
+        snowFallView.translatesAutoresizingMaskIntoConstraints = false
+        keyboardSurfaceView.addSubview(snowFallView)
+        NSLayoutConstraint.activate([
+            snowFallView.leadingAnchor.constraint(equalTo: keyboardSurfaceView.leadingAnchor),
+            snowFallView.trailingAnchor.constraint(equalTo: keyboardSurfaceView.trailingAnchor),
+            snowFallView.topAnchor.constraint(equalTo: keyboardSurfaceView.topAnchor),
+            snowFallView.bottomAnchor.constraint(equalTo: keyboardSurfaceView.bottomAnchor),
+        ])
+        snowFallView.update(
+            isSeasonalActive: KeyboardKeyStyler.seasonalContext.isEnabled,
+            traits: traitCollection
+        )
         #if DEBUG && T9_P3_D1_LIFECYCLE_HARNESS
             p3d1InstallLifecycleAccessibilityElementIfNeeded()
         #endif

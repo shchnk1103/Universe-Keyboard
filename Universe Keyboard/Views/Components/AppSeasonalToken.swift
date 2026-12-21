@@ -26,6 +26,19 @@ enum AppSeasonalToken {
     static func decoration(scheme: ColorScheme) -> Color {
         color(.green, scheme: scheme)
     }
+
+    // MARK: - v4 批次：主 App 语义色
+
+    /// 开关、选中态、链接等控件强调色：浅松针绿 / 深星芒金（红只留给执行位）。
+    static func controlTint(scheme: ColorScheme) -> Color {
+        color(scheme == .dark ? SeasonalTheme.starGold : SeasonalTheme.pine)
+    }
+
+    /// 执行类按钮与徽章的圣诞红。
+    static let actionRed: Color = color(SeasonalTheme.actionRed)
+
+    /// 红底上的字色（纯白）。
+    static let onRed: Color = AppSeasonalToken.color(SeasonalTheme.onRed)
 }
 
 /// 主应用侧的开关求值：窗口只读，不写存储。
@@ -34,9 +47,9 @@ enum AppSeasonalPreference {
         UserDefaults(suiteName: universeAppGroupID)
     }
 
-    /// 当前是否应显示节日色（用户手动选择优先于窗口）。
+    /// 当前是否应显示节日色：窗口是唯一闸门；DEBUG 构建可被预览开关强制打开。
     static func isActive(at date: Date = .now) -> Bool {
-        SeasonalTheme.isEnabled(stored: SeasonalTheme.choice(from: defaults), at: date)
+        SeasonalTheme.isActive(defaults: defaults, at: date)
     }
 
     /// 浮动开关只保存显式布尔；窗口本身从不写存储。

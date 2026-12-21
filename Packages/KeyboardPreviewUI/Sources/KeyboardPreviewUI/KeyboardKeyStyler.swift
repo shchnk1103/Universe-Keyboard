@@ -76,7 +76,12 @@ public enum KeyboardKeyStyler {
     }
     public static var keyboardBackgroundColor: UIColor {
         UIColor { traits in
-            traits.userInterfaceStyle == .dark
+            // 批三：节日开启时键盘底板走 v4 实色（浅 纸感米白 / 深 深松绿），
+            // 关闭或无障碍回退时仍是原来的系统灰。
+            if let holiday = seasonalSolidColor(.keyboardSurface, traits: traits) {
+                return holiday
+            }
+            return traits.userInterfaceStyle == .dark
                 ? UIColor(red: 30 / 255, green: 30 / 255, blue: 32 / 255, alpha: 1)
                 : UIColor(red: 209 / 255, green: 209 / 255, blue: 214 / 255, alpha: 1)
         }
@@ -162,6 +167,10 @@ public enum KeyboardKeyStyler {
 
     public static var functionKeyColor: UIColor {
         UIColor { traits in
+            // 批三：功能键（123 / 中 / 表情 / ⌫ / ^_^ / shift）浅 EDE7D8 / 深 26573F。
+            if let holiday = seasonalSolidColor(.functionKeyFace, traits: traits) {
+                return holiday
+            }
             guard traits.userInterfaceStyle == .dark else {
                 return UIColor(red: 174 / 255, green: 174 / 255, blue: 178 / 255, alpha: 1)
             }
@@ -169,6 +178,28 @@ public enum KeyboardKeyStyler {
                 return UIColor(red: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1)
             }
             return UIColor(red: 46 / 255, green: 46 / 255, blue: 48 / 255, alpha: 1)
+        }
+    }
+
+    /// 功能键字色：节日开启时浅松针绿 / 深星芒金；关闭时 `label`。
+    public static var functionKeyTitleColor: UIColor {
+        UIColor { traits in
+            seasonalSolidColor(.functionKeyText, traits: traits) ?? .label
+        }
+    }
+
+    /// 回车键键面：节日开启时两布局、深浅统一为圣诞红；关闭时回落功能键色。
+    public static var returnKeyColor: UIColor {
+        UIColor { traits in
+            seasonalSolidColor(.returnKeyFace, traits: traits)
+                ?? functionKeyColor.resolvedColor(with: traits)
+        }
+    }
+
+    /// 回车键字色：节日开启时红底纯白；关闭时 `label`。
+    public static var returnKeyTitleColor: UIColor {
+        UIColor { traits in
+            seasonalSolidColor(.returnKeyText, traits: traits) ?? .label
         }
     }
 
@@ -196,7 +227,9 @@ public enum KeyboardKeyStyler {
             // 否则节日空格会被字母键规则覆盖。
             return spaceKeyColor
         case .function, .returnKey:
-            return functionKeyColor
+            // v4：回车是「执行」，两布局都要红；批一那处 12% 叠色只作用于九宫格，
+            // 这里改成实色后 26 键与九宫格共用同一套颜色。
+            return style == .returnKey ? returnKeyColor : functionKeyColor
         case .active:
             return .label
         }
@@ -227,7 +260,9 @@ public enum KeyboardKeyStyler {
         button.layer.shadowOffset = CGSize(width: 0, height: 1)
         applyIOS18DarkFunctionKeyEdgeIfNeeded(style, to: button, traits: traits)
         button.setTitleColor(.label, for: .normal)
-        button.tintColor = .label
+        // 模板图标（⌫ / ⇧ / ☺ / ⏎ / 🌐）走的是 `tintColor`，不吃 `titleColor`。
+        // 两处必须同时换，否则键面已经是节日色、图标还留在系统黑。
+        button.tintColor = titleColor(for: style)
 
         switch style {
         case .character:
@@ -239,6 +274,7 @@ public enum KeyboardKeyStyler {
                 ofSize: metrics.characterPointSize, weight: metrics.bold ? .bold : .regular)
         case .function:
             button.backgroundColor = functionKeyColor
+            button.setTitleColor(functionKeyTitleColor, for: .normal)
             button.titleLabel?.font = .systemFont(ofSize: metrics.functionPointSize, weight: .regular)
         case .space:
             button.backgroundColor = spaceKeyColor
@@ -246,21 +282,39 @@ public enum KeyboardKeyStyler {
             applyKeycapHairlineIfNeeded(to: button, traits: traits)
             button.titleLabel?.font = .systemFont(ofSize: metrics.spacePointSize, weight: .regular)
         case .returnKey:
-            // 只有中文九宫格宽回车键板允许 12% 节日色；26 键回车板保持原生。
-            if seasonalContext.isEnabled, seasonalContext.isNineKeyLayout {
-                button.backgroundColor = Self.tinted(
-                    functionKeyColor,
-                    accent: .returnPlate,
-                    fraction: SeasonalTheme.Budget.nineKeyReturnPlate)
-            } else {
-                button.backgroundColor = functionKeyColor
-            }
+            button.backgroundColor = returnKeyColor
+            button.setTitleColor(returnKeyTitleColor, for: .normal)
             button.titleLabel?.font = .systemFont(ofSize: metrics.functionPointSize, weight: .regular)
         case .active:
-            button.backgroundColor = .label
-            button.setTitleColor(.systemBackground, for: .normal)
-            button.tintColor = .systemBackground
+            if KeyboardKeyStyler.seasonalContext.isEnabled {
+                let face = seasonalSolidColor(.selectedCandidateFace, traits: traits) ?? .label
+                let text = seasonalSolidColor(.selectedCandidateText, traits: traits) ?? .systemBackground
+                button.backgroundColor = face
+                button.setTitleColor(text, for: .normal)
+                button.tintColor = text
+            } else {
+                button.backgroundColor = .label
+                button.setTitleColor(.systemBackground, for: .normal)
+                button.tintColor = .systemBackground
+            }
             button.titleLabel?.font = .systemFont(ofSize: metrics.functionPointSize, weight: .semibold)
+        }
+        if let keyButton = button as? KeyboardKeyButton {
+            keyButton.updateSnowCap(now: CACurrentMediaTime())
+        }
+    }
+
+    /// 每种键面「该用什么字色」的单一出处。
+    ///
+    /// 文字标题与模板图标共用它：调用方（键工厂、行构建、状态刷新）
+    /// 需要在样式应用之后重设 tint 时，也必须从这里取，不能写死 `.label`。
+    public static func titleColor(for style: KeyVisualStyle) -> UIColor {
+        switch style {
+        case .character: return characterKeyTitleColor
+        case .space: return spaceKeyTitleColor
+        case .function: return functionKeyTitleColor
+        case .returnKey: return returnKeyTitleColor
+        case .active: return .systemBackground
         }
     }
 
@@ -277,6 +331,8 @@ public enum KeyboardKeyStyler {
     }
 
     public static func materialEffect(traits: UITraitCollection, liquidGlassEnabled: Bool) -> UIVisualEffect? {
+        // 节日实色底不允许叠材质：材质会把下面的 App 内容透上来，米白/深松绿就脏了。
+        guard !KeyboardKeyStyler.seasonalContext.isEnabled else { return nil }
         guard liquidGlassEnabled, !UIAccessibility.isReduceTransparencyEnabled else { return nil }
         if #available(iOS 26.0, *) {
             let effect = UIGlassEffect(style: .regular)
@@ -317,6 +373,8 @@ public enum KeyboardSurfaceChrome {
         } else {
             material.effect = nil
             material.isHidden = true
+            // Scheme A: keep the extension surface transparent so it blends seamlessly
+            // with the system keyboard sheet and bottom globe/dictation chrome.
             fill.backgroundColor = .clear
         }
         highlight.backgroundColor = .clear

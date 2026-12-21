@@ -132,10 +132,10 @@ struct Universe_KeyboardApp: App {
                     if ProcessInfo.processInfo.environment["T9_S6A_EVIDENCE_VIEW"] == "1" {
                         T9DevicePreflightEvidenceView()
                     } else {
-                        ContentView()
+                        seasonalRoot
                     }
                 #else
-                    ContentView()
+                    seasonalRoot
                 #endif
             }
             .onAppear { DiagnosticsAppLifecycle.apply(scenePhase) }
@@ -146,7 +146,20 @@ struct Universe_KeyboardApp: App {
         .onChange(of: scenePhase) { _, phase in
             DiagnosticsAppLifecycle.apply(phase)
             guard phase == .active else { return }
+            // 回到前台重算节日窗口：跨过 12-22 / 12-28 边界时不需要重启。
+            AppSeasonalState.shared.refresh()
             prepareDiagnosticsJournalRoot()
         }
+    }
+
+    /// 节日飘雪层：挂在根视图上，TabView 切页不会重建；不拦截点击。
+    private var seasonalRoot: some View {
+        ContentView()
+            .overlay {
+                SeasonalTabBarSnowOverlay()
+            }
+            .overlay {
+                SeasonalSnowOverlay()
+            }
     }
 }

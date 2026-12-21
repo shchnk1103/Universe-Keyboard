@@ -7,14 +7,17 @@
 //  the white on-track created by `.tint(.primary)`.
 //
 
+import KeyboardCore
 import SwiftUI
 import UIKit
 
 /// Contrast pair for every main-App switch (`PD-APP-SWITCH-CONTRAST-001`).
 enum AppSwitchChrome: Sendable {
-    /// On-track follows label: black in light, white in dark.
-    nonisolated static func onTintColor() -> UIColor {
-        .label
+    /// 开关轨道：原生为 label（浅色黑 / 深色白）；节日开启时浅松针绿 / 深星芒金。
+    @MainActor static func onTintColor(isDark: Bool) -> UIColor {
+        guard AppSeasonalState.shared.isActive else { return .label }
+        let rgb = isDark ? SeasonalTheme.starGold : SeasonalTheme.pine
+        return UIColor(red: rgb.redUnit, green: rgb.greenUnit, blue: rgb.blueUnit, alpha: 1)
     }
 
     /// Thumb stays white except dark-on, where it is black against the white track.
@@ -57,7 +60,7 @@ struct AppSwitch: UIViewRepresentable {
     }
 
     private func applyChrome(_ uiView: UISwitch, isDark: Bool) {
-        uiView.onTintColor = AppSwitchChrome.onTintColor()
+        uiView.onTintColor = AppSwitchChrome.onTintColor(isDark: isDark)
         uiView.thumbTintColor = AppSwitchChrome.thumbTintColor(
             isOn: uiView.isOn,
             isDark: isDark
@@ -73,7 +76,8 @@ struct AppSwitch: UIViewRepresentable {
 
         @objc func valueChanged(_ sender: UISwitch) {
             isOn.wrappedValue = sender.isOn
-            sender.onTintColor = AppSwitchChrome.onTintColor()
+            sender.onTintColor = AppSwitchChrome.onTintColor(
+                isDark: sender.traitCollection.userInterfaceStyle == .dark)
             sender.thumbTintColor = AppSwitchChrome.thumbTintColor(
                 isOn: sender.isOn,
                 isDark: sender.traitCollection.userInterfaceStyle == .dark

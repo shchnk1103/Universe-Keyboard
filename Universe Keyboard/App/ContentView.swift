@@ -47,6 +47,9 @@ struct ContentView: View {
     @State private var showOperationToast = false
     @State private var toastDismissTask: Task<Void, Never>?
     @State private var deploymentToastOperationActive = false
+    /// v4：根视图的强调色在节日绿/金与原生黑白之间切换。
+    @Environment(\.colorScheme) private var colorSchemeReader
+    private var seasonal: AppSeasonalState { .shared }
 
     #if DEBUG
         private var isRimeSyncUITestFixture: Bool {
@@ -113,7 +116,15 @@ struct ContentView: View {
         let anchored = TabView(selection: $selectedTab) {
             HomeTab(rimeStore: rimeSettingsStore)
                 .tabItem {
-                    Label("首页", systemImage: "house")
+                    if seasonal.isActive {
+                        Label {
+                            Text("首页")
+                        } icon: {
+                            Image(uiImage: SeasonalTabIcons.treeImage(isDark: colorSchemeReader == .dark))
+                        }
+                    } else {
+                        Label("首页", systemImage: "house")
+                    }
                 }
                 .tag(MainTab.home)
             SettingsTab(
@@ -124,7 +135,15 @@ struct ContentView: View {
                 onOpenActivationGuide: { presentActivationGuide() }
             )
             .tabItem {
-                Label("设置", systemImage: "gearshape")
+                if seasonal.isActive {
+                    Label {
+                        Text("设置")
+                    } icon: {
+                        Image(uiImage: SeasonalTabIcons.bellImage(isDark: colorSchemeReader == .dark))
+                    }
+                } else {
+                    Label("设置", systemImage: "gearshape")
+                }
             }
             .tag(MainTab.settings)
             // Always last (far right).
@@ -135,11 +154,19 @@ struct ContentView: View {
                 onOpenActivationGuide: { presentActivationGuide() }
             )
             .tabItem {
-                Label("搜索", systemImage: "magnifyingglass")
+                if seasonal.isActive {
+                    Label {
+                        Text("搜索")
+                    } icon: {
+                        Image(uiImage: SeasonalTabIcons.searchCandyCaneImage())
+                    }
+                } else {
+                    Label("搜索", systemImage: "magnifyingglass")
+                }
             }
             .tag(MainTab.search)
         }
-        .tint(.primary)
+        .tint(seasonal.isActive ? AppSeasonalToken.controlTint(scheme: colorSchemeReader) : .primary)
         .toggleStyle(.appSwitch)
         .preferredColorScheme(
             AppAppearance(rawValue: appearanceRawValue)?.colorScheme

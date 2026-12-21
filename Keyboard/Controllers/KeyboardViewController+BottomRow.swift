@@ -24,7 +24,8 @@ extension KeyboardViewController {
         // to move to the next keyboard, so this uses `handleInputModeList(from:with:)` directly.
         nextKeyboardButton = makeChromeKeyButton(
             .globe, action: #selector(handleInputModeList(from:with:)))
-        nextKeyboardButton.tintColor = .label
+        // 地球键是模板图标：tint 要跟功能键字色，节日态才不会留一个黑图标。
+        nextKeyboardButton.tintColor = KeyboardKeyStyler.titleColor(for: .function)
 
         let pageSwitchButton: UIButton
         if pageSwitchTitle == "😊" {
@@ -107,7 +108,7 @@ extension KeyboardViewController {
             .lettersPage(languageTitle), action: #selector(switchToLettersPage(_:)))
         let emojiButton = makeChromeKeyButton(
             .emojiSwitch, action: #selector(switchToEmojiPage(_:)))
-        emojiButton.tintColor = .label
+        emojiButton.tintColor = KeyboardKeyStyler.titleColor(for: .function)
         let spaceButton = makeChromeKeyButton(
             .space("space"), action: #selector(insertSpace(_:)))
         returnButton = makeChromeKeyButton(.returnKey, action: #selector(insertReturn(_:)))

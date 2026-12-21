@@ -15,7 +15,8 @@ extension KeyboardViewController {
             horizontalSpacing: keyHorizontalSpacing,
             verticalSpacing: keySpacing,
             groupSpacing: keyboardGroupSpacing,
-            liquidGlassEnabled: cachedLiquidGlassMaterialEnabled && !UIAccessibility.isReduceTransparencyEnabled
+            // 与 `isExperimentalLiquidGlassMaterialEnabled` 同源：节日实色底不叠材质。
+            liquidGlassEnabled: isExperimentalLiquidGlassMaterialEnabled
         )
     }
 
@@ -26,6 +27,8 @@ extension KeyboardViewController {
 
     var isExperimentalLiquidGlassMaterialEnabled: Bool {
         guard !UIAccessibility.isReduceTransparencyEnabled else { return false }
+        // 节日皮肤要的是 v4 的实色底板；材质会把宿主 App 内容透上来，直接关掉。
+        guard !KeyboardKeyStyler.seasonalContext.isEnabled else { return false }
         return cachedLiquidGlassMaterialEnabled
     }
 
@@ -54,8 +57,8 @@ extension KeyboardViewController {
     /// 外观刷新（reload / 出现 / 布局）生效；不承诺同帧。
     private func refreshSeasonalKeyStyle() {
         let snapshot = makeSettingsSnapshot(sharedDefaults)
-        let enabled = SeasonalTheme.isEnabled(
-            defaults: snapshot, at: Date())
+        // 窗口是唯一闸门；DEBUG 构建还会读预览开关（Release 恒为 false）。
+        let enabled = SeasonalTheme.isActive(defaults: snapshot, at: Date())
         KeyboardKeyStyler.seasonalContext = .init(
             isEnabled: enabled,
             isNineKeyLayout: cachedLayoutStyle == .nineKey)
@@ -71,5 +74,13 @@ extension KeyboardViewController {
             traits: traitCollection,
             liquidGlassEnabled: isExperimentalLiquidGlassMaterialEnabled
         )
+        if let snowFallView = keyboardSurfaceView?.viewWithTag(98_241) as? KeyboardSnowFallView {
+            keyboardSurfaceView.bringSubviewToFront(snowFallView)
+            snowFallView.update(
+                isSeasonalActive: KeyboardKeyStyler.seasonalContext.isEnabled,
+                traits: traitCollection
+            )
+        }
+        KeyboardSnowAccumulationController.shared.refreshTimerState()
     }
 }

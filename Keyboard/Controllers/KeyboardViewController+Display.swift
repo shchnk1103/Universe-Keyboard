@@ -160,10 +160,14 @@ extension KeyboardViewController {
         case .off:
             applyKeyStyle(.function, to: shiftButton)
         case .singleUse, .capsLock:
-            // Bright character-key plate; symbol differentiates the two active states.
-            applyKeyStyle(.character, to: shiftButton)
-            shiftButton.setTitleColor(.label, for: .normal)
-            shiftButton.tintColor = .label
+            if KeyboardKeyStyler.seasonalContext.isEnabled {
+                applyKeyStyle(.active, to: shiftButton)
+            } else {
+                // Bright character-key plate; symbol differentiates the two active states.
+                applyKeyStyle(.character, to: shiftButton)
+                shiftButton.setTitleColor(KeyboardKeyStyler.titleColor(for: .character), for: .normal)
+                shiftButton.tintColor = KeyboardKeyStyler.titleColor(for: .character)
+            }
         }
         // Apply the symbol last so style helpers cannot leave a leftover title.
         applyFunctionKeySymbol(
@@ -189,9 +193,17 @@ extension KeyboardViewController {
     func updateReturnKeyAppearance() {
         guard let returnButton else { return }
 
-        // Visual: system-style return glyph (not host action text like "send").
+        // Visual: festive gold bell when seasonal theme is active; otherwise system return glyph.
         // Semantic action remains insertReturn; VoiceOver uses returnKeyType labels.
-        applyFunctionKeySymbol("return", to: returnButton)
+        if KeyboardKeyStyler.seasonalContext.isEnabled {
+            returnButton.setTitle(nil, for: .normal)
+            returnButton.setAttributedTitle(nil, for: .normal)
+            returnButton.setPreferredSymbolConfiguration(nil, forImageIn: .normal)
+            returnButton.setImage(KeyboardSeasonalMotifs.returnBellImage(), for: .normal)
+            KeyboardSeasonalAnimations.activeReturnButton = returnButton
+        } else {
+            applyFunctionKeySymbol("return", to: returnButton)
+        }
         returnButton.accessibilityLabel = returnKeyAccessibilityLabel(for: returnKeyTitle)
         returnButton.accessibilityHint = String(localized: "执行\(returnKeyAccessibilityLabel(for: returnKeyTitle))。")
 
@@ -218,11 +230,12 @@ extension KeyboardViewController {
             } else {
                 // 无文本时的灰色状态
                 applyKeyStyle(.returnKey, to: returnButton)
-                returnButton.tintColor = .label
+                returnButton.tintColor = KeyboardKeyStyler.titleColor(for: .returnKey)
             }
         } else {
             applyKeyStyle(.returnKey, to: returnButton)
-            returnButton.tintColor = .label
+            // 回车键是红底模板符号，字色必须是红底上的纯白；写死 .label 会变成红底黑箭头。
+            returnButton.tintColor = KeyboardKeyStyler.titleColor(for: .returnKey)
         }
     }
 }

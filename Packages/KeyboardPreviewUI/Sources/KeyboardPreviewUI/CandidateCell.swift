@@ -34,7 +34,11 @@ final public class CandidateCollectionCell: UICollectionViewCell {
     #endif
 
     private static let candidateTextColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? .white : .black
+        // 批三：节日开启时普通候选字色浅深松绿 / 深米白；关闭回落原生黑/白。
+        if let holiday = KeyboardKeyStyler.seasonalSolidColor(.candidateText, traits: traits) {
+            return holiday
+        }
+        return traits.userInterfaceStyle == .dark ? UIColor.white : UIColor.black
     }
 
     // 选中候选的节日实色与开关、外观、辅助功能回退全部复用键帽样式器的

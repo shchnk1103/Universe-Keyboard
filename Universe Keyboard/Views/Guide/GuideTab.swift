@@ -116,7 +116,7 @@ struct GuideTab: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .appSeasonalPageBackground()
         .navigationTitle(String(localized: "启用指南"))
         .navigationBarTitleDisplayMode(embedsOwnNavigationStack ? .large : .inline)
         .toolbar {

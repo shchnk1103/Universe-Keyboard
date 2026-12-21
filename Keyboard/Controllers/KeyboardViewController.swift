@@ -730,6 +730,9 @@ class KeyboardViewController: UIInputViewController {
         // PERF-107-IOS17-P1-CACHE-001: one App Group snapshot per appearance.
         // Character style, candidate font and height settings all read the same
         // in-memory copy instead of issuing three separate defaults queries.
+        // XMAS-SKIN-V4-IMPL: 扩展进程可能比主 App 的写入活得更久（cfprefsd 跨进程缓存），
+        // 出现前强制重读一次磁盘，保证主 App 刚拨的节日开关在键盘下次出现时就生效。
+        sharedDefaults?.synchronize()
         let appearanceSnapshot = makeSettingsSnapshot(sharedDefaults)
         if characterKeyStyleNeedsRead {
             let updated = CharacterKeyStyle(snapshot: appearanceSnapshot)

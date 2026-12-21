@@ -51,7 +51,7 @@ struct SearchTab: View {
                 .padding(.horizontal, AppSpacing.screen)
                 .padding(.vertical, AppSpacing.screen)
             }
-            .background(Color(.systemGroupedBackground))
+            .appSeasonalPageBackground()
             .navigationTitle(String(localized: "搜索"))
             .onAppear {
                 rimeStore.load()

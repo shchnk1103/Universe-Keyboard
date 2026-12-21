@@ -25,33 +25,42 @@ final class SeasonalThemeTests: XCTestCase {
     // MARK: - 窗口边界
 
     func testWindowBoundariesForUnsetChoice() {
-        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 19, 23, 59, 59)))
-        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 20, 0, 0, 0)))
-        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 26, 23, 59, 59)))
-        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 27, 0, 0, 0)))
+        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 21, 23, 59, 59)))
+        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 22, 0, 0, 0)))
+        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 28, 23, 59, 59)))
+        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2026, 12, 29, 0, 0, 0)))
     }
 
-    func testManualChoiceBeatsTheWindow() {
+    func testManualChoiceDoesNotBypassTheWindow() {
         XCTAssertFalse(SeasonalTheme.isEnabled(stored: .off, at: beijing(2026, 12, 22, 12, 0, 0)))
-        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .on, at: beijing(2026, 7, 4, 12, 0, 0)))
+        // 手动「开」只在窗口内生效；窗口外不再常驻。
+        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .on, at: beijing(2026, 7, 4, 12, 0, 0)))
+        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .on, at: beijing(2026, 12, 25, 12, 0, 0)))
     }
 
     func testWindowIsYearIndependent() {
-        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2027, 12, 20, 0, 0, 0)))
-        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2027, 12, 26, 23, 59, 59)))
-        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2027, 12, 27, 0, 0, 0)))
+        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2027, 12, 22, 0, 0, 0)))
+        XCTAssertTrue(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2027, 12, 28, 23, 59, 59)))
+        XCTAssertFalse(SeasonalTheme.isEnabled(stored: .unset, at: beijing(2027, 12, 29, 0, 0, 0)))
     }
 
     func testWindowAlwaysUsesBeijingTime() {
-        // 2026-12-20 00:00 北京时间 = 2026-12-19 16:00 UTC。默认判定为「开」；
-        // 若真按设备时区（UTC）算就会落到 12-19，正是本测试要排除的行为。
-        let instant = beijing(2026, 12, 20, 0, 0, 0)
+        // 2026-12-22 00:00 北京时间 = 2026-12-21 16:00 UTC。默认判定为「开」；
+        // 若真按设备时区（UTC）算就会落到 12-21，正是本测试要排除的行为。
+        let instant = beijing(2026, 12, 22, 0, 0, 0)
         XCTAssertTrue(SeasonalTheme.isInWindow(instant))
         XCTAssertFalse(SeasonalTheme.isInWindow(instant, timeZone: TimeZone(identifier: "UTC")!))
-        // 窗口最后一秒跨到 UTC 已是 12-26 15:59:59，仍在窗口内。
-        let last = beijing(2026, 12, 26, 23, 59, 59)
+        // 窗口最后一秒跨到 UTC 已是 12-28 15:59:59，仍在窗口内。
+        let last = beijing(2026, 12, 28, 23, 59, 59)
         XCTAssertTrue(SeasonalTheme.isInWindow(last))
         XCTAssertTrue(SeasonalTheme.isInWindow(last, timeZone: TimeZone(identifier: "UTC")!))
+    }
+
+    /// DEBUG 预览开关只影响求值，不写用户选择；窗口外也能强制开启。
+    func testPreviewOverrideForcesActiveOutsideTheWindow() {
+        XCTAssertFalse(SeasonalTheme.isActive(stored: .unset, previewForced: false, at: beijing(2026, 7, 4, 12)))
+        XCTAssertTrue(SeasonalTheme.isActive(stored: .unset, previewForced: true, at: beijing(2026, 7, 4, 12)))
+        XCTAssertTrue(SeasonalTheme.isActive(stored: .off, previewForced: true, at: beijing(2026, 7, 4, 12)))
     }
 
     // MARK: - 存储值解码（类型严格）
@@ -71,7 +80,7 @@ final class SeasonalThemeTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "xmas.skin.tests.\(UUID().uuidString)")!
         defaults.set(true, forKey: SeasonalTheme.storageKey)
         let on = SettingsSnapshot(defaults: defaults)
-        XCTAssertTrue(SeasonalTheme.isEnabled(defaults: on, at: beijing(2026, 7, 4, 12)))
+        XCTAssertTrue(SeasonalTheme.isEnabled(defaults: on, at: beijing(2026, 12, 25, 12)))
 
         defaults.removeObject(forKey: SeasonalTheme.storageKey)
         let unset = SettingsSnapshot(defaults: nil)

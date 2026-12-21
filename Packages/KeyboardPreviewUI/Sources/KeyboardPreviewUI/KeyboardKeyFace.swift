@@ -160,7 +160,25 @@ public enum KeyboardKeyFaceApplier {
         (button as? KeyboardKeyButton)?.appliedKeyFace = face
         // 样式在前：字号与颜色由 style 决定，face 只描述例外（权重、缩放下限）。
         KeyboardKeyStyler.apply(face.style, to: button, metrics: metrics, traits: traits)
-        if let symbol = face.systemSymbol {
+        if KeyboardKeyStyler.seasonalContext.isEnabled, face.style == .space {
+            button.setTitle(nil, for: .normal)
+            button.setAttributedTitle(nil, for: .normal)
+            button.setPreferredSymbolConfiguration(nil, forImageIn: .normal)
+            button.setImage(KeyboardSeasonalMotifs.christmasTreeImage(), for: .normal)
+        } else if KeyboardKeyStyler.seasonalContext.isEnabled, face.style == .returnKey {
+            button.setTitle(nil, for: .normal)
+            button.setAttributedTitle(nil, for: .normal)
+            button.setPreferredSymbolConfiguration(nil, forImageIn: .normal)
+            button.setImage(KeyboardSeasonalMotifs.returnBellImage(), for: .normal)
+            KeyboardSeasonalAnimations.activeReturnButton = button
+        } else if KeyboardKeyStyler.seasonalContext.isEnabled,
+            face.identifier == "delete" || face.systemSymbol == "delete.left"
+        {
+            button.setTitle(nil, for: .normal)
+            button.setAttributedTitle(nil, for: .normal)
+            button.setPreferredSymbolConfiguration(nil, forImageIn: .normal)
+            button.setImage(KeyboardSeasonalMotifs.candyCaneImage(), for: .normal)
+        } else if let symbol = face.systemSymbol {
             KeyboardKeyFaceFactory.applyFunctionSymbol(
                 symbol, to: button, pointSize: metrics.symbolPointSize)
         } else {
