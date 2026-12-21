@@ -63,12 +63,12 @@ private struct SeasonalSnowFlake {
         }
         var state = seed &* UInt64(id &+ 1)
         self.baseX = Double(next(&state) % 10_000) / 10_000
-        self.size = 3.5 + Double(next(&state) % 10_000) / 10_000 * 5 // 3.5–8.5pt
+        self.size = 3.5 + Double(next(&state) % 10_000) / 10_000 * 5  // 3.5–8.5pt
         self.fallSpeed = 0.045 + Double(next(&state) % 10_000) / 10_000 * 0.045
         self.sway = 0.01 + Double(next(&state) % 10_000) / 10_000 * 0.035
         self.swayFrequency = 0.12 + Double(next(&state) % 10_000) / 10_000 * 0.22
         self.phase = Double(next(&state) % 10_000) / 10_000 * 6.28
-        self.opacity = 0.10 + Double(next(&state) % 10_000) / 10_000 * 0.18 // 0.10–0.28
+        self.opacity = 0.10 + Double(next(&state) % 10_000) / 10_000 * 0.18  // 0.10–0.28
     }
 }
 
@@ -90,7 +90,8 @@ private struct SeasonalSnowCanvas: View {
             let t = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate
             ForEach(0..<flakes.count, id: \.self) { index in
                 let flake = flakes[index]
-                let x = flake.baseX
+                let x =
+                    flake.baseX
                     + sin(t * flake.swayFrequency * 2 * .pi + flake.phase) * flake.sway
                 let progress = (t * flake.fallSpeed).truncatingRemainder(dividingBy: 1.2) / 1.2
                 Circle()

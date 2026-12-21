@@ -23,7 +23,8 @@ enum SeasonalTabIcons {
             trunk.fill()
 
             // Rounded three-tier pine silhouette
-            let bodyColor = isDark
+            let bodyColor =
+                isDark
                 ? UIColor(red: 0.24, green: 0.55, blue: 0.40, alpha: 1)
                 : UIColor(red: 0.18, green: 0.42, blue: 0.31, alpha: 1)
             cg.setFillColor(bodyColor.cgColor)
@@ -71,7 +72,8 @@ enum SeasonalTabIcons {
             UIBezierPath(ovalIn: CGRect(x: 9.9, y: 17.0, width: 4.2, height: 4.2)).fill()
 
             // Plump bell body
-            let bellColor = isDark
+            let bellColor =
+                isDark
                 ? UIColor(red: 0.949, green: 0.808, blue: 0.522, alpha: 1)
                 : UIColor(red: 0.784, green: 0.561, blue: 0.165, alpha: 1)
             cg.setFillColor(bellColor.cgColor)
@@ -221,27 +223,32 @@ struct SeasonalFairyLightsOverlay: View {
             let bulbs: [BulbSpec] = [
                 .init(
                     x: 34, y: 26,
-                    color: isDark ? Color(red: 1.0, green: 0.45, blue: 0.40) : Color(red: 0.84, green: 0.28, blue: 0.24),
+                    color: isDark
+                        ? Color(red: 1.0, green: 0.45, blue: 0.40) : Color(red: 0.84, green: 0.28, blue: 0.24),
                     phaseOffset: 0.0, period: 2.8
                 ),
                 .init(
                     x: 86, y: 46,
-                    color: isDark ? Color(red: 1.0, green: 0.85, blue: 0.49) : Color(red: 0.90, green: 0.67, blue: 0.22),
+                    color: isDark
+                        ? Color(red: 1.0, green: 0.85, blue: 0.49) : Color(red: 0.90, green: 0.67, blue: 0.22),
                     phaseOffset: 1.1, period: 3.3
                 ),
                 .init(
                     x: 138, y: 44,
-                    color: isDark ? Color(red: 0.39, green: 0.84, blue: 0.60) : Color(red: 0.18, green: 0.46, blue: 0.33),
+                    color: isDark
+                        ? Color(red: 0.39, green: 0.84, blue: 0.60) : Color(red: 0.18, green: 0.46, blue: 0.33),
                     phaseOffset: 2.2, period: 3.8
                 ),
                 .init(
                     x: 192, y: 34,
-                    color: isDark ? Color(red: 1.0, green: 0.45, blue: 0.40) : Color(red: 0.84, green: 0.28, blue: 0.24),
+                    color: isDark
+                        ? Color(red: 1.0, green: 0.45, blue: 0.40) : Color(red: 0.84, green: 0.28, blue: 0.24),
                     phaseOffset: 0.6, period: 3.1
                 ),
                 .init(
                     x: 244, y: 46,
-                    color: isDark ? Color(red: 1.0, green: 0.85, blue: 0.49) : Color(red: 0.90, green: 0.67, blue: 0.22),
+                    color: isDark
+                        ? Color(red: 1.0, green: 0.85, blue: 0.49) : Color(red: 0.90, green: 0.67, blue: 0.22),
                     phaseOffset: 1.8, period: 3.6
                 ),
             ]
@@ -250,7 +257,8 @@ struct SeasonalFairyLightsOverlay: View {
                 let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 ZStack(alignment: .topTrailing) {
                     Canvas { context, size in
-                        let cordColor = isDark
+                        let cordColor =
+                            isDark
                             ? Color(red: 0.95, green: 0.81, blue: 0.52).opacity(0.46)
                             : Color(red: 0.12, green: 0.29, blue: 0.22).opacity(0.44)
 
@@ -300,14 +308,18 @@ struct SeasonalFairyLightsOverlay: View {
                         for i in 0..<10 {
                             let angle = CGFloat(i) * .pi / 5.0 - .pi / 2.0
                             let radius: CGFloat = i.isMultiple(of: 2) ? 7.5 : 3.4
-                            let pt = CGPoint(x: starCenter.x + cos(angle) * radius, y: starCenter.y + sin(angle) * radius)
+                            let pt = CGPoint(
+                                x: starCenter.x + cos(angle) * radius, y: starCenter.y + sin(angle) * radius)
                             if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
                         }
                         star.closeSubpath()
-                        context.fill(star, with: .color(Color(red: 0.95, green: 0.81, blue: 0.52).opacity(0.75 + 0.25 * starGlow)))
+                        context.fill(
+                            star,
+                            with: .color(Color(red: 0.95, green: 0.81, blue: 0.52).opacity(0.75 + 0.25 * starGlow)))
 
                         // Small holly leaves & berries near the right anchor
-                        let hollyColor = isDark
+                        let hollyColor =
+                            isDark
                             ? Color(red: 0.26, green: 0.58, blue: 0.42)
                             : Color(red: 0.16, green: 0.42, blue: 0.29)
                         let leftLeaf = Path(ellipseIn: CGRect(x: 242, y: 34, width: 14, height: 7))
@@ -322,8 +334,12 @@ struct SeasonalFairyLightsOverlay: View {
                         rCtx.rotate(by: .degrees(26))
                         rCtx.translateBy(x: -260, y: -41.5)
                         rCtx.fill(rightLeaf, with: .color(hollyColor))
-                        context.fill(Path(ellipseIn: CGRect(x: 250, y: 38, width: 5, height: 5)), with: .color(Color(red: 0.82, green: 0.27, blue: 0.23)))
-                        context.fill(Path(ellipseIn: CGRect(x: 254, y: 41, width: 4.5, height: 4.5)), with: .color(Color(red: 0.82, green: 0.27, blue: 0.23)))
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: 250, y: 38, width: 5, height: 5)),
+                            with: .color(Color(red: 0.82, green: 0.27, blue: 0.23)))
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: 254, y: 41, width: 4.5, height: 4.5)),
+                            with: .color(Color(red: 0.82, green: 0.27, blue: 0.23)))
 
                         for bulb in bulbs {
                             let wave = 0.5 + 0.5 * sin(t * (2 * .pi / bulb.period) + bulb.phaseOffset)

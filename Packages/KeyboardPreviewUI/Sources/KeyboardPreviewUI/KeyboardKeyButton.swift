@@ -166,10 +166,12 @@ final public class KeyboardKeyButton: UIButton, OrdinaryRolloverTouchControl {
         }
 
         let isDark = traitCollection.userInterfaceStyle == .dark
-        layer.fillColor = (isDark
+        layer.fillColor =
+            (isDark
             ? UIColor(red: 0.95, green: 0.97, blue: 1.0, alpha: 0.94)
             : UIColor.white.withAlphaComponent(0.98)).cgColor
-        layer.strokeColor = (isDark
+        layer.strokeColor =
+            (isDark
             ? UIColor.white.withAlphaComponent(0.26)
             : UIColor(red: 0.48, green: 0.58, blue: 0.70, alpha: 0.36)).cgColor
         layer.lineWidth = isDark ? 0.45 : 0.6

@@ -76,9 +76,11 @@ final class XmasSkinBatch2HookTests: XCTestCase {
     private var window: UIWindow? = nil
 
     override func tearDown() {
-        window?.removeFromSuperview()
-        window = nil
-        KeyboardKeyStyler.seasonalContext = .disabled
+        MainActor.assumeIsolated {
+            window?.removeFromSuperview()
+            window = nil
+            KeyboardKeyStyler.seasonalContext = .disabled
+        }
         super.tearDown()
     }
 
@@ -130,12 +132,12 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         return result
     }
 
-
     /// 从选中格里读出「高亮底色 + 标题颜色」（两者都是 Cell 私有成员）。
     /// 探针实测层级：stack > 容器(透明) > 高亮块(实色) > 标题 UILabel；
     /// 以「superview 背景非透明」为条件找标题 label，避免误命中其它 label。
     private func selectedVisual(in cell: CandidateCollectionCell?)
-        -> (UIColor?, UIColor?) {
+        -> (UIColor?, UIColor?)
+    {
         guard let cell else { return (nil, nil) }
         var bg: UIColor? = nil
         var titleColor: UIColor? = nil
@@ -201,14 +203,18 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         let space = spaceButton(in: view)
         XCTAssertNotNil(letter, "字母键 A 必须存在于渲染结果里")
         XCTAssertNotNil(space, "空格键必须存在于渲染结果里")
-        assertEqual(resolved(letter?.backgroundColor, with: lightTraits), keycapWhite,
-                    "浅色字母键面 = 键帽白 #FBF7EC")
-        assertEqual(resolved(letter?.titleColor(for: .normal), with: lightTraits), deepPine,
-                    "浅色字母键字 = 深松绿 #1E4B37")
-        assertEqual(resolved(space?.backgroundColor, with: lightTraits), starGold,
-                    "浅色空格面 = 星芒金 #F2CE85（与字母键独立）")
-        assertEqual(resolved(spaceTitleColor(space), with: lightTraits), deepPine,
-                    "浅色空格字 = 深松绿 #1E4B37")
+        assertEqual(
+            resolved(letter?.backgroundColor, with: lightTraits), keycapWhite,
+            "浅色字母键面 = 键帽白 #FBF7EC")
+        assertEqual(
+            resolved(letter?.titleColor(for: .normal), with: lightTraits), deepPine,
+            "浅色字母键字 = 深松绿 #1E4B37")
+        assertEqual(
+            resolved(space?.backgroundColor, with: lightTraits), starGold,
+            "浅色空格面 = 星芒金 #F2CE85（与字母键独立）")
+        assertEqual(
+            resolved(spaceTitleColor(space), with: lightTraits), deepPine,
+            "浅色空格字 = 深松绿 #1E4B37")
     }
 
     /// 深色节日态：字母键 = 松针绿/米白字；空格面/字浅深同值。
@@ -217,14 +223,18 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         let letter = letterButton(view)
         XCTAssertNotNil(letter, "字母键 a 必须存在于渲染结果里")
         let space = spaceButton(in: view)
-        assertEqual(resolved(letter?.backgroundColor, with: darkTraits), pine,
-                    "深色字母键面 = 松针绿 #2E6B4F")
-        assertEqual(resolved(letter?.titleColor(for: .normal), with: darkTraits), cream,
-                    "深色字母键字 = 米白 #F2EEE4")
-        assertEqual(resolved(space?.backgroundColor, with: darkTraits), starGold,
-                    "深色空格面 = 星芒金 #F2CE85（同浅色）")
-        assertEqual(resolved(spaceTitleColor(space), with: darkTraits), deepPine,
-                    "深色空格字 = 深松绿 #1E4B37（同浅色）")
+        assertEqual(
+            resolved(letter?.backgroundColor, with: darkTraits), pine,
+            "深色字母键面 = 松针绿 #2E6B4F")
+        assertEqual(
+            resolved(letter?.titleColor(for: .normal), with: darkTraits), cream,
+            "深色字母键字 = 米白 #F2EEE4")
+        assertEqual(
+            resolved(space?.backgroundColor, with: darkTraits), starGold,
+            "深色空格面 = 星芒金 #F2CE85（同浅色）")
+        assertEqual(
+            resolved(spaceTitleColor(space), with: darkTraits), deepPine,
+            "深色空格字 = 深松绿 #1E4B37（同浅色）")
     }
 
     /// 主题关闭时字母/空格必须完全回到原生色（无节日残留）。
@@ -233,13 +243,16 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         let letter = letterButton(view)
         XCTAssertNotNil(letter, "字母键 a 必须存在于渲染结果里")
         let space = spaceButton(in: view)
-        assertEqual(resolved(letter?.backgroundColor, with: lightTraits), .white,
-                    "关闭时字母键面 = 原生白")
-        assertEqual(resolved(letter?.titleColor(for: .normal), with: lightTraits), .label,
-                    "关闭时字母键字 = label")
-        assertEqual(resolved(space?.backgroundColor, with: lightTraits),
-                    resolved(.white, with: lightTraits),
-                    "关闭时空格回到与字母键相同的原生键帽色")
+        assertEqual(
+            resolved(letter?.backgroundColor, with: lightTraits), .white,
+            "关闭时字母键面 = 原生白")
+        assertEqual(
+            resolved(letter?.titleColor(for: .normal), with: lightTraits), .label,
+            "关闭时字母键字 = label")
+        assertEqual(
+            resolved(space?.backgroundColor, with: lightTraits),
+            resolved(.white, with: lightTraits),
+            "关闭时空格回到与字母键相同的原生键帽色")
     }
 
     /// 降低透明度 / 增强对比：辅助功能态不得强行保留节日实色。
@@ -268,11 +281,13 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         for button in buttons(in: view) {
             let isLetterOrSpace = (button.currentTitle == "A") || (button.visualStyle == .space)
             guard isLetterOrSpace else { continue }
-            XCTAssertEqual(button.layer.borderWidth, expectedWidth, accuracy: 0.01,
-                           "浅色 hairline 线宽 = 物理 1px")
-            assertEqual(resolved(button.layer.borderColor.map(UIColor.init(cgColor:)), with: lightTraits),
-                        deepPine.withAlphaComponent(0.25),
-                        "浅色 hairline = 深松绿 25%")
+            XCTAssertEqual(
+                button.layer.borderWidth, expectedWidth, accuracy: 0.01,
+                "浅色 hairline 线宽 = 物理 1px")
+            assertEqual(
+                resolved(button.layer.borderColor.map(UIColor.init(cgColor:)), with: lightTraits),
+                deepPine.withAlphaComponent(0.25),
+                "浅色 hairline = 深松绿 25%")
         }
     }
 
@@ -294,14 +309,17 @@ final class XmasSkinBatch2HookTests: XCTestCase {
             let borderColor = button.layer.borderColor.map { UIColor(cgColor: $0) } ?? .clear
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             borderColor.getRed(&r, green: &g, blue: &b, alpha: &a)
-            let isHairline = abs(r - hairlineRGB.r) < 1 / 255
+            let isHairline =
+                abs(r - hairlineRGB.r) < 1 / 255
                 && abs(g - hairlineRGB.g) < 1 / 255
                 && abs(b - hairlineRGB.b) < 1 / 255
                 && abs(a - 0.25) < 1 / 255
-            XCTAssertFalse(isHairline,
-                           "深色态键帽不得有节日 hairline：\(button.accessibilityIdentifier ?? "?")")
-            XCTAssertEqual(button.layer.borderWidth, 0.33, accuracy: 0.01,
-                           "深色态保持原生边框宽度")
+            XCTAssertFalse(
+                isHairline,
+                "深色态键帽不得有节日 hairline：\(button.accessibilityIdentifier ?? "?")")
+            XCTAssertEqual(
+                button.layer.borderWidth, 0.33, accuracy: 0.01,
+                "深色态保持原生边框宽度")
         }
     }
 
@@ -317,8 +335,9 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         let selected = cells.first
         let (bg, titleColor) = selectedVisual(in: selected)
         assertEqual(resolved(bg, with: lightTraits), deepPine, "浅色选中候选块 = 深松绿")
-        assertEqual(resolved(titleColor, with: lightTraits), keycapWhite,
-                    "浅色选中候选字 = 键帽白")
+        assertEqual(
+            resolved(titleColor, with: lightTraits), keycapWhite,
+            "浅色选中候选字 = 键帽白")
     }
 
     /// 关闭主题时选中候选回到原生黑白对比。
@@ -337,8 +356,9 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         let view = renderedView(seasonal: true, dark: false)
         let entry = universeEntryControl(in: view)
         if let entry {
-            assertEqual(resolved(entry.tintColor, with: lightTraits), pine,
-                        "浅色 Universe 入口 = 松针绿")
+            assertEqual(
+                resolved(entry.tintColor, with: lightTraits), pine,
+                "浅色 Universe 入口 = 松针绿")
         }
         // 取色口径直接对照 SeasonalTheme（public API），保证映射浅/深正确。
         assertEqual(
@@ -348,8 +368,9 @@ final class XmasSkinBatch2HookTests: XCTestCase {
             rgbColor(SeasonalTheme.Accent.universeEntry.rgb(for: .dark)).resolvedColor(with: darkTraits),
             starGold, "universeEntry 深色映射 = 星芒金")
         KeyboardKeyStyler.seasonalContext = .disabled
-        XCTAssertNil(KeyboardKeyStyler.seasonalSolidColor(.universeEntry, traits: lightTraits),
-                     "关闭时入口取色回退 nil（调用方落回原生 .label / 浅灰）")
+        XCTAssertNil(
+            KeyboardKeyStyler.seasonalSolidColor(.universeEntry, traits: lightTraits),
+            "关闭时入口取色回退 nil（调用方落回原生 .label / 浅灰）")
     }
 
     // MARK: - 红线：按压态

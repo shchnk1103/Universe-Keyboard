@@ -201,11 +201,12 @@ public final class KeyboardSnowFallView: UIView {
         cell.emissionRange = 0.55
         cell.yAcceleration = 2.0
         cell.xAcceleration = 1.5
-        cell.scale = 0.14 // ~2.2pt soft speck
+        cell.scale = 0.14  // ~2.2pt soft speck
         cell.scaleRange = 0.06
         cell.alphaRange = 0.18
         cell.alphaSpeed = -0.025
-        cell.color = (isDark
+        cell.color =
+            (isDark
             ? UIColor(red: 0.94, green: 0.97, blue: 1.0, alpha: 0.42)
             : UIColor(red: 0.18, green: 0.34, blue: 0.27, alpha: 0.20)).cgColor
         return cell
@@ -225,11 +226,12 @@ public final class KeyboardSnowFallView: UIView {
         cell.emissionRange = 0.48
         cell.yAcceleration = 3.5
         cell.xAcceleration = -4.5
-        cell.scale = 0.22 // ~3.5pt soft flake
+        cell.scale = 0.22  // ~3.5pt soft flake
         cell.scaleRange = 0.09
         cell.alphaRange = 0.22
         cell.alphaSpeed = -0.035
-        cell.color = (isDark
+        cell.color =
+            (isDark
             ? UIColor(red: 0.96, green: 0.98, blue: 1.0, alpha: 0.58)
             : UIColor(red: 0.14, green: 0.30, blue: 0.23, alpha: 0.26)).cgColor
         return cell
@@ -249,11 +251,12 @@ public final class KeyboardSnowFallView: UIView {
         cell.emissionRange = 0.44
         cell.yAcceleration = 5.0
         cell.xAcceleration = 5.5
-        cell.scale = 0.30 // ~4.8pt soft airy flake
+        cell.scale = 0.30  // ~4.8pt soft airy flake
         cell.scaleRange = 0.10
         cell.alphaRange = 0.22
         cell.alphaSpeed = -0.048
-        cell.color = (isDark
+        cell.color =
+            (isDark
             ? UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.64)
             : UIColor(red: 0.14, green: 0.30, blue: 0.23, alpha: 0.24)).cgColor
         return cell
@@ -267,12 +270,13 @@ public final class KeyboardSnowFallView: UIView {
             let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
             let colorSpace = CGColorSpaceCreateDeviceRGB()
             let baseWhite: CGFloat = isDark ? 1.0 : 0.92
-            let colors = [
-                UIColor(white: baseWhite, alpha: 1.0).cgColor,
-                UIColor(white: baseWhite, alpha: 0.65).cgColor,
-                UIColor(white: baseWhite, alpha: 0.15).cgColor,
-                UIColor(white: baseWhite, alpha: 0.0).cgColor,
-            ] as CFArray
+            let colors =
+                [
+                    UIColor(white: baseWhite, alpha: 1.0).cgColor,
+                    UIColor(white: baseWhite, alpha: 0.65).cgColor,
+                    UIColor(white: baseWhite, alpha: 0.15).cgColor,
+                    UIColor(white: baseWhite, alpha: 0.0).cgColor,
+                ] as CFArray
             let locations: [CGFloat] = [0.0, 0.32, 0.68, 1.0]
             if let gradient = CGGradient(
                 colorsSpace: colorSpace,
