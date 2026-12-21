@@ -373,6 +373,3 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         XCTAssertEqual(Double(pb), baseB * (1 - f) + tintB * f, accuracy: 1.5 / 255, "按压蓝通道")
     }
 }
-
-
-
