@@ -177,8 +177,7 @@ final class XmasSkinBatch2HookTests: XCTestCase {
     }
 
     private func assertEqual(
-        _ lhs: UIColor, _ rhs: UIColor, _ message: String,
-        file: StaticString = #filePath, line: UInt = #line
+        _ lhs: UIColor, _ rhs: UIColor, _ message: String
     ) {
         var a: CGFloat = 0, b: CGFloat = 0
         var ar: CGFloat = 0, ag: CGFloat = 0, ab: CGFloat = 0, aa: CGFloat = 0
@@ -186,10 +185,10 @@ final class XmasSkinBatch2HookTests: XCTestCase {
         lhs.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
         rhs.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
         a = aa; b = ba
-        XCTAssertEqual(ar, br, accuracy: 1 / 255.0, message, file: file, line: line)
-        XCTAssertEqual(ag, bg, accuracy: 1 / 255.0, message, file: file, line: line)
-        XCTAssertEqual(ab, bb, accuracy: 1 / 255.0, message, file: file, line: line)
-        XCTAssertEqual(a, b, accuracy: 1 / 255.0, message, file: file, line: line)
+        XCTAssertEqual(ar, br, accuracy: 1 / 255.0, message)
+        XCTAssertEqual(ag, bg, accuracy: 1 / 255.0, message)
+        XCTAssertEqual(ab, bb, accuracy: 1 / 255.0, message)
+        XCTAssertEqual(a, b, accuracy: 1 / 255.0, message)
     }
 
     // MARK: - 钩子 1+2：字母键与空格键
