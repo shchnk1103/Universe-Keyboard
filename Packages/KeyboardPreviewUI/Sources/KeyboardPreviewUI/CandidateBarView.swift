@@ -499,7 +499,29 @@ final public class CandidateBarView: UIView {
         }
         ukQuickMenuEntryButton.isHidden = !show
         ukQuickMenuEntryButton.isEnabled = show
-        ukQuickMenuEntryButton.viewWithTag(98_242)?.isHidden = !KeyboardKeyStyler.seasonalContext.isEnabled
+        if show && KeyboardKeyStyler.seasonalContext.isEnabled {
+            if ukQuickMenuEntryButton.viewWithTag(98_242) == nil {
+                let hatView = UIImageView(
+                    image: KeyboardSeasonalMotifs.santaHatImage(size: CGSize(width: 24, height: 24)))
+                hatView.tag = 98_242
+                hatView.isUserInteractionEnabled = false
+                hatView.contentMode = .scaleAspectFit
+                hatView.transform = CGAffineTransform(rotationAngle: 0.30)
+                hatView.translatesAutoresizingMaskIntoConstraints = false
+                ukQuickMenuEntryButton.clipsToBounds = false
+                ukQuickMenuEntryButton.addSubview(hatView)
+                NSLayoutConstraint.activate([
+                    hatView.widthAnchor.constraint(equalToConstant: 21),
+                    hatView.heightAnchor.constraint(equalToConstant: 21),
+                    hatView.centerXAnchor.constraint(
+                        equalTo: ukQuickMenuWordmarkLabel.trailingAnchor, constant: 1),
+                    hatView.centerYAnchor.constraint(
+                        equalTo: ukQuickMenuWordmarkLabel.topAnchor, constant: 3),
+                ])
+            }
+        } else {
+            ukQuickMenuEntryButton.viewWithTag(98_242)?.removeFromSuperview()
+        }
     }
 
     /// Paste chrome installed on the row's leading region. While any of it is
@@ -537,21 +559,6 @@ final public class CandidateBarView: UIView {
         ])
         ukQuickMenuWordmarkLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         ukQuickMenuWordmarkLabel.setContentHuggingPriority(.required, for: .horizontal)
-        let hatView = UIImageView(image: KeyboardSeasonalMotifs.santaHatImage(size: CGSize(width: 24, height: 24)))
-        hatView.tag = 98_242
-        hatView.isUserInteractionEnabled = false
-        hatView.contentMode = .scaleAspectFit
-        hatView.transform = CGAffineTransform(rotationAngle: 0.30)
-        hatView.isHidden = !KeyboardKeyStyler.seasonalContext.isEnabled
-        hatView.translatesAutoresizingMaskIntoConstraints = false
-        button.clipsToBounds = false
-        button.addSubview(hatView)
-        NSLayoutConstraint.activate([
-            hatView.widthAnchor.constraint(equalToConstant: 21),
-            hatView.heightAnchor.constraint(equalToConstant: 21),
-            hatView.centerXAnchor.constraint(equalTo: ukQuickMenuWordmarkLabel.trailingAnchor, constant: 1),
-            hatView.centerYAnchor.constraint(equalTo: ukQuickMenuWordmarkLabel.topAnchor, constant: 3),
-        ])
         applyUniverseWordmark(pointSize: KeyboardDesignTokens.CandidateBar.wordmarkPointSize)
         gestureBridge.ukQuickMenuEntryButton = button
     }

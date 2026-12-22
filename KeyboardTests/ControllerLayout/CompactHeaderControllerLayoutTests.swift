@@ -1197,6 +1197,7 @@ nonisolated final class CharacterKeyControllerIntegrationTests: XCTestCase {
         let sut = KeyboardViewController()
         sut.loadViewIfNeeded()
         sut.characterKeyStyle = CharacterKeyStyle(defaults: defaults)
+        KeyboardKeyStyler.seasonalContext = .disabled
         let chrome = sut.makeT9NineKeyChrome()
         let thirdRow = sut.makeLetterThirdRow()
         let delete = try XCTUnwrap(thirdRow.arrangedSubviews.last as? UIButton)
