@@ -75,13 +75,11 @@ final class XmasSkinBatch2HookTests: XCTestCase {
     /// 每个测试自持一个 window，tearDown 里清掉，避免用例间串层级。
     private var window: UIWindow? = nil
 
-    override func tearDown() {
-        MainActor.assumeIsolated {
-            window?.removeFromSuperview()
-            window = nil
-            KeyboardKeyStyler.seasonalContext = .disabled
-        }
-        super.tearDown()
+    override func tearDown() async throws {
+        window?.removeFromSuperview()
+        window = nil
+        KeyboardKeyStyler.seasonalContext = .disabled
+        try await super.tearDown()
     }
 
     private func buttons(in view: UIView) -> [KeyboardKeyButton] {
