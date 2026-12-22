@@ -1,3 +1,4 @@
+import KeyboardCore
 import UIKit
 import XCTest
 
@@ -6,8 +7,19 @@ import XCTest
 final class AppSwitchChromeTests: XCTestCase {
     @MainActor
     func testOnTintFollowsLabelInBothAppearances() {
-        XCTAssertEqual(AppSwitchChrome.onTintColor(isDark: false), UIColor.label)
-        XCTAssertEqual(AppSwitchChrome.onTintColor(isDark: true), UIColor.label)
+        if AppSeasonalState.shared.isActive {
+            let light = SeasonalTheme.pine
+            let dark = SeasonalTheme.starGold
+            XCTAssertEqual(
+                AppSwitchChrome.onTintColor(isDark: false),
+                UIColor(red: light.redUnit, green: light.greenUnit, blue: light.blueUnit, alpha: 1))
+            XCTAssertEqual(
+                AppSwitchChrome.onTintColor(isDark: true),
+                UIColor(red: dark.redUnit, green: dark.greenUnit, blue: dark.blueUnit, alpha: 1))
+        } else {
+            XCTAssertEqual(AppSwitchChrome.onTintColor(isDark: false), UIColor.label)
+            XCTAssertEqual(AppSwitchChrome.onTintColor(isDark: true), UIColor.label)
+        }
     }
 
     func testLightModeThumbStaysWhiteWhetherOnOrOff() {
