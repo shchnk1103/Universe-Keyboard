@@ -299,6 +299,7 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         // on, so pin the flag after the settings refresh and measure the backing
         // against the chrome the keyboard surface itself uses.
         sut.cachedLiquidGlassMaterialEnabled = true
+        KeyboardKeyStyler.seasonalContext = .disabled
 
         sut.presentQuickMenu()
         sut.view.layoutIfNeeded()
