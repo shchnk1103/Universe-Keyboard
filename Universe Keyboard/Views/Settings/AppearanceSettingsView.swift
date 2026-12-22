@@ -19,15 +19,28 @@ struct AppearanceSettingsView: View {
 
     /// 开关展示的是**生效值**（用户选择优先于节日窗口），不是存储原值：
     /// 没有用户选择且在窗口内时显示为开，但存储仍为空，窗口规则从不写存储。
-    @State private var seasonalThemeOn = false
+    @Environment(\.colorScheme) private var colorScheme
+    private var seasonal: AppSeasonalState { .shared }
+
+    /// 开关直接绑全局状态：拨动后写存储并立刻重算，整个 App 同帧生效。
     private var seasonalThemeBinding: Binding<Bool> {
         Binding(
-            get: { seasonalThemeOn },
-            set: { newValue in
-                seasonalThemeOn = newValue
-                // 只有用户手动操作才写入 App Group；主应用立刻生效。
-                AppSeasonalPreference.store(newValue)
-            })
+            get: { seasonal.isThemeSwitchOn },
+            set: { seasonal.setThemeEnabled($0) })
+    }
+
+    /// 说明当前到底有没有生效：窗口外打开了也不会生效，避免用户以为坏了。
+    private var seasonalStatusText: String {
+        if seasonal.isPreviewForced {
+            return String(localized: "调试预览已强制开启，当前生效。")
+        }
+        if seasonal.isActive {
+            return String(localized: "当前生效（节日窗口 12/22–12/28，北京时间）。")
+        }
+        if seasonal.isThemeSwitchOn {
+            return String(localized: "当前不在节日窗口内（12/22–12/28），暂不生效。")
+        }
+        return String(localized: "已关闭，节日色彩不会出现。")
     }
 
     private var appearance: AppAppearance {
@@ -93,12 +106,29 @@ struct AppearanceSettingsView: View {
             } header: {
                 Text(String(localized: "节日外观"))
             } footer: {
-                Text(String(localized: "仅影响装饰色彩，不影响键盘布局与文字。"))
+                Text(
+                    String(localized: "节日窗口：12 月 22 日 – 12 月 28 日（北京时间）。\n")
+                        + seasonalStatusText
+                )
             }
+
+            #if DEBUG
+                Section {
+                    Toggle(
+                        isOn: Binding(
+                            get: { seasonal.isPreviewForced },
+                            set: { seasonal.setPreviewForced($0) })
+                    ) {
+                        Text(String(localized: "强制预览（仅调试）")).foregroundStyle(.primary)
+                    }
+                } footer: {
+                    Text(String(localized: "调试构建专用：窗口外也强制显示节日外观，用于对照概念稿。正式包不含此项。"))
+                }
+            #endif
         }
-        .onAppear { seasonalThemeOn = AppSeasonalPreference.isActive() }
+        .onAppear { seasonal.refresh() }
         .navigationTitle(DisplayAppearanceCopy.navigationTitle)
-        .tint(.primary)
+        .tint(seasonal.isActive ? AppSeasonalToken.controlTint(scheme: colorScheme) : .primary)
     }
 }
 

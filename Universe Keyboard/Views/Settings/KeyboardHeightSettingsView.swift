@@ -36,7 +36,7 @@ struct KeyboardHeightSettingsView: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .appSeasonalPageBackground()
         .onAppear {
             hidesTabBar = true
             previewSession.beginIfNeeded()

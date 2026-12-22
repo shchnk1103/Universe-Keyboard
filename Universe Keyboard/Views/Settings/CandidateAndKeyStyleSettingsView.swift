@@ -60,7 +60,7 @@ struct CandidateAndKeyStyleSettingsView: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .appSeasonalPageBackground()
         .navigationTitle(KeyboardPreviewCopy.styleTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesTabBar ? .hidden : .visible, for: .tabBar)

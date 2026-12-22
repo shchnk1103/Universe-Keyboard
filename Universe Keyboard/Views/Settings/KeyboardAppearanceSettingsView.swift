@@ -26,7 +26,7 @@ struct KeyboardAppearanceSettingsView: View {
             }
             .padding(AppSpacing.screen)
         }
-        .background(Color(.systemGroupedBackground))
+        .appSeasonalPageBackground()
         .navigationTitle(KeyboardPreviewCopy.hubTitle)
     }
 

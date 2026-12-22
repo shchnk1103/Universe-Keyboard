@@ -539,6 +539,11 @@ extension KeyboardViewController {
 
     #if DEBUG
         func installPasteSixProbeEntry(on bar: CandidateBarView) {
+            // Opt-in only: keep LR2 / PB6 debug chrome hidden by default so DEBUG previews
+            // match what ordinary users see. Set UK_DEBUG_PASTE_PROBE=1 when debugging paste probes.
+            guard ProcessInfo.processInfo.environment["UK_DEBUG_PASTE_PROBE"] == "1" else {
+                return
+            }
             guard pasteSixProbeEntryAnchorBar !== bar else { return }
             if pasteSixProbePanel != nil {
                 closePasteSixProbePanel()

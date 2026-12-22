@@ -52,6 +52,21 @@ final public class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICo
     #endif
     private var lastDeliveredPathID: String?
     private var lastDeliveredAt: CFTimeInterval = 0
+
+    // MARK: - 节日配色（动态色，外观/主题变化时自己重算）
+
+    /// 空状态说明文字：节日态跟候选字色走但压到次要层级，关闭主题时仍是系统次要字色。
+    fileprivate static let idleHintColor = UIColor { traits in
+        KeyboardKeyStyler.seasonalSolidColor(.candidateText, traits: traits)?
+            .withAlphaComponent(0.55) ?? .secondaryLabel
+    }
+
+    /// 拼音栏与底板之间的那条分隔线。
+    fileprivate static let separatorColor = UIColor { traits in
+        KeyboardKeyStyler.seasonalSolidColor(.keycapHairline, traits: traits)?
+            .withAlphaComponent(0.35) ?? UIColor.separator.withAlphaComponent(0.45)
+    }
+
     #if DEBUG
         private var expandedHitOverlay: DebugKeyTouchRangeOverlayView?
         private var hitProbeLabel: UILabel?
@@ -106,7 +121,8 @@ final public class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICo
         idleHintLabel.textAlignment = .left
         // Secondary chrome — must not look like a tappable Path chip.
         idleHintLabel.font = .systemFont(ofSize: 14, weight: .regular)
-        idleHintLabel.textColor = .secondaryLabel
+        // 节日态跟随候选字色（淡化到次要层级），关闭主题时仍是系统次要字色。
+        idleHintLabel.textColor = T9PinyinPathBarView.idleHintColor
         idleHintLabel.isUserInteractionEnabled = false
         idleHintLabel.isHidden = true
         idleHintLabel.isAccessibilityElement = true
@@ -115,7 +131,8 @@ final public class T9PinyinPathBarView: UIView, UICollectionViewDataSource, UICo
         addSubview(idleHintLabel)
 
         separator.translatesAutoresizingMaskIntoConstraints = false
-        separator.backgroundColor = UIColor.separator.withAlphaComponent(0.45)
+        // 节日态用键帽 hairline 同色，拼音栏与键盘底板的分隔线才是同一条语言。
+        separator.backgroundColor = T9PinyinPathBarView.separatorColor
         separator.isOpaque = false
         addSubview(separator)
 
@@ -707,11 +724,30 @@ final public class T9PinyinPathBarCell: UICollectionViewCell {
         titleTrailingConstraint.constant = -inset
         if selected {
             // Inverted pill: same contrast language as preferred candidate highlight.
-            highlightedBackgroundView.backgroundColor = .label
-            titleLabel.textColor = .systemBackground
+            // 节日态改成和「选中候选」完全同一套（深浅松绿底 / 深金底），
+            // 否则九宫格拼音栏会留着系统黑白，跟候选栏各说各话。
+            highlightedBackgroundView.backgroundColor = Self.selectedPillFaceColor
+            titleLabel.textColor = Self.selectedPillTextColor
         } else {
             highlightedBackgroundView.backgroundColor = .clear
-            titleLabel.textColor = .label
+            titleLabel.textColor = Self.plainTextColor
         }
+    }
+
+    // MARK: - 节日配色（动态色，外观/主题变化时自己重算）
+
+    /// 选中拼音块的底色。节日关闭或无障碍回退时回落系统的 `.label`。
+    private static let selectedPillFaceColor = UIColor { traits in
+        KeyboardKeyStyler.seasonalSolidColor(.selectedCandidateFace, traits: traits) ?? .label
+    }
+
+    /// 选中拼音块的字色，与候选栏选中态一致。
+    private static let selectedPillTextColor = UIColor { traits in
+        KeyboardKeyStyler.seasonalSolidColor(.selectedCandidateText, traits: traits) ?? .systemBackground
+    }
+
+    /// 未选中拼音的字色（节日态是深松绿 / 米白）。
+    private static let plainTextColor = UIColor { traits in
+        KeyboardKeyStyler.seasonalSolidColor(.candidateText, traits: traits) ?? .label
     }
 }

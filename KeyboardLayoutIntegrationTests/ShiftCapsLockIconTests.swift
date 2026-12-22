@@ -8,7 +8,12 @@ import XCTest
 nonisolated final class ShiftCapsLockIconTests: XCTestCase {
     @MainActor
     func testMakeLetterThirdRowShiftSymbolsMatchShiftState() throws {
+        let suite = "uk.shiftcaps.icon.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: SeasonalTheme.storageKey)
         let owner = ShiftIconLayoutController()
+        owner.sharedDefaults = defaults
         owner.loadViewIfNeeded()
         var state = KeyboardState()
         state.inputMode = .english
@@ -36,9 +41,12 @@ nonisolated final class ShiftCapsLockIconTests: XCTestCase {
         assertSymbol(shift, named: "shift.fill")
         XCTAssertNil(shift.title(for: .normal))
         XCTAssertEqual(key.visualStyle, .character)
+        // 图标色跟键面字色同源：主题关闭时它就是 `.label`，
+        // 节日开启时是那套节日字色。断言跟取色入口对齐，不写死 `.label`，
+        // 否则用例会随共享存储里的节日开关飘。
         XCTAssertEqual(
             shift.tintColor.resolvedColor(with: shift.traitCollection),
-            UIColor.label.resolvedColor(with: shift.traitCollection))
+            KeyboardKeyStyler.characterKeyTitleColor.resolvedColor(with: shift.traitCollection))
         XCTAssertEqual(
             shift.backgroundColor?.resolvedColor(with: shift.traitCollection),
             KeyboardKeyStyler.characterKeyColor.resolvedColor(with: shift.traitCollection))
@@ -50,7 +58,7 @@ nonisolated final class ShiftCapsLockIconTests: XCTestCase {
         XCTAssertEqual(key.visualStyle, .character)
         XCTAssertEqual(
             shift.tintColor.resolvedColor(with: shift.traitCollection),
-            UIColor.label.resolvedColor(with: shift.traitCollection))
+            KeyboardKeyStyler.characterKeyTitleColor.resolvedColor(with: shift.traitCollection))
         XCTAssertEqual(
             shift.backgroundColor?.resolvedColor(with: shift.traitCollection),
             KeyboardKeyStyler.characterKeyColor.resolvedColor(with: shift.traitCollection))

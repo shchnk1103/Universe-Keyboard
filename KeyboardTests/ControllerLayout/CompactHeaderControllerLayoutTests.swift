@@ -1031,6 +1031,11 @@ nonisolated final class CompactHeaderControllerLayoutTests: XCTestCase {
         -> KeyboardViewController
     {
         let sut = AdaptiveCompactHeaderController()
+        let suite = "uk.compactheader.\(UUID().uuidString)"
+        if let defaults = UserDefaults(suiteName: suite) {
+            defaults.set(false, forKey: SeasonalTheme.storageKey)
+            sut.sharedDefaults = defaults
+        }
         let core = KeyboardController(state: KeyboardState())
         sut.controller = core
         // Install the actual input view directly, without Main-App resources or a live RIME session.
@@ -1156,6 +1161,7 @@ nonisolated final class CharacterKeyControllerIntegrationTests: XCTestCase {
     func testCharacterSettingsAreNotReadDuringInputAndLayout() throws {
         let defaults = CountingCharacterDefaults(suiteName: "CharacterKeyReads.\(UUID().uuidString)")!
         let sut = KeyboardViewController()
+        defaults.set(false, forKey: SeasonalTheme.storageKey)
         sut.sharedDefaults = defaults
         sut.loadViewIfNeeded()
         sut.beginAppearanceTransition(true, animated: false)
@@ -1191,6 +1197,7 @@ nonisolated final class CharacterKeyControllerIntegrationTests: XCTestCase {
         let sut = KeyboardViewController()
         sut.loadViewIfNeeded()
         sut.characterKeyStyle = CharacterKeyStyle(defaults: defaults)
+        KeyboardKeyStyler.seasonalContext = .disabled
         let chrome = sut.makeT9NineKeyChrome()
         let thirdRow = sut.makeLetterThirdRow()
         let delete = try XCTUnwrap(thirdRow.arrangedSubviews.last as? UIButton)

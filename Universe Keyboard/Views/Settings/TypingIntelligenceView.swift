@@ -43,7 +43,7 @@ struct TypingIntelligenceView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 78)
             }
-            .background(Color(.systemGroupedBackground))
+            .appSeasonalPageBackground()
             .navigationTitle(String(localized: "输入洞察"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

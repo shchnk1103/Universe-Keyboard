@@ -201,8 +201,10 @@ extension KeyboardViewController {
         )
         button.addTarget(self, action: #selector(deleteKeyTouchCancel(_:)), for: .touchCancel)
 
-        // 删除键的功能键样式已由 `.delete` 键面描述给出；模板符号的 tint 保持 .label。
-        button.tintColor = .label
+        // 删除键的功能键样式已由 `.delete` 键面描述给出。
+        // 模板符号的 tint 必须跟功能键字色走（节日态是松针绿/星芒金），写死 .label 会让
+        // 键面换了色、⌫ 图形还是黑的。
+        button.tintColor = KeyboardKeyStyler.titleColor(for: .function)
         return button
     }
 

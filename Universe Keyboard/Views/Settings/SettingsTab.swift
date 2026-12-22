@@ -133,7 +133,7 @@ struct SettingsTab: View {
                 .padding(.horizontal, AppSpacing.screen)
                 .padding(.vertical, AppSpacing.screen)
             }
-            .background(Color(.systemGroupedBackground))
+            .appSeasonalPageBackground()
             .navigationTitle(String(localized: "设置"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -411,7 +411,7 @@ struct TypingHabitsSettingsView: View {
             }
             .onAppear { if let anchor { proxy.scrollTo(anchor) } }
         }
-        .background(Color(.systemGroupedBackground))
+        .appSeasonalPageBackground()
         .navigationTitle(SettingsRootLayout.typingHabits.title)
     }
 

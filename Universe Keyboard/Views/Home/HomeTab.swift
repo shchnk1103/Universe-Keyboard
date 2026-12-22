@@ -7,14 +7,12 @@ struct HomeTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
-    /// 只作为「用户拨动开关后重绘」的触发器；生效值仍由共用的三态求值决定。
-    @AppStorage(SeasonalTheme.storageKey, store: UserDefaults(suiteName: universeAppGroupID))
-    private var seasonalStored = false
+    /// 全局唯一的节日状态：开关一拨，底色、雪花、火焰同一帧一起变。
+    private var seasonal: AppSeasonalState { .shared }
 
-    /// 节日色是否生效（用户选择优先于北京时间窗口；窗口不写存储）。
+    /// 节日色是否生效（窗口是唯一闸门；DEBUG 预览可强制开启）。
     private var seasonalActive: Bool {
-        _ = seasonalStored
-        return AppSeasonalPreference.isActive()
+        seasonal.isActive
     }
     @State private var model = TypingIntelligenceViewModel()
     /// One-shot staggered entrance for home cards (kept for the view lifetime).
@@ -66,14 +64,22 @@ struct HomeTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.section) {
                     todaySection
+                        .seasonalSnowCap(cornerInset: 18, maxHeight: 9.0, phase: 0.35, resetOnTap: false)
                         .appCardEntrance(isVisible: todayCardVisible, reduceMotion: reduceMotion)
                     keyboardStatusSection
+                        .seasonalSnowCap(cornerInset: 18, maxHeight: 9.0, phase: 2.1, resetOnTap: true)
                         .appCardEntrance(isVisible: keyboardCardVisible, reduceMotion: reduceMotion)
                 }
                 .padding(.horizontal, AppSpacing.screen)
                 .padding(.vertical, AppSpacing.screen)
             }
-            .background(Color(.systemGroupedBackground))
+            // v4：节日开启时首页换纸感米白 / 深松绿底，卡片浮在其上；
+            // 关闭时保持原生分组背景，不留任何节日色。
+            .appSeasonalPageBackground()
+            .overlay(alignment: .topTrailing) {
+                SeasonalFairyLightsOverlay()
+                    .offset(y: -164)
+            }
             .navigationTitle(String(localized: "首页"))
             .onAppear {
                 model.reload()
@@ -195,20 +201,6 @@ struct HomeTab: View {
         }
         .buttonStyle(AppPressableButtonStyle())
         .accessibilityHint(String(localized: "打开本地输入统计、字符构成与数据管理"))
-        .overlay(alignment: .topTrailing) {
-            if seasonalActive {
-                // Phase A：不新增图片资源，用系统雪花；每屏区域只此一个。
-                Image(systemName: "snowflake")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(
-                        AppSeasonalToken.decoration(scheme: colorScheme)
-                            .opacity(SeasonalTheme.Budget.appDecoration)
-                    )
-                    .padding(AppSpacing.row)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
     }
 
     // MARK: - Keyboard status

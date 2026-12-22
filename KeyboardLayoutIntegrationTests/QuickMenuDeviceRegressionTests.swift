@@ -285,6 +285,8 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(layout.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        defaults.set(false, forKey: SeasonalTheme.storageKey)
+        KeyboardKeyStyler.seasonalContext = .disabled
 
         let sut = try installedKeyboard()
         sut.sharedDefaults = defaults
@@ -297,6 +299,7 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         // on, so pin the flag after the settings refresh and measure the backing
         // against the chrome the keyboard surface itself uses.
         sut.cachedLiquidGlassMaterialEnabled = true
+        KeyboardKeyStyler.seasonalContext = .disabled
 
         sut.presentQuickMenu()
         sut.view.layoutIfNeeded()

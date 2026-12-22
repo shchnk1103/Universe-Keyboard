@@ -1,3 +1,4 @@
+import KeyboardCore
 import SwiftUI
 import UIKit
 
@@ -13,14 +14,21 @@ struct AppCard<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
     @State private var increasedContrast = false
+    private var seasonal: AppSeasonalState { .shared }
 
     var body: some View {
         content()
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground))
+            // v4：节日开启时卡片换键帽白（深色 #245A43），关闭保持原生分组卡片。
+            .background(
+                seasonal.isActive
+                    ? AppSeasonalToken.color(.cardSurface, scheme: colorScheme)
+                    : Color(.secondarySystemGroupedBackground)
+            )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay {
                 if silverHairline {

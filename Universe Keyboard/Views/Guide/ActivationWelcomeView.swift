@@ -18,7 +18,7 @@ struct ActivationWelcomeView: View {
                 .padding(.horizontal, AppSpacing.screen)
                 .padding(.vertical, AppSpacing.screen)
             }
-            .background(Color(.systemGroupedBackground))
+            .appSeasonalPageBackground()
             .navigationTitle("欢迎")
             .navigationBarTitleDisplayMode(.inline)
         }

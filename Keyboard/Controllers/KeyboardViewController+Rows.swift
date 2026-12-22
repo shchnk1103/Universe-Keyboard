@@ -120,13 +120,14 @@ extension KeyboardViewController {
         // Required by UIInputViewController when the system asks for a switch key.
         nextKeyboardButton = makeChromeKeyButton(
             .globe, action: #selector(handleInputModeList(from:with:)))
-        nextKeyboardButton.tintColor = .label
+        // 地球键是模板图标：tint 要跟功能键字色，节日态才不会留一个黑图标。
+        nextKeyboardButton.tintColor = KeyboardKeyStyler.titleColor(for: .function)
         // Keep in hierarchy for the system; stack collapses space while hidden.
         nextKeyboardButton.isHidden = !needsInputModeSwitchKey
 
         let emojiButton = makeChromeKeyButton(
             .emojiSwitch, action: #selector(switchToEmojiPage(_:)))
-        emojiButton.tintColor = .label
+        emojiButton.tintColor = KeyboardKeyStyler.titleColor(for: .function)
 
         // The live state refresh supplies first/next wording and current value.
         // 读屏文案（标签与提示）来自共享键面描述。
