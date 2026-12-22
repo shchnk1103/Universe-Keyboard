@@ -4,8 +4,10 @@ import XCTest
 @testable import Universe_Keyboard
 
 final class AppSwitchChromeTests: XCTestCase {
+    @MainActor
     func testOnTintFollowsLabelInBothAppearances() {
-        XCTAssertEqual(AppSwitchChrome.onTintColor(), UIColor.label)
+        XCTAssertEqual(AppSwitchChrome.onTintColor(isDark: false), UIColor.label)
+        XCTAssertEqual(AppSwitchChrome.onTintColor(isDark: true), UIColor.label)
     }
 
     func testLightModeThumbStaysWhiteWhetherOnOrOff() {
