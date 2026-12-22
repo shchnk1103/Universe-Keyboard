@@ -58,6 +58,8 @@ nonisolated final class PasteSixProbeHitTestingTests: XCTestCase {
 
     @MainActor
     func testControllerInstallsAndReplacesRootSiblingEntryAfterViewLoad() throws {
+        setenv("UK_DEBUG_PASTE_PROBE", "1", 1)
+        defer { unsetenv("UK_DEBUG_PASTE_PROBE") }
         let owner = PasteSixProbeHitTestOwner()
         defer { owner.closePasteSixProbePanel() }
         owner.loadViewIfNeeded()

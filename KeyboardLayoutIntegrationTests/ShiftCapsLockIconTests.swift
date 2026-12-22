@@ -8,7 +8,12 @@ import XCTest
 nonisolated final class ShiftCapsLockIconTests: XCTestCase {
     @MainActor
     func testMakeLetterThirdRowShiftSymbolsMatchShiftState() throws {
+        let suite = "uk.shiftcaps.icon.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: SeasonalTheme.storageKey)
         let owner = ShiftIconLayoutController()
+        owner.sharedDefaults = defaults
         owner.loadViewIfNeeded()
         var state = KeyboardState()
         state.inputMode = .english

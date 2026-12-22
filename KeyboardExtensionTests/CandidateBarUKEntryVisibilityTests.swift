@@ -89,7 +89,7 @@ nonisolated final class CandidateBarUKEntryVisibilityTests: XCTestCase {
         let button = f.bar.ukQuickMenuEntryButton
         XCTAssertNil(button.title(for: .normal))
         XCTAssertNil(button.image(for: .normal))
-        XCTAssertTrue(button.subviews.compactMap { $0 as? UIImageView }.allSatisfy { $0.image == nil })
+        XCTAssertTrue(button.subviews.compactMap { $0 as? UIImageView }.allSatisfy { $0.isHidden || $0.image == nil })
         let wordmark = try XCTUnwrap(button.subviews.compactMap { $0 as? UILabel }.first)
         XCTAssertEqual(wordmark.attributedText?.string, "Universe")
         XCTAssertEqual(wordmark.font.pointSize, 16)

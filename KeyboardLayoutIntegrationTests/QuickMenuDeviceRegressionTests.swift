@@ -285,6 +285,7 @@ nonisolated final class QuickMenuDeviceRegressionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(layout.rawValue, forKey: KeyboardLayoutSettingsKey.layoutStyle)
+        defaults.set(false, forKey: SeasonalTheme.storageKey)
 
         let sut = try installedKeyboard()
         sut.sharedDefaults = defaults
