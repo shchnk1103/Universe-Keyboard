@@ -2296,10 +2296,35 @@ extension KeyboardController {
     /// 「机构」ji gou、数字 54 → `j'g`；再按 3 且第一候选是「价格」jia ge → `j'ge`。
     /// 某一位对不上就停，不猜字母。
     private func letterPrefixSyncedPreview(_ explicitSegments: [String]) -> String {
+        // 只读诊断：记录这条投影每次停下的原因与输入。`traced` 原样返回结果，
+        // 不参与任何分支判断，打开与关闭都不改变显示。
+        #if DEBUG || T9_AUTO_ANCHOR_DEVICE_PREFLIGHT
+            let traced: (String, String) -> String = { reason, value in
+                let output = self.state.lastRimeOutput
+                let comment =
+                    output.flatMap {
+                        T9PreeditResolver.preferredComment(
+                            candidates: $0.candidates,
+                            highlightedIndex: $0.highlightedIndex
+                        )
+                    } ?? "nil"
+                B107CandidateTrace.log(
+                    "LETTER_PREFIX_PREVIEW",
+                    "reason=\(reason) segments=\(explicitSegments.joined(separator: "'")) "
+                        + "ledger=\(self.state.t9PinyinPathState.segmentSourceDigits ?? "nil") "
+                        + "comment=\(comment) result=\(value) "
+                        + "band=[\(B107CandidateTrace.describeCandidates(output?.candidates ?? []))]",
+                    category: .display)
+                return value
+            }
+        #else
+            let traced: (String, String) -> String = { _, value in value }
+        #endif
+
         let base = explicitSegments.joined(separator: "'")
         guard let selected = explicitSegments.last, selected.count == 1,
             let ledgerDigits = state.t9PinyinPathState.segmentSourceDigits
-        else { return explicitSegments.joined() }
+        else { return traced("no-letter-or-ledger", explicitSegments.joined()) }
         let consumed = T9PinyinPathExtractor.letterCount(ofSyllables: explicitSegments)
         // 拼音栏账本（segmentSourceDigits）会比引擎 raw 晚一步。真机上 raw 已是
         // `j'43` 时账本还停在 `54`，只看账本就会把第三位丢掉，算出 `j'g`。
@@ -2309,13 +2334,15 @@ extension KeyboardController {
             ledgerDigits: ledgerDigits,
             selected: selected
         )
-        guard consumed < sourceDigits.count else { return base }
+        guard consumed < sourceDigits.count else {
+            return traced("no-tail-digits source=\(sourceDigits) consumed=\(consumed)", base)
+        }
         guard let output = state.lastRimeOutput,
             let comment = T9PreeditResolver.preferredComment(
                 candidates: output.candidates,
                 highlightedIndex: output.highlightedIndex
             )
-        else { return base }
+        else { return traced("no-comment", base) }
         let syllables =
             comment
             .split(whereSeparator: { $0 == " " || $0 == "'" })
@@ -2324,7 +2351,11 @@ extension KeyboardController {
         let syllableIndex = explicitSegments.count - 1
         guard syllables.count > syllableIndex,
             syllables[syllableIndex].hasPrefix(selected.lowercased())
-        else { return base }
+        else {
+            return traced(
+                "syllable-mismatch syllables=\(syllables.joined(separator: "|")) index=\(syllableIndex)",
+                base)
+        }
         var remainingDigits = sourceDigits.dropFirst(consumed)
         var tail = ""
         for syllable in syllables.dropFirst(syllableIndex + 1) {
@@ -2341,7 +2372,9 @@ extension KeyboardController {
             tail += "'" + piece
             if piece.count < syllable.count { break }
         }
-        return base + tail
+        return traced(
+            "projected syllables=\(syllables.joined(separator: "|")) digits=\(sourceDigits)",
+            base + tail)
     }
 
     /// 账本数字和引擎 raw 里还没换成字母的数字，取能解释更多已按键的那一份。
